@@ -14,7 +14,7 @@ from create_container._setup import SyncCreationCase
 @pytest.mark.cosmosSearchQuery
 class TestVectorPolicy(SyncCreationCase):
 
-    def test_create_valid_vector_embedding_policy_rust(self):
+    def test_create_valid_vector_embedding_policy(self):
         """Each supported vector data type is accepted and stored."""
         data_types = ["float32", "float16", "int8", "uint8"]
         for data_type in data_types:
@@ -45,7 +45,7 @@ class TestVectorPolicy(SyncCreationCase):
             finally:
                 self.test_db.delete_container(container_id)
 
-    def test_create_vector_embedding_container_rust(self):
+    def test_create_vector_embedding_container(self):
         """Vector embeddings and flat, quantizedFlat and diskANN indexes are stored as sent."""
         indexing_policy = {
             "vectorIndexes": [
@@ -133,7 +133,7 @@ class TestVectorPolicy(SyncCreationCase):
         finally:
             self.test_db.delete_container(container_id)
 
-    def test_fail_create_vector_indexing_policy_rust(self):
+    def test_fail_create_vector_indexing_policy(self):
         """Invalid vector indexes are rejected with a 400 error and a clear message."""
         vector_embedding_policy = {
             "vectorEmbeddings": [
@@ -326,7 +326,7 @@ class TestVectorPolicy(SyncCreationCase):
                 in e.http_error_message
             )
 
-    def test_fail_create_vector_embedding_policy_rust(self):
+    def test_fail_create_vector_embedding_policy(self):
         """A bad data type, too many or negative dimensions, or an unknown distance function
         is rejected with a 400 error.
         """

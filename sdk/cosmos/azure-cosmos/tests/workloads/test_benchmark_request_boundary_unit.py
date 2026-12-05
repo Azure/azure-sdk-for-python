@@ -16,7 +16,7 @@ def benchmark(monkeypatch):
     return importlib.import_module("benchmark_request_boundary")
 
 
-def test_benchmark_times_requested_invocations_in_microseconds_rust(benchmark, monkeypatch):
+def test_benchmark_times_requested_invocations_in_microseconds(benchmark, monkeypatch):
     """`sample` calls the function the requested number of times and returns the
     average time per call in microseconds.
     """
@@ -27,7 +27,7 @@ def test_benchmark_times_requested_invocations_in_microseconds_rust(benchmark, m
     assert len(calls) == 5
 
 
-def test_benchmark_records_every_phase_and_repeated_samples_rust(benchmark, monkeypatch, tmp_path):
+def test_benchmark_records_every_phase_and_repeated_samples(benchmark, monkeypatch, tmp_path):
     """`run` times every step of every case, keeps one sample per round, and writes the
     settings and file hashes to the output file.
     """
@@ -57,7 +57,7 @@ def test_benchmark_records_every_phase_and_repeated_samples_rust(benchmark, monk
     assert len(calls) == len(benchmark.cases()) * (1 + 2 * 2 + 2 * 2 * 2)
 
 
-def test_benchmark_rejects_empty_samples_rust(benchmark, monkeypatch, tmp_path):
+def test_benchmark_rejects_empty_samples(benchmark, monkeypatch, tmp_path):
     """`run` rejects a zero iteration count with `ValueError`."""
     monkeypatch.setenv("COSMOS_BOUNDARY_BENCHMARK_OUTPUT", str(tmp_path / "result.json"))
     monkeypatch.setenv("COSMOS_BOUNDARY_BENCHMARK_ITERATIONS", "0")

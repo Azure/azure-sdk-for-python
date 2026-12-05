@@ -46,7 +46,7 @@ CASES = {
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("case", list(CASES))
-async def test_per_call_read_hedging_rust(read_targets, asynchronous, case):
+async def test_per_call_read_hedging(read_targets, asynchronous, case):
     regions, (key, other_key) = read_targets
     container_id = TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
     operation, hedged = CASES[case]

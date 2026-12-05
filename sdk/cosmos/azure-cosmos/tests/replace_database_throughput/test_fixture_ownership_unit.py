@@ -35,7 +35,7 @@ def _load(surface, filename):
     None, "setup", "create", "lookup", "replace", "assertion", "delete", "close",
     "assertion-and-delete", "conflict",
 ])
-def test_copied_fixture_cleans_up_without_hiding_failures_rust(monkeypatch, asynchronous, autoscale, failure):
+def test_copied_fixture_cleans_up_without_hiding_failures(monkeypatch, asynchronous, autoscale, failure):
     module = _load("aio" if asynchronous else "sync", "test_auto_scale.py" if autoscale else "test_crud_database.py")
     events = []
     attempted = []
@@ -101,7 +101,7 @@ def test_copied_fixture_cleans_up_without_hiding_failures_rust(monkeypatch, asyn
     if asynchronous:
         classname += "Async"
         method = "test_replace_throughput_async" if autoscale else method + "_async"
-    case = getattr(module, classname)(method + "_rust")
+    case = getattr(module, classname)(method)
     result = unittest.TestResult()
     case.run(result)
 
@@ -125,7 +125,7 @@ def test_copied_fixture_cleans_up_without_hiding_failures_rust(monkeypatch, asyn
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status", [404, 403])
-def test_owned_database_only_ignores_missing_cleanup_rust(asynchronous, status):
+def test_owned_database_only_ignores_missing_cleanup(asynchronous, status):
     client = MagicMock()
     error = (
         exceptions.CosmosResourceNotFoundError(status_code=404)
@@ -156,7 +156,7 @@ def test_owned_database_only_ignores_missing_cleanup_rust(asynchronous, status):
 
 
 @pytest.mark.parametrize("phase", ["create", "body"])
-def test_async_owned_database_cleans_up_after_cancellation_rust(phase):
+def test_async_owned_database_cleans_up_after_cancellation(phase):
     async def run():
         entered = asyncio.Event()
         client = MagicMock()
@@ -192,7 +192,7 @@ def test_async_owned_database_cleans_up_after_cancellation_rust(phase):
     asyncio.run(run())
 
 
-def test_replacement_copies_collect_without_retired_sources_rust():
+def test_replacement_copies_collect_without_retired_sources():
     script = r'''
 import importlib.util
 import os
@@ -219,12 +219,12 @@ targets = []
 for surface, suffix, cls in (("sync", "", ""), ("aio", "_async", "Async")):
     replace = root / "tests" / "replace_database_throughput" / surface
     get = root / "tests" / "get_database_throughput" / surface
-    auto_method = "test_replace_throughput_async_rust" if suffix else "test_autoscale_replace_throughput_rust"
+    auto_method = "test_replace_throughput_async" if suffix else "test_autoscale_replace_throughput"
     targets.extend([
         f"{replace / 'test_auto_scale.py'}::TestAutoScale{cls}::{auto_method}",
-        f"{replace / 'test_crud_database.py'}::TestCRUDDatabaseOperations{cls}::test_database_level_offer_throughput{suffix}_rust",
-        f"{get / 'test_cosmos_responses.py'}::TestCosmosResponses{cls}::test_database_replace_throughput{suffix}_rust",
-        f"{get / 'test_crud_response_payload_on_write_disabled.py'}::TestCRUDOperations{cls}ResponsePayloadOnWriteDisabled::test_database_level_offer_throughput{suffix}_rust",
+        f"{replace / 'test_crud_database.py'}::TestCRUDDatabaseOperations{cls}::test_database_level_offer_throughput{suffix}",
+        f"{get / 'test_cosmos_responses.py'}::TestCosmosResponses{cls}::test_database_replace_throughput{suffix}",
+        f"{get / 'test_crud_response_payload_on_write_disabled.py'}::TestCRUDOperations{cls}ResponsePayloadOnWriteDisabled::test_database_level_offer_throughput{suffix}",
     ])
 class Counts:
     def pytest_collection_finish(self, session):

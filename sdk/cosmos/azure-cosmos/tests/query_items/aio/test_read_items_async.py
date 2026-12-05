@@ -47,7 +47,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             await self.client.close()
             await self.key_client.close()
 
-    async def test_read_items_multiple_physical_partitions_and_hook_async_rust(self):
+    async def test_read_items_multiple_physical_partitions_and_hook_async(self):
         """Tests async read_items on a container with multiple physical partitions and verifies response_hook."""
         # Create a container with high throughput to force multiple physical partitions
         # control-plane container creation

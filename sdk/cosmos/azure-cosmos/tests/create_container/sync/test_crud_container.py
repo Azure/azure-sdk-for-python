@@ -59,7 +59,7 @@ class TestCRUDContainerOperations(SyncCreationCase):
         )
         self.assertFalse(root_included_path.get("indexes"))
 
-    def test_create_default_indexing_policy_rust(self):
+    def test_create_default_indexing_policy(self):
         """Five ways of leaving the indexing policy incomplete all produce the same defaults.
 
         A customer can omit the indexing policy entirely, or supply a partial

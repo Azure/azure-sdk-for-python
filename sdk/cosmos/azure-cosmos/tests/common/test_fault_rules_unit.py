@@ -24,7 +24,7 @@ def _rule(**overrides):
 
 
 @pytest.mark.parametrize("switch", [None, "", "0", "true"])
-def test_rules_need_the_test_only_switch_rust(monkeypatch, switch):
+def test_rules_need_the_test_only_switch(monkeypatch, switch):
     """Fault rules are a test-only option. Unless the test switch is exactly "1", any
     rules, even an empty list, raise TypeError, and both clients refuse them when
     created. Passing None always works. With the switch on, the rules are prepared.
@@ -48,7 +48,7 @@ def test_rules_need_the_test_only_switch_rust(monkeypatch, switch):
     assert prepared.id == "test-fault"
 
 
-def test_all_operations_requires_an_explicit_selector_and_preserves_filters_rust():
+def test_all_operations_requires_an_explicit_selector_and_preserves_filters():
     """operation_type "All" is accepted, the other fields are kept, and the caller's
     rule is not changed. operation_type is required and must match a supported name
     exactly, so "all" and unknown names are rejected.
@@ -70,13 +70,13 @@ def test_all_operations_requires_an_explicit_selector_and_preserves_filters_rust
 
 
 @pytest.mark.parametrize("rules", [None, [], ()])
-def test_absent_or_empty_rule_sequence_disables_injection_rust(rules):
+def test_absent_or_empty_rule_sequence_disables_injection(rules):
     """None, an empty list and an empty tuple all mean no faults."""
     assert _prepare_fault_injection_rules(rules) == ()
 
 
 @pytest.mark.parametrize("rules", [{}, "", b"", bytearray(), False, 0, 1, set()])
-def test_invalid_collection_is_rejected_even_when_empty_rust(rules):
+def test_invalid_collection_is_rejected_even_when_empty(rules):
     """Values that are not a list of rules are rejected, even when they are empty or
     false. A mapping, text, bytes, a number or a set is a mistake in how the option
     was passed, not a request for no faults.
@@ -86,7 +86,7 @@ def test_invalid_collection_is_rejected_even_when_empty_rust(rules):
 
 
 @pytest.mark.parametrize("field", ["error_kind", "hit_limt", 42])  # cspell:disable-line
-def test_unknown_rule_fields_do_not_silently_change_the_test_rust(field):
+def test_unknown_rule_fields_do_not_silently_change_the_test(field):
     """An unknown field name is rejected, including a misspelling of a real field name.
     Ignoring a misspelled field would leave the real field at its default, so the
     rule would do less than intended.
@@ -106,7 +106,7 @@ def test_unknown_rule_fields_do_not_silently_change_the_test_rust(field):
         ("operation_type", []), ("operation_type", "ExecuteStoredProcedure"),
     ],
 )
-def test_invalid_values_raise_value_error_naming_the_field_rust(field, value):
+def test_invalid_values_raise_value_error_naming_the_field(field, value):
     """Invalid values raise ValueError that names the field.
 
     * delay_ms and hit_limit must be whole numbers within their allowed range, and
@@ -119,7 +119,7 @@ def test_invalid_values_raise_value_error_naming_the_field_rust(field, value):
         _prepare_fault_injection_rules([_rule(**{field: value})])
 
 
-def test_largest_integer_values_are_kept_without_changing_inputs_rust():
+def test_largest_integer_values_are_kept_without_changing_inputs():
     """The largest allowed delay_ms and hit_limit are kept exactly, and the caller's
     rule is not changed.
     """
@@ -132,7 +132,7 @@ def test_largest_integer_values_are_kept_without_changing_inputs_rust():
 
 
 @pytest.mark.parametrize("error_type", ["ConnectionError", "ResponseTimeout", "ResponseTimeoutAfterService"])
-def test_transport_fault_has_no_synthetic_response_rust(error_type):
+def test_transport_fault_has_no_synthetic_response(error_type):
     """A connection error or timeout rule has no status code, body or headers, and the
     caller's rule is not changed.
     """
@@ -154,7 +154,7 @@ def test_transport_fault_has_no_synthetic_response_rust(error_type):
     {"error_type": "UnknownTransportError"},
     {"error_type": ""}, {"error_type": []}, {"error_type": True},
 ])
-def test_transport_fault_rejects_ambiguous_or_unsupported_rules_rust(error_type, extra):
+def test_transport_fault_rejects_ambiguous_or_unsupported_rules(error_type, extra):
     """A connection error or timeout rule cannot also set a status code, sub-status,
     body or headers, and error_type must be one of the supported names.
     """
@@ -163,7 +163,7 @@ def test_transport_fault_rejects_ambiguous_or_unsupported_rules_rust(error_type,
         _prepare_fault_injection_rules([rule])
 
 
-def test_zero_and_false_are_values_not_missing_options_rust():
+def test_zero_and_false_are_values_not_missing_options():
     """Zero and False are real values, not missing ones. A delay, hit limit or
     probability of 0 and enabled=False are kept as given.
     """
@@ -176,7 +176,7 @@ def test_zero_and_false_are_values_not_missing_options_rust():
     assert prepared.enabled is False
 
 
-def test_response_headers_are_normalized_copied_and_frozen_rust():
+def test_response_headers_are_normalized_copied_and_frozen():
     """Response header names are changed to lowercase. The prepared rule keeps its own
     copy of the headers, and that copy cannot be changed.
     """
@@ -197,7 +197,7 @@ def test_response_headers_are_normalized_copied_and_frozen_rust():
     {"x-test": "\x00"}, {"x-test": "\x7f"}, {"x-test": "1", "X-Test": "2"},
     {"X-MS-Substatus": "1"},
 ])
-def test_response_headers_reject_invalid_or_ambiguous_values_rust(headers):
+def test_response_headers_reject_invalid_or_ambiguous_values(headers):
     """Response headers must be a mapping of valid header names to text values without
     control characters. Names that differ only in letter case, and an x-ms-substatus
     header, are rejected.
@@ -206,7 +206,7 @@ def test_response_headers_reject_invalid_or_ambiguous_values_rust(headers):
         _prepare_fault_injection_rules([_rule(response_headers=headers)])
 
 
-def test_rule_defaults_and_duplicate_detection_are_preserved_rust():
+def test_rule_defaults_and_duplicate_detection_are_preserved():
     """A minimal rule has no hit limit, a probability of 1, is enabled, and has no sub-
     status or delay. Two rules with the same id are rejected.
     """

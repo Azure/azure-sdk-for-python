@@ -51,7 +51,7 @@ class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
             owned_database_async(self.key_client, self._host_db_id)
         )
 
-    async def test_replace_throughput_async_rust(self):
+    async def test_replace_throughput_async(self):
         """Autoscale settings can be changed after creation, on a database and a container.
 
         Both start at a 5000 request unit ceiling and are moved to 7000 with a

@@ -42,7 +42,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             pass
         cls.client1.close()
 
-    def test_pkrange_survives_full_crud_lifecycle_rust(self):
+    def test_pkrange_survives_full_crud_lifecycle(self):
         crud_id = f"crud-{uuid.uuid4()}"
 
         # Create

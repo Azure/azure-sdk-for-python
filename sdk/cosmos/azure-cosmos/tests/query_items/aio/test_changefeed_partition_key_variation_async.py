@@ -133,7 +133,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
                 f"while regular query returned {len(regular_query_items)} items."
             )
 
-    async def test_hash_v1_partition_key_rust(self):
+    async def test_hash_v1_partition_key(self):
         """Test changefeed with Hash V1 partition key."""
         container_id = f"container_test_hash_V1_{uuid.uuid4()}"
         container = await self.create_container(container_id, "/pk", version=1)
@@ -142,7 +142,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         await self.validate_changefeed(container)
         await self.key_db.delete_container(container_id)
 
-    async def test_hash_v2_partition_key_rust(self):
+    async def test_hash_v2_partition_key(self):
         """Test changefeed with Hash V2 partition key."""
         container_id = f"container_test_hash_V2_{uuid.uuid4()}"
         container = await self.create_container(container_id, "/pk", version=2)
@@ -150,7 +150,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         await self.validate_changefeed(container)
         await self.key_db.delete_container(container_id)
 
-    async def test_hpk_partition_key_rust(self):
+    async def test_hpk_partition_key(self):
         """Test changefeed with hierarchical partition key."""
         container_id = f"container_test_hpk_{uuid.uuid4()}"
         container = await self.create_container(container_id, ["/pk1", "/pk2"])
@@ -159,7 +159,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         await self.validate_changefeed_hpk(container)
         await self.key_db.delete_container(container_id)
 
-    async def test_multiple_physical_partitions_async_rust(self):
+    async def test_multiple_physical_partitions_async(self):
         """Test change feed with a container having multiple physical partitions."""
         # Test for Hash V1 partition key
         container_id_v1 = f"container_test_multiple_partitions_hash_v1_{uuid.uuid4()}"

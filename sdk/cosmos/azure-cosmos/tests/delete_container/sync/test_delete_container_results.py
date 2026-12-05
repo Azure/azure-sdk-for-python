@@ -55,7 +55,7 @@ def _fail_on_old_request_path(client):
 
 
 @pytest.mark.parametrize("target_kind", ["name", "mapping", "proxy"])
-def test_delete_container_returns_none_and_repeat_delete_raises_not_found_rust(
+def test_delete_container_returns_none_and_repeat_delete_raises_not_found(
     owned_database, target_kind
 ):
     """Deleting by name, by a dict with the id, or by a ContainerProxy returns None.
@@ -105,7 +105,7 @@ def test_delete_container_returns_none_and_repeat_delete_raises_not_found_rust(
 
 
 @pytest.mark.parametrize("used", [False, True], ids=["missing", "used"])
-def test_delete_used_or_missing_container_rust(owned_database, used):
+def test_delete_used_or_missing_container(owned_database, used):
     """If the client has already written an item to the container, deleting it returns None
     and calls the hook once. If the container doesn't exist, the delete raises 404 and the
     hook isn't called.

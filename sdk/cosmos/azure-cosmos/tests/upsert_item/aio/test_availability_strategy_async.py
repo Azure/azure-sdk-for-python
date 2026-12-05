@@ -430,7 +430,7 @@ class TestAsyncAvailabilityStrategy:
         ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50},
          {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50})
     ])
-    async def test_availability_strategy_in_steady_state_async_rust(
+    async def test_availability_strategy_in_steady_state_async(
             self,
             operation,
             client_availability_strategy,
@@ -478,7 +478,7 @@ class TestAsyncAvailabilityStrategy:
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
         ({'threshold_ms':700, 'threshold_steps_ms':50}, {'threshold_ms':150, 'threshold_steps_ms':50})
     ])
-    async def test_client_availability_strategy_failover_async_rust(
+    async def test_client_availability_strategy_failover_async(
             self,
             operation,
             client_availability_strategy,
@@ -536,7 +536,7 @@ class TestAsyncAvailabilityStrategy:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
-    async def test_non_transient_errors_from_failed_over_region_async_rust(self, operation, status_code: int, sub_status_code: Optional[int], setup):
+    async def test_non_transient_errors_from_failed_over_region_async(self, operation, status_code: int, sub_status_code: Optional[int], setup):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
         uri_down = regional_endpoint(self.host, setup['region_1'])
         failed_over_uri = regional_endpoint(self.host, setup['region_2'])
@@ -606,7 +606,7 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    async def test_transient_error_from_failed_over_region_async_rust(self, operation, setup):
+    async def test_transient_error_from_failed_over_region_async(self, operation, setup):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
         the result from first result will be used as the final result"""
 
@@ -678,7 +678,7 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    async def test_request_level_disabled_override_client_strategy_async_rust(self, operation, setup):
+    async def test_request_level_disabled_override_client_strategy_async(self, operation, setup):
         """Test that request-level disabled strategy overrides client-level enabled strategy"""
         # Setup client with enabled hedging strategy
         client_strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
@@ -730,7 +730,7 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    async def test_request_level_enabled_override_client_disabled_async_rust(self, operation, setup):
+    async def test_request_level_enabled_override_client_disabled_async(self, operation, setup):
         """Test that request-level enabled policy overrides client-level disabled policy"""
         uri_down = regional_endpoint(self.host, setup['region_1'])
         failed_over_uri = regional_endpoint(self.host, setup['region_2'])
@@ -776,7 +776,7 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    async def test_write_is_not_hedged_to_another_region_async_rust(self, operation, setup):
+    async def test_write_is_not_hedged_to_another_region_async(self, operation, setup):
         """A write is not hedged, even when the client turns hedging on: the
         error from the first region is returned. If the write were hedged, the
         second region, which has no fault, would succeed instead.
@@ -829,7 +829,7 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    async def test_no_cross_region_request_with_exclude_regions_async_rust(self, operation, setup):
+    async def test_no_cross_region_request_with_exclude_regions_async(self, operation, setup):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
 
         uri_down = regional_endpoint(self.host, setup['region_1'])
@@ -893,7 +893,7 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    async def test_default_availability_strategy_with_ppaf_enabled_async_rust(
+    async def test_default_availability_strategy_with_ppaf_enabled_async(
             self,
             operation,
             setup):

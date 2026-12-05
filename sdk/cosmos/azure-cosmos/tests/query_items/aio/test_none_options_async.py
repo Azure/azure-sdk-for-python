@@ -43,7 +43,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         self.database = self.client.get_database_client(self._db_id)
         self.container = self.database.get_container_client(self._container_id)
 
-    async def test_container_query_items_none_options_partition_async_rust(self):
+    async def test_container_query_items_none_options_partition_async(self):
         """query_items accepts None for every optional argument.
 
         None means "not supplied". Customers commonly build one call site that
@@ -77,7 +77,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         items = [doc async for doc in pager]
         assert len(items) >= 1
 
-    async def test_delete_all_items_by_partition_key_none_options_async_rust(self):
+    async def test_delete_all_items_by_partition_key_none_options_async(self):
         pk_value = "delete-pk"
         for _ in range(2):
             item = {"id": str(uuid.uuid4()), "pk": pk_value, "value": 1}

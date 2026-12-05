@@ -15,7 +15,7 @@ from create_container._setup import SyncCreationCase
 
 @pytest.mark.cosmosLong
 class TestConditionalCreation(SyncCreationCase):
-    def test_if_missing_is_rejected_before_sending_rust(self):
+    def test_if_missing_is_rejected_before_sending(self):
         container_id = "conditional_" + uuid.uuid4().hex
         hook_calls = []
         # A fresh client for the database, because the shared one also checks that every call reaches the service.

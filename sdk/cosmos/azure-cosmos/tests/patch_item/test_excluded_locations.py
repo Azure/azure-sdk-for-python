@@ -89,12 +89,12 @@ async def check_patch(orders, row, asynchronous, account_regions):
 
 
 @pytest.mark.parametrize("row", CREATE_ITEM_TEST_DATA)
-def test_patch_item_excluded_locations_rust(orders, row, account_regions):
+def test_patch_item_excluded_locations(orders, row, account_regions):
     asyncio.run(check_patch(orders, row, False, account_regions))
 
 
 @pytest.mark.asyncio(loop_scope="class")
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize("row", CREATE_ITEM_TEST_DATA)
-    async def test_patch_item_excluded_locations_async_rust(self, orders, row, account_regions):
+    async def test_patch_item_excluded_locations_async(self, orders, row, account_regions):
         await check_patch(orders, row, True, account_regions)

@@ -42,7 +42,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    def test_offer_read_and_query_rust(self):
+    def test_offer_read_and_query(self):
         collection = self.container
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()
@@ -50,7 +50,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    def test_partitioned_collection_rust(self):
+    def test_partitioned_collection(self):
         created_db = self.database
         collection_definition = {
             "id": "partitioned", "partitionKey": {"paths": ["/id"], "kind": documents.PartitionKind.Hash},
@@ -77,7 +77,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    def test_offer_replace_rust(self):
+    def test_offer_replace(self):
         collection = self.container
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()

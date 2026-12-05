@@ -49,7 +49,7 @@ class TestHappyPathComposition(unittest.TestCase):
     body bytes parse cleanly back into the dict the body now carries.
     """
 
-    def test_returns_prepared_request_and_id_rust(self):
+    def test_returns_prepared_request_and_id(self):
         """A normal call returns a ``PreparedRequest`` with every field filled in."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/orders",
@@ -81,7 +81,7 @@ class TestHappyPathComposition(unittest.TestCase):
         # The container's resource id becomes the x-ms-cosmos-intended-collection-rid header.
         self.assertEqual(wire_headers(prepared)["x-ms-cosmos-intended-collection-rid"], "rid-orders-1")
 
-    def test_unknown_kwargs_rejected_without_mutating_input_rust(self):
+    def test_unknown_kwargs_rejected_without_mutating_input(self):
         """Unknown settings fail without modifying the caller's options."""
         kwargs = {
             "priority": "High",
@@ -97,7 +97,7 @@ class TestHappyPathComposition(unittest.TestCase):
             )
         self.assertEqual(kwargs, {"priority": "High", "extra_unknown": "left-alone"})
 
-    def test_body_bytes_are_json_round_trippable_rust(self):
+    def test_body_bytes_are_json_round_trippable(self):
         """The serialised body bytes parse back into the dict the body now
         carries (after the id is generated)."""
         body = {"v": 1}  # No id, so one is generated.
@@ -120,7 +120,7 @@ class TestAutoIdGeneration(unittest.TestCase):
     ``disableAutomaticIdGeneration`` is never sent.
     """
 
-    def test_missing_id_is_generated_without_changing_input_body_rust(self):
+    def test_missing_id_is_generated_without_changing_input_body(self):
         """Generate an id in the prepared request and its encoded body.
 
         The caller's original dictionary remains without an id.
@@ -140,7 +140,7 @@ class TestAutoIdGeneration(unittest.TestCase):
         # The generated id is also set on item_id.
         self.assertEqual(prepared.item_id, item_id)
 
-    def test_disabled_id_generation_rejects_missing_id_rust(self):
+    def test_disabled_id_generation_rejects_missing_id(self):
         """With generation off, a body without an id raises ``ValueError`` and is not changed."""
         body = {"total": 99.5}
         with self.assertRaisesRegex(ValueError, "non-empty 'id'"):
@@ -150,7 +150,7 @@ class TestAutoIdGeneration(unittest.TestCase):
             )
         self.assertEqual(body, {"total": 99.5})
 
-    def test_disabled_generation_flag_is_not_sent_rust(self):
+    def test_disabled_generation_flag_is_not_sent(self):
         """With ``enable_automatic_id_generation=False``, ``disableAutomaticIdGeneration``
         is not sent as a header or a setting."""
         prepared = prepare_create_item_request(
@@ -163,7 +163,7 @@ class TestAutoIdGeneration(unittest.TestCase):
         self.assertNotIn("disableAutomaticIdGeneration", wire_headers(prepared))
         self.assertNotIn("disableAutomaticIdGeneration", settings_options(prepared))
 
-    def test_enabled_generation_flag_is_not_sent_rust(self):
+    def test_enabled_generation_flag_is_not_sent(self):
         """With ``enable_automatic_id_generation=True``, ``disableAutomaticIdGeneration``
         is not sent as a header or a setting."""
         prepared = prepare_create_item_request(
@@ -181,7 +181,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
     """How preparation writes the partition key: a single value, a hierarchical list,
     ``_Undefined`` and ``_Empty``."""
 
-    def test_scalar_pk_renders_as_one_element_array_rust(self):
+    def test_scalar_pk_renders_as_one_element_array(self):
         """A scalar integer partition key becomes ``"[42]"`` in the partition-key header."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -191,7 +191,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
         )
         self.assertEqual(partition_key_header_text(prepared), "[42]")
 
-    def test_hierarchical_pk_renders_in_order_rust(self):
+    def test_hierarchical_pk_renders_in_order(self):
         """A hierarchical partition-key list becomes a JSON array in the order given."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -201,7 +201,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
         )
         self.assertEqual(partition_key_header_text(prepared), '["t1","r1"]')
 
-    def test_undefined_pk_renders_reserved_shape_rust(self):
+    def test_undefined_pk_renders_reserved_shape(self):
         """An ``_Undefined`` partition key becomes the reserved ``"[{}]"`` shape."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -211,7 +211,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
         )
         self.assertEqual(partition_key_header_text(prepared), "[{}]")
 
-    def test_empty_pk_renders_reserved_shape_rust(self):
+    def test_empty_pk_renders_reserved_shape(self):
         """An ``_Empty`` partition key becomes ``"[]"``. ``_Empty`` is the value for
         containers created without a partition key."""
         prepared = prepare_create_item_request(
@@ -230,7 +230,7 @@ class TestContainerRidOptional(unittest.TestCase):
     making up a value.
     """
 
-    def test_unresolved_container_resource_id_omits_internal_option_header_rust(self):
+    def test_unresolved_container_resource_id_omits_internal_option_header(self):
         """With no resource id, the ``x-ms-cosmos-intended-collection-rid`` header is not sent."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -240,7 +240,7 @@ class TestContainerRidOptional(unittest.TestCase):
         )
         self.assertNotIn("x-ms-cosmos-intended-collection-rid", wire_headers(prepared))
 
-    def test_supplied_rid_lands_in_headers_under_constant_key_rust(self):
+    def test_supplied_rid_lands_in_headers_under_constant_key(self):
         """A given resource id is sent as the ``x-ms-cosmos-intended-collection-rid`` header."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -255,7 +255,7 @@ class TestIndexingDirective(unittest.TestCase):
     """``indexing_directive`` is sent as the ``x-ms-indexing-directive`` header only when
     it is given and not zero."""
 
-    def test_indexing_directive_lands_when_supplied_rust(self):
+    def test_indexing_directive_lands_when_supplied(self):
         """``indexing_directive=1`` is sent as ``x-ms-indexing-directive: 1``."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -266,7 +266,7 @@ class TestIndexingDirective(unittest.TestCase):
         )
         self.assertEqual(wire_headers(prepared)["x-ms-indexing-directive"], '1')
 
-    def test_indexing_directive_omitted_when_not_supplied_rust(self):
+    def test_indexing_directive_omitted_when_not_supplied(self):
         """Left at the default (``None``), no ``x-ms-indexing-directive`` header is sent."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -276,7 +276,7 @@ class TestIndexingDirective(unittest.TestCase):
         )
         self.assertNotIn("x-ms-indexing-directive", wire_headers(prepared))
 
-    def test_indexing_directive_default_zero_omitted_rust(self):
+    def test_indexing_directive_default_zero_omitted(self):
         """``indexing_directive=0`` (``IndexingDirective.Default``) sends no header.
 
         "Default" means "use the container's indexing policy", which is the same
@@ -296,7 +296,7 @@ class TestThroughputBucketGate(unittest.TestCase):
     """``throughput_bucket`` is sent as the ``x-ms-cosmos-throughput-bucket`` header,
     except when it is zero."""
 
-    def test_throughput_bucket_zero_omitted_rust(self):
+    def test_throughput_bucket_zero_omitted(self):
         """``throughput_bucket=0`` sends no ``x-ms-cosmos-throughput-bucket`` header."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -307,7 +307,7 @@ class TestThroughputBucketGate(unittest.TestCase):
         )
         self.assertNotIn("x-ms-cosmos-throughput-bucket", wire_headers(prepared))
 
-    def test_throughput_bucket_nonzero_emitted_rust(self):
+    def test_throughput_bucket_nonzero_emitted(self):
         """``throughput_bucket=3`` is sent as ``x-ms-cosmos-throughput-bucket: 3``."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -322,7 +322,7 @@ class TestThroughputBucketGate(unittest.TestCase):
 class TestPreparedRequestImmutability(unittest.TestCase):
     """The returned ``PreparedRequest`` is a frozen dataclass; the caller cannot change it."""
 
-    def test_assigning_to_field_raises_rust(self):
+    def test_assigning_to_field_raises(self):
         """Assigning to any field on the returned ``PreparedRequest`` raises (it is frozen)."""
         prepared = prepare_create_item_request(
             container_link="dbs/db/colls/c",
@@ -337,7 +337,7 @@ class TestPreparedRequestImmutability(unittest.TestCase):
 class TestGeneratedIdConsistency(unittest.TestCase):
     """The prepared request and encoded body agree on the generated id."""
 
-    def test_generated_id_matches_request_body_without_changing_input_rust(self):
+    def test_generated_id_matches_request_body_without_changing_input(self):
         """Check the generated id's format and equality across request fields.
 
         The encoded body contains the id; the caller's dictionary does not.
@@ -361,7 +361,7 @@ class TestGeneratedIdConsistency(unittest.TestCase):
 class TestTriggerIncludeRejection(unittest.TestCase):
     """``create_item`` refuses trigger settings instead of sending them."""
 
-    def test_trigger_inputs_are_rejected_instead_of_serialized_rust(self):
+    def test_trigger_inputs_are_rejected_instead_of_serialized(self):
         """``pre_trigger_include`` and ``post_trigger_include`` raise ``TypeError`` for every value,
         including ``None`` and an empty list."""
         for key in ("pre_trigger_include", "post_trigger_include"):
@@ -381,14 +381,14 @@ class TestFlattenOptionsToHeaders(unittest.TestCase):
     """Tests of how the SDK turns options into request headers, using the
     ``flatten_options_to_headers`` test helper."""
 
-    def test_trigger_list_is_rejected_rust(self):
+    def test_trigger_list_is_rejected(self):
         """Trigger options raise ``TypeError`` instead of becoming headers."""
         with self.assertRaisesRegex(TypeError, "triggers are excluded"):
             flatten_options_to_headers(
                 {"preTriggerInclude": ["t1", "t2"], "postTriggerInclude": ["p1"]}
             )
 
-    def test_initial_headers_are_real_headers_rust(self):
+    def test_initial_headers_are_real_headers(self):
         """Customer headers are actual top-level HTTP headers, never nested options."""
         headers = flatten_options_to_headers(
             {"initialHeaders": {"x-ms-foo": "bar", "x-ms-baz": "qux"}}
@@ -396,7 +396,7 @@ class TestFlattenOptionsToHeaders(unittest.TestCase):
         self.assertEqual(headers, {"x-ms-foo": "bar", "x-ms-baz": "qux"})
         self.assertNotIn("initialHeaders", headers)
 
-    def test_access_condition_becomes_if_match_rust(self):
+    def test_access_condition_becomes_if_match(self):
         """``accessCondition`` IfMatch becomes an ``If-Match`` header; the raw key is dropped."""
         headers = flatten_options_to_headers(
             {"accessCondition": {"type": "IfMatch", "condition": '"abc"'}}
@@ -404,41 +404,41 @@ class TestFlattenOptionsToHeaders(unittest.TestCase):
         self.assertEqual(headers["if-match"], '"abc"')
         self.assertNotIn("accessCondition", headers)
 
-    def test_access_condition_becomes_if_none_match_rust(self):
+    def test_access_condition_becomes_if_none_match(self):
         """``accessCondition`` IfNoneMatch becomes an ``If-None-Match`` header."""
         headers = flatten_options_to_headers(
             {"accessCondition": {"type": "IfNoneMatch", "condition": '"abc"'}}
         )
         self.assertEqual(headers["if-none-match"], '"abc"')
 
-    def test_cache_staleness_truthy_emits_wire_header_rust(self):
+    def test_cache_staleness_truthy_emits_wire_header(self):
         """A truthy ``maxIntegratedCacheStaleness`` becomes ``x-ms-dedicatedgateway-max-age``."""
         headers = flatten_options_to_headers({"maxIntegratedCacheStaleness": 5000})
         self.assertEqual(headers["x-ms-dedicatedgateway-max-age"], "5000")
 
-    def test_cache_staleness_zero_is_noop_rust(self):
+    def test_cache_staleness_zero_is_noop(self):
         """``maxIntegratedCacheStaleness=0`` sends no ``x-ms-dedicatedgateway-max-age`` header."""
         headers = flatten_options_to_headers({"maxIntegratedCacheStaleness": 0})
         self.assertNotIn("x-ms-dedicatedgateway-max-age", headers)
 
-    def test_indexing_directive_zero_omitted_rust(self):
+    def test_indexing_directive_zero_omitted(self):
         """``indexingDirective=0`` (Default) is dropped, so no header is sent."""
         self.assertNotIn("x-ms-indexing-directive", flatten_options_to_headers({"indexingDirective": 0}))
 
-    def test_indexing_directive_nonzero_emitted_rust(self):
+    def test_indexing_directive_nonzero_emitted(self):
         """A non-zero ``indexingDirective`` (Exclude=1 / Include=2) is emitted."""
         self.assertEqual(flatten_options_to_headers({"indexingDirective": 1})["x-ms-indexing-directive"], "1")
         self.assertEqual(flatten_options_to_headers({"indexingDirective": 2})["x-ms-indexing-directive"], "2")
 
-    def test_throughput_bucket_zero_omitted_rust(self):
+    def test_throughput_bucket_zero_omitted(self):
         """``throughputBucket=0`` is dropped, so no header is sent."""
         self.assertNotIn("x-ms-cosmos-throughput-bucket", flatten_options_to_headers({"throughputBucket": 0}))
 
-    def test_throughput_bucket_nonzero_emitted_rust(self):
+    def test_throughput_bucket_nonzero_emitted(self):
         """A real ``throughputBucket`` value is emitted unchanged."""
         self.assertEqual(flatten_options_to_headers({"throughputBucket": 3})["x-ms-cosmos-throughput-bucket"], "3")
 
-    def test_priority_level_becomes_header_rust(self):
+    def test_priority_level_becomes_header(self):
         """``priorityLevel`` is sent as the ``x-ms-cosmos-priority-level`` header."""
         headers = flatten_options_to_headers({"priorityLevel": "High"})
         self.assertEqual(headers["x-ms-cosmos-priority-level"], "High")

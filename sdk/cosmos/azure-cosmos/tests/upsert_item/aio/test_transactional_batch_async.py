@@ -57,7 +57,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
         """Delete container via key-auth."""
         await self.key_database.delete_container(container_id)
 
-    async def test_batch_subpartition_rust(self):
+    async def test_batch_subpartition(self):
         cid = "batch_subpartition" + str(uuid.uuid4())
         container = await self._create_container_for_test(
             cid, PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"))

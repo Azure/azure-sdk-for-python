@@ -16,7 +16,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(AsyncDatabaseCase):
             clients.create_data_client_async(no_response_on_write=True)
         )
 
-    async def test_get_resource_with_dictionary_and_object_async_rust(self):
+    async def test_get_resource_with_dictionary_and_object_async(self):
         created_db = self.database_for_test
 
         # read database with id

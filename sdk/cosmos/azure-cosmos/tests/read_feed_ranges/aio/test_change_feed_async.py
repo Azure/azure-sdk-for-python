@@ -34,7 +34,7 @@ async def setup():
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup")
 class TestChangeFeedAsync:
-    async def test_get_feed_ranges_rust(self, setup):
+    async def test_get_feed_ranges(self, setup):
         """A container on a single physical partition reports exactly one feed range.
 
         Feed ranges are how a caller splits a change feed or a query across

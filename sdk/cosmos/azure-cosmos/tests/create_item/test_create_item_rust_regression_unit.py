@@ -33,7 +33,7 @@ def rust_create(point_create):
 
 
 @pytest.mark.parametrize("legacy_cache_populated", [False, True])
-def test_create_ignores_saved_container_settings_rust(rust_create, legacy_cache_populated):
+def test_create_ignores_saved_container_settings(rust_create, legacy_cache_populated):
     """The create identifies the container only by its link.
 
     A container id or partition key path saved earlier isn't used, so out-of-date
@@ -55,7 +55,7 @@ def test_create_ignores_saved_container_settings_rust(rust_create, legacy_cache_
 
 
 @pytest.mark.parametrize("excluded", [[], ["West US"], ["West US", "East US"]])
-def test_excluded_regions_reach_rust_create_rust(rust_create, excluded):
+def test_excluded_regions_reach_rust_create(rust_create, excluded):
     """Excluded regions given to create_item reach azure.cosmos._rust in a single call."""
     supplied = list(excluded)
     created = rust_create.call({"id": "item", "pk": "A"}, excluded_locations=supplied)
@@ -71,7 +71,7 @@ def test_excluded_regions_reach_rust_create_rust(rust_create, excluded):
     (0.25, 0.75, 0, True, [("metadata", 0.75)]),
     (0.25, 0.5, 0.5, True, [("metadata", 0.75), ("write", 0.25)]),
 ])
-def test_startup_lookup_and_create_share_time_limit_rust(
+def test_startup_lookup_and_create_share_time_limit(
     rust_create, init_delay, metadata_delay, write_delay, expires, events
 ):
     """Client start-up, the container lookup and the create share one timeout.

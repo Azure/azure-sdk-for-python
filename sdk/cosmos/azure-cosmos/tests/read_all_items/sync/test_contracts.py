@@ -50,7 +50,7 @@ class _OwnedReadAllTests(unittest.TestCase):
 @pytest.mark.cosmosAADQuery
 class TestQueryResponseHeaders(_OwnedReadAllTests):
 
-    def test_read_all_items_response_headers_rust(self):
+    def test_read_all_items_response_headers(self):
         """read_all_items pagers expose the same headers contract as queries."""
         container_id = "test_headers_readall_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(
@@ -80,7 +80,7 @@ class TestQueryResponseHeaders(_OwnedReadAllTests):
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(_OwnedReadAllTests):
     no_response_on_write = True
 
-    def test_query_iterable_functionality_rust(self):
+    def test_query_iterable_functionality(self):
         collection = self._create_container_for_test(
             "query-iterable-container", partition_key=PartitionKey("/pk")
         )

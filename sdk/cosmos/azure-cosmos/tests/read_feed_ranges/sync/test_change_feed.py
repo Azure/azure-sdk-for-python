@@ -33,7 +33,7 @@ def setup():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    def test_get_feed_ranges_rust(self, setup):
+    def test_get_feed_ranges(self, setup):
         """A container on a single physical partition reports exactly one feed range.
 
         Feed ranges are how a caller splits a change feed or a query across

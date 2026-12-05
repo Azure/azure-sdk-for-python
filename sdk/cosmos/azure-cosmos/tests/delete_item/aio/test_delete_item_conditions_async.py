@@ -34,7 +34,7 @@ async def container():
 
 
 @pytest.mark.asyncio
-async def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed_async_rust(container):
+async def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed_async(container):
     """Async delete with an outdated etag and IfNotModified fails with 412 and keeps the item.
 
     The item is changed after its etag is captured, so the service rejects the optimistic-concurrency
@@ -54,7 +54,7 @@ async def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed
 
 
 @pytest.mark.asyncio
-async def test_delete_keeps_feed_options_condition_when_request_options_are_also_given_async_rust(container):
+async def test_delete_keeps_feed_options_condition_when_request_options_are_also_given_async(container):
     """A condition in feed_options still applies when request_options is also given.
 
     The item changes after its etag is read, so both deletes fail with 412 and the item stays.
@@ -77,7 +77,7 @@ async def test_delete_keeps_feed_options_condition_when_request_options_are_also
 
 
 @pytest.mark.asyncio
-async def test_delete_with_current_etag_if_not_modified_succeeds_without_warning_async_rust(container):
+async def test_delete_with_current_etag_if_not_modified_succeeds_without_warning_async(container):
     """Async delete with the current etag and IfNotModified removes the item and emits no DeprecationWarning.
 
     On delete, etag and match_condition are the meaningful concurrency primitive, not deprecated inputs.
@@ -104,7 +104,7 @@ async def test_delete_with_current_etag_if_not_modified_succeeds_without_warning
 
 
 @pytest.mark.asyncio
-async def test_delete_with_etag_but_no_match_condition_raises_value_error_before_io_async_rust(container):
+async def test_delete_with_etag_but_no_match_condition_raises_value_error_before_io_async(container):
     """Async delete with etag but no match_condition raises ValueError locally and leaves the item.
 
     The SDK refuses to guess the caller's intent, so no request reaches the Rust binding.

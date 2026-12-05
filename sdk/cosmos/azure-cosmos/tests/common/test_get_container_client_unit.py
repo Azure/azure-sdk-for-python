@@ -48,7 +48,7 @@ def database_and_proxy_type(request):
 
 @pytest.mark.parametrize("mapping_type", [dict, UserDict])
 @pytest.mark.parametrize("container_id", ["orders", 123, 0, False, 1.5, "00123"])
-def test_properties_id_is_converted_to_string_rust(database_and_proxy_type, mapping_type, container_id):
+def test_properties_id_is_converted_to_string(database_and_proxy_type, mapping_type, container_id):
     """When the container is given as properties, the client is named by the string
     form of its id, and the caller's properties are not changed.
 
@@ -73,7 +73,7 @@ def test_properties_id_is_converted_to_string_rust(database_and_proxy_type, mapp
 
 
 @pytest.mark.parametrize("name", ["Orders", "00123", "does-not-exist"])
-def test_string_name_is_preserved_without_checking_existence_rust(database_and_proxy_type, name):
+def test_string_name_is_preserved_without_checking_existence(database_and_proxy_type, name):
     """A container name is used exactly as given, including letter case and leading
     zeros, and the call does not check that the container exists. On the async
     client, the method is not async and its result does not need to be awaited.
@@ -90,7 +90,7 @@ def test_string_name_is_preserved_without_checking_existence_rust(database_and_p
     assert not inspect.iscoroutinefunction(database.get_container_client)
 
 
-def test_existing_proxy_creates_new_proxy_under_current_database_rust(database_and_proxy_type):
+def test_existing_proxy_creates_new_proxy_under_current_database(database_and_proxy_type):
     """A container client from another database gives a new client with the same name
     under this database. The original client still points to its own database,
     connection and context.
@@ -116,7 +116,7 @@ def test_existing_proxy_creates_new_proxy_under_current_database_rust(database_a
 
 
 @pytest.mark.parametrize("mapping_type", [dict, UserDict])
-def test_missing_id_still_raises_key_error_rust(database_and_proxy_type, mapping_type):
+def test_missing_id_still_raises_key_error(database_and_proxy_type, mapping_type):
     """Properties without an id raise KeyError, for both a plain dictionary and a
     dictionary-like mapping. Earlier SDK versions raised KeyError too.
     """
@@ -133,7 +133,7 @@ def test_missing_id_still_raises_key_error_rust(database_and_proxy_type, mapping
     ({"id": None}, "has 'id': None"),
     (UserDict(id=None), "has 'id': None"),
 ])
-def test_empty_or_none_id_raises_value_error_rust(database_and_proxy_type, container, message):
+def test_empty_or_none_id_raises_value_error(database_and_proxy_type, container, message):
     """An empty name, or properties whose id is None, raise ValueError at once.
     The mistake is reported here, not later as a 404 or a confusing error on the
     first request.
@@ -144,7 +144,7 @@ def test_empty_or_none_id_raises_value_error_rust(database_and_proxy_type, conta
         database.get_container_client(container)
 
 
-def test_id_conversion_errors_propagate_rust(database_and_proxy_type):
+def test_id_conversion_errors_propagate(database_and_proxy_type):
     """An error raised while turning the id into a string reaches the caller unchanged.
     """
     database, _ = database_and_proxy_type
@@ -169,7 +169,7 @@ def test_id_conversion_errors_propagate_rust(database_and_proxy_type):
     (("orders",), {"response_hook": None}),
     (("orders",), {"session_token": None}),
 ])
-def test_invalid_arguments_fail_without_io_rust(database_and_proxy_type, args, kwargs):
+def test_invalid_arguments_fail_without_io(database_and_proxy_type, args, kwargs):
     """Calls that do not match the method's parameters raise TypeError. These include a
     missing container, an extra positional value, the container given twice, and
     request options such as timeout, initial_headers, response_hook and
@@ -181,7 +181,7 @@ def test_invalid_arguments_fail_without_io_rust(database_and_proxy_type, args, k
         database.get_container_client(*args, **kwargs)
 
 
-def test_annotation_accepts_general_properties_mappings_rust(database_and_proxy_type):
+def test_annotation_accepts_general_properties_mappings(database_and_proxy_type):
     """The container parameter's type allows any mapping of properties, not only a
     plain dict.
     """
@@ -209,7 +209,7 @@ class _IdChangesAfterTwoReads(Mapping):
         return 1
 
 
-def test_properties_id_is_read_once_rust(database_and_proxy_type):
+def test_properties_id_is_read_once(database_and_proxy_type):
     """The id is read once, so the id that is checked is the id that is used.
 
     Reading it again could give a different value, so a client checked as
@@ -223,7 +223,7 @@ def test_properties_id_is_read_once_rust(database_and_proxy_type):
 
 
 @pytest.mark.parametrize("container", [{"id": None}, UserDict(id=None)])
-def test_delete_container_rejects_none_id_rust(database_and_proxy_type, container):
+def test_delete_container_rejects_none_id(database_and_proxy_type, container):
     """Deleting a container given as properties whose id is None raises ValueError and
     sends nothing, instead of deleting a container named "None".
     """

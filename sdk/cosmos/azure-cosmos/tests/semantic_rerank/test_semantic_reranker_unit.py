@@ -56,7 +56,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             enable_diagnostics_logging=False,
         )
 
-    def test_sync_inference_timeout_raises_408_rust(self):
+    def test_sync_inference_timeout_raises_408(self):
         """Test that sync inference service converts ServiceRequestError to 408."""
         settings = self._create_settings()
         service = _SyncInferenceService(settings)
@@ -73,7 +73,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             self.assertEqual(ctx.exception.status_code, 408)
             self.assertIn("Inference Service Request Timeout", str(ctx.exception))
 
-    def test_async_inference_timeout_raises_408_rust(self):
+    def test_async_inference_timeout_raises_408(self):
         """Test that async inference service converts ServiceRequestError to 408."""
         async def run_test():
             settings = self._create_settings()
@@ -93,21 +93,21 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
         asyncio.run(run_test())
 
-    def test_sync_inference_timeout_value_from_connection_policy_rust(self):
+    def test_sync_inference_timeout_value_from_connection_policy(self):
         """Test that sync inference service reads timeout from client settings."""
         settings = self._create_settings(inference_request_timeout=10)
         service = _SyncInferenceService(settings)
 
         self.assertEqual(service._inference_request_timeout, 10)
 
-    def test_async_inference_timeout_value_from_connection_policy_rust(self):
+    def test_async_inference_timeout_value_from_connection_policy(self):
         """Test that async inference service reads timeout from client settings."""
         settings = self._create_settings(inference_request_timeout=15)
         service = _AsyncInferenceService(settings)
 
         self.assertEqual(service._inference_request_timeout, 15)
 
-    def test_sync_inference_passes_timeout_to_pipeline_rust(self):
+    def test_sync_inference_passes_timeout_to_pipeline(self):
         """Test that sync inference service passes timeout kwargs to pipeline.run()."""
         settings = self._create_settings(inference_request_timeout=7)
         service = _SyncInferenceService(settings)
@@ -130,7 +130,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             self.assertEqual(call_kwargs["connection_timeout"], 7)
             self.assertEqual(call_kwargs["read_timeout"], 7)
 
-    def test_async_inference_passes_timeout_to_pipeline_rust(self):
+    def test_async_inference_passes_timeout_to_pipeline(self):
         """Test that async inference service passes timeout kwargs to pipeline.run()."""
         async def run_test():
             settings = self._create_settings(inference_request_timeout=12)
@@ -156,7 +156,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
         asyncio.run(run_test())
 
-    def test_sync_inference_uses_shared_response_decoder_rust(self):
+    def test_sync_inference_uses_shared_response_decoder(self):
         """Checks the sync inference service decodes response bytes
         through the shared decode helper, not an inline decode call."""
         settings = self._create_settings()
@@ -181,7 +181,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             )
             mock_decode.assert_called_once_with(raw_response_data, 200, "inference_request")
 
-    def test_async_inference_uses_shared_response_decoder_rust(self):
+    def test_async_inference_uses_shared_response_decoder(self):
         """Async version of the wiring check above."""
         async def run_test():
             settings = self._create_settings()
@@ -208,7 +208,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
         asyncio.run(run_test())
 
-    def test_sync_inference_2xx_with_invalid_utf8_raises_decode_error_rust(self):
+    def test_sync_inference_2xx_with_invalid_utf8_raises_decode_error(self):
         """A 200 inference response with invalid bytes should come
         out as DecodeError, keeping the real status and original cause."""
         settings = self._create_settings()
@@ -233,7 +233,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertEqual(ctx.exception.response.status_code, 200)
         self.assertIsInstance(ctx.exception.__cause__, UnicodeDecodeError)
 
-    def test_async_inference_2xx_with_invalid_utf8_raises_decode_error_rust(self):
+    def test_async_inference_2xx_with_invalid_utf8_raises_decode_error(self):
         """Async version of the 2xx invalid-bytes check above."""
         async def run_test():
             settings = self._create_settings()
@@ -265,7 +265,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
     # path. Without these, a regression that only breaks one path
     # would not be caught.
 
-    def test_sync_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
+    def test_sync_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed(self):
         """With REPLACE set, a 200 response containing invalid UTF-8
         in a string value should parse successfully and not raise."""
         settings = self._create_settings()
@@ -304,7 +304,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertNotIsInstance(result, str)
         _ = json.dumps(result)
 
-    def test_async_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
+    def test_async_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed(self):
         """Async version of the REPLACE check above."""
         async def run_test():
             settings = self._create_settings()
@@ -340,7 +340,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
         asyncio.run(run_test())
 
-    def test_sync_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
+    def test_sync_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed(self):
         """With IGNORE set, the bad byte is dropped and the response
         still parses cleanly."""
         settings = self._create_settings()
@@ -375,7 +375,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertNotIn("\ufffd", result["Scores"][0]["label"])
         self.assertIn("caf", result["Scores"][0]["label"])
 
-    def test_async_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
+    def test_async_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed(self):
         """Async equivalent of the sync IGNORE test above: with IGNORE set, the
         bad byte is dropped from the async inference response and parsing succeeds."""
         async def run_test():
@@ -408,7 +408,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
         asyncio.run(run_test())
 
-    def test_sync_inference_response_timeout_raises_408_rust(self):
+    def test_sync_inference_response_timeout_raises_408(self):
         """Test that sync inference service converts ServiceResponseError to 408."""
         settings = self._create_settings()
         service = _SyncInferenceService(settings)
@@ -425,7 +425,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             self.assertEqual(ctx.exception.status_code, 408)
             self.assertIn("Inference Service Request Timeout", str(ctx.exception))
 
-    def test_async_inference_response_timeout_raises_408_rust(self):
+    def test_async_inference_response_timeout_raises_408(self):
         """Test that async inference service converts ServiceResponseError to 408."""
         async def run_test():
             settings = self._create_settings()
@@ -445,18 +445,18 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
         asyncio.run(run_test())
 
-    def test_connection_policy_default_inference_timeout_rust(self):
+    def test_connection_policy_default_inference_timeout(self):
         """Test that ConnectionPolicy defaults InferenceRequestTimeout to 5 seconds."""
         policy = ConnectionPolicy()
         self.assertEqual(policy.InferenceRequestTimeout, 5)
 
-    def test_connection_policy_custom_inference_timeout_rust(self):
+    def test_connection_policy_custom_inference_timeout(self):
         """Test that ConnectionPolicy InferenceRequestTimeout can be set."""
         policy = ConnectionPolicy()
         policy.InferenceRequestTimeout = 30
         self.assertEqual(policy.InferenceRequestTimeout, 30)
 
-    def test_sync_lazy_init_raises_error_without_env_var_rust(self):
+    def test_sync_lazy_init_raises_error_without_env_var(self):
         """Test that _InferenceService raises ValueError when env var is missing.
         With lazy init, this error is deferred from client construction to first use."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -465,7 +465,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             _SyncInferenceService(settings)
         self.assertIn(_INFERENCE_ENDPOINT_ENV_VAR, str(ctx.exception))
 
-    def test_async_lazy_init_raises_error_without_env_var_rust(self):
+    def test_async_lazy_init_raises_error_without_env_var(self):
         """Test that async _InferenceService raises ValueError when env var is missing.
         With lazy init, this error is deferred from client construction to first use."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -474,13 +474,13 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             _AsyncInferenceService(settings)
         self.assertIn(_INFERENCE_ENDPOINT_ENV_VAR, str(ctx.exception))
 
-    def test_sync_inference_service_created_with_env_var_rust(self):
+    def test_sync_inference_service_created_with_env_var(self):
         """Test that sync _InferenceService can be created when env var is set."""
         settings = self._create_settings()
         service = _SyncInferenceService(settings)
         self.assertIsNotNone(service)
 
-    def test_async_inference_service_created_with_env_var_rust(self):
+    def test_async_inference_service_created_with_env_var(self):
         """Test that async _InferenceService can be created when env var is set."""
         settings = self._create_settings()
         service = _AsyncInferenceService(settings)
@@ -488,7 +488,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
     # ── InferenceClient.get_service() direct call tests ──
 
-    def test_sync_get_inference_service_returns_service_with_aad_and_env_var_rust(self):
+    def test_sync_get_inference_service_returns_service_with_aad_and_env_var(self):
         """Test that InferenceClient.get_service() returns an _InferenceService when AAD
         credentials are present and the env var is set."""
         settings = self._create_settings()
@@ -497,7 +497,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         result = client.get_service()
         self.assertIsNotNone(result)
 
-    def test_async_get_inference_service_returns_service_with_aad_and_env_var_rust(self):
+    def test_async_get_inference_service_returns_service_with_aad_and_env_var(self):
         """Test that async InferenceClient.get_service() returns an _InferenceService when AAD
         credentials are present and the env var is set."""
         settings = self._create_settings()
@@ -506,7 +506,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         result = client.get_service()
         self.assertIsNotNone(result)
 
-    def test_sync_get_inference_service_raises_error_without_env_var_rust(self):
+    def test_sync_get_inference_service_raises_error_without_env_var(self):
         """Test that InferenceClient.get_service() wraps ValueError into CosmosHttpResponseError
         when the env var is missing."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -518,7 +518,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("Failed to initialize inference service", str(ctx.exception))
 
-    def test_async_get_inference_service_raises_error_without_env_var_rust(self):
+    def test_async_get_inference_service_raises_error_without_env_var(self):
         """Test that async InferenceClient.get_service() wraps ValueError into CosmosHttpResponseError
         when the env var is missing."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -530,7 +530,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("Failed to initialize inference service", str(ctx.exception))
 
-    def test_sync_get_inference_service_returns_none_without_aad_rust(self):
+    def test_sync_get_inference_service_returns_none_without_aad(self):
         """Test that InferenceClient.get_service() returns None when no AAD credentials
         are present (master key auth)."""
         settings = replace(self._create_settings(), aad_credentials=None)
@@ -539,7 +539,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         result = client.get_service()
         self.assertIsNone(result)
 
-    def test_async_get_inference_service_returns_none_without_aad_rust(self):
+    def test_async_get_inference_service_returns_none_without_aad(self):
         """Test that async InferenceClient.get_service() returns None when no AAD credentials
         are present (master key auth)."""
         settings = replace(self._create_settings(), aad_credentials=None)
@@ -548,7 +548,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         result = client.get_service()
         self.assertIsNone(result)
 
-    def test_sync_get_inference_service_caches_instance_rust(self):
+    def test_sync_get_inference_service_caches_instance(self):
         """Test that InferenceClient.get_service() returns the same cached instance on
         repeated calls."""
         settings = self._create_settings()
@@ -559,7 +559,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNotNone(first)
         self.assertIs(first, second)
 
-    def test_async_get_inference_service_caches_instance_rust(self):
+    def test_async_get_inference_service_caches_instance(self):
         """Test that async InferenceClient.get_service() returns the same cached instance on
         repeated calls."""
         settings = self._create_settings()

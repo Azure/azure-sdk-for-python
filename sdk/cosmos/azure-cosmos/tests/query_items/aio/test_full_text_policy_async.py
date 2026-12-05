@@ -68,7 +68,7 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.skip(reason="environment-gap: the test environment does not "
                              "support multilingual full-text search; pt-BR and pt-PT items tie under "
                              "TOP 1 ORDER BY RANK.")
-    async def test_default_language_fallback_async_rust(self):
+    async def test_default_language_fallback_async(self):
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [
@@ -113,7 +113,7 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
 
     @pytest.mark.skip(reason="environment-gap: the test environment does not "
                              "support multilingual full-text search.")
-    async def test_multi_path_multi_language_policy_async_rust(self):
+    async def test_multi_path_multi_language_policy_async(self):
         # Create a container with a different language in each path
         full_text_paths_multi = []
         for lang_code in self.supported_languages.values():

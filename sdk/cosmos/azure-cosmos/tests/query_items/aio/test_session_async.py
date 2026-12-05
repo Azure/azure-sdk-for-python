@@ -12,7 +12,7 @@ from config.clients import create_data_client_async, create_setup_client_async
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
-async def test_session_token_with_space_in_container_name_async_rust():
+async def test_session_token_with_space_in_container_name_async():
     async with create_setup_client_async() as setup, create_data_client_async() as client:
         db = await setup.create_database("query_items_session_async_" + uuid.uuid4().hex)
         try:

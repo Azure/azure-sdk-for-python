@@ -6,7 +6,7 @@ The client uses Rust with ``no_response_on_write=True`` like the original client
 owns a uniquely named database. The multi-partition container mirrors the shared
 ``TEST_MULTI_PARTITION_CONTAINER_ID`` container (``/pk``, 30000 RU/s).
 
-The shared ``test_partitioned_collection_document_crud_and_query_rust`` scenario
+The shared ``test_partitioned_collection_document_crud_and_query`` scenario
 is retained in ``tests/query_items/sync/test_crud_response_payload_on_write_disabled.py``.
 """
 
@@ -67,7 +67,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         except exceptions.CosmosResourceNotFoundError:
             pass
 
-    def test_document_upsert_rust(self):
+    def test_document_upsert(self):
         # create database
         created_db = self.key_databaseForTest
 
@@ -182,7 +182,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             before_create_documents_count,
             'number of documents should remain same')
 
-    def test_delete_all_items_by_partition_key_rust(self):
+    def test_delete_all_items_by_partition_key(self):
         key_db = self.key_databaseForTest
         data_db = self.databaseForTest
 
@@ -233,7 +233,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         key_db.delete_container(created_collection.id)
 
-    def test_priority_level_rust(self):
+    def test_priority_level(self):
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

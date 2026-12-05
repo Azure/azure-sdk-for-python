@@ -53,7 +53,7 @@ async def _delete(database_id, name, **options):
 
 
 @pytest.mark.cosmosLong
-async def test_delete_container_with_stale_etag_raises_precondition_failed_async_rust(
+async def test_delete_container_with_stale_etag_raises_precondition_failed_async(
     owned_database,
 ):
     # Rejected conditional deletion preserves the container.
@@ -78,7 +78,7 @@ async def test_delete_container_with_stale_etag_raises_precondition_failed_async
     reason="driver-gap: after the service rejects a container delete with 412, later item reads "
     "on the same client fail with 503 even though the item still exists. Re-enable once this is fixed."
 )
-async def test_item_read_after_rejected_container_delete_preserves_session_async_rust(
+async def test_item_read_after_rejected_container_delete_preserves_session_async(
     owned_database,
 ):
     """A rejected container deletion must not break later reads of an existing item."""
@@ -122,7 +122,7 @@ async def test_item_read_after_rejected_container_delete_preserves_session_async
     {"match_condition": MatchConditions.IfMissing},
     {"etag": '"other-version"', "match_condition": MatchConditions.IfModified},
 ], ids=["IfMissing", "IfModified"])
-async def test_delete_container_with_if_none_match_condition_is_rejected_async_rust(owned_database, options):
+async def test_delete_container_with_if_none_match_condition_is_rejected_async(owned_database, options):
     """A delete with ``IfMissing`` or ``IfModified`` raises ``TypeError`` before sending, and the container is kept."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))

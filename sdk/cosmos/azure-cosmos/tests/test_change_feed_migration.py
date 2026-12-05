@@ -39,7 +39,7 @@ def _physical_ranges(client, container):
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("conflicting_scope", [False, True], ids=["matching-scope", "conflicting-scope"])
-def test_change_feed_custom_header_precedence_rust(asynchronous, conflicting_scope):
+def test_change_feed_custom_header_precedence(asynchronous, conflicting_scope):
     """Adapt the original empty/checkpoint/write/resume scenario with header conflicts."""
     database_id = unique_database_id("ChangeFeedHeaders")
     headers = {
@@ -109,7 +109,7 @@ def test_change_feed_custom_header_precedence_rust(asynchronous, conflicting_sco
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("partition_count", [1, 2], ids=["single-range", "multiple-ranges"])
-def test_change_feed_continuation_sample_rust(asynchronous, partition_count, monkeypatch):
+def test_change_feed_continuation_sample(asynchronous, partition_count, monkeypatch):
     """Run the shipped sample's create/checkpoint/resume scenario on Rust."""
     database_id = unique_database_id("ChangeFeedSample")
     sample = load_change_feed_sample(asynchronous, monkeypatch)
@@ -189,7 +189,7 @@ def test_change_feed_continuation_sample_rust(asynchronous, partition_count, mon
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("partition_count", [1, 2], ids=["single-range", "multiple-ranges"])
-def test_change_feed_partition_range_id_rust(asynchronous, partition_count):
+def test_change_feed_partition_range_id(asynchronous, partition_count):
     """Copy the range-ID scenario from TestChangeFeed.test_query_change_feed_with_different_filter."""
     database_id = unique_database_id("ChangeFeedRangeId")
     with create_setup_client() as setup:
@@ -299,7 +299,7 @@ def test_change_feed_partition_range_id_rust(asynchronous, partition_count):
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("hierarchical", [False, True], ids=["single-key", "complete-hpk"])
-def test_change_feed_point_range_matches_partition_key_rust(asynchronous, hierarchical):
+def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchical):
     """Preserve query/change-feed point scope and resume without mutating the range."""
     database_id = unique_database_id("ChangeFeedPointRange")
     expected = {"old0", "old1", "old2"}
@@ -377,7 +377,7 @@ def test_change_feed_point_range_matches_partition_key_rust(asynchronous, hierar
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("hierarchical", [False, True], ids=["single-key", "complete-hpk"])
-def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchronous, hierarchical):
+def test_legacy_checkpoints_rejected_and_native_resume_preserved(asynchronous, hierarchical):
     database_id = unique_database_id("ChangeFeedMigration")
     key = ["tenant", "customer"] if hierarchical else "customer"
     definition = (

@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.m
 
 # Incorrect-key authentication during lazy listing initialization.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_incorrect_key_preserves_401_during_listing_rust(monkeypatch, record_property, asynchronous):
+async def test_incorrect_key_preserves_401_during_listing(monkeypatch, record_property, asynchronous):
     """An invalid key is locally well formed; record where real authentication fails."""
     endpoint = TestSettings.host
     assert urlsplit(endpoint).hostname in ("localhost", "127.0.0.1", "::1")
@@ -74,7 +74,7 @@ async def test_incorrect_key_preserves_401_during_listing_rust(monkeypatch, reco
 
 # A driver-injected listing 401 after successful account initialization.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_listing_response_preserves_401_after_initialization_rust(monkeypatch, record_property, asynchronous):
+async def test_listing_response_preserves_401_after_initialization(monkeypatch, record_property, asynchronous):
     endpoint = TestSettings.host
     assert urlsplit(endpoint).hostname in ("localhost", "127.0.0.1", "::1")
     rule_id = "listing-401-" + uuid.uuid4().hex

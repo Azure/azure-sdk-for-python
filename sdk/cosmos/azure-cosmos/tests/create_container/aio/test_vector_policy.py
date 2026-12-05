@@ -14,7 +14,7 @@ from create_container._setup import AsyncCreationCase
 @pytest.mark.cosmosSearchQuery
 class TestVectorPolicyAsync(AsyncCreationCase):
 
-    async def test_create_valid_vector_embedding_policy_async_rust(self):
+    async def test_create_valid_vector_embedding_policy_async(self):
         """Each supported vector data type is accepted and stored."""
         data_types = ["float32", "float16", "int8", "uint8"]
         for data_type in data_types:
@@ -45,7 +45,7 @@ class TestVectorPolicyAsync(AsyncCreationCase):
             finally:
                 await self.test_db.delete_container(container_id)
 
-    async def test_create_vector_embedding_container_async_rust(self):
+    async def test_create_vector_embedding_container_async(self):
         """Vector embeddings and flat, quantizedFlat and diskANN indexes are stored as sent."""
         indexing_policy = {
             "vectorIndexes": [
@@ -105,7 +105,7 @@ class TestVectorPolicyAsync(AsyncCreationCase):
         finally:
             await self.test_db.delete_container(container_id)
 
-    async def test_fail_create_vector_indexing_policy_async_rust(self):
+    async def test_fail_create_vector_indexing_policy_async(self):
         """Invalid vector indexes are rejected with a 400 error and a clear message."""
         vector_embedding_policy = {
             "vectorEmbeddings": [
@@ -245,7 +245,7 @@ class TestVectorPolicyAsync(AsyncCreationCase):
                 in e.http_error_message
             )
 
-    async def test_fail_create_vector_embedding_policy_async_rust(self):
+    async def test_fail_create_vector_embedding_policy_async(self):
         """A bad data type, too many or negative dimensions, or an unknown distance function
         is rejected with a 400 error.
         """

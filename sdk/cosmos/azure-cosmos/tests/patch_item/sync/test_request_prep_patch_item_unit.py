@@ -40,14 +40,14 @@ _SET_OP = {"op": "set", "path": "/status", "value": "shipped"}
 # ---------------------------------------------------------------------------
 
 
-def test_payload_wraps_operations_under_operations_key_rust():
+def test_payload_wraps_operations_under_operations_key():
     """The payload is exactly ``{"operations": [...]}`` -- the shape the
     driver reads back as its patch instructions."""
     payload = build_patch_operations_payload([_SET_OP])
     assert payload == {"operations": [{"op": "set", "path": "/status", "value": "shipped"}]}
 
 
-def test_incr_op_code_uses_canonical_service_spelling_rust():
+def test_incr_op_code_uses_canonical_service_spelling():
     """Both increment spellings produce the same canonical payload dictionary.
 
     This checks Python preparation, not serialization or service acceptance.
@@ -57,7 +57,7 @@ def test_incr_op_code_uses_canonical_service_spelling_rust():
     assert build_patch_operations_payload([{"op": "increment", "path": "/n", "value": 1}]) == payload
 
 
-def test_other_op_codes_pass_through_unchanged_rust():
+def test_other_op_codes_pass_through_unchanged():
     """add / set / replace / remove / move are spelled identically on both
     sides and must not be rewritten."""
     ops = [
@@ -72,7 +72,7 @@ def test_other_op_codes_pass_through_unchanged_rust():
 
 
 @pytest.mark.parametrize("operation", ["incr", "increment"])
-def test_input_operations_are_not_mutated_rust(operation):
+def test_input_operations_are_not_mutated(operation):
     """Canonicalization must not rewrite the caller's operation dictionary."""
     original = [{"op": operation, "path": "/n", "value": 1}]
     snapshot = json.loads(json.dumps(original))
@@ -81,14 +81,14 @@ def test_input_operations_are_not_mutated_rust(operation):
     assert payload["operations"][0]["op"] == "incr"
 
 
-def test_payload_omits_an_unspecified_condition_rust():
+def test_payload_omits_an_unspecified_condition():
     """Unfiltered patches preserve their original operations-only body."""
     payload = build_patch_operations_payload([_SET_OP])
     assert "condition" not in payload
     assert set(payload.keys()) == {"operations"}
 
 
-def test_payload_carries_the_filter_condition_rust():
+def test_payload_carries_the_filter_condition():
     assert build_patch_operations_payload([_SET_OP], filter_predicate="FROM c WHERE c.n = 1") == {
         "operations": [_SET_OP], "condition": "FROM c WHERE c.n = 1",
     }
@@ -99,7 +99,7 @@ def test_payload_carries_the_filter_condition_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_baseline_is_operations_body_with_item_id_rust():
+def test_baseline_is_operations_body_with_item_id():
     """A patch carries the operations payload (serialised to JSON bytes) and
     the id of the item to patch on ``item_id``. The op tag is
     ``OP_PATCH_ITEM``."""
@@ -130,7 +130,7 @@ def test_baseline_is_operations_body_with_item_id_rust():
     assert wire_headers(prepared)["x-ms-cosmos-intended-collection-rid"] == "RID=="
 
 
-def test_body_round_trips_to_patch_instructions_shape_rust():
+def test_body_round_trips_to_patch_instructions_shape():
     """The serialised bytes parse back to ``{"operations": [...]}``."""
     prepared = prepare_patch_item_request(
         container_link="dbs/d/colls/c",
@@ -150,7 +150,7 @@ def test_body_round_trips_to_patch_instructions_shape_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_patch_preparation_accepts_if_match_rust():
+def test_patch_preparation_accepts_if_match():
     """The argument-normalising step turns ``etag`` plus ``IfNotModified`` into an access condition.
 
     This is the step ahead of request prep: it must both accept the guard as
@@ -175,7 +175,7 @@ def test_patch_preparation_accepts_if_match_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_initial_headers_are_flattened_into_outer_headers_rust():
+def test_initial_headers_are_flattened_into_outer_headers():
     """``initial_headers={'x-trace-id': 'abc'}`` is kept as a nested
     ``initialHeaders`` dict so the binding forwards each entry verbatim."""
     prepared = prepare_patch_item_request(
@@ -190,7 +190,7 @@ def test_initial_headers_are_flattened_into_outer_headers_rust():
     assert wire_headers(prepared)["x-trace-id"] == "abc-123"
 
 
-def test_priority_bucket_no_response_land_as_option_keys_rust():
+def test_priority_bucket_no_response_land_as_option_keys():
     """The option set reaches the headers map under the internal option-key
     names. ``no_response`` is kept on patch (a patch returns the patched
     item, unlike delete / read)."""
@@ -211,7 +211,7 @@ def test_priority_bucket_no_response_land_as_option_keys_rust():
     assert settings_options(prepared)["responsePayloadOnWriteDisabled"] is True
 
 
-def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
+def test_timeout_kwarg_is_forwarded_under_sentinel_header():
     """``timeout=30`` is forwarded as an operation option so
     the binding can turn it into the driver's own timeout setting -- the
     same mechanism as every other migrated operation."""
@@ -226,7 +226,7 @@ def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
     assert settings_options(prepared)["timeout_seconds"] == 30
 
 
-def test_patch_preparation_preserves_caller_kwargs_rust():
+def test_patch_preparation_preserves_caller_kwargs():
     kwargs = {"priority": "High"}
     prepare_patch_item_request(
         container_link="dbs/d/colls/c",
@@ -244,7 +244,7 @@ def test_patch_preparation_preserves_caller_kwargs_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_etag_without_match_condition_raises_up_front_rust():
+def test_etag_without_match_condition_raises_up_front():
     """``etag`` without ``match_condition`` is an application bug; the options
     build refuses to guess and raises before any network round trip -- the
     same gate delete / read / upsert enforce, firing on the caller's own
@@ -256,7 +256,7 @@ def test_etag_without_match_condition_raises_up_front_rust():
         )
 
 
-def test_merge_explicit_kwargs_omits_none_and_keeps_no_response_rust():
+def test_merge_explicit_kwargs_omits_none_and_keeps_no_response():
     """Only the explicit keyword arguments that aren't None land in the
     kwargs dict. Patch keeps ``no_response`` (it's a write that returns a
     body) and has no ``initial_headers`` parameter (that rides in

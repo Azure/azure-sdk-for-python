@@ -70,7 +70,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         except exceptions.CosmosResourceNotFoundError:
             pass
 
-    async def test_partitioned_collection_document_crud_and_query_async_rust(self):
+    async def test_partitioned_collection_document_crud_and_query_async(self):
         owned = await self.key_database_for_test.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
         created_collection = self.database_for_test.get_container_client(owned.id)
 
@@ -161,7 +161,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert len(document_list) == 1
         await self.key_database_for_test.delete_container(created_collection.id)
 
-    async def test_document_crud_async_rust(self):
+    async def test_document_crud_async(self):
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -341,7 +341,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                                                      replaced_document['id'],
                                                      replaced_document['id'])
 
-    async def test_geospatial_index_async_rust(self):
+    async def test_geospatial_index_async(self):
         db = self.key_database_for_test
         # partial policy specified
         collection = await db.create_container(
@@ -387,7 +387,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert len(results) == 1
         assert 'loc1' == results[0]['id']
 
-    async def test_priority_level_async_rust(self):
+    async def test_priority_level_async(self):
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

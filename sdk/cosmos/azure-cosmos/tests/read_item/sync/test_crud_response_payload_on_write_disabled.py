@@ -16,7 +16,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(SyncContainerCase):
     def setUp(self):
         self.prepare_container(clients.create_data_client(no_response_on_write=True))
 
-    def test_get_resource_with_dictionary_and_object_rust(self):
+    def test_get_resource_with_dictionary_and_object(self):
         created_container = self.databaseForTest.get_container_client(self.container_id)
 
         created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'}, no_response=False)

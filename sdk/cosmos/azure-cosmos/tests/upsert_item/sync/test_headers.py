@@ -53,7 +53,7 @@ class TestHeaders(unittest.TestCase):
         cls.client.close()
         cls.key_client.close()
 
-    def test_container_upsert_item_throughput_bucket_rust(self):
+    def test_container_upsert_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(binding, "upsert_item", wraps=binding.upsert_item) as operation:
@@ -65,7 +65,7 @@ class TestHeaders(unittest.TestCase):
         for call in operation.call_args_list:
             self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
-    def test_container_delete_all_items_by_partition_key_throughput_bucket_rust(self):
+    def test_container_delete_all_items_by_partition_key_throughput_bucket(self):
         # Control-plane container creation.
         created_collection_ref = self.database.create_container(
             id='test_delete_all_items_by_partition_key_' + str(uuid.uuid4()),

@@ -3,12 +3,10 @@
 """Check batch routing and public outcomes without a service."""
 
 import asyncio
-import ast
 import json
 import time
 from collections import UserDict
 from copy import deepcopy
-from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import MagicMock
 
@@ -86,7 +84,7 @@ def _batch_client_fixture(request):
 
 
 @pytest.mark.parametrize("mapping", [UserDict, MappingProxyType])
-def test_batch_accepts_mapping_item_bodies_rust(batch_client, mapping):
+def test_batch_accepts_mapping_item_bodies(batch_client, mapping):
     call, backend, _ = batch_client
     expected = {"id": "a", "pk": "bank"}
     body = mapping(expected.copy())
@@ -102,7 +100,7 @@ def test_batch_accepts_mapping_item_bodies_rust(batch_client, mapping):
     ("replace", ("b", None)),
     ("replace", ("b", '{"id":"b","pk":"bank"}')),
 ])
-def test_wrong_batch_body_type_rejects_entire_batch_rust(batch_client, entry):
+def test_wrong_batch_body_type_rejects_entire_batch(batch_client, entry):
     """A good first entry does not hide a bad second one, and nothing is sent.
 
     Batch replace does not accept encoded JSON text, unlike ``replace_item``.
@@ -114,7 +112,7 @@ def test_wrong_batch_body_type_rejects_entire_batch_rust(batch_client, entry):
     backend.send.assert_not_called()
 
 
-def test_native_batch_request_and_result_rust(batch_client):
+def test_native_batch_request_and_result(batch_client):
     call, backend, context = batch_client
     hook = MagicMock()
     before = time.monotonic()
@@ -143,7 +141,7 @@ def test_native_batch_request_and_result_rust(batch_client):
         ([("read", ("a",)), ("delete", ("b", "extra"))], 1),
     ],
 )
-def test_invalid_batch_entry_fails_before_dispatch_rust(batch_client, operations, index):
+def test_invalid_batch_entry_fails_before_dispatch(batch_client, operations, index):
     call, backend, _ = batch_client
     with pytest.raises(ValueError, match=rf"batch index {index}\b"):
         call(operations)
@@ -151,21 +149,21 @@ def test_invalid_batch_entry_fails_before_dispatch_rust(batch_client, operations
 
 
 @pytest.mark.parametrize("entry", [("read",), ()])
-def test_batch_entry_missing_field_raises_value_error_rust(batch_client, entry):
+def test_batch_entry_missing_field_raises_value_error(batch_client, entry):
     call, backend, _ = batch_client
     with pytest.raises(ValueError, match=r"Operation 0 in batch is missing a field"):
         call([entry])
     backend.send.assert_not_called()
 
 
-def test_batch_operation_name_must_be_string_rust(batch_client):
+def test_batch_operation_name_must_be_string(batch_client):
     call, backend, _ = batch_client
     with pytest.raises(TypeError, match=r"batch index 0 must be a string"):
         call([(1, ("a",))])
     backend.send.assert_not_called()
 
 
-def test_extra_batch_field_is_not_silently_discarded_rust(batch_client):
+def test_extra_batch_field_is_not_silently_discarded(batch_client):
     call, backend, _ = batch_client
     with pytest.raises(ValueError, match=r"Too many fields at batch index 1\b"):
         call([("read", ("a",)), ("delete", ("b",), {}, {"if_match_etag": "expected-version"})])
@@ -177,7 +175,7 @@ def test_extra_batch_field_is_not_silently_discarded_rust(batch_client):
     {"match_condition": MatchConditions.IfNotModified},
     {"match_condition": MatchConditions.IfModified},
 ])
-def test_batch_level_condition_is_rejected_before_sending_rust(batch_client, kwargs):
+def test_batch_level_condition_is_rejected_before_sending(batch_client, kwargs):
     """A batch does not support a condition for the whole batch, so any condition
     fails before a request is sent, even an incomplete one."""
     call, backend, _ = batch_client
@@ -186,7 +184,7 @@ def test_batch_level_condition_is_rejected_before_sending_rust(batch_client, kwa
     backend.send.assert_not_called()
 
 
-def test_unknown_batch_keyword_does_not_send_rust(batch_client):
+def test_unknown_batch_keyword_does_not_send(batch_client):
     call, backend, _ = batch_client
     with pytest.raises(TypeError, match="unrecognized_option"):
         call(unrecognized_option=1)
@@ -194,7 +192,7 @@ def test_unknown_batch_keyword_does_not_send_rust(batch_client):
 
 
 @pytest.mark.parametrize("option", ["if_match_etags", "filter_predicate"])
-def test_unsupported_delete_option_rejects_entire_batch_rust(batch_client, option):
+def test_unsupported_delete_option_rejects_entire_batch(batch_client, option):
     call, backend, _ = batch_client
     with pytest.raises(TypeError) as error:
         call([("read", ("a",)), ("delete", ("b",), {option: "condition"})])
@@ -202,7 +200,7 @@ def test_unsupported_delete_option_rejects_entire_batch_rust(batch_client, optio
     backend.send.assert_not_called()
 
 
-def test_shared_batch_options_keep_condition_on_each_delete_rust(batch_client):
+def test_shared_batch_options_keep_condition_on_each_delete(batch_client):
     call, backend, _ = batch_client
     options = {"if_match_etag": "expected-version"}
     call([("delete", ("a",), options), ("delete", ("b",), options)])
@@ -214,7 +212,7 @@ def test_shared_batch_options_keep_condition_on_each_delete_rust(batch_client):
     assert options == {"if_match_etag": "expected-version"}
 
 
-def test_conditions_patch_and_caller_snapshot_rust(batch_client):
+def test_conditions_patch_and_caller_snapshot(batch_client):
     call, backend, _ = batch_client
     operations = [
         ("replace", ("a", {"id": "a"}), {"if_match_etag": "etag"}),
@@ -248,7 +246,7 @@ _ENTRIES = {
 
 @pytest.mark.parametrize("entry", list(_ENTRIES))
 @pytest.mark.parametrize("etag", ["*", "etag", None])
-def test_if_none_match_etag_is_rejected_on_every_entry_before_sending_rust(batch_client, entry, etag):
+def test_if_none_match_etag_is_rejected_on_every_entry_before_sending(batch_client, entry, etag):
     """``if_none_match_etag`` raises ``TypeError`` on every batch entry, for any value.
 
     The service backend doesn't check If-None-Match inside a batch, so an ``upsert``
@@ -263,7 +261,7 @@ def test_if_none_match_etag_is_rejected_on_every_entry_before_sending_rust(batch
 
 @pytest.mark.parametrize("entry", ["create", "read"])
 @pytest.mark.parametrize("etag", ["etag", None])
-def test_if_match_etag_is_rejected_on_create_and_read_before_sending_rust(batch_client, entry, etag):
+def test_if_match_etag_is_rejected_on_create_and_read_before_sending(batch_client, entry, etag):
     """if_match_etag on a create or read batch entry raises ``TypeError``.
 
     The service backend doesn't check If-Match on these entries, so the condition
@@ -277,14 +275,14 @@ def test_if_match_etag_is_rejected_on_create_and_read_before_sending_rust(batch_
 
 
 @pytest.mark.parametrize("entry", ["upsert", "replace", "patch", "delete"])
-def test_if_match_etag_is_sent_on_checked_entries_rust(batch_client, entry):
+def test_if_match_etag_is_sent_on_checked_entries(batch_client, entry):
     call, backend, _ = batch_client
     name, args = _ENTRIES[entry]
     call([(name, args, {"if_match_etag": "etag"})])
     assert json.loads(backend.send.call_args.args[0].body_bytes)[0]["ifMatch"] == "etag"
 
 
-def test_generator_of_operations_is_sent_like_a_list_rust(batch_client):
+def test_generator_of_operations_is_sent_like_a_list(batch_client):
     """Any iterable of entries is accepted, so a generator works like a list.
 
     The SDK copies the entries before reading them; a generator can't be copied
@@ -302,7 +300,7 @@ def test_generator_of_operations_is_sent_like_a_list_rust(batch_client):
 @pytest.mark.parametrize("etag, error", [
     (None, TypeError), (False, TypeError), (0, TypeError), ("", ValueError), ("  ", ValueError),
 ])
-def test_etag_that_is_not_a_usable_string_is_rejected_before_sending_rust(batch_client, etag, error):
+def test_etag_that_is_not_a_usable_string_is_rejected_before_sending(batch_client, etag, error):
     """An entry's ETag must be a non-empty string.
 
     Any other value could be sent as something that is not a real ETag, so an entry
@@ -318,7 +316,7 @@ def test_etag_that_is_not_a_usable_string_is_rejected_before_sending_rust(batch_
 
 
 @pytest.mark.parametrize("form", ["request_options", "initial_headers"])
-def test_call_priority_and_bucket_beat_the_client_defaults_rust(batch_client, form):
+def test_call_priority_and_bucket_beat_the_client_defaults(batch_client, form):
     """A priority or throughput bucket given on the call wins over the client's defaults.
 
     This holds whether the call gives them as headers in ``initial_headers`` or as
@@ -344,7 +342,7 @@ def test_call_priority_and_bucket_beat_the_client_defaults_rust(batch_client, fo
         ),
     ],
 )
-def test_compact_utf8_batch_escapes_only_bodyless_batches_rust(operations, escaped):
+def test_compact_utf8_batch_escapes_only_bodyless_batches(operations, escaped):
     """Compact UTF-8 applies only when a batch carries an item body, as in legacy."""
     backend = BatchBackend()
     context = CosmosClientContext(
@@ -358,7 +356,7 @@ def test_compact_utf8_batch_escapes_only_bodyless_batches_rust(operations, escap
 
 
 @pytest.mark.parametrize("status", [400, 404, 409, 412])
-def test_atomic_error_contract_rust(batch_client, status):
+def test_atomic_error_contract(batch_client, status):
     call, backend, context = batch_client
     results = [{"statusCode": 424}, {"statusCode": status}, {"statusCode": 424}]
     backend.send.return_value = BackendResponse(
@@ -376,7 +374,7 @@ def test_atomic_error_contract_rust(batch_client, status):
 
 
 @pytest.mark.parametrize("status", [400, 413, 429, 503])
-def test_request_error_is_not_replayed_rust(batch_client, status):
+def test_request_error_is_not_replayed(batch_client, status):
     call, backend, _ = batch_client
     backend.send.return_value = BackendResponse(status, body=b'{"message":"rejected"}')
     with pytest.raises(CosmosHttpResponseError) as caught:
@@ -385,7 +383,7 @@ def test_request_error_is_not_replayed_rust(batch_client, status):
     backend.send.assert_called_once()
 
 
-def test_oversized_batch_retains_error_code_and_raw_response_rust(batch_client):
+def test_oversized_batch_retains_error_code_and_raw_response(batch_client):
     call, backend, context = batch_client
     body = b'{"Errors":["Request size is too large"]}'
     backend.send.return_value = BackendResponse(
@@ -410,7 +408,7 @@ def test_oversized_batch_retains_error_code_and_raw_response_rust(batch_client):
     backend.send.assert_called_once()
 
 
-def test_hook_failure_is_not_replayed_rust(batch_client):
+def test_hook_failure_is_not_replayed(batch_client):
     call, backend, _ = batch_client
     with pytest.raises(RuntimeError, match="hook failed"):
         call(response_hook=MagicMock(side_effect=RuntimeError("hook failed")))
@@ -441,7 +439,7 @@ def test_hook_failure_is_not_replayed_rust(batch_client):
         ({"timeout": 0}, ValueError, "timeout"),
     ]
 )
-def test_unsupported_options_fail_before_dispatch_rust(batch_client, options, error, name):
+def test_unsupported_options_fail_before_dispatch(batch_client, options, error, name):
     call, backend, _ = batch_client
     with pytest.raises(error, match=name):
         call(**options)
@@ -449,7 +447,7 @@ def test_unsupported_options_fail_before_dispatch_rust(batch_client, options, er
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
-def test_standard_initial_headers_are_passed_on_rust(batch_client, header):
+def test_standard_initial_headers_are_passed_on(batch_client, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the batch instead of being rejected.
     """
@@ -462,7 +460,7 @@ def test_standard_initial_headers_are_passed_on_rust(batch_client, header):
 
 
 @pytest.mark.parametrize("body", [b"{}", b"[{}]", b'[{"statusCode":424}]'])
-def test_invalid_response_is_not_replayed_rust(batch_client, body):
+def test_invalid_response_is_not_replayed(batch_client, body):
     call, backend, _ = batch_client
     backend.send.return_value = BackendResponse(200, body=body)
     with pytest.raises(BindingProtocolError):
@@ -475,7 +473,7 @@ def test_invalid_response_is_not_replayed_rust(batch_client, body):
     [-1, -400, 0, 100, 199, 600, 999, None, True, False, "201", "-1", 201.5, [], {}],
 )
 @pytest.mark.parametrize("position", [0, 1])
-def test_invalid_operation_status_never_returns_success_rust(
+def test_invalid_operation_status_never_returns_success(
     batch_client, status, position
 ):
     call, backend, context = batch_client
@@ -499,7 +497,7 @@ def test_invalid_operation_status_never_returns_success_rust(
     backend.send.assert_called_once()
 
 
-def test_invalid_status_is_not_disguised_as_an_operation_error_rust(batch_client):
+def test_invalid_status_is_not_disguised_as_an_operation_error(batch_client):
     call, backend, _ = batch_client
     backend.send.return_value = BackendResponse(
         207, body=b'[{"statusCode":424},{"statusCode":400},{"statusCode":-1}]'
@@ -510,7 +508,7 @@ def test_invalid_status_is_not_disguised_as_an_operation_error_rust(batch_client
 
 
 @pytest.mark.parametrize("count", [1, 3])
-def test_whole_batch_rejected_with_minus_one_raises_public_400_rust(batch_client, count):
+def test_whole_batch_rejected_with_minus_one_raises_public_400(batch_client, count):
     """When the service refuses the whole batch, it can reply 200 with statusCode -1
     on every entry. A malformed ``session_token`` is one cause.
 
@@ -536,7 +534,7 @@ def test_whole_batch_rejected_with_minus_one_raises_public_400_rust(batch_client
 
 
 @pytest.mark.parametrize("status", [200, 201, 204, 304])
-def test_valid_operation_status_preserves_result_and_hook_rust(batch_client, status):
+def test_valid_operation_status_preserves_result_and_hook(batch_client, status):
     call, backend, _ = batch_client
     results = [{"statusCode": status}]
     backend.send.return_value = BackendResponse(200, body=json.dumps(results).encode())
@@ -544,15 +542,3 @@ def test_valid_operation_status_preserves_result_and_hook_rust(batch_client, sta
     assert call(response_hook=hook) == results
     hook.assert_called_once()
     backend.send.assert_called_once()
-
-
-def test_telemetry_test_names_have_rust_suffix_rust():
-    path = Path(__file__).with_name("test_batch_telemetry_unit.py")
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    names = [
-        node.name
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
-    ]
-    assert len(names) == 9
-    assert all(name.endswith("_rust") for name in names)

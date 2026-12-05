@@ -25,7 +25,7 @@ class TestAutoScale(unittest.TestCase):
             self.client, "container_autoscale_" + uuid.uuid4().hex,
         ))
 
-    def test_autoscale_create_container_rust(self):
+    def test_autoscale_create_container(self):
         container = self.database.create_container(
             id="auto_scale", partition_key=PartitionKey(path="/id"),
             offer_throughput=ThroughputProperties(auto_scale_max_throughput=7000, auto_scale_increment_percent=0),

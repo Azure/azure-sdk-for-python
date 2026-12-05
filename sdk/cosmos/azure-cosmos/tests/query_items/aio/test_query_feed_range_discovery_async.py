@@ -75,7 +75,7 @@ class TestQueryFeedRangeAsync:
         return self.data_db.get_container_client(container_id)
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_feed_range_for_all_partitions_async_rust(self, container_id):
+    async def test_query_with_feed_range_for_all_partitions_async(self, container_id):
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -92,7 +92,7 @@ class TestQueryFeedRangeAsync:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_feed_range_for_partition_key_async_rust(self, container_id):
+    async def test_query_with_feed_range_for_partition_key_async(self, container_id):
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 

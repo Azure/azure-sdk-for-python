@@ -20,7 +20,7 @@ pytestmark = pytest.mark.asyncio
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
-async def test_batch_async_response_hook_does_not_send_rust(fault_client, observer):
+async def test_batch_async_response_hook_does_not_send(fault_client, observer):
     async def hook(headers, results):
         pytest.fail("An async hook must not run")
 
@@ -35,7 +35,7 @@ async def test_batch_async_response_hook_does_not_send_rust(fault_client, observ
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
-async def test_batch_rejected_write_controls_leave_item_uncreated_rust(fault_client):
+async def test_batch_rejected_write_controls_leave_item_uncreated(fault_client):
     run = await fault_client()
     item = {"id": str(uuid.uuid4()), "pk": "batch-pk"}
     operations = [("create", (item,))]
@@ -49,7 +49,7 @@ async def test_batch_rejected_write_controls_leave_item_uncreated_rust(fault_cli
 
 
 @pytest.mark.cosmosEmulator
-async def test_batch_none_options_rust(fault_client):
+async def test_batch_none_options(fault_client):
     # The source also passes pre_trigger_include=None and
     # post_trigger_include=None. Triggers are out of scope on the Rust path,
     # so they are left out here.
@@ -77,7 +77,7 @@ async def test_batch_none_options_rust(fault_client):
 
 @pytest.mark.cosmosAADLong
 @pytest.mark.cosmosEmulator
-async def test_batch_headers_lsn_and_session_progression_rust(fault_client):
+async def test_batch_headers_lsn_and_session_progression(fault_client):
     run = await fault_client()
     container = run.container
     upsert_response = await invoke(container.upsert_item, {"id": "seed", "pk": "p"})
@@ -102,7 +102,7 @@ async def test_batch_headers_lsn_and_session_progression_rust(fault_client):
 
 
 @pytest.mark.cosmosEmulator
-async def test_batch_top_level_conditions_are_rejected_rust(fault_client):
+async def test_batch_top_level_conditions_are_rejected(fault_client):
     # The service ignores a condition on the batch call itself, so the SDK rejects it before sending.
     # Conditions on individual operations inside the batch are still supported.
     run = await fault_client()
@@ -120,7 +120,7 @@ async def test_batch_top_level_conditions_are_rejected_rust(fault_client):
 
 @pytest.mark.cosmosAADLong
 @pytest.mark.cosmosEmulator
-async def test_batch_request_throughput_bucket_rust(
+async def test_batch_request_throughput_bucket(
     asynchronous, batch_database, observer, monkeypatch
 ):
     # The shared fixture uses /pk instead of /company; retain the original 100 creates.
@@ -157,7 +157,7 @@ async def test_batch_request_throughput_bucket_rust(
 @pytest.mark.cosmosAADLong
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosEmulator
-async def test_batch_unicode_write_read_delete_rust(fault_client):
+async def test_batch_unicode_write_read_delete(fault_client):
     run = await fault_client(enable_compact_utf8_item_writes=True)
     key = "\u65e5\u672c"
     content = "batch \u0e44\u0e17\u0e22 \u65e5\u672c \U0001f389"
@@ -192,7 +192,7 @@ async def test_batch_unicode_write_read_delete_rust(fault_client):
 
 @pytest.mark.cosmosAADLong
 @pytest.mark.cosmosLong
-async def test_batch_same_name_container_recreation_rust(fault_client, batch_database):
+async def test_batch_same_name_container_recreation(fault_client, batch_database):
     run = await fault_client()
     identifier = "batch_recreate_" + uuid.uuid4().hex
     container = run.client.get_database_client(batch_database.id).get_container_client(
@@ -236,7 +236,7 @@ async def test_batch_same_name_container_recreation_rust(fault_client, batch_dat
 @pytest.mark.parametrize("asynchronous", [
     pytest.param(False, marks=pytest.mark.unittest, id="sync"), pytest.param(True, id="async"),
 ])
-async def test_batch_null_and_undefined_partition_keys_rust(
+async def test_batch_null_and_undefined_partition_keys(
     fault_client, batch_database, version, variant, asynchronous
 ):
     run = await fault_client()
@@ -282,7 +282,7 @@ async def test_batch_null_and_undefined_partition_keys_rust(
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosSdkFaultInjection
 @requires_fault_probes
-async def test_batch_hierarchical_key_arity_rejection_and_recovery_rust(
+async def test_batch_hierarchical_key_arity_rejection_and_recovery(
     fault_client, batch_database, arity, supplied
 ):
     identifier = "batch_hpk_" + uuid.uuid4().hex
@@ -350,7 +350,7 @@ async def test_batch_hierarchical_key_arity_rejection_and_recovery_rust(
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("arities", [(2, 3), (3, 2)])
 @pytest.mark.cosmosEmulator
-async def test_batch_recreated_hierarchical_key_definition_rust(
+async def test_batch_recreated_hierarchical_key_definition(
     fault_client, batch_database, arities
 ):
     run = await fault_client()

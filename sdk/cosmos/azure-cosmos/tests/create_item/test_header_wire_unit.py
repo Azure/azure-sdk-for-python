@@ -34,7 +34,7 @@ from common.sdk_subprocess import sdk_python_command
         pytest.param({}, {}, {}, id="unset"),
     ],
 )
-def test_create_headers_reach_wire_rust(surface, client_options, request_options, expected):
+def test_create_headers_reach_wire(surface, client_options, request_options, expected):
     # Run each case in a new Python process so settings from other tests can't affect it.
     result = subprocess.run(
         sdk_python_command(

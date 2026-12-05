@@ -20,7 +20,7 @@ class TestGlobalSecondaryIndexLive(SyncCreationCase):
             os.environ["GSI_ACCOUNT_KEY"],
         )
 
-    def test_create_gsi_container_if_not_exists_rust(self):
+    def test_create_gsi_container_if_not_exists(self):
         source_container = self.test_db.create_container(
             id="source-notexist-" + str(uuid.uuid4())[:8],
             partition_key=PartitionKey(path="/id"),

@@ -51,7 +51,7 @@ async def setup_and_teardown_async():
 class TestFeedRangeMultiPartitionAsync:
     """Queries scoped to a feed range."""
 
-    async def test_full_partition_key_query_pagination_resume_and_count_is_index_only_async_rust(self):
+    async def test_full_partition_key_query_pagination_resume_and_count_is_index_only_async(self):
         """Query with a full partition key on a hierarchical container, drain
         page 1, resume from the returned continuation token, and confirm the
         resumed pages match the remaining pages of a fresh iterator and

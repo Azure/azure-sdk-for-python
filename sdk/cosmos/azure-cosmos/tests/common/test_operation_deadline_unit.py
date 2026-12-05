@@ -15,7 +15,7 @@ from azure.cosmos._operation_deadline import run_with_deadline
 
 
 @pytest.mark.parametrize("has_deadline", [False, True])
-def test_operation_cancellation_preserves_original_exception_rust(has_deadline):
+def test_operation_cancellation_preserves_original_exception(has_deadline):
     """If the operation itself is cancelled, the caller gets the same `CancelledError`
     object, with or without a time limit.
     """
@@ -33,7 +33,7 @@ def test_operation_cancellation_preserves_original_exception_rust(has_deadline):
     asyncio.run(scenario())
 
 
-def test_caller_cancellation_waits_for_operation_cleanup_rust():
+def test_caller_cancellation_waits_for_operation_cleanup():
     """If the caller is cancelled while the operation is running, the operation is
     cancelled too, and its cleanup code finishes before the caller sees
     `CancelledError`.

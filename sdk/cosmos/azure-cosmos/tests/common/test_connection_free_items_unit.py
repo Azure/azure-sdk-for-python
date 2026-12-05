@@ -175,7 +175,7 @@ def explicit_item_merger(request):
     return request.param
 
 
-def test_keyword_merge_skips_none_and_keeps_falsy_values_rust(merge_item_kwargs):
+def test_keyword_merge_skips_none_and_keeps_falsy_values(merge_item_kwargs):
     """None leaves the earlier value alone; zero and the empty string replace it."""
     hook = object()
     options = {
@@ -199,7 +199,7 @@ def test_keyword_merge_skips_none_and_keeps_falsy_values_rust(merge_item_kwargs)
     assert options == expected
 
 
-def test_read_keyword_merge_converts_hedging_dict_without_changing_it_rust():
+def test_read_keyword_merge_converts_hedging_dict_without_changing_it():
     """A hedging dict becomes a hedging setting, and the caller's dict is not changed.
 
     The options get an object whose ``threshold_ms`` is 25, while the dict the
@@ -215,7 +215,7 @@ def test_read_keyword_merge_converts_hedging_dict_without_changing_it_rust():
     assert options["response_hook"] is hook
 
 
-def test_read_keyword_merge_stops_at_invalid_hedging_value_rust():
+def test_read_keyword_merge_stops_at_invalid_hedging_value():
     """An invalid hedging value raises ValueError and stops the copy at that point.
 
     Keywords are copied one at a time in a fixed order. ``priority`` and
@@ -249,7 +249,7 @@ def test_read_keyword_merge_stops_at_invalid_hedging_value_rust():
     ({"availability_strategy": {}}, 500),
     ({"availability_strategy": {"threshold_ms": 20}}, 20),
 ])
-def test_read_item_hedging_true_uses_client_threshold_rust(
+def test_read_item_hedging_true_uses_client_threshold(
     monkeypatch, async_mode, client_options, expected_threshold,
 ):
     """``availability_strategy=True`` on read_item uses the client's hedging wait time.
@@ -327,7 +327,7 @@ def invoke(helper, op, **kwargs):
     ({"initial_headers": {"x-ms-cosmos-priority-level": "High",
                          "x-ms-cosmos-throughput-bucket": "7"}}, "High", "7"),
 ])
-def test_item_operations_use_client_priority_and_throughput_bucket_rust(async_mode, op, kwargs, priority, bucket):
+def test_item_operations_use_client_priority_and_throughput_bucket(async_mode, op, kwargs, priority, bucket):
     """Item operations use the client's priority and throughput bucket unless the call gives its own.
 
     The client defaults here are priority "Low" and throughput bucket 3. A call
@@ -355,7 +355,7 @@ def test_item_operations_use_client_priority_and_throughput_bucket_rust(async_mo
 @pytest.mark.parametrize("op", [
     "create_item", "read_item", "delete_item", "upsert_item", "replace_item", "patch_item",
 ])
-def test_request_builder_gets_exact_arguments_for_each_operation_rust(monkeypatch, op):
+def test_request_builder_gets_exact_arguments_for_each_operation(monkeypatch, op):
     """The shared request builder gives each operation exactly the arguments it needs.
 
     The sync and async item helpers use the same builder function, which is
@@ -424,7 +424,7 @@ def test_request_builder_gets_exact_arguments_for_each_operation_rust(monkeypatc
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("op", ["create_item", "read_item", "delete_item", "upsert_item", "replace_item", "patch_item"])
-def test_each_item_operation_sends_one_request_and_updates_headers_rust(async_mode, op):
+def test_each_item_operation_sends_one_request_and_updates_headers(async_mode, op):
     """Each item operation sends one request and handles the reply the same way on both clients.
 
     For each operation the test checks:
@@ -469,7 +469,7 @@ def test_each_item_operation_sends_one_request_and_updates_headers_rust(async_mo
     BindingProtocolError("invalid partition key"),
     CosmosResourceNotFoundError(status_code=404, message="missing"), AttributeError("lookup failed"),
 ])
-def test_error_while_sending_reaches_caller_unchanged_rust(async_mode, error):
+def test_error_while_sending_reaches_caller_unchanged(async_mode, error):
     """An error raised while sending reaches the caller unchanged.
 
     The fake sender raises one of several errors after recording the request. The
@@ -490,7 +490,7 @@ def test_error_while_sending_reaches_caller_unchanged_rust(async_mode, error):
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_item_call_options_and_404_and_304_replies_rust(async_mode):
+def test_item_call_options_and_404_and_304_replies(async_mode):
     """Per-call options are applied, unsupported patch options are refused, and 404 and 304 replies are handled.
 
     - ``no_response=False`` on create overrides the client default and asks for
@@ -539,7 +539,7 @@ def test_item_call_options_and_404_and_304_replies_rust(async_mode):
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("key", [NonePartitionKeyValue, NullPartitionKeyValue])
-def test_special_partition_key_values_work_without_connection_rust(async_mode, key):
+def test_special_partition_key_values_work_without_connection(async_mode, key):
     """read_item works with the two special partition key values on a container that has no connection.
 
     ``NonePartitionKeyValue`` means the item has no partition key value.
@@ -559,7 +559,7 @@ def test_special_partition_key_values_work_without_connection_rust(async_mode, k
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("op", ["create_item", "read_item", "delete_item", "upsert_item", "replace_item", "patch_item"])
-def test_item_operations_do_not_use_connection_code_rust(async_mode, op):
+def test_item_operations_do_not_use_connection_code(async_mode, op):
     """All six item operations run without calling any connection-based request code.
 
     The container has no connection. While each operation runs, Python's profiler
@@ -609,7 +609,7 @@ def test_item_operations_do_not_use_connection_code_rust(async_mode, op):
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_writes_skip_container_lookup_and_failed_send_keeps_last_headers_rust(async_mode):
+def test_writes_skip_container_lookup_and_failed_send_keeps_last_headers(async_mode):
     """Writes never look up container details, and a failed send keeps the last response headers.
 
     Two writes send two requests and no container details lookup. Then the fake
@@ -633,7 +633,7 @@ def test_writes_skip_container_lookup_and_failed_send_keeps_last_headers_rust(as
 
 
 @pytest.mark.parametrize("helper_type,sender_type", [(ItemHelper, FakeSender), (AsyncItemHelper, AsyncFakeSender)])
-def test_item_helper_rejects_connection_as_defaults_rust(helper_type, sender_type):
+def test_item_helper_rejects_connection_as_defaults(helper_type, sender_type):
     """The item helper's second argument must be ``ClientOperationDefaults``.
 
     Passing any other object, such as a client connection, raises TypeError with
@@ -645,7 +645,7 @@ def test_item_helper_rejects_connection_as_defaults_rust(helper_type, sender_typ
 
 
 @pytest.mark.parametrize("helper_type,sender_type", [(ItemHelper, FakeSender), (AsyncItemHelper, AsyncFakeSender)])
-def test_item_helper_rejects_wrong_response_headers_object_rust(helper_type, sender_type):
+def test_item_helper_rejects_wrong_response_headers_object(helper_type, sender_type):
     """The item helper only accepts a ``ClientLastResponseHeaders`` object for ``_response_state``.
 
     ``response_state`` is where the item helper stores the last response headers.
@@ -664,7 +664,7 @@ def test_item_helper_rejects_wrong_response_headers_object_rust(helper_type, sen
     (MatchConditions.IfPresent, None, "If-Match", "*"),
     (MatchConditions.IfMissing, None, "If-None-Match", "*"),
 ])
-def test_match_condition_sets_if_match_or_if_none_match_rust(async_mode, op, condition, etag, header, value):
+def test_match_condition_sets_if_match_or_if_none_match(async_mode, op, condition, etag, header, value):
     """``match_condition`` and ``etag`` set the right If-Match or If-None-Match value.
 
     IfNotModified sets If-Match to the etag. IfModified sets If-None-Match to the
@@ -686,7 +686,7 @@ def test_match_condition_sets_if_match_or_if_none_match_rust(async_mode, op, con
     ({"match_condition": MatchConditions.IfNotModified}, ValueError, "'match_condition' specified without 'etag'."),
     ({"match_condition": "invalid"}, TypeError, "Invalid match condition: invalid"),
 ])
-def test_incomplete_match_condition_raises_before_sending_rust(kwargs, error, message):
+def test_incomplete_match_condition_raises_before_sending(kwargs, error, message):
     """An incomplete or unknown match condition raises an error before anything is sent.
 
     Each of these raises an error with an exact message, on both clients:
@@ -705,7 +705,7 @@ def test_incomplete_match_condition_raises_before_sending_rust(kwargs, error, me
         assert sender.events == []
 
 
-def test_item_option_preparation_copies_input_and_direct_arguments_win_rust():
+def test_item_option_preparation_copies_input_and_direct_arguments_win():
     """Preparing item options copies the caller's input, and direct arguments win over ``request_options``.
 
     The caller gives a priority and an access condition in ``request_options``,
@@ -749,7 +749,7 @@ def test_item_option_preparation_copies_input_and_direct_arguments_win_rust():
     ("/ a / b /", ["a", "b"]),
     ("/", []),
 ])
-def test_partition_key_path_split_handles_quotes_and_spaces_rust(path, expected):
+def test_partition_key_path_split_handles_quotes_and_spaces(path, expected):
     """``parse_paths`` splits a partition key path into its parts, handling quotes and spaces.
 
     A part in double or single quotes may contain a slash and stays one part. An
@@ -761,7 +761,7 @@ def test_partition_key_path_split_handles_quotes_and_spaces_rust(path, expected)
 
 
 @pytest.mark.parametrize("path", ["no-leading-slash", '/"unterminated', '/"a"b'])
-def test_partition_key_path_split_rejects_invalid_paths_rust(path):
+def test_partition_key_path_split_rejects_invalid_paths(path):
     """``parse_paths`` rejects a path it cannot read, and the message gives the position.
 
     The invalid paths are: no leading slash, a quote that is never closed, and
@@ -774,7 +774,7 @@ def test_partition_key_path_split_rejects_invalid_paths_rust(path):
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("compact_utf8", [False, True])
-def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
+def test_client_shares_one_context_and_keeps_connection_headers_in_sync(
     monkeypatch, async_mode, compact_utf8,
 ):
     """Proxies share the client's sender, defaults and latest headers, but each result keeps its own headers."""
@@ -832,7 +832,7 @@ def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("with_context", [False, True])
-def test_read_items_uses_only_client_context_rust(async_mode, with_context):
+def test_read_items_uses_only_client_context(async_mode, with_context):
     """read_items uses the client context and never touches the connection.
 
     With a client context, read_items sends one request through the context's

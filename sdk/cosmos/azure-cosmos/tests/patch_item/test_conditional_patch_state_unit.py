@@ -44,9 +44,9 @@ def _load_method(asynchronous, name):
      "accepted_not_stored", "accepted_id_changed", "accepted_address_changed",
      "accepted_removed_field_retained"],
 )
-def test_conditional_patch_checks_state_rust(asynchronous, scenario):
+def test_conditional_patch_checks_state(asynchronous, scenario):
     method = _load_method(
-        asynchronous, "test_conditional_patching_async_rust" if asynchronous else "test_conditional_patching_rust"
+        asynchronous, "test_conditional_patching_async" if asynchronous else "test_conditional_patching"
     )
     state = {}
     events = []

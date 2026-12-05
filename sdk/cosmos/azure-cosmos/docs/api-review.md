@@ -126,6 +126,7 @@ explanation.
 | `retry_throttle_backoff_max` is renamed | Apps that set it | Use `throttle_retry_wait_threshold_seconds` with the same value. [Details](#throttle-threshold) |
 | `enable_endpoint_discovery` and `multiple_write_locations` are rejected | Apps that turn off region discovery or multi-region writes | Remove them; the SDK picks regions from the account settings. Preferred and excluded regions still work. [Details](#cosmosclient-construction) |
 | Resource-token authentication is removed | Apps that give their users limited access with resource tokens | Use account keys or Microsoft Entra credentials. [Details](#cosmosclient-construction) |
+| `response_hook` on the client is rejected | Apps that pass `response_hook` to `CosmosClient(...)` | Pass `response_hook` to each operation instead. [Details](#response-hook-rules) |
 | `consistency_level` on the client and `consistencyLevel` in a call's `request_options` or `feed_options` are removed | Apps that choose a consistency level | Use `read_consistency_strategy` with `Default`, `Eventual`, `Session`, `LatestCommitted` or `GlobalStrong`. `BoundedStaleness` has no equivalent; `LatestCommitted` is not a substitute. [Details](#read-consistency-strategy) |
 
 **Changes that affect every API**
@@ -377,6 +378,10 @@ the request charge of every order write. It must be a regular function, on
 both the sync and async clients. An `async def` hook, or a value that can't be
 called (such as a string), raises `TypeError` before the SDK sends the request.
 
+`response_hook` is passed to each operation, not to `CosmosClient(...)`.
+Passing it to the client raises `TypeError`, even as `None`. v4 accepted it
+there but called it only once, while the client was being set up.
+
 A regular function such as `lambda h, b: log_charge(h, b)` is different: if it
 returns a coroutine, the SDK raises `TypeError` after receiving the response.
 A successful write is not rolled back. Don't retry a write solely because its
@@ -604,6 +609,7 @@ doesn't contact the account, and neither does entering `with client:`;
 | `raw_request_hook`, `raw_response_hook`, `user_agent`, `user_agent_overwrite`, `network_span_namer`, `retry_write` and `threshold_steps_ms` raise `TypeError`, even as `None`. So does `availability_strategy_executor` on both clients | See [unsupported settings](#unsupported-settings) |
 | A bad `user_agent_suffix`, longer than 25 characters or containing anything other than ASCII letters, digits, `-`, `_`, `.` or `~`, raises `ValueError` during construction. v4 accepted it | The suffix is added to every request's User-Agent, so it is checked once, up front |
 | A client-level `priority` is checked the same way as a per-call one: a bad value such as `"Medium"` raises `ValueError` during construction. v4 sent it, and the service backend returned 400 on every request. `"high"` or `"LOW"` is accepted and sent as `"High"` or `"Low"` | The mistake shows up where it was made |
+| `response_hook` raises `TypeError`, even as `None`. v4 accepted it but called it only once, while the client was being set up, and never for operations | A hook that is accepted but never called gives the app no headers and no error. Pass `response_hook` to each operation instead. See [response hook](#response-hook-rules) |
 | Both clients raise `TypeError` for an unknown keyword before contacting the account. v4 sync raised `TypeError` while contacting the account; v4 async accepted unknown names | A typo such as `preferred_location` instead of `preferred_locations` no longer leaves the setting unset without telling the app |
 | New settings: `read_consistency_strategy`, `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share), `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it) and `tracing_attributes` (labels added to each request's tracing span). v4 sync raised `TypeError` for them | |
 

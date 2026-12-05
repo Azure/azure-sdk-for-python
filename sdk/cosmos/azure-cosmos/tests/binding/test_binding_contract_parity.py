@@ -162,7 +162,7 @@ def invoke(account, operation, prepared, asynchronous, timeout=None, attempts=Fa
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", POINT_OPERATIONS + PAGE_OPERATIONS + ("get_container_metadata",))
 @pytest.mark.parametrize("seconds", [0, -1, float("inf"), float("nan"), 2**64])
-def test_invalid_time_limit_is_rejected_with_real_client_handle_rust(account, asynchronous, operation, seconds):
+def test_invalid_time_limit_is_rejected_with_real_client_handle(account, asynchronous, operation, seconds):
     """An invalid time limit (zero, negative, infinite, not a number, or too large) is
     rejected with a ValueError that names timeout_seconds. The test uses a real client
     handle, so the error cannot come from a missing handle.
@@ -183,7 +183,7 @@ def test_invalid_time_limit_is_rejected_with_real_client_handle_rust(account, as
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("seconds", [None, 30.25, 30])
-def test_listing_databases_accepts_time_limits_rust(account, asynchronous, seconds):
+def test_listing_databases_accepts_time_limits(account, asynchronous, seconds):
     """Listing databases works with no time limit, with a fractional number of seconds
     (30.25) and with whole seconds (30), in both the sync and async calls, and returns a
     normal page of databases. The time limits are long so that requests to the emulator

@@ -36,7 +36,7 @@ _QUERY_METRICS_ERROR = (
 
 
 @pytest.mark.parametrize("value", [None, False, True, 0])
-def test_retired_metrics_are_rejected_by_presence_before_container_lookup_rust(point_read, value):
+def test_retired_metrics_are_rejected_by_presence_before_container_lookup(point_read, value):
     """``populate_query_metrics`` is rejected whenever it is supplied at all.
 
     The argument was retired. Rejection is by presence, not by truthiness, so
@@ -59,7 +59,7 @@ def test_retired_metrics_are_rejected_by_presence_before_container_lookup_rust(p
 ])
 @pytest.mark.parametrize("empty", [None, False, "supplied"])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_unsupported_read_arguments_fail_before_sending_rust(
+def test_unsupported_read_arguments_fail_before_sending(
     point_read, name, internal, value, empty, source
 ):
     value = value if empty == "supplied" else empty
@@ -85,7 +85,7 @@ def test_unsupported_read_arguments_fail_before_sending_rust(
     ("retry_write", "retry_write", 1),
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_unsupported_read_settings_raise_type_error_rust(point_read, name, internal, value, source):
+def test_unsupported_read_settings_raise_type_error(point_read, name, internal, value, source):
     kwargs = {name: value} if source == "keyword" else {source: {internal: value}}
     with pytest.raises(TypeError, match=name):
         point_read.call("item", "pk", **kwargs)
@@ -96,7 +96,7 @@ def test_unsupported_read_settings_raise_type_error_rust(point_read, name, inter
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "uSeR-aGeNt", "x-ms-version"])
-def test_read_passes_standard_headers_on_rust(point_read, header):
+def test_read_passes_standard_headers_on(point_read, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the request instead of being rejected.
     """
@@ -108,7 +108,7 @@ def test_read_passes_standard_headers_on_rust(point_read, header):
 
 @pytest.mark.parametrize("header", ["x-ms-documentdb-populatequerymetrics", "X-MS-MAX-ITEM-COUNT"])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_inapplicable_read_header_aliases_fail_before_sending_rust(point_read, header, source):
+def test_inapplicable_read_header_aliases_fail_before_sending(point_read, header, source):
     options = {header: "true"}
     kwargs = (
         {"request_options": {"initialHeaders": options}} if source == "nested_headers" else {source: options}
@@ -123,7 +123,7 @@ def test_inapplicable_read_header_aliases_fail_before_sending_rust(point_read, h
 
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_read_validation_preserves_supported_settings_rust(point_read, source):
+def test_read_validation_preserves_supported_settings(point_read, source):
     options = {
         "partitionKey": "overridden", "priorityLevel": "Low", "throughputBucket": 7,
         "maxIntegratedCacheStaleness": 1000, "sessionToken": "0:-1#1",
@@ -150,7 +150,7 @@ def test_read_validation_preserves_supported_settings_rust(point_read, source):
     point_read.connection.ReadItem.assert_not_called()
 
 
-def test_query_metrics_in_unselected_feed_options_fail_before_sending_rust(point_read):
+def test_query_metrics_in_unselected_feed_options_fail_before_sending(point_read):
     """``populateQueryMetrics`` does not apply to a point read, so it is rejected even
     when ``request_options=None`` means ``feed_options`` would not be used.
 
@@ -165,7 +165,7 @@ def test_query_metrics_in_unselected_feed_options_fail_before_sending_rust(point
     point_read.connection.ReadItem.assert_not_called()
 
 
-def test_request_options_none_ignores_feed_options_rust(point_read):
+def test_request_options_none_ignores_feed_options(point_read):
     """When ``request_options=None`` is passed, supported settings in ``feed_options``
     are not used."""
     unused = {"priorityLevel": "Low"}
@@ -176,7 +176,7 @@ def test_request_options_none_ignores_feed_options_rust(point_read):
     point_read.connection.ReadItem.assert_not_called()
 
 
-def test_only_item_and_partition_key_are_positional_rust(point_read):
+def test_only_item_and_partition_key_are_positional(point_read):
     """Only ``item`` and ``partition_key`` may be passed positionally.
 
     Everything else is keyword-only, so the SDK can add or reorder options
@@ -200,7 +200,7 @@ def test_only_item_and_partition_key_are_positional_rust(point_read):
     ({"etag": "", "match_condition": MatchConditions.IfNotModified}, ValueError),
     ({"match_condition": "invalid"}, TypeError),
 ])
-def test_invalid_conditions_fail_before_container_lookup_rust(point_read, kwargs, error):
+def test_invalid_conditions_fail_before_container_lookup(point_read, kwargs, error):
     """A half-specified or malformed access condition fails before any request.
 
     ``etag`` and ``match_condition`` only mean something together, so either
@@ -219,7 +219,7 @@ def test_invalid_conditions_fail_before_container_lookup_rust(point_read, kwargs
     (MatchConditions.IfMissing, "etag cannot be combined with IfPresent or IfMissing"),
 ])
 @pytest.mark.parametrize("etag", ['"v1"', "", False, 0])
-def test_etag_with_existence_condition_fails_before_sending_rust(point_read, condition, message, etag):
+def test_etag_with_existence_condition_fails_before_sending(point_read, condition, message, etag):
     if not isinstance(etag, str):
         # An ETag must be a string, so that error is raised first.
         message = "'etag' must be a string"
@@ -242,7 +242,7 @@ def test_etag_with_existence_condition_fails_before_sending_rust(point_read, con
     (MatchConditions.IfModified, '"v1"', '"v1"'),
     (MatchConditions.IfMissing, None, "*"),
 ])
-def test_conditions_and_options_are_isolated_rust(point_read, condition, etag, value):
+def test_conditions_and_options_are_isolated(point_read, condition, etag, value):
     """Each supported match condition maps to the right header, and the caller's dict is left alone.
 
     ``IfModified`` and ``IfMissing`` become ``If-None-Match``; ``IfMissing``
@@ -267,7 +267,7 @@ def test_conditions_and_options_are_isolated_rust(point_read, condition, etag, v
     {"request_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}}},
     {"initial_headers": {"If-Match": '"v1"'}},
 ])
-def test_if_match_is_rejected_before_sending_rust(point_read, kwargs):
+def test_if_match_is_rejected_before_sending(point_read, kwargs):
     """read_item supports only If-None-Match, so an If-Match condition fails before any request is sent."""
     hook = MagicMock()
     with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match conditions"):
@@ -279,7 +279,7 @@ def test_if_match_is_rejected_before_sending_rust(point_read, kwargs):
 
 
 @pytest.mark.parametrize("status", [200, 304])
-def test_hook_receives_independent_cosmosdict_and_headers_even_when_falsey_rust(point_read, status):
+def test_hook_receives_independent_cosmosdict_and_headers_even_when_falsey(point_read, status):
     """The response hook runs even if it is falsey, and cannot corrupt the result.
 
     A hook object whose ``__bool__`` is False is still a supplied callback,
@@ -318,7 +318,7 @@ def test_hook_receives_independent_cosmosdict_and_headers_even_when_falsey_rust(
     assert [phase for phase, _ in point_read.events] == ["metadata", "read"]
 
 
-def test_hook_exception_is_not_replayed_rust(point_read):
+def test_hook_exception_is_not_replayed(point_read):
     """If the customer's hook raises, that exact error surfaces and the read is not repeated.
 
     The hook runs after a successful reply, so a failure inside it is the
@@ -335,14 +335,14 @@ def test_hook_exception_is_not_replayed_rust(point_read):
 
 
 @pytest.mark.parametrize("hook", [False, 0, 1, "not-callable", {}])
-def test_invalid_hook_fails_before_container_lookup_rust(point_read, hook):
+def test_invalid_hook_fails_before_container_lookup(point_read, hook):
     with pytest.raises(TypeError, match="response_hook"):
         point_read.call("item", "pk", response_hook=hook)
     assert point_read.events == []
 
 
 @pytest.mark.parametrize("kind", ["function", "callable", "partial", "partial-callable", "async-generator"])
-def test_async_hook_fails_before_read_is_sent_rust(point_read, kind):
+def test_async_hook_fails_before_read_is_sent(point_read, kind):
     async def hook(_headers, _body):
         pytest.fail("An asynchronous response hook must not run")
 
@@ -370,7 +370,7 @@ def test_async_hook_fails_before_read_is_sent_rust(point_read, kind):
 
 
 @pytest.mark.parametrize("callable_object", [False, True])
-def test_sync_partial_hook_still_runs_once_on_read_rust(point_read, callable_object):
+def test_sync_partial_hook_still_runs_once_on_read(point_read, callable_object):
     calls = []
 
     def hook(headers, body):
@@ -386,7 +386,7 @@ def test_sync_partial_hook_still_runs_once_on_read_rust(point_read, callable_obj
     assert point_read.compiled_calls == 1
 
 
-def test_feed_options_reaches_read_without_mutating_customer_settings_rust(point_read):
+def test_feed_options_reaches_read_without_mutating_customer_settings(point_read):
     supplied = {
         "timeout": 2,
         "partitionKey": "ignored",
@@ -406,7 +406,7 @@ def test_feed_options_reaches_read_without_mutating_customer_settings_rust(point
 
 
 @pytest.mark.parametrize("request_options", [None, {}, {"timeout": 3}])
-def test_request_options_presence_wins_over_feed_options_rust(point_read, request_options):
+def test_request_options_presence_wins_over_feed_options(point_read, request_options):
     point_read.call(
         "item", "pk", request_options=request_options, feed_options={"timeout": 2},
     )
@@ -415,19 +415,19 @@ def test_request_options_presence_wins_over_feed_options_rust(point_read, reques
 
 
 @pytest.mark.parametrize("timeout", [None, 4])
-def test_explicit_timeout_overrides_feed_options_rust(point_read, timeout):
+def test_explicit_timeout_overrides_feed_options(point_read, timeout):
     point_read.call("item", "pk", feed_options={"timeout": 2}, timeout=timeout)
     assert point_read.events == [("metadata", timeout), ("read", timeout)]
 
 
-def test_invalid_feed_timeout_fails_before_container_lookup_rust(point_read):
+def test_invalid_feed_timeout_fails_before_container_lookup(point_read):
     with pytest.raises(ValueError, match="timeout"):
         point_read.call("item", "pk", feed_options={"timeout": 0.5})
     assert point_read.events == []
 
 
 @pytest.mark.parametrize("id_fields", [{}, {"id": "item"}, {"id": "different-item"}, {"id": None}, {"id": 42}])
-def test_dictionary_target_keeps_original_resource_address_rust(point_read, id_fields):
+def test_dictionary_target_keeps_original_resource_address(point_read, id_fields):
     item = {
         **id_fields,
         "_self": "dbs/AQAAAA==/colls/AQAAAIABAAA=/docs/AQAAAIABAAABAAAAAAAAAA==/",
@@ -440,7 +440,7 @@ def test_dictionary_target_keeps_original_resource_address_rust(point_read, id_f
     assert point_read.prepared.item_self_link == item["_self"]
 
 
-def test_dictionary_target_requires_self_instead_of_falling_back_to_id_rust(point_read):
+def test_dictionary_target_requires_self_instead_of_falling_back_to_id(point_read):
     with pytest.raises(KeyError, match="_self"):
         point_read.call({"id": "item"}, "pk")
     assert point_read.events == []
@@ -454,7 +454,7 @@ def test_dictionary_target_requires_self_instead_of_falling_back_to_id_rust(poin
     ("", ValueError, "target _self"),
     ("dbs/db/colls/c", ValueError, "target _self"),
 ])
-def test_binding_read_validates_targets_before_rejecting_string_handle_rust(method, self_link, error, message):
+def test_binding_read_validates_targets_before_rejecting_string_handle(method, self_link, error, message):
     """Validate targets first; Windows-emulator parity tests cover address-only reads."""
     from azure.cosmos._helpers._request_item import build_read_item_request
 
@@ -468,13 +468,13 @@ def test_binding_read_validates_targets_before_rejecting_string_handle_rust(meth
 
 
 @pytest.mark.parametrize("self_link", [None, 42])
-def test_invalid_rust_dictionary_address_does_not_fall_back_to_name_rust(point_read, self_link):
+def test_invalid_rust_dictionary_address_does_not_fall_back_to_name(point_read, self_link):
     with pytest.raises(TypeError, match="_self"):
         point_read.call({"id": "item", "_self": self_link}, "pk")
     assert point_read.events == []
 
 
-def test_service_412_is_preserved_and_does_not_invoke_success_hook_rust(point_read):
+def test_service_412_is_preserved_and_does_not_invoke_success_hook(point_read):
     """A 412 from the service becomes the typed error, and the success hook stays silent.
 
     The hook is a success callback. Firing it on a failed precondition would
@@ -488,7 +488,7 @@ def test_service_412_is_preserved_and_does_not_invoke_success_hook_rust(point_re
     hook.assert_not_called()
 
 
-def test_old_if_none_match_etag_does_not_invent_local_result_rust(point_read):
+def test_old_if_none_match_etag_does_not_invent_local_result(point_read):
     """Pass through the fixture's successful read when an older etag is supplied.
 
     The fake response supplies the current etag. This checks that the SDK
@@ -501,7 +501,7 @@ def test_old_if_none_match_etag_does_not_invent_local_result_rust(point_read):
 
 
 @pytest.mark.parametrize("timeout", [0, -1, 0.5, True, "2", float("nan"), float("inf"), 2**64, 10**1000])
-def test_invalid_timeout_fails_before_container_lookup_rust(point_read, timeout):
+def test_invalid_timeout_fails_before_container_lookup(point_read, timeout):
     """A timeout that isn't a usable positive duration is rejected up front.
 
     Zero and negatives mean "no time at all", booleans and strings are the
@@ -517,7 +517,7 @@ def test_invalid_timeout_fails_before_container_lookup_rust(point_read, timeout)
     assert point_read.events == []
 
 
-def test_remaining_subsecond_budget_reaches_item_without_rounding_rust(point_read):
+def test_remaining_subsecond_budget_reaches_item_without_rounding(point_read):
     """Time left over after resolving the container is passed on exactly.
 
     The container lookup takes 0.75s of a 1s budget, so the read must be given 0.25s --
@@ -531,7 +531,7 @@ def test_remaining_subsecond_budget_reaches_item_without_rounding_rust(point_rea
     assert point_read.events == [("metadata", 1), ("read", 0.25)]
 
 
-def test_container_lookup_timeout_never_sends_read_rust(point_read):
+def test_container_lookup_timeout_never_sends_read(point_read):
     """If resolving the container uses up the budget, the read is never sent.
 
     The customer asked for the whole call to finish within the timeout, so
@@ -546,7 +546,7 @@ def test_container_lookup_timeout_never_sends_read_rust(point_read):
     hook.assert_not_called()
 
 
-def test_combined_phases_cannot_each_restart_budget_rust(point_read):
+def test_combined_phases_cannot_each_restart_budget(point_read):
     """The timeout covers the whole call, not each phase separately.
 
     The container lookup takes 0.75s and the read 0.5s. Neither exceeds the 1s budget on
@@ -562,7 +562,7 @@ def test_combined_phases_cannot_each_restart_budget_rust(point_read):
     assert point_read.clock.now == 101
 
 
-def test_no_read_after_container_lookup_uses_exact_budget_rust(point_read):
+def test_no_read_after_container_lookup_uses_exact_budget(point_read):
     """Using the budget exactly, with nothing left over, still stops the call.
 
     The boundary case of the test above: the container lookup uses the full 1s. Zero
@@ -574,7 +574,7 @@ def test_no_read_after_container_lookup_uses_exact_budget_rust(point_read):
     assert point_read.events == [("metadata", 1)]
 
 
-def test_lazy_driver_handle_initialization_consumes_budget_rust(point_read):
+def test_lazy_driver_handle_initialization_consumes_budget(point_read):
     """Starting the driver on the first call counts against the customer's timeout.
 
     The Rust driver is built on first use. That setup is time the customer
@@ -592,7 +592,7 @@ def test_lazy_driver_handle_initialization_consumes_budget_rust(point_read):
     "create_item", "create_item_async",
 ])
 @pytest.mark.parametrize("seconds", [0, -1, float("nan"), float("inf"), 2**64])
-def test_binding_invalid_timeout_and_handle_validation_order_rust(method, seconds):
+def test_binding_invalid_timeout_and_handle_validation_order(method, seconds):
     """Item entry points check the duration first; container lookup checks the handle first.
 
     Both supplied arguments are invalid, so this checks error precedence, not
@@ -619,7 +619,7 @@ def test_binding_invalid_timeout_and_handle_validation_order_rust(method, second
 
 @pytest.mark.parametrize("key", [None, NullPartitionKeyValue, NonePartitionKeyValue])
 @pytest.mark.parametrize("system_key", [False, True])
-def test_partition_key_sentinels_keep_their_meaning_rust(point_read, key, system_key):
+def test_partition_key_sentinels_keep_their_meaning(point_read, key, system_key):
     """The three "no partition key value" spellings each keep their own meaning.
 
     ``None`` and ``NullPartitionKeyValue`` both mean a stored JSON null and
@@ -641,7 +641,7 @@ def test_partition_key_sentinels_keep_their_meaning_rust(point_read, key, system
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("strategy", [None, "Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
-def test_read_consistency_reaches_binding_settings_rust(point_read, source, strategy):
+def test_read_consistency_reaches_binding_settings(point_read, source, strategy):
     option = {"read_consistency_strategy": strategy}
     kwargs = option if source == "keyword" else {source: option}
     point_read.call("item", "pk", **kwargs)
@@ -652,7 +652,7 @@ def test_read_consistency_reaches_binding_settings_rust(point_read, source, stra
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("strategy", ["Strong", "ConsistentPrefix", "BoundedStaleness", "", "session", False])
-def test_invalid_read_strategy_fails_before_metadata_lookup_rust(point_read, source, strategy):
+def test_invalid_read_strategy_fails_before_metadata_lookup(point_read, source, strategy):
     option = {"read_consistency_strategy": strategy}
     with pytest.raises(TypeError if strategy is False else ValueError, match="read_consistency_strategy"):
         point_read.call("item", "pk", **(option if source == "keyword" else {source: option}))
@@ -661,7 +661,7 @@ def test_invalid_read_strategy_fails_before_metadata_lookup_rust(point_read, sou
 
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options"])
 @pytest.mark.parametrize("name", ["X-MS-CONSISTENCY-LEVEL", "X-Ms-Cosmos-Read-Consistency-Strategy"])
-def test_raw_consistency_header_is_rejected_even_when_shadowed_rust(point_read, source, name):
+def test_raw_consistency_header_is_rejected_even_when_shadowed(point_read, source, name):
     kwargs = {source: {name: None}, "read_consistency_strategy": "Session"}
     with pytest.raises(TypeError, match="read_consistency_strategy"):
         point_read.call("item", "pk", **kwargs)
@@ -670,7 +670,7 @@ def test_raw_consistency_header_is_rejected_even_when_shadowed_rust(point_read, 
 
 @pytest.mark.parametrize("method", ["read_item", "read_item_async"])
 @pytest.mark.parametrize("strategy", ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong", None])
-def test_binding_supported_read_consistency_reaches_handle_validation_rust(method, strategy):
+def test_binding_supported_read_consistency_reaches_handle_validation(method, strategy):
     """Supported settings reach handle validation; service parity tests check read outcomes."""
     from azure.cosmos._backend.contracts import PreparedRequest
     from azure.cosmos._backend.request_settings import RequestSettings

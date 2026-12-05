@@ -125,7 +125,7 @@ class TestPerPartitionAutomaticFailoverAsync:
                                                         exclude_client_regions=exclude_client_regions, **kwargs)
         return setup, doc_fail_id, doc_success_id, custom_setup, custom_transport, predicate
 
-    async def test_ppaf_user_agent_feature_flag_async_rust(self):
+    async def test_ppaf_user_agent_feature_flag_async(self):
         # Simple test to verify the user agent suffix is being updated with the relevant feature flags
         setup, doc_fail_id, doc_success_id, custom_setup, custom_transport, predicate = await self.setup_info()
         try:

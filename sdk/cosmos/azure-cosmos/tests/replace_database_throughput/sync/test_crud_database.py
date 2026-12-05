@@ -46,7 +46,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         self._databases = ExitStack()
         self.addCleanup(self._databases.close)
 
-    def test_database_level_offer_throughput_rust(self):
+    def test_database_level_offer_throughput(self):
         """Throughput on a database can be raised after creation and reports the new value.
 
         Created at 1000 request units, then moved to 2000 through

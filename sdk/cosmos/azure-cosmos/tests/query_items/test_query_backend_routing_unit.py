@@ -237,7 +237,7 @@ async def _listing_rows(iterable, is_async):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("timeout", [None, 1, 3.5, 10])
-async def test_database_feed_public_hook_is_lazy_per_page_and_replayable_rust(listing_client, database_feed, timeout):
+async def test_database_feed_public_hook_is_lazy_per_page_and_replayable(listing_client, database_feed, timeout):
     """Listing databases is lazy, calls the hook once per page, and resumes from a token.
 
     Runs for all four ways of asking -- ``list_databases`` and
@@ -311,7 +311,7 @@ async def test_database_feed_public_hook_is_lazy_per_page_and_replayable_rust(li
 
 
 @pytest.mark.asyncio
-async def test_database_feed_hook_cannot_mutate_paging_headers_rust(listing_client, database_feed):
+async def test_database_feed_hook_cannot_mutate_paging_headers(listing_client, database_feed):
     """A hook that wipes its headers cannot break paging or the recorded response.
 
     The hook clears the dict it is handed. The continuation token still works
@@ -335,7 +335,7 @@ async def test_database_feed_hook_cannot_mutate_paging_headers_rust(listing_clie
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("has_continuation", [False, True])
-async def test_database_feed_hook_includes_empty_successful_pages_rust(listing_client, database_feed, has_continuation):
+async def test_database_feed_hook_includes_empty_successful_pages(listing_client, database_feed, has_continuation):
     """An empty page still reaches the hook, and only a token means there is more to come.
 
     The first page comes back successful but empty, in two variants: with and
@@ -379,7 +379,7 @@ async def test_database_feed_hook_includes_empty_successful_pages_rust(listing_c
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("later_page", [False, True])
-async def test_database_feed_hook_not_called_on_failed_page_rust(listing_client, database_feed, later_page):
+async def test_database_feed_hook_not_called_on_failed_page(listing_client, database_feed, later_page):
     """A page that fails does not reach the hook, whether it is the first page or a later one.
 
     The backend returns 403. The error surfaces with its status, and the hook
@@ -408,7 +408,7 @@ async def test_database_feed_hook_not_called_on_failed_page_rust(listing_client,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("error_type", [ValueError, PagePreflightError, asyncio.CancelledError])
-async def test_database_feed_hook_errors_propagate_without_replay_rust(listing_client, database_feed, error_type):
+async def test_database_feed_hook_errors_propagate_without_replay(listing_client, database_feed, error_type):
     """A failing hook is never treated as a reason to retry by fetching the page again.
 
     Three kinds of failure: an ordinary ``ValueError``, a backend capability
@@ -430,7 +430,7 @@ async def test_database_feed_hook_errors_propagate_without_replay_rust(listing_c
 
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy"])
 @pytest.mark.parametrize("value", [None, False, True, "unused", CrossRegionHedgingStrategy()])
-def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(listing_client, database_feed, option, value):
+def test_database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value):
     """Reject explicit unsupported options when creating the feed, even for falsy values."""
     _, _, backend, _ = listing_client
     hook = MagicMock()
@@ -441,7 +441,7 @@ def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(listin
 
 
 @pytest.mark.parametrize("args", [(2,), (2, False)])
-def test_list_databases_settings_are_keyword_only_rust(listing_client, args):
+def test_list_databases_settings_are_keyword_only(listing_client, args):
     """``list_databases`` takes no positional arguments.
 
     A positional page size, alone or with a second value, is a ``TypeError``
@@ -458,7 +458,7 @@ def test_list_databases_settings_are_keyword_only_rust(listing_client, args):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("later_page", [False, True])
 @pytest.mark.parametrize("error_type", [PagePreflightError, UnsupportedQueryError])
-async def test_database_feed_capability_errors_never_replay_rust(
+async def test_database_feed_capability_errors_never_replay(
     listing_client, database_feed, later_page, error_type
 ):
     """A backend that cannot serve a database page reports it; it does not fall back to legacy.
@@ -492,7 +492,7 @@ async def test_database_feed_capability_errors_never_replay_rust(
         pytest.param(10**1000, False, id="overflowing-integer"),
     ],
 )
-def test_database_feed_gate_only_accepts_representable_timeouts_rust(is_query, timeout, supported):
+def test_database_feed_gate_only_accepts_representable_timeouts(is_query, timeout, supported):
     """The routing gate only sends a page to Rust when the timeout can be represented.
 
     Accepted: no timeout at all, and ordinary positive numbers.
@@ -530,7 +530,7 @@ def test_database_feed_gate_only_accepts_representable_timeouts_rust(is_query, t
         ({"timeout": 10}, {"timeout": None}, False),
     ],
 )
-def test_database_feed_timeout_must_match_the_forwarded_option_rust(options, kwargs, supported):
+def test_database_feed_timeout_must_match_the_forwarded_option(options, kwargs, supported):
     """A page only routes to Rust when the timeout in the options is the one being forwarded.
 
     Routing is allowed when the options carry the timeout and the keyword
@@ -550,7 +550,7 @@ def test_database_feed_timeout_must_match_the_forwarded_option_rust(options, kwa
 
 
 @pytest.mark.parametrize("is_query", [False, True], ids=["list", "query"])
-def test_container_feeds_support_page_timeouts_rust(is_query):
+def test_container_feeds_support_page_timeouts(is_query):
     """Container listing and querying accept a page timeout too.
 
     The same check as for databases, one resource level down, for both listing
@@ -591,7 +591,7 @@ async def _database_feed_timeout_resets_per_page_and_replay(listing_client, data
 
 
 @pytest.mark.asyncio
-async def test_database_feed_timeout_resets_per_page_and_replay_rust(listing_client, database_feed, monkeypatch):
+async def test_database_feed_timeout_resets_per_page_and_replay(listing_client, database_feed, monkeypatch):
     _, conn, backend, _ = listing_client
     await _database_feed_timeout_resets_per_page_and_replay(listing_client, database_feed, monkeypatch)
     assert backend.execute_pages.call_count == 3
@@ -615,14 +615,14 @@ async def _database_feed_retains_existing_operation_scope_checks(listing_client,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fetch_first", [False, True])
-async def test_database_feed_retains_existing_operation_scope_checks_rust(listing_client, database_feed, monkeypatch, fetch_first):
+async def test_database_feed_retains_existing_operation_scope_checks(listing_client, database_feed, monkeypatch, fetch_first):
     _, conn, backend, _ = listing_client
     await _database_feed_retains_existing_operation_scope_checks(listing_client, database_feed, monkeypatch, fetch_first)
     assert backend.execute_pages.call_count == int(fetch_first)
 
 
 @pytest.mark.asyncio
-async def test_database_feed_empty_pages_do_not_restart_expired_budget_rust(listing_client, database_feed, monkeypatch):
+async def test_database_feed_empty_pages_do_not_restart_expired_budget(listing_client, database_feed, monkeypatch):
     """An empty page that overruns the budget ends the call instead of quietly paging on.
 
     The backend returns an empty page with a continuation token, taking 4
@@ -657,7 +657,7 @@ async def test_database_feed_empty_pages_do_not_restart_expired_budget_rust(list
 
 
 @pytest.mark.asyncio
-async def test_database_feed_driver_timeout_propagates_without_replay_rust(listing_client, database_feed, monkeypatch):
+async def test_database_feed_driver_timeout_propagates_without_replay(listing_client, database_feed, monkeypatch):
     """A timeout raised by the driver reaches the caller and is not retried by the wrapper.
 
     The driver itself raises ``CosmosClientTimeoutError``. It surfaces as-is,
@@ -693,7 +693,7 @@ async def test_database_feed_driver_timeout_propagates_without_replay_rust(listi
         {"unknown_option": True},
     ],
 )
-async def test_database_feed_unsupported_public_options_never_fall_back_rust(
+async def test_database_feed_unsupported_public_options_never_fall_back(
     listing_client, database_feed, kwargs
 ):
     """Options the Rust database feed cannot honour fail loudly instead of falling back.
@@ -720,7 +720,7 @@ async def test_database_feed_unsupported_public_options_never_fall_back_rust(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "USER-AGENT", "x-ms-version"])
-async def test_database_feed_passes_on_standard_initial_headers_rust(listing_client, database_feed, header):
+async def test_database_feed_passes_on_standard_initial_headers(listing_client, database_feed, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the database listing or query
     request instead of being rejected.
@@ -733,7 +733,7 @@ async def test_database_feed_passes_on_standard_initial_headers_rust(listing_cli
 
 
 @pytest.mark.parametrize("value", [None, False, True])
-def test_query_databases_rejects_old_positional_query_metrics_rust(value):
+def test_query_databases_rejects_old_positional_query_metrics(value):
     """The old positional call shape is no longer accepted.
 
     ``query_databases`` once took several positional arguments ending in a
@@ -756,7 +756,7 @@ def test_query_databases_rejects_old_positional_query_metrics_rust(value):
         ("SELECT * FROM root r", [], True, 20),
     ],
 )
-def test_query_databases_requires_query_and_keyword_only_settings_rust(client_type, args):
+def test_query_databases_requires_query_and_keyword_only_settings(client_type, args):
     """The query is required, and everything after it must be passed by name.
 
     No arguments at all fails, and so does any call that passes parameters,
@@ -774,7 +774,7 @@ def test_query_databases_requires_query_and_keyword_only_settings_rust(client_ty
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("query_by_keyword", [False, True])
-async def test_query_databases_accepts_positional_or_named_query_with_keyword_settings_rust(listing_client, query_by_keyword):
+async def test_query_databases_accepts_positional_or_named_query_with_keyword_settings(listing_client, query_by_keyword):
     """The query may be given positionally or by name, and both build the same request.
 
     The positive counterpart to the signature tests. Either way the query and
@@ -817,7 +817,7 @@ def _query_databases_rejects_cross_partition_option_before_iteration(listing_cli
 @pytest.mark.parametrize("value", [None, False, True])
 @pytest.mark.parametrize("query", [None, "SELECT * FROM root r"])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_databases_rejects_cross_partition_option_before_iteration_rust(listing_client, value, query, source):
+def test_query_databases_rejects_cross_partition_option_before_iteration(listing_client, value, query, source):
     _query_databases_rejects_cross_partition_option_before_iteration(listing_client, value, query, source)
 
 
@@ -825,7 +825,7 @@ def test_query_databases_rejects_cross_partition_option_before_iteration_rust(li
     "adapter",
     [_sync_binding_request_from_page, _async_binding_request_from_page],
 )
-def test_rust_page_adapter_preserves_zero_max_item_count_rust(adapter):
+def test_rust_page_adapter_preserves_zero_max_item_count(adapter):
     """Typed paging fields are authoritative, including an explicit zero."""
     prepared = PreparedPageRequest(
         op=OP_READ_ALL_ITEMS,
@@ -844,7 +844,7 @@ def test_rust_page_adapter_preserves_zero_max_item_count_rust(adapter):
     assert wire_headers(request)["x-ms-max-item-count"] == "0"
 
 
-def test_rust_feed_prep_has_one_paging_authority_rust():
+def test_rust_feed_prep_has_one_paging_authority():
     """Typed options win; raw-header-only paging is promoted rather than lost.
 
     Standard headers such as ``Accept``, ``User-Agent`` and ``Authorization``
@@ -894,7 +894,7 @@ def test_rust_feed_prep_has_one_paging_authority_rust():
 
 
 @pytest.mark.parametrize("count", ["", "not-an-integer", "2.5"])
-def test_rust_feed_rejects_invalid_raw_page_size_rust(count):
+def test_rust_feed_rejects_invalid_raw_page_size(count):
     """A page size supplied as a raw header must be a whole number.
 
     Callers can set paging headers directly. An empty string, a word, and
@@ -910,7 +910,7 @@ def test_rust_feed_rejects_invalid_raw_page_size_rust(count):
 
 
 @pytest.mark.parametrize("typed", [False, True])
-def test_rust_feed_header_and_paging_precedence_is_case_insensitive_rust(typed):
+def test_rust_feed_header_and_paging_precedence_is_case_insensitive(typed):
     """Header names match regardless of case, and typed settings outrank raw headers.
 
     The caller supplies upper-case headers over lower-case defaults. Matching
@@ -965,7 +965,7 @@ def test_rust_feed_header_and_paging_precedence_is_case_insensitive_rust(typed):
         ({"changeFeedState": object()}, False),
     ],
 )
-def test_list_databases_gate_rejects_non_read_feed_shapes_rust(options, is_query_plan):
+def test_list_databases_gate_rejects_non_read_feed_shapes(options, is_query_plan):
     """The gate refuses shapes the Rust database page does not serve yet.
 
     A query-plan request and a change-feed read both reach this code but are not
@@ -1009,7 +1009,7 @@ def test_list_databases_gate_rejects_non_read_feed_shapes_rust(options, is_query
 
 
 @pytest.mark.parametrize("fail_on_page", [1, 2])
-def test_sync_list_databases_capability_error_does_not_repeat_pages_rust(fail_on_page):
+def test_sync_list_databases_capability_error_does_not_repeat_pages(fail_on_page):
     """Propagate page errors without restarting at the first page."""
     class FailingBackend(_SequencedSyncBackend):
 
@@ -1036,7 +1036,7 @@ def test_sync_list_databases_capability_error_does_not_repeat_pages_rust(fail_on
 
 
 @pytest.mark.parametrize("fail_on_page", [1, 2])
-def test_async_list_databases_capability_error_does_not_repeat_pages_rust(fail_on_page):
+def test_async_list_databases_capability_error_does_not_repeat_pages(fail_on_page):
     """Propagate async page errors without restarting at the first page."""
     class FailingBackend(_SequencedAsyncBackend):
 
@@ -1066,7 +1066,7 @@ def test_async_list_databases_capability_error_does_not_repeat_pages_rust(fail_o
     asyncio.run(run())
 
 
-def test_sync_read_databases_keeps_python_paging_and_rust_fetches_each_page_rust():
+def test_sync_read_databases_keeps_python_paging_and_rust_fetches_each_page():
     """Looping over two pages of databases works, and the page token is carried over.
 
     An account with more databases than one page holds is returned in pieces.
@@ -1092,7 +1092,7 @@ def test_sync_read_databases_keeps_python_paging_and_rust_fetches_each_page_rust
     assert all(request.max_item_count == 1 for request in backend.prepared)
 
 
-def test_async_read_databases_keeps_python_paging_and_rust_fetches_each_page_rust():
+def test_async_read_databases_keeps_python_paging_and_rust_fetches_each_page():
     """Same as the sync paging test above, on the async client."""
     async def _run() -> None:
         conn = ClientLastResponseHeaders()
@@ -1114,7 +1114,7 @@ def test_async_read_databases_keeps_python_paging_and_rust_fetches_each_page_rus
     asyncio.run(_run())
 
 
-def test_sync_driver_unsupported_query_never_replays_rust():
+def test_sync_driver_unsupported_query_never_replays():
     """Query planning is execution, not a static preflight capability check."""
 
     class _UnsupportedBackend(CosmosAdapter):
@@ -1140,7 +1140,7 @@ def test_sync_driver_unsupported_query_never_replays_rust():
         )
 
 
-def test_async_driver_unsupported_query_never_replays_rust():
+def test_async_driver_unsupported_query_never_replays():
     """Async execution failures cannot switch transports."""
 
     class _UnsupportedBackend(AsyncCosmosAdapter):
@@ -1174,7 +1174,7 @@ def test_async_driver_unsupported_query_never_replays_rust():
     asyncio.run(_run())
 
 
-def test_sync_unrelated_not_implemented_error_is_not_replayed_rust():
+def test_sync_unrelated_not_implemented_error_is_not_replayed():
     """Unexpected backend errors propagate instead of triggering a second request."""
     class _BrokenBackend(CosmosAdapter):
         def execute(self, prepared, *, deadline=None):
@@ -1199,7 +1199,7 @@ def test_sync_unrelated_not_implemented_error_is_not_replayed_rust():
         )
 
 
-def test_async_unrelated_not_implemented_error_is_not_replayed_rust():
+def test_async_unrelated_not_implemented_error_is_not_replayed():
     """Async unexpected backend errors also propagate without fallback."""
     class _BrokenBackend(AsyncCosmosAdapter):
         async def execute(self, prepared, *, deadline=None):
@@ -1230,7 +1230,7 @@ def test_async_unrelated_not_implemented_error_is_not_replayed_rust():
     asyncio.run(_run())
 
 
-def test_sync_empty_page_iterator_is_not_replayed_rust():
+def test_sync_empty_page_iterator_is_not_replayed():
     """A missing Rust page raises one public error and does not repeat the call."""
     class _EmptyBackend(CosmosAdapter):
         def execute(self, prepared, *, deadline=None):
@@ -1250,7 +1250,7 @@ def test_sync_empty_page_iterator_is_not_replayed_rust():
         )
 
 
-def test_async_empty_page_iterator_is_not_replayed_rust():
+def test_async_empty_page_iterator_is_not_replayed():
     """A missing async Rust page raises one public error and is not repeated."""
     class _EmptyBackend(AsyncCosmosAdapter):
         async def execute(self, prepared, *, deadline=None):
@@ -1304,7 +1304,7 @@ def test_async_empty_page_iterator_is_not_replayed_rust():
         ),
     ],
 )
-def test_query_databases_gate_rejects_shapes_rust_cannot_serve_rust(
+def test_query_databases_gate_rejects_shapes_rust_cannot_serve(
     query_payload, options, is_query_plan, resource_type
 ):
     """Unsupported database-query shapes use Python."""
@@ -1317,7 +1317,7 @@ def test_query_databases_gate_rejects_shapes_rust_cannot_serve_rust(
     )
 
 
-def test_query_databases_gate_accepts_a_plain_account_query_rust():
+def test_query_databases_gate_accepts_a_plain_account_query():
     """A supported parameterized database query uses Rust."""
     assert is_query_databases_supported(
         query_payload={
@@ -1331,7 +1331,7 @@ def test_query_databases_gate_accepts_a_plain_account_query_rust():
     )
 
 
-def test_query_databases_binding_request_carries_the_query_body_rust():
+def test_query_databases_binding_request_carries_the_query_body():
     """The Rust request contains the complete database query body."""
     binding_request = _sync_binding_request_from_page(
         PreparedPageRequest(

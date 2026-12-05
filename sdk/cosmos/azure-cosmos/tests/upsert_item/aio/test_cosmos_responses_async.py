@@ -50,7 +50,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
             finally:
                 await self.client.close()
 
-    async def test_point_operation_headers_async_rust(self):
+    async def test_point_operation_headers_async(self):
         # Container create stays on key-auth (control-plane); data ops route through AAD.
         container_id = "responses_test" + str(uuid.uuid4())
         await self.test_database.create_container(id=container_id,

@@ -29,7 +29,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         except CosmosResourceNotFoundError:
             pass
 
-    async def test_sql_query_crud_async_rust(self):
+    async def test_sql_query_crud_async(self):
         db1 = await self.key_client.create_database(settings.unique_database_id("db1"))
         self.addAsyncCleanup(self._delete_database, db1.id)
         db2 = await self.key_client.create_database(settings.unique_database_id("db2"))

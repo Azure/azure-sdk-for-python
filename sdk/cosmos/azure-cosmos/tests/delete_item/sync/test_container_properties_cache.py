@@ -46,7 +46,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
     def _delete_container_for_test(self, *args, **kwargs):
         return self.key_databaseForTest.delete_container(*args, **kwargs)
 
-    def test_container_recreate_delete_item_rust(self):
+    def test_container_recreate_delete_item(self):
         container_name = str(uuid.uuid4())
         container_pk = "PK"
         container2_pk = "partkey"
@@ -88,7 +88,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.assertEqual(e.status_code, 404)
         self._delete_container_for_test(container_name)
 
-    def test_container_recreate_delete_item_sub_partition_rust(self):
+    def test_container_recreate_delete_item_sub_partition(self):
         container_name = str(uuid.uuid4())
         container_pk = ["/country", "/state"]
         container2_pk = ["/county", "/city"]

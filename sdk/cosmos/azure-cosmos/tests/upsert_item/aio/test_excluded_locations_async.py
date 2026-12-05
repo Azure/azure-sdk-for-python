@@ -96,7 +96,7 @@ async def orders_database():
 @pytest.mark.asyncio(loop_scope="class")
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
-    async def test_upsert_item_result_with_excluded_locations_rust(self, orders_database, test_data):
+    async def test_upsert_item_result_with_excluded_locations(self, orders_database, test_data):
         await self._upsert(orders_database, test_data)
 
     async def _upsert(self, database_id, test_data):

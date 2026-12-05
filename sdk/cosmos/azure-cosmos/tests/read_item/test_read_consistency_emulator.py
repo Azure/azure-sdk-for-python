@@ -59,7 +59,7 @@ def _read_options(source, strategy):
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
 @pytest.mark.parametrize("source", SOURCES)
-def test_rust_read_consistency_rust(consistency_order, source, strategy):
+def test_rust_read_consistency(consistency_order, source, strategy):
     endpoint, key, database_id, expected, strong_account = consistency_order
     default = strategy if source == "client" else "Session"
     with CosmosClient(endpoint, key, read_consistency_strategy=default) as client:
@@ -89,7 +89,7 @@ def test_rust_read_consistency_rust(consistency_order, source, strategy):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("strategy", STRATEGIES)
 @pytest.mark.parametrize("source", SOURCES)
-async def test_rust_read_consistency_async_rust(consistency_order, source, strategy):
+async def test_rust_read_consistency_async(consistency_order, source, strategy):
     endpoint, key, database_id, expected, strong_account = consistency_order
     default = strategy if source == "client" else "Session"
     async with AsyncCosmosClient(endpoint, key, read_consistency_strategy=default) as client:
@@ -118,7 +118,7 @@ async def test_rust_read_consistency_async_rust(consistency_order, source, strat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_query_strategy_override_survives_later_pages_rust(consistency_order, asynchronous):
+async def test_query_strategy_override_survives_later_pages(consistency_order, asynchronous):
     endpoint, key, database_id, _, strong_account = consistency_order
     # On a non-Strong account, inheriting GlobalStrong on any page would fail.
     client_options = {"read_consistency_strategy": "Session" if strong_account else "GlobalStrong"}

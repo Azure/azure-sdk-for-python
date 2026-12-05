@@ -17,7 +17,7 @@ from read_items.test_fault_recovery import (  # pylint: disable=unused-import
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_container_read_items_none_options_rust(
+async def test_container_read_items_none_options(
     legacy_fault_database, legacy_fault_data_database, asynchronous
 ):
     owned = legacy_fault_database.create_container(

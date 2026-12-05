@@ -38,7 +38,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
                 {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
             )
 
-    async def test_pkrange_survives_full_crud_lifecycle_async_rust(self):
+    async def test_pkrange_survives_full_crud_lifecycle_async(self):
         crud_id = f"async-crud-{uuid.uuid4()}"
 
         item = await self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})

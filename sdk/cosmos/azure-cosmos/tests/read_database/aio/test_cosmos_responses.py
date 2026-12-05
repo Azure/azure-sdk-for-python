@@ -35,7 +35,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         self.client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.client.close)
 
-    async def test_database_read_headers_async_rust(self):
+    async def test_database_read_headers_async(self):
         """Reading a database returns populated response headers.
 
         ``read`` is the plainest operation there is, and its headers still

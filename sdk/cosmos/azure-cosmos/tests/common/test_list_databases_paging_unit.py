@@ -52,7 +52,7 @@ def listing(listing_client):
     (_list_containers, _list_containers.ListContainersConfig),
 ])
 @pytest.mark.parametrize("scope,expected", [("operation", 101), ("page", 104)])
-def test_listing_timeout_accounts_for_option_preparation_rust(monkeypatch, module, config_type, scope, expected):
+def test_listing_timeout_accounts_for_option_preparation(monkeypatch, module, config_type, scope, expected):
     clock = [100]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
 
@@ -88,7 +88,7 @@ def requests(listing):
     ("proxy", None, "ConnectionPoolOptions.proxy_allowed"),
     ("feed_range", None, "Remove these options"),
 ])
-async def test_rejected_database_feed_keywords_are_named_before_any_request_rust(
+async def test_rejected_database_feed_keywords_are_named_before_any_request(
     listing_client, operation, name, value, hint,
 ):
     """Unsupported inputs raise TypeError with actionable guidance when the method is
@@ -112,7 +112,7 @@ async def test_rejected_database_feed_keywords_are_named_before_any_request_rust
     ({"retry_total": 0}, "retry_total", "retry_throttle_total"),
     ({"changeFeedState": {}}, "changeFeedState", "do not support change feed state"),
 ])
-async def test_rejected_database_feed_dictionary_options_are_named_rust(
+async def test_rejected_database_feed_dictionary_options_are_named(
     listing_client, operation, source, options, name, hint,
 ):
     """Unsupported settings passed inside `request_options` or `feed_options` raise
@@ -132,7 +132,7 @@ async def test_rejected_database_feed_dictionary_options_are_named_rust(
 
 
 @pytest.mark.asyncio
-async def test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work_rust(listing):
+async def test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work(listing):
     """The pager's continuation token comes from its own page, not from whatever the
     client did most recently.
 
@@ -157,7 +157,7 @@ async def test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work_
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [429, 410, 503])
-async def test_callback_service_error_is_not_retried_or_swallowed_rust(listing, status):
+async def test_callback_service_error_is_not_retried_or_swallowed(listing, status):
     """An error raised inside the caller's response hook reaches them unchanged and
     does not cause a retry.
 
@@ -190,7 +190,7 @@ async def test_callback_service_error_is_not_retried_or_swallowed_rust(listing, 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", [StopIteration, StopAsyncIteration])
-async def test_iteration_stop_callback_cannot_hide_results_rust(listing, kind):
+async def test_iteration_stop_callback_cannot_hide_results(listing, kind):
     """A callback that raises one of the end-of-loop signals is reported as a real error
     rather than treated as the end of the list.
 
@@ -212,7 +212,7 @@ async def test_iteration_stop_callback_cannot_hide_results_rust(listing, kind):
 
 
 @pytest.mark.parametrize("method,args", [("list_databases", ()), ("query_databases", ("SELECT * FROM c",))])
-def test_invalid_options_rejected_at_pager_creation_rust(listing, method, args):
+def test_invalid_options_rejected_at_pager_creation(listing, method, args):
     async def hook(headers):
         pass
 
@@ -225,7 +225,7 @@ def test_invalid_options_rejected_at_pager_creation_rust(listing, method, args):
 
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_invalid_hook_rejected_without_request_rust(listing, hook):
+def test_invalid_hook_rejected_without_request(listing, hook):
     """A callback that cannot be called is refused before any request goes out.
 
     Four values that are not callable are covered, including two that are
@@ -252,7 +252,7 @@ def test_invalid_hook_rejected_without_request_rust(listing, hook):
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
-def test_inapplicable_options_rejected_through_each_input_route_rust(listing, source, name, key, value):
+def test_inapplicable_options_rejected_through_each_input_route(listing, source, name, key, value):
     """Options that do not apply to listing databases are rejected when the pager is
     created, whether passed as a keyword or inside `request_options` or
     `feed_options`. The caller's input is not changed and no request is sent.
@@ -269,7 +269,7 @@ def test_inapplicable_options_rejected_through_each_input_route_rust(listing, so
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("content_type", [None, "", "application/json", "application/vnd.alpha-bank+json"])
-async def test_content_type_forwarded_without_mutating_options_rust(listing, source, content_type):
+async def test_content_type_forwarded_without_mutating_options(listing, source, content_type):
     """A content type given as a keyword or inside the options is sent with the
     request, and an empty value sends none. The caller's input is not changed.
     """
@@ -283,7 +283,7 @@ async def test_content_type_forwarded_without_mutating_options_rust(listing, sou
 
 
 @pytest.mark.asyncio
-async def test_named_content_type_overrides_dictionary_and_header_rust(listing):
+async def test_named_content_type_overrides_dictionary_and_header(listing):
     """The `content_type` keyword wins over `contentType` in the options and over a
     `Content-Type` header. The header is passed on, but the keyword's value replaces
     it when the request is sent. The SDK does not change the caller's options.
@@ -301,7 +301,7 @@ async def test_named_content_type_overrides_dictionary_and_header_rust(listing):
 
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "raw_option", "default"])
 @pytest.mark.parametrize("value", ["0", "-2", str(2**31), str(2**80), "True", "1.5", "invalid"])
-def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source, value):
+def test_invalid_header_page_size_rejected_before_iteration(listing, source, value):
     """An invalid page-size header is rejected with `ValueError` when the pager is
     created, wherever it comes from: initial headers, options, a raw option key, or
     the client's default headers. No request is sent.
@@ -327,7 +327,7 @@ def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source
 @pytest.mark.asyncio
 @pytest.mark.parametrize("count", [-1, 1, 2**31 - 1])
 @pytest.mark.parametrize("typed", [False, True])
-async def test_effective_page_size_is_validated_and_forwarded_rust(listing, count, typed):
+async def test_effective_page_size_is_validated_and_forwarded(listing, count, typed):
     """The page size that applies is checked and sent with the request. A valid
     `max_item_count` keyword wins over an invalid header, and edits the caller makes
     to the headers after the pager is created are not used.
@@ -348,7 +348,7 @@ async def test_effective_page_size_is_validated_and_forwarded_rust(listing, coun
 
 
 @pytest.mark.asyncio
-async def test_raw_option_page_size_overrides_headers_without_mutation_rust(listing):
+async def test_raw_option_page_size_overrides_headers_without_mutation(listing):
     """A page-size key placed directly in `request_options` wins over the same header
     in `initialHeaders` and the client default. The caller's options are not
     changed.
@@ -363,7 +363,7 @@ async def test_raw_option_page_size_overrides_headers_without_mutation_rust(list
 
 
 @pytest.mark.asyncio
-async def test_default_header_page_size_is_read_when_pager_is_created_rust(listing):
+async def test_default_header_page_size_is_read_when_pager_is_created(listing):
     """The client's default page-size header is read when the pager is created.
     Changing it afterwards does not affect that pager.
     """
@@ -378,7 +378,7 @@ async def test_default_header_page_size_is_read_when_pager_is_created_rust(listi
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("named_count", [None, 3])
-async def test_effective_option_overrides_invalid_raw_page_sizes_rust(listing, named_count):
+async def test_effective_option_overrides_invalid_raw_page_sizes(listing, named_count):
     """A valid `maxItemCount` in `request_options`, or the `max_item_count` keyword
     when given, sets the page size. Other invalid page-size values passed with it
     are ignored, and the caller's options are not changed.
@@ -401,7 +401,7 @@ async def test_effective_option_overrides_invalid_raw_page_sizes_rust(listing, n
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("option_name", ["request_options", "feed_options"])
-async def test_nested_input_is_copied_before_iteration_rust(listing, option_name):
+async def test_nested_input_is_copied_before_iteration(listing, option_name):
     """Options handed in are copied deeply, so later edits by the caller change nothing,
     and the SDK never writes into them.
 
@@ -432,7 +432,7 @@ async def test_nested_input_is_copied_before_iteration_rust(listing, option_name
 
 
 @pytest.mark.asyncio
-async def test_second_pager_from_saved_token_does_not_change_first_pager_rust(listing):
+async def test_second_pager_from_saved_token_does_not_change_first_pager(listing):
     """Starting a second pager from a saved position leaves the first pager's position
     alone.
 
@@ -460,7 +460,7 @@ async def test_second_pager_from_saved_token_does_not_change_first_pager_rust(li
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("spent", [3.0, 4.75])
-async def test_empty_service_page_uses_remaining_timeout_rust(listing, monkeypatch, spent):
+async def test_empty_service_page_uses_remaining_timeout(listing, monkeypatch, spent):
     """Empty pages from the service share the timeout of the page the caller asked for.
 
     The clock is controlled, and the service returns an empty first page that still
@@ -502,7 +502,7 @@ async def test_empty_service_page_uses_remaining_timeout_rust(listing, monkeypat
 
 
 @pytest.mark.parametrize("timeout", [False, 0, 0.25, "5", float("nan"), float("inf"), 2**64])
-def test_invalid_timeout_rejected_before_iteration_rust(listing, timeout):
+def test_invalid_timeout_rejected_before_iteration(listing, timeout):
     """A timeout that is not a usable number is refused before any request is sent.
 
     The timeout must be a finite number of seconds, at least 1 and below 2**64.
@@ -522,7 +522,7 @@ def test_invalid_timeout_rejected_before_iteration_rust(listing, timeout):
 
 
 @pytest.mark.parametrize("count", [False, 0, -2, 2.5, "2", 2**31])
-def test_invalid_page_size_rejected_before_iteration_rust(listing, count):
+def test_invalid_page_size_rejected_before_iteration(listing, count):
     """A page size that is not a positive whole number, -1, or None is refused before
     any request is sent.
 
@@ -543,7 +543,7 @@ def test_invalid_page_size_rejected_before_iteration_rust(listing, count):
 
 
 @pytest.mark.asyncio
-async def test_explicit_none_clears_nested_timeout_rust(listing):
+async def test_explicit_none_clears_nested_timeout(listing):
     """Passing no time limit directly beats a limit buried in the options, and the
     caller's options are left as they were.
 
@@ -565,7 +565,7 @@ async def test_explicit_none_clears_nested_timeout_rust(listing):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("setup_seconds", [2, 4.75, 5, 6])
-async def test_client_setup_time_counts_against_the_timeout_rust(listing_client, monkeypatch, setup_seconds):
+async def test_client_setup_time_counts_against_the_timeout(listing_client, monkeypatch, setup_seconds):
     """Time spent setting up the client's connection comes out of the caller's timeout.
     If setup uses up the whole timeout, the call fails before any request is sent.
 
@@ -626,7 +626,7 @@ async def test_client_setup_time_counts_against_the_timeout_rust(listing_client,
 
 
 @pytest.mark.asyncio
-async def test_async_cancellation_stops_page_work_and_skips_hook_rust(listing_client):
+async def test_async_cancellation_stops_page_work_and_skips_hook(listing_client):
     """Cancelling while a page is in flight unwinds the work and fires no callback.
 
     The fetch is made to hang, then cancelled. The cancellation reaches the
@@ -667,7 +667,7 @@ async def test_async_cancellation_stops_page_work_and_skips_hook_rust(listing_cl
 
 
 @pytest.mark.asyncio
-async def test_async_timeout_stops_page_work_and_skips_hook_rust(listing_client):
+async def test_async_timeout_stops_page_work_and_skips_hook(listing_client):
     """Running out of time in the middle of a page stops the work and does not call the
     hook.
 
@@ -703,7 +703,7 @@ async def test_async_timeout_stops_page_work_and_skips_hook_rust(listing_client)
 
 
 @pytest.mark.asyncio
-async def test_failed_fetch_does_not_advance_continuation_token_rust(listing):
+async def test_failed_fetch_does_not_advance_continuation_token(listing):
     """A failed fetch leaves the position where the last delivered page left it.
 
     One page is received, the next fetch is refused by the service, and the
@@ -727,7 +727,7 @@ async def test_failed_fetch_does_not_advance_continuation_token_rust(listing):
 
 
 @pytest.mark.asyncio
-async def test_concurrent_fetch_rejected_without_breaking_first_fetch_rust(listing_client):
+async def test_concurrent_fetch_rejected_without_breaking_first_fetch(listing_client):
     """Asking one pager for two pages at once is refused, and the fetch already running
     still completes normally.
 
@@ -766,7 +766,7 @@ async def test_concurrent_fetch_rejected_without_breaking_first_fetch_rust(listi
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("body", [b"{}", b'{"Databases":{}}', b'{"Databases":[3]}'])
-async def test_malformed_page_is_an_error_rust(listing_client, body):
+async def test_malformed_page_is_an_error(listing_client, body):
     """A page that does not hold a proper list of databases is an error, not an empty
     result.
 
@@ -788,7 +788,7 @@ async def test_malformed_page_is_an_error_rust(listing_client, body):
 
 
 @pytest.mark.asyncio
-async def test_final_empty_page_clears_continuation_token_rust(listing):
+async def test_final_empty_page_clears_continuation_token(listing):
     """Reaching the end of the list clears the position, so nothing is left to resume
     from.
 
@@ -817,7 +817,7 @@ async def test_final_empty_page_clears_continuation_token_rust(listing):
 
 
 @pytest.mark.asyncio
-async def test_empty_page_with_unchanged_continuation_token_is_an_error_rust(listing):
+async def test_empty_page_with_unchanged_continuation_token_is_an_error(listing):
     """A page that is empty and hands back the position it was given is treated as an
     error rather than followed.
 
@@ -839,7 +839,7 @@ async def test_empty_page_with_unchanged_continuation_token_is_an_error_rust(lis
     requests(listing).assert_called_once()
 
 
-def test_listing_inside_hook_keeps_outer_continuation_token_rust(listing):
+def test_listing_inside_hook_keeps_outer_continuation_token(listing):
     """A complete second listing run from inside the response hook does not change the
     outer pager's continuation token.
 
@@ -848,7 +848,7 @@ def test_listing_inside_hook_keeps_outer_continuation_token_rust(listing):
     received. The outer pager still reports its own position afterwards.
 
     This is a stronger version of
-    `test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work_rust`.
+    `test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work`.
     That test only changes shared values from the hook; this one runs a full
     listing. Any position stored on the client instead of the pager would be
     overwritten by the inner listing.
@@ -868,7 +868,7 @@ def test_listing_inside_hook_keeps_outer_continuation_token_rust(listing):
     assert pager.continuation_token == "next-db-page"
 
 
-def test_concurrent_fetch_is_blocked_until_continuation_token_is_saved_rust(listing):
+def test_concurrent_fetch_is_blocked_until_continuation_token_is_saved(listing):
     """The one-at-a-time protection is still in force while the position is being updated,
     not released a moment early.
 

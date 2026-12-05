@@ -63,7 +63,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         return stale
 
     @pytest.mark.skip(reason='driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400.')
-    async def test_container_recreate_query_async_rust(self):
+    async def test_container_recreate_query_async(self):
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())

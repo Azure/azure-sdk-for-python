@@ -70,7 +70,7 @@ def _setuptools_source(tmp_path):
         ["egg_info", "bdist_wheel"],
     ],
 )
-def test_setup_py_refuses_build_commands_rust(setuptools_source, commands):
+def test_setup_py_refuses_build_commands(setuptools_source, commands):
     """setup.py only describes the package. Commands that build it (such as
     bdist_wheel or sdist) fail with a message that points to ``python -m build``,
     and leave no build output behind."""
@@ -93,7 +93,7 @@ def test_setup_py_refuses_build_commands_rust(setuptools_source, commands):
 @pytest.mark.parametrize(
     "commands", [["--name"], ["--version"], ["egg_info"], ["dist_info"]]
 )
-def test_setup_py_still_answers_metadata_commands_rust(
+def test_setup_py_still_answers_metadata_commands(
     setuptools_source, commands
 ):
     """Commands that only read package information (``--name``, ``--version``,
@@ -120,7 +120,7 @@ def test_setup_py_still_answers_metadata_commands_rust(
 
 
 @pytest.mark.parametrize("command", ["install", "develop"])
-def test_setup_py_refuses_install_commands_rust(monkeypatch, command):
+def test_setup_py_refuses_install_commands(monkeypatch, command):
     """``install`` and ``develop`` raise SetupError before any command runs."""
     monkeypatch.chdir(PACKAGE_ROOT)
     with patch("setuptools.setup") as setup:
@@ -139,7 +139,7 @@ def _read_toml(path):
         return tomllib.load(stream)
 
 
-def test_pyproject_and_setup_py_metadata_match_rust(monkeypatch):
+def test_pyproject_and_setup_py_metadata_match(monkeypatch):
     """pyproject.toml and setup.py give the same name, version, Python requirement,
     dependencies and other fields, and the version matches ``_version.py``. If they
     differed, the package's details would depend on which tool built it.
@@ -171,7 +171,7 @@ def test_pyproject_and_setup_py_metadata_match_rust(monkeypatch):
     assert build_metadata.validate_version_metadata(PACKAGE_ROOT) == version
 
 
-def test_wheel_targets_and_build_settings_rust():
+def test_wheel_targets_and_build_settings():
     """pyproject.toml lists the expected wheels: one wheel per platform for Python
     3.10 and later, for Windows (x64, ARM64), Linux (x64, ARM64; none for
     musl-based Linux such as Alpine) and macOS (ARM64). It also pins maturin
@@ -195,7 +195,7 @@ def test_wheel_targets_and_build_settings_rust():
     assert config["tool"]["maturin"]["features"] == ["pyo3/extension-module"]
 
 
-def test_driver_library_is_pinned_with_expected_features_rust():
+def test_driver_library_is_pinned_with_expected_features():
     """The compiled module is built from the azure_data_cosmos_driver library at
     one fixed GitHub commit. Cargo.lock records the same commit, and no local copy
     is used. Customer builds turn on only the expected features. The test-only
@@ -234,7 +234,7 @@ def test_driver_library_is_pinned_with_expected_features_rust():
     )
 
 
-def test_minimum_compiler_version_matches_toolchain_rust():
+def test_minimum_compiler_version_matches_toolchain():
     """Contributors and official builds use the same Rust version.
 
     The minimum compiler version in Cargo.toml (``rust-version``) sets the version.
@@ -257,7 +257,7 @@ def test_minimum_compiler_version_matches_toolchain_rust():
     assert active == dict(microsoft, channel=version)
 
 
-def test_windows_arm64_build_settings_rust():
+def test_windows_arm64_build_settings():
     """Windows ARM64 wheels are built on an x64 machine, so the build must name the
     target processor (``CARGO_BUILD_TARGET``) and the folder with the ARM64 Python
     library (``PYO3_CROSS_LIB_DIR``). The whole override list is compared, so an
@@ -274,7 +274,7 @@ def test_windows_arm64_build_settings_rust():
     }]
 
 
-def test_source_archive_lists_build_files_rust():
+def test_source_archive_lists_build_files():
     """The source archive settings include the build scripts, version files, license,
     tests and samples, and the two scripts named there exist. No archive is built.
     """
@@ -298,7 +298,7 @@ def test_source_archive_lists_build_files_rust():
         assert (PACKAGE_ROOT / "scripts" / name).is_file()
 
 
-def test_wheel_leaves_out_shared_azure_namespace_file_rust():
+def test_wheel_leaves_out_shared_azure_namespace_file():
     """The azure folder is shared by all azure-* packages, so the wheel must not
     include ``azure/__init__.py``."""
     excludes = _read_toml(PACKAGE_ROOT / "pyproject.toml")["tool"]["maturin"]["exclude"]
@@ -329,7 +329,7 @@ def test_wheel_leaves_out_shared_azure_namespace_file_rust():
         "setup",
     ],
 )
-def test_every_build_entry_point_rejects_version_mismatch_rust(monkeypatch, tmp_path, stale_file, build_hook):
+def test_every_build_entry_point_rejects_version_mismatch(monkeypatch, tmp_path, stale_file, build_hook):
     """If the version in pyproject.toml, api.metadata.yml, CHANGELOG.md or
     ``_version.py`` differs from the others, every way of building the package
     (each build hook, and setup.py) raises "Package version mismatch" before

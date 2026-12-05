@@ -35,7 +35,7 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         await self.data_client.close()
 
-    async def test_session_token_compatibility_async_rust(self):
+    async def test_session_token_compatibility_async(self):
         """This test expects database queries to ignore a session token instead of rejecting it."""
         # Verifying that behavior is unaffected across the board for using `session_token` on irrelevant methods
         # Database

@@ -27,7 +27,7 @@ def make_script(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("code", [1, 3, None])
-def test_failed_smoke_includes_both_output_streams_rust(make_script, capfd, code):
+def test_failed_smoke_includes_both_output_streams(make_script, capfd, code):
     script = make_script(
         "import sys\n"
         "print('[3] guarded replace')\n"
@@ -35,41 +35,41 @@ def test_failed_smoke_includes_both_output_streams_rust(make_script, capfd, code
         f"return {code!r}"
     )
     with pytest.raises(pytest.fail.Exception) as failure:
-        smoke_runner.test_smoke_round_trip_rust(script, capfd)
+        smoke_runner.test_smoke_round_trip(script, capfd)
     message = str(failure.value)
     assert f"replace_item smoke round trip failed (exit {code})" in message
     assert "Smoke stdout:\n[3] guarded replace" in message
     assert "Smoke stderr:\nFAIL: expected 412, got 200." in message
 
 
-def test_successful_smoke_keeps_normal_capture_rust(make_script, capfd):
+def test_successful_smoke_keeps_normal_capture(make_script, capfd):
     script = make_script("print('OK round trip')\nreturn 0")
-    smoke_runner.test_smoke_round_trip_rust(script, capfd)
+    smoke_runner.test_smoke_round_trip(script, capfd)
     assert capfd.readouterr().out == "OK round trip\n"
 
 
-def test_missing_operation_still_skips_rust(make_script, capfd):
+def test_missing_operation_still_skips(make_script, capfd):
     script = make_script("print('binding operation missing')\nreturn 2")
     with pytest.raises(pytest.skip.Exception, match="binding/op missing"):
-        smoke_runner.test_smoke_round_trip_rust(script, capfd)
+        smoke_runner.test_smoke_round_trip(script, capfd)
     assert capfd.readouterr().out == "binding operation missing\n"
 
 
 @pytest.mark.parametrize("check", ["_have_binding", "_have_account"])
-def test_missing_prerequisites_do_not_run_smoke_rust(make_script, monkeypatch, capfd, check):
+def test_missing_prerequisites_do_not_run_smoke(make_script, monkeypatch, capfd, check):
     script = make_script("raise AssertionError('smoke must not run')")
     monkeypatch.setattr(smoke_runner, check, lambda: False)
     with pytest.raises(pytest.skip.Exception):
-        smoke_runner.test_smoke_round_trip_rust(script, capfd)
+        smoke_runner.test_smoke_round_trip(script, capfd)
 
 
-def test_unhandled_smoke_exception_still_propagates_rust(make_script, capfd):
+def test_unhandled_smoke_exception_still_propagates(make_script, capfd):
     script = make_script("raise RuntimeError('uncaught smoke error')")
     with pytest.raises(RuntimeError, match="uncaught smoke error"):
-        smoke_runner.test_smoke_round_trip_rust(script, capfd)
+        smoke_runner.test_smoke_round_trip(script, capfd)
 
 
-def test_junit_failure_contains_script_output_without_junit_logging_rust(make_script, pytester):
+def test_junit_failure_contains_script_output_without_junit_logging(make_script, pytester):
     script = make_script(
         "import sys\n"
         "print('[1] create new id')\n"
@@ -83,7 +83,7 @@ def test_junit_failure_contains_script_output_without_junit_logging_rust(make_sc
         def test_failed_smoke(monkeypatch, capfd):
             monkeypatch.setattr(smoke_runner, "_have_binding", lambda: True)
             monkeypatch.setattr(smoke_runner, "_have_account", lambda: True)
-            smoke_runner.test_smoke_round_trip_rust(Path({str(script)!r}), capfd)
+            smoke_runner.test_smoke_round_trip(Path({str(script)!r}), capfd)
         """)
     report = pytester.path / "pytest.xml"
     outcome = pytester.runpytest_inprocess(

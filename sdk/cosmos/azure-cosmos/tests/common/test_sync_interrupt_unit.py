@@ -21,7 +21,7 @@ from common.sdk_subprocess import sdk_python_command
 
 
 @pytest.mark.parametrize("phase", ["setup-reuse", "setup-close", "read-item", "create-item", "metadata", "page", "offers"])
-def test_sync_wait_honors_sigint_rust(phase):
+def test_sync_wait_honors_sigint(phase):
     """Ctrl+C raises KeyboardInterrupt within 1.5 seconds while a sync call waits.
 
     Covers waiting for client setup (then reusing or closing the client), reading
@@ -39,7 +39,7 @@ def test_sync_wait_honors_sigint_rust(phase):
 
 
 @pytest.mark.parametrize("phase", ["setup-reuse", "read-item", "create-item"])
-def test_sync_wait_preserves_returning_signal_handler_rust(phase):
+def test_sync_wait_preserves_returning_signal_handler(phase):
     """A custom Ctrl+C handler that returns normally does not stop the sync call.
 
     The handler runs once and quickly, the call then finishes as usual, and the

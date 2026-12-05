@@ -148,7 +148,7 @@ def log_client(request, monkeypatch):
     "diagnostics,debug,expected",
     [(False, False, []), (True, False, [logging.INFO]), (False, True, [logging.DEBUG]), (True, True, [logging.INFO])],
 )
-def test_logging_switches_and_header_match_rust(log_client, diagnostics, debug, expected):
+def test_logging_switches_and_header_match(log_client, diagnostics, debug, expected):
     """Each pair of logging switches gives the expected record, and the record matches
     the response header.
 
@@ -177,7 +177,7 @@ def test_logging_switches_and_header_match_rust(log_client, diagnostics, debug, 
     assert _telemetry._OPERATION.get() is None
 
 
-def test_client_logger_and_per_call_logger_rust(log_client):
+def test_client_logger_and_per_call_logger(log_client):
     """A logger passed to one call gets that call's record, and the client's logger
     gets the next call's record.
     """
@@ -189,7 +189,7 @@ def test_client_logger_and_per_call_logger_rust(log_client):
     assert [record.diagnostics for record in log_client.capture.records] == [SUMMARY]
 
 
-def test_summary_logging_and_attempt_tracing_coexist_rust(log_client, monkeypatch):
+def test_summary_logging_and_attempt_tracing_coexist(log_client, monkeypatch):
     """Diagnostic logging and OpenTelemetry tracing work together.
 
     With tracing on, the call still writes one log record with the summary, and it
@@ -231,7 +231,7 @@ def test_summary_logging_and_attempt_tracing_coexist_rust(log_client, monkeypatc
         provider.shutdown()
 
 
-def test_per_call_debug_setting_does_not_change_client_rust(log_client):
+def test_per_call_debug_setting_does_not_change_client(log_client):
     """``logging_enable`` passed to one call applies only to that call.
 
     Turning it off for one call does not turn it off for the client, and turning it
@@ -249,7 +249,7 @@ def test_per_call_debug_setting_does_not_change_client_rust(log_client):
     assert [record.levelno for record in log_client.capture.records] == [logging.DEBUG]
 
 
-def test_default_logger_and_level_filter_rust(log_client, caplog):
+def test_default_logger_and_level_filter(log_client, caplog):
     """Without a custom logger, records go to ``azure.cosmos.diagnostics``, and the
     logger's level is respected.
 
@@ -266,7 +266,7 @@ def test_default_logger_and_level_filter_rust(log_client, caplog):
     assert not log_client.capture.records
 
 
-def test_status_filter_keeps_error_summary_rust(log_client):
+def test_status_filter_keeps_error_summary(log_client):
     # The same filter the HTTP logging tests use.
     """A logging filter that keeps only errors works on these records.
 
@@ -285,7 +285,7 @@ def test_status_filter_keeps_error_summary_rust(log_client):
     assert record.diagnostics == error.value.headers[HEADER] == SUMMARY
 
 
-def test_summary_and_http_logging_share_status_filter_rust(log_client):
+def test_summary_and_http_logging_share_status_filter(log_client):
     """The same error filter works for both the HTTP logging policy and the diagnostic
     summary.
 
@@ -326,7 +326,7 @@ def test_summary_and_http_logging_share_status_filter_rust(log_client):
 
 
 @pytest.mark.parametrize("status", [200, 404])
-def test_handler_failure_does_not_change_result_rust(log_client, status, caplog):
+def test_handler_failure_does_not_change_result(log_client, status, caplog):
     """A log handler that raises does not change the result of the call.
 
     A successful read still returns the item, and a failed read still raises its own
@@ -347,7 +347,7 @@ def test_handler_failure_does_not_change_result_rust(log_client, status, caplog)
     assert "Cosmos diagnostic logging failed; operation result is unchanged" in caplog.text
 
 
-def test_missing_summary_or_early_failure_writes_no_log_rust(log_client):
+def test_missing_summary_or_early_failure_writes_no_log(log_client):
     """No record is written when there is no summary to log.
 
     If the reply has no summary, the call succeeds without the header and without a
@@ -365,7 +365,7 @@ def test_missing_summary_or_early_failure_writes_no_log_rust(log_client):
 
 
 @pytest.mark.parametrize("stage,status", [("lookup", 404), ("setup", 401)])
-def test_raised_response_failure_logs_its_summary_rust(log_client, stage, status):
+def test_raised_response_failure_logs_its_summary(log_client, stage, status):
     # A failed container lookup or client setup is raised, not returned as a reply.
     """A failure that is raised before a normal reply still logs its summary once.
 
@@ -389,7 +389,7 @@ def test_raised_response_failure_logs_its_summary_rust(log_client, stage, status
     assert _telemetry._OPERATION.get() is None
 
 
-def test_read_items_lookup_failure_logs_its_summary_rust(log_client, monkeypatch):
+def test_read_items_lookup_failure_logs_its_summary(log_client, monkeypatch):
     """When ``read_items`` cannot find the container, the 404 is logged once under the
     name ``read_items``.
     """
@@ -451,7 +451,7 @@ def async_initialization_harness(monkeypatch):
     "diagnostics,debug,expected",
     [(False, False, []), (True, False, [logging.INFO]), (False, True, [logging.DEBUG]), (True, True, [logging.INFO])],
 )
-def test_async_entry_failure_logs_summary_rust(async_setup, diagnostics, debug, expected):
+def test_async_entry_failure_logs_summary(async_setup, diagnostics, debug, expected):
     """When an async client fails to open, the failure is logged with its summary.
 
     The logging switches work the same way as for other calls, and the record's
@@ -480,7 +480,7 @@ def test_async_entry_failure_logs_summary_rust(async_setup, diagnostics, debug, 
 
 
 @pytest.mark.parametrize("failure", ["missing_summary", "timeout", "cancelled"])
-def test_async_entry_without_summary_writes_no_log_rust(async_setup, monkeypatch, failure):
+def test_async_entry_without_summary_writes_no_log(async_setup, monkeypatch, failure):
     """When an async client fails to open without a summary, nothing is logged.
 
     Three cases are covered: a 401 with no summary, a timeout, and cancellation. A
@@ -505,7 +505,7 @@ def test_async_entry_without_summary_writes_no_log_rust(async_setup, monkeypatch
     assert _telemetry._OPERATION.get() is None
 
 
-def test_async_entry_logging_failure_preserves_setup_error_rust(async_setup, monkeypatch, caplog):
+def test_async_entry_logging_failure_preserves_setup_error(async_setup, monkeypatch, caplog):
     """A log handler that raises does not change the error from a failed async client
     open.
 
@@ -523,7 +523,7 @@ def test_async_entry_logging_failure_preserves_setup_error_rust(async_setup, mon
     assert "Cosmos diagnostic logging failed; operation result is unchanged" in caplog.text
 
 
-def test_overlapping_calls_keep_logger_selection_rust(log_client):
+def test_overlapping_calls_keep_logger_selection(log_client):
     """Calls running at the same time each log to the logger they were given.
 
     Two reads run at once, on two threads for the sync client or as two tasks for
@@ -559,7 +559,7 @@ def test_overlapping_calls_keep_logger_selection_rust(log_client):
     assert not log_client.capture.records
 
 
-def test_pages_log_each_summary_when_read_rust(feed):  # pylint: disable=redefined-outer-name
+def test_pages_log_each_summary_when_read(feed):  # pylint: disable=redefined-outer-name
     """A paged read logs each page's summary when the page is read, not when the pager
     is created.
 
@@ -589,7 +589,7 @@ def test_pages_log_each_summary_when_read_rust(feed):  # pylint: disable=redefin
 
 
 @pytest.mark.parametrize("operation", ["list_databases", "query_databases", "list_containers", "query_containers"])
-def test_metadata_pages_keep_per_call_logging_options_rust(log_client, monkeypatch, operation):
+def test_metadata_pages_keep_per_call_logging_options(log_client, monkeypatch, operation):
     """Listing and querying databases or containers uses the logger and
     ``logging_enable`` given to that call.
 

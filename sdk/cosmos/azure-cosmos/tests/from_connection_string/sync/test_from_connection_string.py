@@ -21,7 +21,7 @@ class TestsUtils(unittest.TestCase):
         except CosmosResourceNotFoundError:
             pass
 
-    def test_connection_string_rust(self):
+    def test_connection_string(self):
         client: CosmosClient = (azure.cosmos.CosmosClient
                                 .from_connection_string(settings.TestSettings.connection_str,
                                                         read_consistency_strategy="Session"))
@@ -35,7 +35,7 @@ class TestsUtils(unittest.TestCase):
 
 @pytest.mark.cosmosEmulator
 class TestClientOptionWiring(unittest.IsolatedAsyncioTestCase):
-    def test_sync_connection_string_forwards_option_rust(self):
+    def test_sync_connection_string_forwards_option(self):
         """The option survives the from_connection_string entry point."""
         with mock.patch.object(cosmos_client.CosmosClient, "__init__", return_value=None) as init:
             cosmos_client.CosmosClient.from_connection_string(
@@ -51,7 +51,7 @@ class TestClientOptionWiring(unittest.IsolatedAsyncioTestCase):
 class TestUserAgentOverwriteRegression(unittest.TestCase):
     connection_str = settings.TestSettings.connection_str
 
-    def test_overwrite_via_from_connection_string_rust(self):
+    def test_overwrite_via_from_connection_string(self):
         """accepted-vnext-change: User-Agent rejection.
 
         This verifies the intentional exclusion, not legacy header parity.

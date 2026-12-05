@@ -23,7 +23,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.key_client.close()
 
-    async def test_sql_query_crud_async_rust(self):
+    async def test_sql_query_crud_async(self):
         """Query databases by id with a parameterized query, a no-match filter and a plain query string."""
         # create two databases.
         db1 = await self.key_client.create_database(settings.unique_database_id("db1"))

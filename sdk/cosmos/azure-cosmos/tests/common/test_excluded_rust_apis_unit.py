@@ -37,7 +37,7 @@ _AVAILABILITY_ERROR = r"^availability_strategy is supported only on read_item, r
 
 @pytest.mark.parametrize("proxy", [ContainerProxy, AsyncContainerProxy])
 @pytest.mark.parametrize("method", ["list_conflicts", "query_conflicts", "get_conflict", "delete_conflict"])
-def test_retired_conflict_methods_absent_rust(proxy, method):
+def test_retired_conflict_methods_absent(proxy, method):
     assert not hasattr(proxy, method)
 
 
@@ -88,7 +88,7 @@ ITEM_CALLS = [
 @pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
 @pytest.mark.parametrize("nested", [None, "request_options", "feed_options", "options"])
 @pytest.mark.parametrize("value", [None, False, lambda _message: None])
-def test_removed_raw_hooks_never_send_rust(
+def test_removed_raw_hooks_never_send(
     api, method, arguments, option, nested, value,
 ):
     """raw_request_hook and raw_response_hook are rejected on item calls, both as
@@ -155,7 +155,7 @@ def resource_api(api):
 @pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
 @pytest.mark.parametrize("nested", [None, "request_options", "feed_options", "options"])
 @pytest.mark.parametrize("target,method,arguments", RESOURCE_CALLS)
-def test_removed_raw_hooks_reject_resource_and_compound_calls_rust(
+def test_removed_raw_hooks_reject_resource_and_compound_calls(
     api, resource_api, option, nested, target, method, arguments,
 ):
     """The raw hooks are also rejected on container, database and client calls,
@@ -172,7 +172,7 @@ def test_removed_raw_hooks_reject_resource_and_compound_calls_rust(
 
 @pytest.mark.parametrize("method,arguments", ITEM_CALLS)
 @pytest.mark.parametrize("options", EXCLUDED_OPTIONS)
-def test_excluded_options_never_send_or_fall_back_rust(api, method, arguments, options):
+def test_excluded_options_never_send_or_fall_back(api, method, arguments, options):
     """Trigger options, trigger headers and threshold_steps_ms on item calls are
     rejected before sending, and the connection is not used.
     """
@@ -194,7 +194,7 @@ def test_excluded_options_never_send_or_fall_back_rust(api, method, arguments, o
     {"availabilityStrategy": {"threshold_steps_ms": 50}},
     {"availabilityStrategy": CrossRegionHedgingStrategy({"threshold_steps_ms": 50})},
 ])
-def test_internal_preparation_also_rejects_excluded_options_rust(options):
+def test_internal_preparation_also_rejects_excluded_options(options):
     """The shared helper that turns request options into headers and settings also
     rejects trigger options and threshold_steps_ms, including the camelCase, header
     and strategy-object forms.
@@ -204,7 +204,7 @@ def test_internal_preparation_also_rejects_excluded_options_rust(options):
 
 
 @pytest.mark.parametrize("field", ["pre_triggers", "post_triggers"])
-def test_typed_settings_no_longer_advertise_triggers_rust(field):
+def test_typed_settings_no_longer_advertise_triggers(field):
     """ItemSettings has no pre_triggers or post_triggers fields."""
     with pytest.raises(TypeError, match=field):
         ItemSettings(**{field: ("validateOrder",)})
@@ -213,14 +213,14 @@ def test_typed_settings_no_longer_advertise_triggers_rust(field):
 @pytest.mark.parametrize("header", [
     "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE", "x-ms-documentdb-post-trigger-include",
 ])
-def test_client_headers_cannot_reintroduce_triggers_rust(header):
+def test_client_headers_cannot_reintroduce_triggers(header):
     """Client headers cannot add trigger headers back, whatever their letter case."""
     with pytest.raises(TypeError, match="triggers are excluded"):
         build_client_config(headers={header: "validateOrder"})
 
 
 @pytest.mark.parametrize("header", ["If-Match", "IF-NONE-MATCH"])
-def test_client_headers_cannot_set_a_condition_rust(header):
+def test_client_headers_cannot_set_a_condition(header):
     """A condition compares one resource's ETag, so it cannot be a client-wide header.
     Otherwise it would reach calls that do not support it, or be sent next to a
     different condition given on the call.
@@ -235,7 +235,7 @@ def test_client_headers_cannot_set_a_condition_rust(header):
     ("x-ms-cosmos-priority-level", "client's priority keyword"),
     ("x-ms-cosmos-throughput-bucket", "client's throughput_bucket keyword"),
 ])
-def test_client_headers_cannot_set_a_call_setting_rust(header, hint):
+def test_client_headers_cannot_set_a_call_setting(header, hint):
     """A setting that each call checks, and can override, cannot be a client-wide header.
 
     A client-wide header would be added after those checks, so it could override a
@@ -247,7 +247,7 @@ def test_client_headers_cannot_set_a_call_setting_rust(header, hint):
 
 
 @pytest.mark.parametrize("name", ["scripts", "is_system_key"])
-def test_removed_container_properties_are_absent_rust(api, name):
+def test_removed_container_properties_are_absent(api, name):
     """Containers have no scripts or is_system_key property, and looking them up
     sends nothing.
     """
@@ -290,7 +290,7 @@ def _target(api, kind):
 
 
 @pytest.mark.parametrize("kind,name,reason", REMOVED_MEMBERS)
-def test_removed_member_error_says_why_rust(api, kind, name, reason):
+def test_removed_member_error_says_why(api, kind, name, reason):
     """Looking up a removed member raises AttributeError that says why it is gone
     and what to use instead. hasattr and getattr with a default still behave as
     for any missing attribute, and nothing is sent.
@@ -311,7 +311,7 @@ def test_removed_member_error_says_why_rust(api, kind, name, reason):
 
 
 @pytest.mark.parametrize("kind", ["client", "database", "container"])
-def test_misspelled_member_keeps_the_usual_error_rust(api, kind):
+def test_misspelled_member_keeps_the_usual_error(api, kind):
     """A misspelled name gets Python's usual message with nothing added, and keeps
     the name so Python can suggest the right one.
     """
@@ -325,7 +325,7 @@ def test_misspelled_member_keeps_the_usual_error_rust(api, kind):
 
 
 @pytest.mark.parametrize("method", [name for name, _ in ITEM_CALLS] + ["read_items"])
-def test_public_item_signatures_do_not_advertise_triggers_rust(api, method):
+def test_public_item_signatures_do_not_advertise_triggers(api, method):
     """Item methods do not list pre_trigger_include or post_trigger_include as
     parameters.
     """
@@ -342,7 +342,7 @@ def test_public_item_signatures_do_not_advertise_triggers_rust(api, method):
     ("read_all_items", ("availability_strategy",)),
     ("query_items_change_feed", ("availability_strategy",)),
 ])
-def test_signatures_do_not_advertise_unsupported_options_rust(proxy, method, hidden):
+def test_signatures_do_not_advertise_unsupported_options(proxy, method, hidden):
     """Write methods do not list retry_write or availability_strategy, and
     read_all_items and query_items_change_feed (including its overloads) do not
     list availability_strategy, because these options cannot be used there.
@@ -360,7 +360,7 @@ def test_signatures_do_not_advertise_unsupported_options_rust(proxy, method, hid
     ("execute_item_batch", "response_hook"),
     ("query_items", "enable_cross_partition_query"),
 ])
-def test_async_signatures_declare_supported_keywords_rust(method, option):
+def test_async_signatures_declare_supported_keywords(method, option):
     function = inspect.unwrap(getattr(AsyncContainerProxy, method))
     for candidate in (function, *getattr(typing, "get_overloads", lambda _: [])(function)):
         parameter = inspect.signature(candidate).parameters[option]
@@ -389,7 +389,7 @@ OPERATION_CALLS = [
     ({"request_options": {"consistencyLevel": "Session"}}, "consistencyLevel"),
     ({"request_options": {}, "feed_options": {"consistencyLevel": "Session"}}, "consistencyLevel"),
 ])
-def test_removed_consistency_option_gives_applicable_advice_rust(
+def test_removed_consistency_option_gives_applicable_advice(
     api, method, arguments, supports_strategy, options, name
 ):
     with pytest.raises(TypeError) as error:
@@ -408,7 +408,7 @@ def test_removed_consistency_option_gives_applicable_advice_rust(
 @pytest.mark.parametrize("method,arguments", [
     call for call in ITEM_CALLS if call[0] in ("upsert_item", "replace_item")
 ])
-def test_async_response_hook_rejected_before_item_write_rust(api, method, arguments):
+def test_async_response_hook_rejected_before_item_write(api, method, arguments):
     async def hook(_headers, _item):
         pytest.fail("The hook must not run")
 
@@ -426,7 +426,7 @@ def test_async_response_hook_rejected_before_item_write_rust(api, method, argume
     {"request_options": {"populateQueryMetrics": None}},
     {"request_options": {}, "feed_options": {"populate_query_metrics": True}},
 ])
-def test_item_write_rejects_query_metrics_rust(api, method, arguments, options):
+def test_item_write_rejects_query_metrics(api, method, arguments, options):
     with pytest.raises(TypeError, match="populate_query_metrics|populateQueryMetrics"):
         finish(getattr(api.container, method)(**arguments, **options))
     assert not api.sender.events
@@ -443,7 +443,7 @@ def test_item_write_rejects_query_metrics_rust(api, method, arguments, options):
     {"request_options": {}, "feed_options": {"responsePayloadOnWriteDisabled": True}},
     {"feed_options": {"no_response": None}},
 ])
-def test_unsupported_no_response_never_dispatches_rust(api, resource_api, target, method, arguments, options):
+def test_unsupported_no_response_never_dispatches(api, resource_api, target, method, arguments, options):
     with pytest.raises(TypeError, match=f"{method}.*no_response"):
         finish(getattr(resource_api[target], method)(**arguments, **options))
     assert not api.sender.events
@@ -457,7 +457,7 @@ def test_unsupported_no_response_never_dispatches_rust(api, resource_api, target
     {"max_item_count": None}, {"max_item_count": 5},
     {"request_options": {}, "feed_options": {"maxItemCount": 5}},
 ])
-def test_write_rejects_max_item_count_rust(api, resource_api, target, method, arguments, options):
+def test_write_rejects_max_item_count(api, resource_api, target, method, arguments, options):
     with pytest.raises(TypeError, match=f"{method}.*'max_item_count'"):
         finish(getattr(resource_api[target], method)(**arguments, **options))
     assert not api.sender.events
@@ -472,7 +472,7 @@ def test_write_rejects_max_item_count_rust(api, resource_api, target, method, ar
     {"request_options": {"populateQueryMetrics": None}},
     {"request_options": {}, "feed_options": {"populateQueryMetrics": True}},
 ])
-def test_throughput_rejects_query_metrics_rust(api, resource_api, target, method, arguments, options):
+def test_throughput_rejects_query_metrics(api, resource_api, target, method, arguments, options):
     with pytest.raises(TypeError, match="'populate_query_metrics'"):
         finish(getattr(resource_api[target], method)(**arguments, **options))
     assert not api.sender.events
@@ -487,7 +487,7 @@ def test_throughput_rejects_query_metrics_rust(api, resource_api, target, method
     {"request_options": {"connection_timeout": None}},
     {"request_options": {}, "feed_options": {"connection_timeout": None}},
 ])
-def test_item_connection_timeout_rejected_before_dispatch_rust(api, method, arguments, options):
+def test_item_connection_timeout_rejected_before_dispatch(api, method, arguments, options):
     message = rf"^{method}\(\) does not support per-call option\(s\): 'connection_timeout'\. Set ConnectionPoolOptions"
     with pytest.raises(TypeError, match=message):
         finish(getattr(api.container, method)(**arguments, **options))
@@ -508,7 +508,7 @@ def test_item_connection_timeout_rejected_before_dispatch_rust(api, method, argu
     pytest.param({"request_options": {"availability_strategy": None},
                   "feed_options": {"availabilityStrategy": {"threshold_ms": 25}}}, id="both"),
 ])
-def test_explicit_availability_strategy_never_dispatches_rust(api, resource_api, target, method, arguments, options):
+def test_explicit_availability_strategy_never_dispatches(api, resource_api, target, method, arguments, options):
     original = deepcopy(options)
     with pytest.raises(TypeError, match=_AVAILABILITY_ERROR):
         finish(getattr(resource_api[target], method)(**arguments, **options))
@@ -523,7 +523,7 @@ def test_explicit_availability_strategy_never_dispatches_rust(api, resource_api,
     pytest.param({"request_options": {"retry_write": False}, "feed_options": {}}, id="request"),
     pytest.param({"request_options": {}, "feed_options": {"retry_write": None}}, id="shadowed-feed"),
 ])
-def test_explicit_retry_write_never_dispatches_rust(api, resource_api, target, method, arguments, options):
+def test_explicit_retry_write_never_dispatches(api, resource_api, target, method, arguments, options):
     original = deepcopy(options)
     with pytest.raises(TypeError, match=r"^retry_write is not supported by this SDK; omit this keyword\."):
         finish(getattr(resource_api[target], method)(**arguments, **options))
@@ -532,7 +532,7 @@ def test_explicit_retry_write_never_dispatches_rust(api, resource_api, target, m
     assert not api.connection.mock_calls
 
 
-def test_samples_do_not_use_removed_apis_rust():
+def test_samples_do_not_use_removed_apis():
     """The samples do not use removed APIs: stored procedures, triggers, user-defined
     functions, users, permissions, resource tokens, or the modules, options and
     headers for them.
@@ -584,7 +584,7 @@ def test_samples_do_not_use_removed_apis_rust():
     {"paths": ["/customerId"], "kind": "Hash"},
     {"paths": ["/customerId"], "kind": "Hash", "systemKey": False},
 ])
-def test_private_missing_key_resolution_uses_metadata_rust(api, monkeypatch, definition):
+def test_private_missing_key_resolution_uses_metadata(api, monkeypatch, definition):
     """A missing partition key value (NonePartitionKeyValue) reads the container
     properties once. When the key definition is not a system key, the value becomes
     undefined. Nothing is sent.
@@ -604,7 +604,7 @@ def test_private_missing_key_resolution_uses_metadata_rust(api, monkeypatch, def
     assert api.connection.mock_calls == []
 
 
-def test_private_missing_key_resolution_propagates_metadata_failure_rust(api, monkeypatch):
+def test_private_missing_key_resolution_propagates_metadata_failure(api, monkeypatch):
     """If reading the container properties fails, the same error reaches the caller."""
     error = RuntimeError("container metadata unavailable")
     metadata = (AsyncMock if api.asynchronous else MagicMock)(side_effect=error)
@@ -621,7 +621,7 @@ def test_private_missing_key_resolution_propagates_metadata_failure_rust(api, mo
     ("customer-17", "customer-17"),
     (["customer-17", "west"], ["customer-17", "west"]),
 ])
-def test_private_explicit_keys_do_not_read_metadata_rust(api, monkeypatch, value, expected):
+def test_private_explicit_keys_do_not_read_metadata(api, monkeypatch, value, expected):
     """Explicit partition key values are returned without reading the container
     properties. NullPartitionKeyValue becomes None.
     """
@@ -640,7 +640,7 @@ def test_private_explicit_keys_do_not_read_metadata_rust(api, monkeypatch, value
     ("azure.cosmos.aio._container", ("ScriptsProxy",)),
     ("azure.cosmos.documents", ("TriggerType", "TriggerOperation")),
 ])
-def test_scripting_types_are_not_exported_rust(module, names):
+def test_scripting_types_are_not_exported(module, names):
     """Script types such as ScriptsProxy and TriggerType are not exported from public
     modules.
     """
@@ -653,7 +653,7 @@ def test_scripting_types_are_not_exported_rust(module, names):
 @pytest.mark.parametrize("module", [
     "azure.cosmos.scripts", "azure.cosmos.aio._scripts",
 ])
-def test_scripting_modules_are_removed_rust(module):
+def test_scripting_modules_are_removed(module):
     """The script modules can no longer be imported."""
     with pytest.raises(ModuleNotFoundError) as error:
         importlib.import_module(module)
@@ -668,7 +668,7 @@ def test_scripting_modules_are_removed_rust(module):
     "azure.cosmos._change_feed.aio.change_feed_fetcher",
     "azure.cosmos._change_feed.aio.change_feed_iterable",
 ])
-def test_old_change_feed_modules_are_removed_rust(module):
+def test_old_change_feed_modules_are_removed(module):
     """The old change feed modules can no longer be imported."""
     with pytest.raises(ModuleNotFoundError) as error:
         importlib.import_module(module)
@@ -681,7 +681,7 @@ def test_old_change_feed_modules_are_removed_rust(module):
     "get_user_client", "list_users", "query_users", "create_user",
     "upsert_user", "replace_user", "delete_user", "_get_user_link",
 ])
-def test_user_management_is_removed_rust(api, method):
+def test_user_management_is_removed(api, method):
     """Databases have no user methods, and looking them up sends nothing.
     """
     with pytest.raises(AttributeError, match=method):
@@ -697,7 +697,7 @@ def test_user_management_is_removed_rust(api, method):
     ("azure.cosmos.database", ("UserProxy",)),
     ("azure.cosmos.aio._database", ("UserProxy",)),
 ])
-def test_removed_types_are_not_exported_rust(module, names):
+def test_removed_types_are_not_exported(module, names):
     """Removed types are not exported from public modules."""
     public_module = importlib.import_module(module)
     for name in names:
@@ -705,7 +705,7 @@ def test_removed_types_are_not_exported_rust(module, names):
         assert name not in getattr(public_module, "__all__", ())
 
 
-def test_user_permission_constants_are_removed_rust():
+def test_user_permission_constants_are_removed():
     """The User and Permission resource types and the resource token expiry header
     constant are removed.
     """
@@ -719,21 +719,21 @@ def test_user_permission_constants_are_removed_rust():
 @pytest.mark.parametrize("module", [
     "azure.cosmos.user", "azure.cosmos.aio._user", "azure.cosmos.permission",
 ])
-def test_user_permission_modules_are_removed_rust(module):
+def test_user_permission_modules_are_removed(module):
     """The user and permission modules can no longer be imported."""
     with pytest.raises(ModuleNotFoundError) as error:
         importlib.import_module(module)
     assert error.value.name == module
 
 
-def test_permission_token_expiry_is_not_a_typed_setting_rust():
+def test_permission_token_expiry_is_not_a_typed_setting():
     """ResourceSettings has no resource_token_expiry_seconds field."""
     with pytest.raises(TypeError, match="resource_token_expiry_seconds"):
         ResourceSettings(resource_token_expiry_seconds=60)
 
 
 @pytest.mark.parametrize("option", ["resource_token_expiry_seconds", "resourceTokenExpirySeconds"])
-def test_permission_token_expiry_is_not_a_request_option_rust(option):
+def test_permission_token_expiry_is_not_a_request_option(option):
     """The resource token expiry option is rejected as an unknown request option, in
     both snake_case and camelCase.
     """
@@ -741,7 +741,7 @@ def test_permission_token_expiry_is_not_a_request_option_rust(option):
         build_request_headers_and_settings({option: 60})
 
 
-def test_hedging_strategy_object_can_hold_threshold_steps_rust():
+def test_hedging_strategy_object_can_hold_threshold_steps():
     """A CrossRegionHedgingStrategy object can still be created with
     threshold_steps_ms. The client rejects it only when the strategy is used.
     """
@@ -750,7 +750,7 @@ def test_hedging_strategy_object_can_hold_threshold_steps_rust():
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_client_rejects_threshold_steps_rust(asynchronous, monkeypatch):
+def test_client_rejects_threshold_steps(asynchronous, monkeypatch):
     """A client rejects threshold_steps_ms before anything is set up.
     """
     module = "azure.cosmos.aio._cosmos_client" if asynchronous else "azure.cosmos.cosmos_client"
@@ -787,7 +787,7 @@ def construct_client(cls, connection_string, **kwargs):
 
 @pytest.mark.parametrize("connection_string", [False, True])
 @pytest.mark.parametrize("expiry", [None, 60])
-def test_constructor_rejects_resource_token_expiry_rust(client_constructor, connection_string, expiry):
+def test_constructor_rejects_resource_token_expiry(client_constructor, connection_string, expiry):
     with pytest.raises(TypeError, match="resource_token_expiry_seconds"):
         construct_client(client_constructor.cls, connection_string, resource_token_expiry_seconds=expiry)
     client_constructor.setup.assert_not_called()
@@ -805,7 +805,7 @@ def test_constructor_rejects_resource_token_expiry_rust(client_constructor, conn
     (lambda: {}, ValueError),
     (lambda: [], ValueError),
 ])
-def test_removed_credentials_fail_before_any_setup_rust(
+def test_removed_credentials_fail_before_any_setup(
     client_constructor, credential_factory, error, monkeypatch,
 ):
     """Resource-token credentials, including ones mixed with a master key, and empty
@@ -825,7 +825,7 @@ def test_removed_credentials_fail_before_any_setup_rust(
 
 
 
-def test_resource_token_header_selection_is_removed_rust():
+def test_resource_token_header_selection_is_removed():
     """Authorization headers are no longer built from resource tokens. Without a master
     key, no header is returned.
     """
@@ -839,7 +839,7 @@ def test_resource_token_header_selection_is_removed_rust():
 
 
 @pytest.mark.parametrize("credential", ["ZmFrZQ==", {"masterKey": "ZmFrZQ=="}])
-def test_account_key_forms_remain_supported_rust(client_constructor, credential, monkeypatch):
+def test_account_key_forms_remain_supported(client_constructor, credential, monkeypatch):
     """A key given as a string or as {"masterKey": ...} works and
     ends up as the same key. Creating the client does not set up its connection yet.
     """
@@ -859,7 +859,7 @@ def test_account_key_forms_remain_supported_rust(client_constructor, credential,
 
 
 @pytest.mark.parametrize("async_credential", [False, True])
-def test_entra_credentials_match_client_type_without_fetching_a_token_rust(
+def test_entra_credentials_match_client_type_without_fetching_a_token(
     client_constructor, async_credential, monkeypatch,
 ):
     """A token credential is kept as given, without fetching a token or setting up the
@@ -901,7 +901,7 @@ def test_entra_credentials_match_client_type_without_fetching_a_token_rust(
     {"preTriggerInclude": []},
     {"headers": {"x-ms-documentdb-post-trigger-include": "auditOrder"}},
 ])
-def test_constructor_rejects_excluded_inputs_before_any_setup_rust(
+def test_constructor_rejects_excluded_inputs_before_any_setup(
     client_constructor, connection_string, options, monkeypatch,
 ):
     """Excluded options passed to the client constructor raise TypeError before
@@ -919,7 +919,7 @@ def test_constructor_rejects_excluded_inputs_before_any_setup_rust(
 
 
 @pytest.mark.parametrize("connection_string", [False, True], ids=["direct", "connection-string"])
-def test_supported_constructor_keeps_threshold_rust(
+def test_supported_constructor_keeps_threshold(
     client_constructor, connection_string,
 ):
     """A supported availability_strategy sets the client's default hedging threshold.

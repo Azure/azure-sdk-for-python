@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
     ("https://rust-migration-eastus.documents.azure.com.example.org", "dummy"),
     ("https://rust-migration-eastus.documents.azure.com/", ""),
 ])
-def test_gateway_v2_rejects_missing_or_wrong_target_rust(monkeypatch, account_host, key):
+def test_gateway_v2_rejects_missing_or_wrong_target(monkeypatch, account_host, key):
     if account_host is None:
         monkeypatch.delenv("ACCOUNT_HOST", raising=False)
     else:
@@ -49,12 +49,12 @@ def test_gateway_v2_rejects_missing_or_wrong_target_rust(monkeypatch, account_ho
     "transports=[data_plane/gateway]",
     "transports=[data_plane/gateway_v2,data_plane/gateway]",
 ])
-def test_gateway_v2_rejects_unproven_read_rust(summary):
+def test_gateway_v2_rejects_unproven_read(summary):
     with pytest.raises(AssertionError, match="transport"):
         assert_gateway_v2_read({"x-ms-cosmos-sdk-diagnostics": summary})
 
 
-def test_gateway_v2_allows_metadata_lookup_before_read_rust():
+def test_gateway_v2_allows_metadata_lookup_before_read():
     assert_gateway_v2_read({
         "x-ms-cosmos-sdk-diagnostics": "transports=[metadata/gateway,data_plane/gateway_v2]"
     })
@@ -62,7 +62,7 @@ def test_gateway_v2_allows_metadata_lookup_before_read_rust():
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("signed_in", [False, True])
-def test_aad_lazy_init_setup_skips_when_not_signed_in_rust(monkeypatch, async_mode, signed_in):
+def test_aad_lazy_init_setup_skips_when_not_signed_in(monkeypatch, async_mode, signed_in):
     """The AAD lazy-init tests skip setup when there is no Azure sign-in.
 
     When sign-in works, setUp keeps the credential. When it fails, setUp skips the
@@ -80,7 +80,7 @@ def test_aad_lazy_init_setup_skips_when_not_signed_in_rust(monkeypatch, async_mo
         credential.get_token.side_effect = ClientAuthenticationError(message="Not signed in")
     factory = Mock(return_value=credential)
     monkeypatch.setattr(module.clients, "_aad_credential", factory)
-    case = owner("test_aad_client_construction_without_inference_endpoint_rust")
+    case = owner("test_aad_client_construction_without_inference_endpoint")
     if signed_in:
         case.setUp()
         assert case.credential is credential
@@ -94,7 +94,7 @@ def test_aad_lazy_init_setup_skips_when_not_signed_in_rust(monkeypatch, async_mo
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("auth", ["key", "aad"])
 @pytest.mark.parametrize("endpoint", [None, "https://regional.example.invalid/"])
-def test_client_factory_uses_current_path_and_chosen_auth_rust(monkeypatch, async_mode, auth, endpoint):
+def test_client_factory_uses_current_path_and_chosen_auth(monkeypatch, async_mode, auth, endpoint):
     """The data client factories use the current request path and the chosen auth.
 
     Key auth passes the account key; AAD auth passes a credential. An explicit
@@ -124,7 +124,7 @@ def test_client_factory_uses_current_path_and_chosen_auth_rust(monkeypatch, asyn
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_emulator_uses_key_even_in_aad_mode_rust(monkeypatch, async_mode):
+def test_emulator_uses_key_even_in_aad_mode(monkeypatch, async_mode):
     """Against the emulator, the data client uses the key even in AAD mode."""
     settings = SimpleNamespace(host="local", masterKey="test-key", data_auth_mode="aad", is_emulator=True)
     credentials = Mock(side_effect=AssertionError("must not acquire an AAD credential"))
@@ -136,7 +136,7 @@ def test_emulator_uses_key_even_in_aad_mode_rust(monkeypatch, async_mode):
     constructor.assert_called_once_with("local", "test-key")
 
 
-def test_setup_uses_key_auth_and_never_falls_back_rust(monkeypatch):
+def test_setup_uses_key_auth_and_never_falls_back(monkeypatch):
     """The setup client always uses the key and raises client creation errors as is."""
     constructor = Mock(side_effect=RuntimeError("client unavailable"))
     monkeypatch.setattr(clients, "CosmosClient", constructor)
@@ -146,7 +146,7 @@ def test_setup_uses_key_auth_and_never_falls_back_rust(monkeypatch):
     constructor.assert_called_once_with("local", "test-key")
 
 
-def test_invalid_authentication_mode_is_not_silently_key_auth_rust():
+def test_invalid_authentication_mode_is_not_silently_key_auth():
     """An unknown COSMOS_TEST_DATA_AUTH_MODE raises an error instead of using the key.
     """
     settings = SimpleNamespace(data_auth_mode="unknown")
@@ -164,7 +164,7 @@ def test_invalid_authentication_mode_is_not_silently_key_auth_rust():
     ("create_multi_partition_prefix_pk_container_if_not_exist", "TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID",
      "THROUGHPUT_FOR_5_PARTITIONS", ["/pk1", "/pk2"]),
 ])
-def test_resource_helpers_use_supplied_client_and_shared_settings_rust(helper, id_name, throughput_name, paths):
+def test_resource_helpers_use_supplied_client_and_shared_settings(helper, id_name, throughput_name, paths):
     """Each container helper uses the given client and the shared ids and throughput."""
     client = Mock()
     result = getattr(resources, helper)(client)
@@ -179,7 +179,7 @@ def test_resource_helpers_use_supplied_client_and_shared_settings_rust(helper, i
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409])
-def test_setup_retries_do_not_hide_permanent_errors_rust(monkeypatch, status):
+def test_setup_retries_do_not_hide_permanent_errors(monkeypatch, status):
     """Setup calls do not retry errors that will not go away, such as 404 or 409."""
     error = exceptions.CosmosHttpResponseError(status_code=status, message="test")
     operation = Mock(side_effect=error)
@@ -192,7 +192,7 @@ def test_setup_retries_do_not_hide_permanent_errors_rust(monkeypatch, status):
     sleep.assert_not_called()
 
 
-def test_transient_setup_retry_is_bounded_rust(monkeypatch):
+def test_transient_setup_retry_is_bounded(monkeypatch):
     """Setup calls retry temporary errors such as 429 only up to the attempt limit."""
     error = exceptions.CosmosHttpResponseError(status_code=429, message="test")
     monkeypatch.setattr(resources, "CONTROL_PLANE_MAX_ATTEMPTS", 3)
@@ -206,7 +206,7 @@ def test_transient_setup_retry_is_bounded_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("status", [404, 403])
-def test_cleanup_ignores_only_already_deleted_database_rust(status):
+def test_cleanup_ignores_only_already_deleted_database(status):
     """Cleanup ignores a database that is already gone (404) but raises other errors."""
     client = Mock()
     client.delete_database.side_effect = exceptions.CosmosHttpResponseError(status_code=status, message="test")
@@ -230,7 +230,7 @@ def setup_module_under_test():
 
 
 @pytest.mark.parametrize("failure", [None, "database", "container", "cleanup"])
-def test_setup_cleanup_closes_client_even_after_partial_failure_rust(monkeypatch, setup_module_under_test, failure):
+def test_setup_cleanup_closes_client_even_after_partial_failure(monkeypatch, setup_module_under_test, failure):
     """The setup client is always closed, even if setup or cleanup fails part way.
 
     The database is deleted only if it was created.
@@ -273,7 +273,7 @@ def test_setup_cleanup_closes_client_even_after_partial_failure_rust(monkeypatch
     client.close.assert_called_once_with()
 
 
-def test_settings_import_does_not_load_sdk_or_create_credentials_rust(tmp_path):
+def test_settings_import_does_not_load_sdk_or_create_credentials(tmp_path):
     """Importing the shared test settings does not import the SDK."""
     code = """
 import sys
@@ -290,7 +290,7 @@ assert TestSettings.TEST_DATABASE_ID
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_sdk_subprocess_preserves_package_with_shadowing_checkout_rust(tmp_path):
+def test_sdk_subprocess_preserves_package_with_shadowing_checkout(tmp_path):
     """Child processes import the installed SDK even if another azure/cosmos is on the
     path.
     """
@@ -323,7 +323,7 @@ assert Path(sdk_subprocess.__file__).resolve() == Path(sys.argv[3])
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_configured_aad_failure_does_not_fall_back_to_key_rust(monkeypatch, asynchronous):
+def test_configured_aad_failure_does_not_fall_back_to_key(monkeypatch, asynchronous):
     monkeypatch.setattr(clients.TestSettings, "data_auth_mode", "aad")
     monkeypatch.setattr(clients.TestSettings, "is_emulator", False)
     monkeypatch.setattr(clients, "_aad_credential", Mock(side_effect=RuntimeError("AAD prerequisite unavailable")))

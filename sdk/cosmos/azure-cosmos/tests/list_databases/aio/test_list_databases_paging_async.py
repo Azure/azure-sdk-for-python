@@ -45,7 +45,7 @@ def database_ids():
 
 
 @pytest.mark.parametrize("content_type", [None, "application/vnd.alpha-bank+json"])
-async def test_listed_databases_include_created_ones_with_system_properties_async_rust(database_ids, content_type):
+async def test_listed_databases_include_created_ones_with_system_properties_async(database_ids, content_type):
     """Every created database is listed with its id, _rid, _self, _etag and _ts properties."""
     async with _rust_client() as client:
         page_headers = []
@@ -79,7 +79,7 @@ async def test_listed_databases_include_created_ones_with_system_properties_asyn
         assert {"id", "_rid", "_self", "_etag", "_ts"}.issubset(row)
 
 
-async def test_continuation_token_replays_second_page_async_rust(database_ids):
+async def test_continuation_token_replays_second_page_async(database_ids):
     """With one database per page, the token saved after page one fetches the same second page again."""
     assert len(database_ids) == 3
     async with _rust_client() as client:

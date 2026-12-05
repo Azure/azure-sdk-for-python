@@ -15,7 +15,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
     def _create_key_client(self):
         return CosmosClient(self.host, self.key)
 
-    async def test_replace_full_text_container_async_rust(self):
+    async def test_replace_full_text_container_async(self):
         """Replace can both add a full text policy and change an existing one.
 
         Two rounds. First a container with no full text settings is replaced so
@@ -127,7 +127,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
     }
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    async def test_supported_languages_in_full_text_policy_async_rust(self):
+    async def test_supported_languages_in_full_text_policy_async(self):
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [
@@ -159,7 +159,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
             await self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    async def test_default_language_fallback_async_rust(self):
+    async def test_default_language_fallback_async(self):
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [
@@ -203,7 +203,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
             await self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    async def test_mismatched_default_and_path_languages_async_rust(self):
+    async def test_mismatched_default_and_path_languages_async(self):
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -243,7 +243,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
             await self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    async def test_unsupported_language_in_full_text_policy_async_rust(self):
+    async def test_unsupported_language_in_full_text_policy_async(self):
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -287,7 +287,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
             await self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    async def test_replace_full_text_policy_with_different_languages_async_rust(self):
+    async def test_replace_full_text_policy_with_different_languages_async(self):
 
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -327,7 +327,7 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
             await self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    async def test_replace_full_text_policy_with_different_path_languages_async_rust(self):
+    async def test_replace_full_text_policy_with_different_path_languages_async(self):
 
         full_text_policy = {
             "defaultLanguage": "en-US",

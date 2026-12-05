@@ -50,7 +50,7 @@ class TestCosmosResponses(unittest.TestCase):
                 cls.data_client.close()
             cls.client.close()
 
-    def test_point_operation_headers_rust(self):
+    def test_point_operation_headers(self):
         # Container create stays on key-auth (control-plane); data ops route through AAD.
         container_id = "responses_test" + str(uuid.uuid4())
         self.test_database.create_container(id=container_id,

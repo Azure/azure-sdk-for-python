@@ -35,7 +35,7 @@ def container_ids():
                 database.read()
 
 
-def test_create_forwards_service_issued_session_token_unchanged_rust(container_ids, monkeypatch):
+def test_create_forwards_service_issued_session_token_unchanged(container_ids, monkeypatch):
     """A session token from the service reaches azure.cosmos._rust unchanged.
 
     One client creates an item and keeps the session token from the response. A second client

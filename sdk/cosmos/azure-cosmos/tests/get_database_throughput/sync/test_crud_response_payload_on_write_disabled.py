@@ -32,7 +32,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    def test_database_crud_rust(self):
+    def test_database_crud(self):
         database_id = settings.unique_database_id()
         self.database_id = database_id
         created_db = self.key_client.create_database(database_id)
@@ -65,7 +65,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    def test_database_level_offer_throughput_rust(self):
+    def test_database_level_offer_throughput(self):
         offer_throughput = 1000
         database_id = self.database_id
         created_db = self.key_client.create_database(id=database_id, offer_throughput=offer_throughput)

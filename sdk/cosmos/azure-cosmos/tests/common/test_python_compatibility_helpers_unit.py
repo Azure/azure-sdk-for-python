@@ -10,7 +10,7 @@ from common.async_test_helpers import run_async
 
 
 @pytest.mark.parametrize("error", [asyncio.CancelledError("cancelled"), RuntimeError("failed")])
-def test_async_runner_preserves_error_identity_and_cleanup_rust(error):
+def test_async_runner_preserves_error_identity_and_cleanup(error):
     """`run_async` raises the same error object that the async function raised,
     including a cancellation, and the function's cleanup code still runs.
     """

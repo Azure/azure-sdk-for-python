@@ -51,7 +51,7 @@ from common.request_preparation import (
 # ---------------------------------------------------------------------------
 
 
-def test_baseline_is_write_with_body_with_item_id_rust():
+def test_baseline_is_write_with_body_with_item_id():
     """A replace carries the new body (serialised to JSON bytes) and the id
     of the item to overwrite on ``item_id`` -- both at once. The op tag
     is ``OP_REPLACE_ITEM``."""
@@ -75,7 +75,7 @@ def test_baseline_is_write_with_body_with_item_id_rust():
     assert wire_headers(prepared)["x-ms-cosmos-intended-collection-rid"] == "RID=="
 
 
-def test_url_id_comes_from_item_id_not_body_rust():
+def test_url_id_comes_from_item_id_not_body():
     """The URL id is whatever ``item_id`` the caller resolved from ``item`` --
     it is not re-derived from the body. The legacy ``ReplaceItem`` takes the
     URL id from the resolved document link, so a body whose own id disagrees
@@ -97,7 +97,7 @@ def test_url_id_comes_from_item_id_not_body_rust():
     assert json.loads(prepared.body_bytes)["id"] == "B"
 
 
-def test_body_bytes_round_trip_to_the_same_dict_rust():
+def test_body_bytes_round_trip_to_the_same_dict():
     """The serialised bytes parse back to the body the customer passed --
     replace never rewrites the body."""
     body = {"id": "order-42", "pk": "customerA"}
@@ -117,7 +117,7 @@ def test_body_bytes_round_trip_to_the_same_dict_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_missing_id_is_not_generated_or_added_to_input_body_rust():
+def test_missing_id_is_not_generated_or_added_to_input_body():
     """The input body and encoded replacement body both remain without an id.
 
     This preparation-only test does not check the service's response.
@@ -140,7 +140,7 @@ def test_missing_id_is_not_generated_or_added_to_input_body_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
+def test_etag_if_not_modified_translates_to_if_match_guarded_replace():
     """``etag=<v>`` + ``IfNotModified`` is the replace's headline guard:
     ``If-Match: <v>`` (a stale etag surfaces as 412)."""
     prepared = prepare_replace_item_request(
@@ -155,7 +155,7 @@ def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
     assert "if-none-match" not in wire_headers(prepared)
 
 
-def test_if_missing_translates_to_if_none_match_wildcard_rust():
+def test_if_missing_translates_to_if_none_match_wildcard():
     """``match_condition=IfMissing`` (no etag) -> ``If-None-Match: *``. The
     same translation upsert uses; on a replace it is rare but must still
     emit the header (it goes through the shared access-condition step)."""
@@ -171,7 +171,7 @@ def test_if_missing_translates_to_if_none_match_wildcard_rust():
     assert "if-match" not in wire_headers(prepared)
 
 
-def test_no_access_condition_emits_no_precondition_headers_rust():
+def test_no_access_condition_emits_no_precondition_headers():
     """A plain replace (no etag / match_condition) carries neither
     ``If-Match`` nor ``If-None-Match``, and never leaks the raw internal
     ``accessCondition`` shape onto the wire."""
@@ -189,7 +189,7 @@ def test_no_access_condition_emits_no_precondition_headers_rust():
     assert "accessCondition" not in wire_headers(prepared)
 
 
-def test_etag_without_match_condition_raises_value_error_up_front_rust():
+def test_etag_without_match_condition_raises_value_error_up_front():
     """``etag`` without ``match_condition`` is an application bug; the
     options build refuses to guess and raises before any network round
     trip -- the same gate delete / read / upsert enforce."""
@@ -205,7 +205,7 @@ def test_etag_without_match_condition_raises_value_error_up_front_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_initial_headers_are_flattened_into_outer_headers_rust():
+def test_initial_headers_are_flattened_into_outer_headers():
     """``initial_headers={'x-trace-id': 'abc'}`` is kept as a nested
     ``initialHeaders`` dict so the binding forwards each entry verbatim."""
     prepared = prepare_replace_item_request(
@@ -221,7 +221,7 @@ def test_initial_headers_are_flattened_into_outer_headers_rust():
     assert "initial_headers" not in wire_headers(prepared)
 
 
-def test_priority_bucket_no_response_land_as_option_keys_rust():
+def test_priority_bucket_no_response_land_as_option_keys():
     """The body-carrying option set reaches the headers map under the
     internal option-key names. ``no_response`` is kept on replace (a replace
     returns a body, unlike delete / read)."""
@@ -242,7 +242,7 @@ def test_priority_bucket_no_response_land_as_option_keys_rust():
     assert settings_options(prepared)["responsePayloadOnWriteDisabled"] is True
 
 
-def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
+def test_timeout_kwarg_is_forwarded_under_sentinel_header():
     """``timeout=30`` is forwarded as ``__overall_timeout_seconds: 30`` so
     the binding can turn it into the driver's own timeout setting -- the
     same mechanism as every other migrated operation."""
@@ -257,7 +257,7 @@ def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
     assert settings_options(prepared)["timeout_seconds"] == 30
 
 
-def test_prepare_preserves_caller_kwargs_rust():
+def test_prepare_preserves_caller_kwargs():
     kwargs = {"priority": "High"}
     prepare_replace_item_request(
         container_link="dbs/d/colls/c",
@@ -275,7 +275,7 @@ def test_prepare_preserves_caller_kwargs_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_replace_and_upsert_prep_differ_only_by_op_and_item_id_rust():
+def test_replace_and_upsert_prep_differ_only_by_op_and_item_id():
     """``prepare_replace_item_request`` and ``prepare_upsert_item_request``
     both delegate to one shared builder, so for the same inputs every field
     on the wire must be identical except the ``op`` tag and the ``item_id``

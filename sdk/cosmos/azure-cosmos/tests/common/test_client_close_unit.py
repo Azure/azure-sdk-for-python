@@ -56,7 +56,7 @@ ASYNC_URL = "https://close-async.documents.azure.com"
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_adapter_rejects_compiled_module_without_handle_type_rust(monkeypatch, async_mode):
+def test_adapter_rejects_compiled_module_without_handle_type(monkeypatch, async_mode):
     """If the compiled module is too old to have the handle type
     (``_DriverHandle``), creating an adapter raises RuntimeError asking for a
     rebuild."""
@@ -76,7 +76,7 @@ def test_adapter_rejects_compiled_module_without_handle_type_rust(monkeypatch, a
         ImportError("DLL load failed while importing _rust: The specified module could not be found."),
     ],
 )
-def test_adapter_reports_why_compiled_module_failed_to_load_rust(monkeypatch, async_mode, cause):
+def test_adapter_reports_why_compiled_module_failed_to_load(monkeypatch, async_mode, cause):
     """If the compiled module cannot be imported (it is missing, or a DLL fails to
     load), creating an adapter raises ImportError naming ``azure.cosmos._rust``,
     with the original error attached as the cause."""
@@ -104,7 +104,7 @@ def test_adapter_reports_why_compiled_module_failed_to_load_rust(monkeypatch, as
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("recreate", [False, True])
 @pytest.mark.parametrize("operation", ["execute", "metadata", "page"])
-def test_request_in_progress_keeps_its_handle_when_client_closes_rust(monkeypatch, async_mode, recreate, operation):
+def test_request_in_progress_keeps_its_handle_when_client_closes(monkeypatch, async_mode, recreate, operation):
     """A request that has already picked its handle keeps using that same handle,
     even if the client is closed before the request is sent.
 
@@ -230,7 +230,7 @@ def test_request_in_progress_keeps_its_handle_when_client_closes_rust(monkeypatc
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_cleanup_without_close_releases_token_helper_on_background_thread_rust(async_mode, monkeypatch):
+def test_cleanup_without_close_releases_token_helper_on_background_thread(async_mode, monkeypatch):
     """Cleanup without close releases the token helper on a background thread, so
     the calling thread is not blocked.
 
@@ -281,7 +281,7 @@ def test_cleanup_without_close_releases_token_helper_on_background_thread_rust(a
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("finalizing", [False, True])
-def test_cleanup_without_close_falls_back_to_calling_thread_rust(
+def test_cleanup_without_close_falls_back_to_calling_thread(
     async_mode, finalizing, monkeypatch, caplog,
 ):
     """If the background thread cannot start, cleanup releases the token helper
@@ -343,7 +343,7 @@ def test_cleanup_without_close_falls_back_to_calling_thread_rust(
     ] == ([] if finalizing else ["Could not start finalizer worker; cleaning up on the finalizing thread"])
 
 
-def test_cleanup_without_close_at_python_exit_has_no_warning_rust():
+def test_cleanup_without_close_at_python_exit_has_no_warning():
     """In a new Python process, an object still alive when Python exits is
     cleaned up during shutdown: the token helper is released, then the handle.
 
@@ -380,7 +380,7 @@ def test_cleanup_without_close_at_python_exit_has_no_warning_rust():
     assert "Exception ignored" not in result.stderr
 
 
-def test_cleanup_without_close_when_shutdown_starts_during_thread_start_rust(monkeypatch, caplog):
+def test_cleanup_without_close_when_shutdown_starts_during_thread_start(monkeypatch, caplog):
     """If Python starts shutting down while the background thread is starting,
     cleanup still releases the handle on the calling thread and logs nothing."""
     from types import SimpleNamespace
@@ -398,7 +398,7 @@ def test_cleanup_without_close_when_shutdown_starts_during_thread_start_rust(mon
     assert not [record for record in caplog.records if record.name == shared.__name__]
 
 
-def test_async_handle_opens_once_across_event_loops_rust(monkeypatch):
+def test_async_handle_opens_once_across_event_loops(monkeypatch):
     """Eight requests on four event loops wait for the handle to open. It opens
     once and every request gets it.
 
@@ -454,7 +454,7 @@ def test_async_handle_opens_once_across_event_loops_rust(monkeypatch):
     fake_module.release_driver_handle.assert_called_once_with("cross-loop-handle")
 
 
-def test_cancelling_one_waiting_request_does_not_stop_handle_opening_rust(monkeypatch):
+def test_cancelling_one_waiting_request_does_not_stop_handle_opening(monkeypatch):
     """Two async requests wait for the handle to open. Cancelling one does not stop
     the opening: the other still gets the handle, and the handle opens only once.
     """
@@ -533,7 +533,7 @@ def _record_async_adapter_closes(monkeypatch, client):
     return calls
 
 
-def test_sync_close_closes_the_adapter_rust(monkeypatch):
+def test_sync_close_closes_the_adapter(monkeypatch):
     """``close()`` closes the adapter."""
     client = _make_sync_client(monkeypatch)
     calls = _record_adapter_closes(monkeypatch, client)
@@ -543,7 +543,7 @@ def test_sync_close_closes_the_adapter_rust(monkeypatch):
     assert calls == ["close"]
 
 
-def test_sync_with_block_exit_closes_the_adapter_rust(monkeypatch):
+def test_sync_with_block_exit_closes_the_adapter(monkeypatch):
     """Leaving a ``with client:`` block closes the adapter once."""
     client = _make_sync_client(monkeypatch)
     calls = _record_adapter_closes(monkeypatch, client)
@@ -554,7 +554,7 @@ def test_sync_with_block_exit_closes_the_adapter_rust(monkeypatch):
     assert calls == ["close"]
 
 
-def test_sync_close_twice_does_not_raise_rust(monkeypatch):
+def test_sync_close_twice_does_not_raise(monkeypatch):
     """Closing twice does not raise and calls the adapter's close each time.
 
     The adapter itself makes the second call do nothing; that is tested
@@ -570,7 +570,7 @@ def test_sync_close_twice_does_not_raise_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_close_closes_the_adapter_rust(monkeypatch):
+async def test_async_close_closes_the_adapter(monkeypatch):
     """Async ``close()`` closes the adapter."""
     client = _make_async_client(monkeypatch)
     calls = _record_async_adapter_closes(monkeypatch, client)
@@ -581,7 +581,7 @@ async def test_async_close_closes_the_adapter_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_with_block_exit_closes_the_adapter_rust(monkeypatch):
+async def test_async_with_block_exit_closes_the_adapter(monkeypatch):
     """Leaving an ``async with client:`` block closes the adapter once."""
     client = _make_async_client(monkeypatch)
     calls = _record_async_adapter_closes(monkeypatch, client)
@@ -593,7 +593,7 @@ async def test_async_with_block_exit_closes_the_adapter_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_close_awaits_the_adapter_close_rust(monkeypatch):
+async def test_async_close_awaits_the_adapter_close(monkeypatch):
     """The client awaits the adapter's async close, instead of only calling it.
 
     The fake close records that it ran and then raises, without failing client close.
@@ -613,7 +613,7 @@ async def test_async_close_awaits_the_adapter_close_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_close_twice_does_not_raise_rust(monkeypatch):
+async def test_async_close_twice_does_not_raise(monkeypatch):
     """Closing an async client twice does not raise and calls the adapter's close each time."""
     client = _make_async_client(monkeypatch)
     calls = _record_async_adapter_closes(monkeypatch, client)
@@ -624,7 +624,7 @@ async def test_async_close_twice_does_not_raise_rust(monkeypatch):
     assert calls == ["close", "close"]
 
 
-def test_sync_close_uses_the_clients_own_adapter_rust(monkeypatch):
+def test_sync_close_uses_the_clients_own_adapter(monkeypatch):
     """Close finds the adapter on the client itself, not through
     ``_response_state``.
 
@@ -640,8 +640,8 @@ def test_sync_close_uses_the_clients_own_adapter_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_close_uses_the_clients_own_adapter_rust(monkeypatch):
-    """The async version of ``test_sync_close_uses_the_clients_own_adapter_rust``."""
+async def test_async_close_uses_the_clients_own_adapter(monkeypatch):
+    """The async version of ``test_sync_close_uses_the_clients_own_adapter``."""
     client = _make_async_client(monkeypatch)
     calls = _record_async_adapter_closes(monkeypatch, client)
     del client._response_state
@@ -667,7 +667,7 @@ def _give_adapter_handle_and_token_helper(monkeypatch, client):
 
 
 @pytest.mark.parametrize("resources", ["handle-and-token-helper", "handle-only", "token-helper-only", "nothing"])
-def test_async_close_after_thread_pool_shutdown_cleans_up_on_calling_thread_rust(
+def test_async_close_after_thread_pool_shutdown_cleans_up_on_calling_thread(
     monkeypatch, caplog, resources
 ):
     """Async close normally releases the token helper and the handle on the event
@@ -714,7 +714,7 @@ def test_async_close_after_thread_pool_shutdown_cleans_up_on_calling_thread_rust
 
 
 @pytest.mark.parametrize("cancel_first", [False, True])
-def test_second_async_close_waits_for_cleanup_in_progress_rust(monkeypatch, cancel_first):
+def test_second_async_close_waits_for_cleanup_in_progress(monkeypatch, cancel_first):
     """A second close waits for the cleanup the first close started.
 
     The fake handle release is paused, and the second close must not finish
@@ -770,7 +770,7 @@ def test_second_async_close_waits_for_cleanup_in_progress_rust(monkeypatch, canc
 
 
 @pytest.mark.parametrize("cancel_first", [False, True], ids=["waiting", "cancelled"])
-def test_async_close_cleanup_error_reaches_every_caller_rust(monkeypatch, caplog, cancel_first):
+def test_async_close_cleanup_error_reaches_every_caller(monkeypatch, caplog, cancel_first):
     """If cleanup raises while a close call is waiting, the error is raised to that
     caller and to any later close call.
 
@@ -864,7 +864,7 @@ def test_async_close_cleanup_error_reaches_every_caller_rust(monkeypatch, caplog
     assert str(cleanup_error) not in caplog.text
 
 
-def test_async_close_on_two_event_loops_shares_one_cleanup_rust(monkeypatch):
+def test_async_close_on_two_event_loops_shares_one_cleanup(monkeypatch):
     """Two close calls on two event loops, each on its own thread, wait for the
     same cleanup.
 
@@ -925,7 +925,7 @@ def test_async_close_on_two_event_loops_shares_one_cleanup_rust(monkeypatch):
     token_helper._close_cosmos_async_bridge.assert_called_once_with()
 
 
-def test_async_close_after_finished_close_does_nothing_rust(monkeypatch):
+def test_async_close_after_finished_close_does_nothing(monkeypatch):
     """After a close has finished, a second close sends no work to the thread pool
     and releases nothing again."""
     client = _make_async_client(monkeypatch)
@@ -944,7 +944,7 @@ def test_async_close_after_finished_close_does_nothing_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_close_logs_release_errors_without_raising_rust(
+async def test_async_close_logs_release_errors_without_raising(
     monkeypatch, caplog
 ):
     """If releasing the handle or the token helper raises, close still calls each
@@ -977,7 +977,7 @@ async def test_async_close_logs_release_errors_without_raising_rust(
         (async_cosmos_client_module.CosmosClient, True),
     ],
 )
-def test_close_signature_rust(client_type, asynchronous):
+def test_close_signature(client_type, asynchronous):
     """close takes no arguments other than self, is annotated to return None, and
     is a coroutine only on the async client.
     """
@@ -988,7 +988,7 @@ def test_close_signature_rust(client_type, asynchronous):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("option", ["timeout", "response_hook", "initial_headers"])
-def test_close_rejects_request_options_before_cleanup_rust(monkeypatch, asynchronous, option):
+def test_close_rejects_request_options_before_cleanup(monkeypatch, asynchronous, option):
     """close does not accept request options such as ``timeout``.
 
     Passing one raises TypeError before the adapter starts closing.
@@ -1007,7 +1007,7 @@ def test_close_rejects_request_options_before_cleanup_rust(monkeypatch, asynchro
 
 
 @pytest.mark.asyncio
-async def test_async_close_does_not_start_until_awaited_rust(monkeypatch):
+async def test_async_close_does_not_start_until_awaited(monkeypatch):
     """Calling async ``close()`` without awaiting it does nothing yet.
 
     The adapter is not marked as closing until the call is awaited.
@@ -1023,7 +1023,7 @@ async def test_async_close_does_not_start_until_awaited_rust(monkeypatch):
 
 @pytest.mark.parametrize("has_handle", [False, True], ids=["no-handle", "has-handle"])
 @pytest.mark.parametrize("public_close", [False, True], ids=["adapter", "client"])
-def test_sync_close_releases_handle_when_reading_credential_raises_rust(
+def test_sync_close_releases_handle_when_reading_credential_raises(
     monkeypatch, caplog, has_handle, public_close
 ):
     """If looking up the release method on the stored credential raises, the handle
@@ -1070,7 +1070,7 @@ def test_sync_close_releases_handle_when_reading_credential_raises_rust(
 
 
 @pytest.mark.asyncio
-async def test_async_close_releases_handle_when_token_helper_release_raises_rust(
+async def test_async_close_releases_handle_when_token_helper_release_raises(
     monkeypatch, caplog
 ):
     """If releasing the token helper raises an unexpected error, the handle is
@@ -1092,7 +1092,7 @@ async def test_async_close_releases_handle_when_token_helper_release_raises_rust
 
 
 @pytest.mark.asyncio
-async def test_closed_async_client_does_not_open_a_handle_rust(monkeypatch):
+async def test_closed_async_client_does_not_open_a_handle(monkeypatch):
     """After close, asking the adapter for a handle raises an error saying the
     client is closed, and no work is sent to the thread pool.
 
@@ -1112,7 +1112,7 @@ async def test_closed_async_client_does_not_open_a_handle_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_cleanup_runs_once_if_thread_pool_queues_work_then_raises_rust(monkeypatch):
+async def test_cleanup_runs_once_if_thread_pool_queues_work_then_raises(monkeypatch):
     """Sending the cleanup to the thread pool can fail after the work was already
     queued. Close then cleans up on the calling thread.
 
@@ -1139,7 +1139,7 @@ async def test_cleanup_runs_once_if_thread_pool_queues_work_then_raises_rust(mon
 
 
 @pytest.mark.asyncio
-async def test_close_waits_for_started_cleanup_if_sending_it_raises_rust(monkeypatch):
+async def test_close_waits_for_started_cleanup_if_sending_it_raises(monkeypatch):
     """Sending the cleanup to the thread pool can raise after the cleanup has
     already started on a background thread. Close does not run the cleanup
     again; it waits for the started cleanup to finish.
@@ -1212,7 +1212,7 @@ async def test_close_waits_for_started_cleanup_if_sending_it_raises_rust(monkeyp
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cancelled", [False, True])
-async def test_close_cleans_up_on_calling_thread_if_background_work_fails_rust(
+async def test_close_cleans_up_on_calling_thread_if_background_work_fails(
     monkeypatch, caplog, cancelled
 ):
     """If the work sent to the thread pool fails or is cancelled before it runs,
@@ -1245,7 +1245,7 @@ async def test_close_cleans_up_on_calling_thread_if_background_work_fails_rust(
     assert "Background client cleanup did not complete" in caplog.text
 
 
-def test_sync_with_block_error_precedence_rust(monkeypatch, caplog):
+def test_sync_with_block_error_precedence(monkeypatch, caplog):
     """An adapter close failure is logged and the block error reaches the caller unchanged."""
     client = _make_sync_client(monkeypatch)
     application_error = ValueError("application failed")
@@ -1263,7 +1263,7 @@ def test_sync_with_block_error_precedence_rust(monkeypatch, caplog):
 
 
 @pytest.mark.asyncio
-async def test_async_with_block_error_precedence_rust(monkeypatch, caplog):
+async def test_async_with_block_error_precedence(monkeypatch, caplog):
     """The same check for an ``async with`` block."""
     client = _make_async_client(monkeypatch)
     application_error = ValueError("application failed")
@@ -1285,7 +1285,7 @@ _FULL_RANGE = {"Range": {"min": "", "max": "FF", "isMinInclusive": True, "isMaxI
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_calls_after_close_raise_runtime_error_rust(async_mode):
+def test_calls_after_close_raise_runtime_error(async_mode):
     """After close(), every call that uses the client raises RuntimeError.
 
     This includes calls that send nothing, such as feed_range_from_partition_key.

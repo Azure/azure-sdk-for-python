@@ -41,7 +41,7 @@ def request_count(query_client):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["list_databases", "query_databases"])
-async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client, operation):
+async def test_page_hooks_are_lazy_once_per_fetch_and_isolated(query_client, operation):
     """For both listing and querying databases, the hook runs once per page, and only
     after iteration starts.
 
@@ -101,7 +101,7 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
-def test_rejected_options_have_no_nested_bypass_rust(query_client, source, name, key, value):
+def test_rejected_options_have_no_nested_bypass(query_client, source, name, key, value):
     """Unsupported options raise TypeError, wherever they are passed.
 
     Six options are covered: `session_token`, `populate_query_metrics`,
@@ -121,7 +121,7 @@ def test_rejected_options_have_no_nested_bypass_rust(query_client, source, name,
 
 @pytest.mark.parametrize("value", [0, -2, 2**31, 2**80, True, 1.5, "invalid"])
 @pytest.mark.parametrize("source", ["typed", "initial", "nested", "raw", "default"])
-def test_invalid_effective_page_size_fails_before_iteration_rust(query_client, value, source):
+def test_invalid_effective_page_size_fails_before_iteration(query_client, value, source):
     """An invalid page size raises an error when the pager is built, wherever it
     comes from.
 
@@ -157,7 +157,7 @@ def test_invalid_effective_page_size_fails_before_iteration_rust(query_client, v
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("count", [-1, 1, 2**31 - 1])
-async def test_named_page_size_wins_over_invalid_headers_rust(query_client, count):
+async def test_named_page_size_wins_over_invalid_headers(query_client, count):
     """The `max_item_count` keyword is used even when the headers hold invalid page
     sizes.
 
@@ -178,7 +178,7 @@ async def test_named_page_size_wins_over_invalid_headers_rust(query_client, coun
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("specification", [False, True])
-async def test_query_parameters_and_options_are_snapshotted_rust(query_client, specification):
+async def test_query_parameters_and_options_are_snapshotted(query_client, specification):
     """The query, its parameters, and the options are copied when the pager is built.
 
     After building the pager, the test changes a nested parameter value, the page
@@ -222,7 +222,7 @@ async def test_query_parameters_and_options_are_snapshotted_rust(query_client, s
         (None, [], ValueError), (None, [{"name": "@id", "value": "sales"}], ValueError),
     ],
 )
-def test_invalid_query_inputs_fail_before_iteration_rust(query_client, query, parameters, error):
+def test_invalid_query_inputs_fail_before_iteration(query_client, query, parameters, error):
     """Invalid queries and parameters raise an error when the pager is built, and no
     request is sent.
 
@@ -240,7 +240,7 @@ def test_invalid_query_inputs_fail_before_iteration_rust(query_client, query, pa
 
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_invalid_hook_does_not_fetch_a_page_rust(query_client, hook):
+def test_invalid_hook_does_not_fetch_a_page(query_client, hook):
     """A response hook that is not callable raises TypeError when the pager is built,
     and no request is sent.
     """
@@ -251,7 +251,7 @@ def test_invalid_hook_does_not_fetch_a_page_rust(query_client, hook):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("error_type", [StopIteration, StopAsyncIteration, CosmosHttpResponseError])
-async def test_hook_failure_is_not_retried_and_stops_the_pager_rust(query_client, error_type):
+async def test_hook_failure_is_not_retried_and_stops_the_pager(query_client, error_type):
     """An error raised by the hook reaches the caller, the page is not fetched again,
     and the pager cannot be used afterwards.
 
@@ -283,7 +283,7 @@ async def test_hook_failure_is_not_retried_and_stops_the_pager_rust(query_client
 
 
 @pytest.mark.asyncio
-async def test_hook_isolation_and_false_valued_callable_rust(query_client):
+async def test_hook_isolation_and_false_valued_callable(query_client):
     """A hook object that reports itself as false still runs, and what it does to the
     headers does not change the pager.
 
@@ -312,7 +312,7 @@ async def test_hook_isolation_and_false_valued_callable_rust(query_client):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("rows", [[{"id": "sales"}], ["sales", 1, None, True, ["nested"]]])
-async def test_query_projection_rows_are_not_forced_into_property_dicts_rust(query_client, rows):
+async def test_query_projection_rows_are_not_forced_into_property_dicts(query_client, rows):
     """Query results are returned as they are, even when they are not dictionaries.
 
     A query can select single values instead of whole databases, so rows can be
@@ -326,14 +326,14 @@ async def test_query_projection_rows_are_not_forced_into_property_dicts_rust(que
 
 
 @pytest.mark.asyncio
-async def test_database_query_fetches_one_page_rust(listing_client):
+async def test_database_query_fetches_one_page(listing_client):
     client, _, sender, is_async = listing_client
     assert await _next_listing_page(client.query_databases(SQL).by_page(), is_async)
     sender.execute_pages.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_empty_page_without_new_continuation_raises_error_rust(query_client):
+async def test_empty_page_without_new_continuation_raises_error(query_client):
     """An empty page whose continuation token is the same as the one sent raises an
     error instead of fetching again.
 

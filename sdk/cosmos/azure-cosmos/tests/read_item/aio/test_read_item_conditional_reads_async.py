@@ -31,7 +31,7 @@ async def container():
 
 
 @pytest.mark.asyncio
-async def test_read_with_unchanged_etag_if_modified_returns_empty_not_modified_result_async_rust(container):
+async def test_read_with_unchanged_etag_if_modified_returns_empty_not_modified_result_async(container):
     """Async read with the current etag and IfModified returns an empty CosmosDict (304) carrying the etag.
 
     This is the cache-validation idiom: the item is unchanged, so the call succeeds with no body and
@@ -51,7 +51,7 @@ async def test_read_with_unchanged_etag_if_modified_returns_empty_not_modified_r
 
 
 @pytest.mark.asyncio
-async def test_read_with_if_not_modified_is_rejected_async_rust(container):
+async def test_read_with_if_not_modified_is_rejected_async(container):
     """The service does not check If-Match on an item read, so IfNotModified raises TypeError before sending."""
     _, orders = container
     item_id = uuid.uuid4().hex

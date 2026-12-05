@@ -23,7 +23,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
     def tearDownClass(cls):
         cls.client.close()
 
-    def test_list_databases_session_token_compatibility_rust(self):
+    def test_list_databases_session_token_compatibility(self):
         """Reject the removed listing option and still list this test's database."""
         database = self.client.create_database(settings.unique_database_id("backcompat-list"))
         self.addCleanup(resources.try_delete_database_with_id, self.client, database.id)

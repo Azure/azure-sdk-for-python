@@ -90,7 +90,7 @@ class TestAAD(unittest.TestCase):
         cls.container = cls.database.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
     @_skip_on_non_emulator
-    def test_aad_credentials_rust(self):
+    def test_aad_credentials(self):
         print("Container info: " + str(self.container.read()))
         self.container.create_item(get_test_item(0))
         print("Point read result: " + str(self.container.read_item(item='Item_0', partition_key='pk')))

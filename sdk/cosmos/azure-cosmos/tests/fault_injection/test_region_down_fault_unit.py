@@ -12,7 +12,7 @@ from fault_injection._regional_routing import READ_REGION, WRITE_REGION, expecte
 
 @pytest.mark.parametrize("case", CASES)
 @pytest.mark.parametrize("inject", [True, False])
-def test_outage_and_control_keep_topology_and_scope_rust(case, inject):
+def test_outage_and_control_keep_topology_and_scope(case, inject):
     configured = outage_rules(case, "scenario", "orders", "https://127.0.0.1:8081/", "https://localhost:8081/", inject)
     metadata, *faults = configured
     assert metadata["operation_type"] == "MetadataReadDatabaseAccount"
@@ -46,7 +46,7 @@ def test_outage_and_control_keep_topology_and_scope_rust(case, inject):
     assert expected_regions(False, multi_write)[0] == (["eastus", "westus"] if multi_write else ["eastus"])
 
 
-def test_outage_evidence_requires_every_failed_region_and_matches_named_hits_rust():
+def test_outage_evidence_requires_every_failed_region_and_matches_named_hits():
     configured = outage_rules("all-reads-down", "case", "orders", "https://127.0.0.1/", "https://localhost/", True)
     counts = {rule["id"]: int("-outage-" in rule["id"]) for rule in configured[1:]}
     attempts = [{"evaluations": [{"rule_id": name, "applied": True}]} for name, count in counts.items() if count]
@@ -61,7 +61,7 @@ def test_outage_evidence_requires_every_failed_region_and_matches_named_hits_rus
     assert_fault_evidence(configured, dict.fromkeys(counts, 0), [], False)
 
 
-def test_outage_rule_generation_does_not_share_mutable_topology_rust():
+def test_outage_rule_generation_does_not_share_mutable_topology():
     first = outage_rules("all-down", "first", "one", "https://127.0.0.1/", "https://localhost/", True)
     second = outage_rules("read-down", "second", "two", "https://127.0.0.1/", "https://localhost/", False)
     assert len(json.loads(first[0]["response_body"])["writableLocations"]) == 2

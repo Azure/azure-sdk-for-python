@@ -60,7 +60,7 @@ class TestCRUDContainerOperationsAsync(AsyncCreationCase):
         )
         assert root_included_path.get("indexes") is None
 
-    async def test_create_default_indexing_policy_async_rust(self):
+    async def test_create_default_indexing_policy_async(self):
         """Five ways of leaving the indexing policy incomplete all produce the same defaults.
 
         A customer can omit the indexing policy entirely, or supply a partial

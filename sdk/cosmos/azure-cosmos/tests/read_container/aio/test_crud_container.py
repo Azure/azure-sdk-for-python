@@ -45,7 +45,7 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        if self._testMethodName == "test_partitioned_collection_quota_async_rust":
+        if self._testMethodName == "test_partitioned_collection_quota_async":
             await self.database_for_test.create_container(
                 self.configs.TEST_MULTI_PARTITION_CONTAINER_ID,
                 PartitionKey(path="/id"), offer_throughput=10100,
@@ -58,7 +58,7 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         except exceptions.CosmosHttpResponseError as inst:
             assert inst.status_code == status_code
 
-    async def test_collection_crud_async_rust(self):
+    async def test_collection_crud_async(self):
         """Reading a container returns its real settings, and reading a deleted one fails cleanly.
 
         The full legacy lifecycle test, kept here for the read half. After
@@ -107,7 +107,7 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
                                                      created_container.read)
 
-    async def test_partitioned_collection_async_rust(self):
+    async def test_partitioned_collection_async(self):
         """Reading a partitioned container returns its partition key and throughput.
 
         Creates a container with an explicit hash partition key and 10100
@@ -150,7 +150,7 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         await created_db.delete_container(created_collection.id)
 
 
-    async def test_partitioned_collection_quota_async_rust(self):
+    async def test_partitioned_collection_quota_async(self):
         """Asking for statistics and quota information returns both.
 
         Reads a container with the partition key range statistics and quota

@@ -50,7 +50,7 @@ from azure.cosmos.partition_key import _Empty, _Undefined
         ("rid", ("/pk",), "Hash", 1),
     ],
 )
-def test_invalid_metadata_is_rejected_rust(raw):
+def test_invalid_metadata_is_rejected(raw):
     """Badly formed container metadata is rejected with an error.
 
     The 12 cases are: no value, an empty tuple, a tuple shaped like a response, an
@@ -67,7 +67,7 @@ def test_invalid_metadata_is_rejected_rust(raw):
 
 @pytest.mark.parametrize("kind", ["Hash", "MultiHash", "Range"])
 @pytest.mark.parametrize("system_key", [None, False, True])
-def test_metadata_keeps_kind_and_system_key_and_cannot_be_changed_rust(kind, system_key):
+def test_metadata_keeps_kind_and_system_key_and_cannot_be_changed(kind, system_key):
     """All three partition key kinds and all three system-key values (``True``,
     ``False`` and ``None``) are kept unchanged.
 
@@ -175,7 +175,7 @@ def metadata_case(request, monkeypatch):
     run(adapter.close())
 
 
-def test_metadata_lookup_skips_response_parsing_rust(metadata_case, monkeypatch):
+def test_metadata_lookup_skips_response_parsing(metadata_case, monkeypatch):
     """Looking up metadata does not go through response handling and does not change
     the saved response headers.
 
@@ -197,7 +197,7 @@ def test_metadata_lookup_skips_response_parsing_rust(metadata_case, monkeypatch)
     assert metadata_case.state.last_response_headers is metadata_case.original_headers
 
 
-def test_each_metadata_lookup_asks_again_rust(
+def test_each_metadata_lookup_asks_again(
     metadata_case,
 ):
     """Each metadata lookup makes a new call instead of reusing an earlier answer.
@@ -212,7 +212,7 @@ def test_each_metadata_lookup_asks_again_rust(
     assert metadata_case.getter.call_count == 2
 
 
-def test_point_operation_makes_one_item_call_and_saves_its_headers_rust(
+def test_point_operation_makes_one_item_call_and_saves_its_headers(
     metadata_case,
 ):
     """A point operation makes one item call and saves that call's response headers.
@@ -238,7 +238,7 @@ def test_point_operation_makes_one_item_call_and_saves_its_headers_rust(
         (_Empty(), "[]"),
     ],
 )
-def test_explicit_key_overrides_extraction_rust(metadata_case, key, header):
+def test_explicit_key_overrides_extraction(metadata_case, key, header):
     """A partition key passed by the customer is used as given, and no metadata lookup
     is made.
 
@@ -263,7 +263,7 @@ def test_explicit_key_overrides_extraction_rust(metadata_case, key, header):
         "patch_item",
     ],
 )
-def test_each_point_operation_makes_only_its_item_call_rust(
+def test_each_point_operation_makes_only_its_item_call(
     metadata_case, op, monkeypatch
 ):
     """Each point operation makes one item call and no separate metadata lookup.
@@ -290,7 +290,7 @@ def test_each_point_operation_makes_only_its_item_call_rust(
 
 
 @pytest.mark.parametrize("status", [400, 404, 429])
-def test_container_lookup_errors_keep_details_and_previous_headers_rust(metadata_case, status):
+def test_container_lookup_errors_keep_details_and_previous_headers(metadata_case, status):
     """A lookup error during an item call keeps its details and leaves the saved
     headers unchanged.
 
@@ -331,7 +331,7 @@ def test_container_lookup_errors_keep_details_and_previous_headers_rust(metadata
 
 
 @pytest.mark.parametrize("phase", ["metadata", "write"])
-def test_transport_failure_does_not_clear_previous_headers_rust(metadata_case, phase):
+def test_transport_failure_does_not_clear_previous_headers(metadata_case, phase):
     """A connection error leaves the saved response headers unchanged.
 
     The fake raises the same error whether it is set as a lookup error or as a write
@@ -347,7 +347,7 @@ def test_transport_failure_does_not_clear_previous_headers_rust(metadata_case, p
     assert metadata_case.state.last_response_headers is metadata_case.original_headers
 
 
-def test_cancelled_write_stops_the_call_and_keeps_headers_rust(metadata_case):
+def test_cancelled_write_stops_the_call_and_keeps_headers(metadata_case):
     """Cancelling a write that is still running stops the call and leaves the saved
     headers unchanged.
 

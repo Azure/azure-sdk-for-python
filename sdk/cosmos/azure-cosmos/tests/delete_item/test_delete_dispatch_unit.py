@@ -46,7 +46,7 @@ def delete(request, monkeypatch):
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
     ({"patch_operations": []}, "patch_operations"),
 ])
-def test_unsupported_delete_is_not_sent_rust(delete, kwargs, option):
+def test_unsupported_delete_is_not_sent(delete, kwargs, option):
     call, send, legacy = delete
     with pytest.raises(TypeError, match=option):
         call(**kwargs)
@@ -55,7 +55,7 @@ def test_unsupported_delete_is_not_sent_rust(delete, kwargs, option):
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
-def test_standard_initial_headers_are_passed_on_rust(delete, header):
+def test_standard_initial_headers_are_passed_on(delete, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the delete instead of being rejected.
     """
@@ -69,7 +69,7 @@ def test_standard_initial_headers_are_passed_on_rust(delete, header):
     legacy.assert_not_called()
 
 
-def test_failed_delete_is_not_replayed_rust(delete):
+def test_failed_delete_is_not_replayed(delete):
     call, send, legacy = delete
     send.side_effect = TimeoutError("delete outcome unknown")
     with pytest.raises(TimeoutError, match="delete outcome unknown"):
@@ -79,7 +79,7 @@ def test_failed_delete_is_not_replayed_rust(delete):
 
 
 @pytest.mark.parametrize("hook", [42, AsyncMock()], ids=["not-callable", "async-hook"])
-def test_invalid_response_hook_does_not_send_delete_rust(delete, hook):
+def test_invalid_response_hook_does_not_send_delete(delete, hook):
     call, send, legacy = delete
     with pytest.raises(TypeError, match="delete_item response_hook"):
         call(response_hook=hook)

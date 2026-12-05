@@ -46,7 +46,7 @@ class TestSemanticReranker(unittest.TestCase):
             cls.client.close()
             cls.key_client.close()
 
-    def test_semantic_reranker_rust(self):
+    def test_semantic_reranker(self):
         documents = self._get_documents(document_type="string")
         results = self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -62,7 +62,7 @@ class TestSemanticReranker(unittest.TestCase):
         assert len(results["Scores"]) == len(documents)
         assert results["Scores"][0]["document"] == "Paris is the capital of France."
 
-    def test_semantic_reranker_json_documents_rust(self):
+    def test_semantic_reranker_json_documents(self):
         documents = self._get_documents(document_type="json")
         results = self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -81,7 +81,7 @@ class TestSemanticReranker(unittest.TestCase):
         returned_document = json.loads(results["Scores"][0]["document"])
         assert returned_document["text"] == "Paris is the capital of France."
 
-    def test_semantic_reranker_nested_json_documents_rust(self):
+    def test_semantic_reranker_nested_json_documents(self):
         documents = self._get_documents(document_type="nested_json")
         results = self.test_container.semantic_rerank(
             context="What is the capital of France?",

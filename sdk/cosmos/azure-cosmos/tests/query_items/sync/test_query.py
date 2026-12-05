@@ -69,7 +69,7 @@ class _QueryTestCase(unittest.TestCase):
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADQuery
 class TestQuery(_QueryTestCase):
-    def test_populate_query_metrics_rust(self):
+    def test_populate_query_metrics(self):
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
@@ -98,7 +98,7 @@ class TestQuery(_QueryTestCase):
         self.assertTrue(all(['=' in x for x in metrics]))
         self._delete_container_for_test(created_collection.id)
 
-    def test_populate_index_metrics_rust(self):
+    def test_populate_index_metrics(self):
         created_collection = self.container
 
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -146,7 +146,7 @@ class TestQuery(_QueryTestCase):
             "Gateway V2 on or off."
         )
     )
-    def test_populate_query_advice_rust(self):
+    def test_populate_query_advice(self):
         created_collection = self.container
 
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -230,7 +230,7 @@ class TestQuery(_QueryTestCase):
         self.assertIn("QA1009", query_advice)
         self._delete_container_for_test(created_collection.id)
 
-    def test_value_max_query_results_rust(self):
+    def test_value_max_query_results(self):
         container = self.container
         container.upsert_item(
             {"id": str(uuid.uuid4()), "isComplete": True, "version": 3, "lookupVersion": "console_version"})
@@ -244,7 +244,7 @@ class TestQuery(_QueryTestCase):
         assert len(item_list) == 1
         assert item_list[0] == 3
 
-    def test_query_positional_args_rust(self):
+    def test_query_positional_args(self):
         container = self.container
         partition_key_value1 = "pk1"
         partition_key_value2 = "pk2"
@@ -290,7 +290,7 @@ class TestQuery(_QueryTestCase):
             assert num_items <= max_item_count
         assert ids == [item['id'] for item in new_items if item['pk'] == partition_key_value]
 
-    def test_query_items_with_parameters_none_rust(self):
+    def test_query_items_with_parameters_none(self):
         """Test that query_items handles parameters=None correctly (issue #43662)."""
         created_collection = self.container
 
@@ -341,7 +341,7 @@ class TestQuery(_QueryTestCase):
 
         self._delete_container_for_test(created_collection.id)
 
-    def test_query_pagination_with_max_item_count_rust(self):
+    def test_query_pagination_with_max_item_count(self):
         """Test pagination showing per-page limits and total results counting."""
         created_collection = self.container
 
@@ -393,7 +393,7 @@ class TestQuery(_QueryTestCase):
 
         self._delete_container_for_test(created_collection.id)
 
-    def test_offset_limit_rust(self):
+    def test_offset_limit(self):
         created_collection = self.container
         values = []
         for i in range(10):
@@ -443,7 +443,7 @@ class TestQuery(_QueryTestCase):
         )
         self.assertListEqual(list(map(lambda doc: doc["value"], list(query_iterable))), results)
 
-    def test_unordered_distinct_requires_total_limit_rust(self):
+    def test_unordered_distinct_requires_total_limit(self):
         for i, status in enumerate(("active", "pending", "active", "shipped")):
             self.container.create_item({"id": str(i), "pk": str(i), "status": status})
         options = {"enable_cross_partition_query": True, "max_item_count": 1}
@@ -455,7 +455,7 @@ class TestQuery(_QueryTestCase):
         assert set(rows) <= {"active", "pending", "shipped"}
 
     @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
-    def test_distinct_rust(self):
+    def test_distinct(self):
         distinct_field = 'distinct_field'
         pk_field = "pk"
         different_field = "different_field"
@@ -531,7 +531,7 @@ class TestQuery(_QueryTestCase):
             result_strings = sorted(result_strings)
         self.assertListEqual(result_strings, query_results_strings)
 
-    def test_partition_scoped_count_is_index_only_rust(self):
+    def test_partition_scoped_count_is_index_only(self):
         created_collection = self.container
         partition_key = "PowerCut-" + str(uuid.uuid4())
         other_partition_key = "Other-" + str(uuid.uuid4())
@@ -581,7 +581,7 @@ class TestQuery(_QueryTestCase):
             for item_id, item_partition_key in created_items:
                 created_collection.delete_item(item_id, item_partition_key)
 
-    def test_paging_with_continuation_token_rust(self):
+    def test_paging_with_continuation_token(self):
         """A continuation token replays the page that follows it.
 
         Two items are queried one page at a time. After taking the first page,
@@ -616,7 +616,7 @@ class TestQuery(_QueryTestCase):
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
-    def test_continuation_token_size_limit_query_rust(self):
+    def test_continuation_token_size_limit_query(self):
         """Preserve the original one-kilobyte token assertions on owned data."""
         container = self.container
         for i in range(1, 1000):
@@ -632,7 +632,7 @@ class TestQuery(_QueryTestCase):
         token = pager.continuation_token
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
-    def test_cross_partition_query_with_continuation_token_rust(self):
+    def test_cross_partition_query_with_continuation_token(self):
         """Cross-partition continuation replay, using this test's isolated container."""
         created_collection = self.container
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
@@ -658,7 +658,7 @@ class TestQuery(_QueryTestCase):
     # TEST_MULTI_PARTITION_CONTAINER_ID (``/pk``) becomes an owned ``/pk``
     # container with 11000 RU so it still spans more than one physical partition.
 
-    def test_first_and_last_slashes_trimmed_for_query_string_rust(self):
+    def test_first_and_last_slashes_trimmed_for_query_string(self):
         created_collection = self._create_container_for_test(
             "test_trimmed_slashes", PartitionKey(path="/pk"))
         doc_id = 'myId' + str(uuid.uuid4())
@@ -674,7 +674,7 @@ class TestQuery(_QueryTestCase):
         self.assertEqual(iter_list[0]['id'], doc_id)
         self._delete_container_for_test(created_collection.id)
 
-    def test_max_item_count_honored_in_order_by_query_rust(self):
+    def test_max_item_count_honored_in_order_by_query(self):
         container = self.container
         for i in range(5):
             container.create_item({"id": str(i), "pk": "ordered", "n": i})
@@ -685,7 +685,7 @@ class TestQuery(_QueryTestCase):
             assert [row for batch in batches for row in batch] == list(range(5))
 
 
-    def test_non_value_aggregate_queries_rust(self):
+    def test_non_value_aggregate_queries(self):
         created_collection = self._create_multi_partition_container()
         # V5 supports simple non-VALUE aggregates; composite expressions remain unsupported.
         self.assertEqual(list(created_collection.query_items(
@@ -699,7 +699,7 @@ class TestQuery(_QueryTestCase):
             except exceptions.CosmosHttpResponseError as e:
                 self.assertEqual(e.status_code, 400)
 
-    def test_query_with_non_overlapping_pk_ranges_rust(self):
+    def test_query_with_non_overlapping_pk_ranges(self):
         created_collection = self._create_multi_partition_container()
         query_iterable = created_collection.query_items("select * from c where c.pk='1' or c.pk='2'",
                                                         enable_cross_partition_query=True)
@@ -709,7 +709,7 @@ class TestQuery(_QueryTestCase):
         TestSettings.data_auth_mode == "aad",
         reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
-    def test_distinct_on_different_types_and_field_orders_rust(self):
+    def test_distinct_on_different_types_and_field_orders(self):
         created_collection = self._create_container_for_test(
             id="test-distinct-container-" + str(uuid.uuid4()),
             partition_key=PartitionKey("/pk"),
@@ -717,7 +717,7 @@ class TestQuery(_QueryTestCase):
         check_mixed_distinct(self, created_collection, partition_key="test")
 
 
-    def test_full_pk_continuation_emits_service_token_by_default_rust(self):
+    def test_full_pk_continuation_emits_service_token_by_default(self):
         created_collection = self._create_multi_partition_container()
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -734,7 +734,7 @@ class TestQuery(_QueryTestCase):
         self.assertIsNotNone(token)
         self.assertIsNone(decode_composite_checkpoint(token))
 
-    def test_full_pk_service_token_replay_resumes_same_page_rust(self):
+    def test_full_pk_service_token_replay_resumes_same_page(self):
         created_collection = self._create_multi_partition_container()
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -756,7 +756,7 @@ class TestQuery(_QueryTestCase):
         replay_second_page = list(replay_pager.next())[0]
         self.assertEqual(second_page['id'], replay_second_page['id'])
 
-    def test_cross_partition_query_with_none_partition_key_rust(self):
+    def test_cross_partition_query_with_none_partition_key(self):
         created_collection = self._create_multi_partition_container()
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         created_collection.create_item(body=document_definition)
@@ -775,7 +775,7 @@ class TestQuery(_QueryTestCase):
     @pytest.mark.skip(
         reason="driver-gap: empty MAX returns [] instead of [None]."
     )
-    def test_value_max_query_rust(self):
+    def test_value_max_query(self):
         container = self._create_multi_partition_container()
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = container.query_items(query, parameters=[
@@ -784,7 +784,7 @@ class TestQuery(_QueryTestCase):
 
         self.assertListEqual(list(query_results), [None])
 
-    def test_query_pagination_without_max_item_count_rust(self):
+    def test_query_pagination_without_max_item_count(self):
         """Test pagination behavior without specifying max_item_count."""
         created_collection = self._create_container_for_test(
             "pagination_no_max_test_" + str(uuid.uuid4()),
@@ -815,7 +815,7 @@ class TestQuery(_QueryTestCase):
 
         self._delete_container_for_test(created_collection.id)
 
-    def test_query_items_parameters_none_with_options_rust(self):
+    def test_query_items_parameters_none_with_options(self):
         """Test parameters=None works with various query options."""
         created_collection = self._create_container_for_test(
             "test_params_none_opts_" + str(uuid.uuid4()), PartitionKey(path="/pk"))
@@ -867,7 +867,7 @@ class TestQuery(_QueryTestCase):
         self._delete_container_for_test(created_collection.id)
 
 
-    def test_outer_timeout_propagates_through_by_page_paging_rust(self):
+    def test_outer_timeout_propagates_through_by_page_paging(self):
         container = self.container
         for i in range(3):
             container.create_item({"id": str(i), "pk": "timed"})
@@ -875,7 +875,7 @@ class TestQuery(_QueryTestCase):
         rows = [row for page in pages for row in page]
         assert sorted(rows) == ["0", "1", "2"]
 
-    def test_connection_timeout_propagates_through_by_page_paging_rust(self):
+    def test_connection_timeout_propagates_through_by_page_paging(self):
         container = self.container
         with pytest.raises(TypeError, match="connection_timeout"):
             container.query_items("SELECT * FROM c", connection_timeout=27)
@@ -883,7 +883,7 @@ class TestQuery(_QueryTestCase):
     @pytest.mark.skip(
         reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
-    def test_avg_aggregate_by_page_raises_value_error_cross_partition_rust(self):
+    def test_avg_aggregate_by_page_raises_value_error_cross_partition(self):
         container = self._create_container_for_test(
             "by_page_avg_cross_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"),
@@ -934,7 +934,7 @@ class TestQuery(_QueryTestCase):
 
 @pytest.mark.cosmosEmulator
 class TestQueryRegressions(_QueryTestCase):
-    def test_continuation_token_limit_preserves_broad_scope_and_resume_rust(self):
+    def test_continuation_token_limit_preserves_broad_scope_and_resume(self):
         """Forward the service limit without imposing a size cap on the SDK token."""
         # Broad-scope token-limit replay; not the legacy single-key token-size assertion.
         container = self._create_multi_partition_container()
@@ -971,7 +971,7 @@ class TestQueryRegressions(_QueryTestCase):
                 self.assertEqual(len(rows), len(expected))
                 self.assertEqual({row["id"] for row in rows}, expected)
 
-    def test_cross_partition_disabled_without_partition_key_matches_core_python_rust(self):
+    def test_cross_partition_disabled_without_partition_key_matches_core_python(self):
         """Without partition_key, False runs only a query that the filter pins to one key."""
         # Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
         container = self._create_multi_partition_container()

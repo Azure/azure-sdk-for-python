@@ -47,7 +47,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
             except CosmosResourceNotFoundError:
                 pass
 
-    def test_etag_match_condition_compatibility_rust(self):
+    def test_etag_match_condition_compatibility(self):
         self.databaseForTest.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
         container = self.data_database.get_container_client("orders")
         for etag, condition in ((str(uuid.uuid4()), MatchConditions.IfNotModified), (None, None)):

@@ -32,7 +32,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    async def test_database_crud_async_rust(self):
+    async def test_database_crud_async(self):
         database_id = settings.unique_database_id()
         self.database_id = database_id
         created_db = await self.key_client.create_database(database_id)
@@ -69,7 +69,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    async def test_database_level_offer_throughput_async_rust(self):
+    async def test_database_level_offer_throughput_async(self):
         offer_throughput = 1000
         database_id = self.database_id
         created_db = await self.key_client.create_database(id=database_id, offer_throughput=offer_throughput)

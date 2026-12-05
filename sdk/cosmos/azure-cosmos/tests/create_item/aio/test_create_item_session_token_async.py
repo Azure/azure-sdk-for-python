@@ -36,7 +36,7 @@ def container_ids():
 
 
 @pytest.mark.asyncio
-async def test_create_forwards_service_issued_session_token_unchanged_async_rust(container_ids, monkeypatch):
+async def test_create_forwards_service_issued_session_token_unchanged_async(container_ids, monkeypatch):
     """A session token from the service reaches azure.cosmos._rust unchanged.
 
     One async client creates an item and keeps the session token from the response. A second

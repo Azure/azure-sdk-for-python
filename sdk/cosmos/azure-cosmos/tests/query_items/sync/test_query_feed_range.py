@@ -149,7 +149,7 @@ class TestQueryFeedRange:
         print(f"Deleted owned SUM database: {self.database_id}")
 
     @pytest.mark.usefixtures("owned_orders")
-    def test_query_value_min_across_full_feed_range_returns_scalar_rust(self):
+    def test_query_value_min_across_full_feed_range_returns_scalar(self):
         """MIN over a multi-partition feed_range should return one value (the smallest)."""
         container = self.container
         query = (
@@ -177,7 +177,7 @@ class TestQueryFeedRange:
         assert items[0] == 100
 
     @pytest.mark.usefixtures("owned_orders")
-    def test_query_value_sum_across_full_feed_range_still_sums_rust(self):
+    def test_query_value_sum_across_full_feed_range_still_sums(self):
         """SUM should still add per-partition totals together."""
         container = self.container
         query = (
@@ -205,7 +205,7 @@ class TestQueryFeedRange:
         assert items[0] == 100 * len(PK_VALUES)
 
     @pytest.mark.usefixtures("owned_orders")
-    def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_rust(self):
+    def test_query_with_avg_aggregate_single_partition_feed_range_succeeds(self):
         """AVG scoped to a single-partition feed_range must still succeed."""
         container = self.container
         query = (
@@ -235,7 +235,7 @@ class TestQueryFeedRange:
         assert single_items[0] == 100
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_both_feed_range_and_partition_key_rust(self, setup, container_id):
+    def test_query_with_both_feed_range_and_partition_key(self, setup, container_id):
         container = get_container(setup, container_id)
 
         expected_error_message = "'feed_range' and 'partition_key' are exclusive parameters, please only set one of them."
@@ -251,7 +251,7 @@ class TestQueryFeedRange:
         assert str(e.value) == expected_error_message
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_feed_range_for_a_full_range_rust(self, setup, container_id):
+    def test_query_with_feed_range_for_a_full_range(self, setup, container_id):
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 
@@ -274,7 +274,7 @@ class TestQueryFeedRange:
     @pytest.mark.skip(
         reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
-    def test_query_with_avg_aggregate_across_full_feed_range_raises_rust(self, setup):
+    def test_query_with_avg_aggregate_across_full_feed_range_raises(self, setup):
         """AVG over a feed_range spanning multiple partitions must raise."""
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -316,7 +316,7 @@ class TestQueryFeedRange:
             )
         ) == [100]
 
-    def test_query_value_numeric_field_across_full_feed_range_returns_list_rust(self, setup):
+    def test_query_value_numeric_field_across_full_feed_range_returns_list(self, setup):
         """Numeric VALUE projections should return one row per document, not a sum."""
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -347,7 +347,7 @@ class TestQueryFeedRange:
         )
         assert sum(items) == 100 * len(PK_VALUES)
 
-    def test_query_value_boolean_expression_across_full_feed_range_returns_list_rust(self, setup):
+    def test_query_value_boolean_expression_across_full_feed_range_returns_list(self, setup):
         """Boolean VALUE projections should return one boolean per document."""
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -376,7 +376,7 @@ class TestQueryFeedRange:
             f"All seeded values are 100 > 0; expected every row to be True. Got {items}"
         )
 
-    def test_query_value_max_across_full_feed_range_returns_scalar_rust(self, setup):
+    def test_query_value_max_across_full_feed_range_returns_scalar(self, setup):
         """MAX over a multi-partition feed_range should return one value (the largest)."""
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -403,7 +403,7 @@ class TestQueryFeedRange:
         )
         assert items[0] == 100
 
-    def test_query_value_count_across_full_feed_range_still_counts_rust(self, setup):
+    def test_query_value_count_across_full_feed_range_still_counts(self, setup):
         """COUNT should still return a single total across partitions."""
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -430,7 +430,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_feed_range_during_partition_split_combined_rust(self, setup, container_id):
+    def test_query_with_feed_range_during_partition_split_combined(self, setup, container_id):
         container = get_container(setup, container_id)
 
         # Differentiate behavior based on container type
@@ -536,7 +536,7 @@ class TestQueryFeedRange:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_feed_range_during_partition_split_rust(self, setup, container_id):
+    def test_query_with_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 
@@ -556,7 +556,7 @@ class TestQueryFeedRange:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_order_by_and_feed_range_during_partition_split_rust(self, setup, container_id):
+    def test_query_with_order_by_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
         query = 'SELECT * FROM c ORDER BY c.id'
 
@@ -578,7 +578,7 @@ class TestQueryFeedRange:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_count_aggregate_and_feed_range_during_partition_split_rust(self, setup, container_id):
+    def test_query_with_count_aggregate_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
         # Get initial counts per feed range before split
         feed_ranges = list(container.read_feed_ranges())
@@ -608,7 +608,7 @@ class TestQueryFeedRange:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_sum_aggregate_and_feed_range_during_partition_split_rust(self, setup, container_id):
+    def test_query_with_sum_aggregate_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
         # Get initial sums per feed range before split
         feed_ranges = list(container.read_feed_ranges())
@@ -639,7 +639,7 @@ class TestQueryFeedRange:
         assert post_split_total_sum == expected_total_sum
 
     @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, but the test expects the query to resume.')
-    def test_query_with_static_continuation_rust(self, setup):
+    def test_query_with_static_continuation(self, setup):
         # The legacy original passes without checking anything: its made-up token returns no pages.
         container = get_container(setup, SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
@@ -658,7 +658,7 @@ class TestQueryFeedRange:
                 items = list(page)
                 assert len(items) > 0
 
-    def test_query_with_continuation_rust(self, setup):
+    def test_query_with_continuation(self, setup):
         container = get_container(setup, SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
 

@@ -62,12 +62,12 @@ from azure.cosmos.offer import ThroughputProperties
 _AVAILABILITY_ERROR = r"^availability_strategy is supported only on read_item, read_items, and query_items\.$"
 
 
-def test_create_database_is_registered_as_single_response_operation_rust():
+def test_create_database_is_registered_as_single_response_operation():
     """Create database is mapped to its own lower-level ``create_database`` call."""
     assert OP_TO_BINDING_FUNCTION_NAME[OP_CREATE_DATABASE] == "create_database"
 
 
-def test_create_database_if_not_exists_has_no_lower_level_call_rust():
+def test_create_database_if_not_exists_has_no_lower_level_call():
     """Get-or-create has no lower-level call of its own. The SDK builds it from a read
     and a create, and the read is mapped to ``read_database``.
     """
@@ -76,7 +76,7 @@ def test_create_database_if_not_exists_has_no_lower_level_call_rust():
 
 
 @pytest.mark.parametrize("autoscale_mode", [False, True])
-def test_create_database_prepared_request_preserves_body_and_options_rust(autoscale_mode):
+def test_create_database_prepared_request_preserves_body_and_options(autoscale_mode):
     """The create request carries the database body and every option that was set.
 
     It has no container link and no partition key, because databases belong to the
@@ -117,7 +117,7 @@ def test_create_database_prepared_request_preserves_body_and_options_rust(autosc
         ({"id": 1}, "Id type must be a string."),
     ],
 )
-def test_create_database_request_rejects_a_bad_id_rust(database, error_message):
+def test_create_database_request_rejects_a_bad_id(database, error_message):
     """A bad database ID is rejected while the request is built, before anything is
     sent.
 
@@ -128,7 +128,7 @@ def test_create_database_request_rejects_a_bad_id_rust(database, error_message):
         build_create_database_prepared(database, {})
 
 
-def test_sync_helper_creates_database_and_returns_response_rust():
+def test_sync_helper_creates_database_and_returns_response():
     """The sync helper sends the create, returns the new database, saves the response
     headers on the connection, and calls ``response_hook`` once with the headers and
     the new database.
@@ -150,7 +150,7 @@ def test_sync_helper_creates_database_and_returns_response_rust():
     assert hooks[0][1] == {"id": "db1", "_rid": "rid1"}
 
 
-def test_sync_helper_maps_conflict_to_resource_exists_rust():
+def test_sync_helper_maps_conflict_to_resource_exists():
     """A 409 (the database ID is already taken) raises ``CosmosResourceExistsError``,
     and ``response_hook`` is not called.
     """
@@ -171,7 +171,7 @@ def test_sync_helper_maps_conflict_to_resource_exists_rust():
     assert hook_calls == []
 
 
-def test_sync_if_not_exists_returns_existing_database_with_one_read_rust():
+def test_sync_if_not_exists_returns_existing_database_with_one_read():
     """When the database already exists, get-or-create sends only a read and returns
     its result.
 
@@ -205,7 +205,7 @@ def test_sync_if_not_exists_returns_existing_database_with_one_read_rust():
     ]
 
 
-def test_sync_if_not_exists_creates_after_not_found_rust():
+def test_sync_if_not_exists_creates_after_not_found():
     """When the read returns 404, get-or-create sends a create.
 
     ``offerThroughput`` is sent only on the create, because it only applies when a
@@ -251,7 +251,7 @@ def test_sync_if_not_exists_creates_after_not_found_rust():
     ]
 
 
-def test_sync_if_not_exists_reads_again_after_create_conflict_rust():
+def test_sync_if_not_exists_reads_again_after_create_conflict():
     """When another caller creates the database first, the create returns 409. Get-or-
     create then reads the database again and returns it.
 
@@ -293,7 +293,7 @@ def test_sync_if_not_exists_reads_again_after_create_conflict_rust():
     ]
 
 
-def test_async_helper_creates_database_and_calls_hook_rust():
+def test_async_helper_creates_database_and_calls_hook():
     """The async helper sends the create with the throughput bucket header and returns
     the new database.
 
@@ -320,7 +320,7 @@ def test_async_helper_creates_database_and_calls_hook_rust():
     asyncio.run(run())
 
 
-def test_async_helper_does_not_call_response_hook_on_failure_rust():
+def test_async_helper_does_not_call_response_hook_on_failure():
     """A failed create does not call ``response_hook``.
 
     A 409 means the database was not created, so there are no new database
@@ -350,7 +350,7 @@ def test_async_helper_does_not_call_response_hook_on_failure_rust():
     asyncio.run(run())
 
 
-def test_sync_public_create_database_returns_proxy_and_properties_rust():
+def test_sync_public_create_database_returns_proxy_and_properties():
     """With ``return_properties=True``, the public sync ``create_database`` returns the
     ``DatabaseProxy`` and the new database's properties.
 
@@ -378,7 +378,7 @@ def test_sync_public_create_database_returns_proxy_and_properties_rust():
     assert hook_calls[0][1]["id"] == "db1"
 
 
-def test_sync_public_create_database_preserves_zero_autoscale_increment_rust():
+def test_sync_public_create_database_preserves_zero_autoscale_increment():
     """An autoscale increment percent of ``0`` is sent as ``0``, not dropped as if it
     were unset.
     """
@@ -403,7 +403,7 @@ def test_sync_public_create_database_preserves_zero_autoscale_increment_rust():
     assert policy["autoUpgradePolicy"]["throughputPolicy"]["incrementPercent"] == 0
 
 
-def test_async_public_create_database_returns_proxy_and_properties_rust():
+def test_async_public_create_database_returns_proxy_and_properties():
     """Async version of the test above: the public async ``create_database`` returns
     the proxy and the new database's properties, and ``response_hook`` gets the
     headers and the new database.
@@ -437,7 +437,7 @@ def test_async_public_create_database_returns_proxy_and_properties_rust():
     asyncio.run(run())
 
 
-def test_public_create_database_if_not_exists_returns_final_properties_sync_and_async_rust():
+def test_public_create_database_if_not_exists_returns_final_properties_sync_and_async():
     """With ``return_properties=True``, the public sync and async
     ``create_database_if_not_exists`` return the ``DatabaseProxy`` and the database
     properties.
@@ -522,7 +522,7 @@ def create_database_client(request):
     {"request_options": {}, "feed_options": {"no_response": True}},
     {"request_options": {"maxItemCount": None}, "feed_options": {}},
 ])
-def test_database_read_rejects_page_and_write_reply_options_rust(create_database_client, kwargs):
+def test_database_read_rejects_page_and_write_reply_options(create_database_client, kwargs):
     """``DatabaseProxy.read`` rejects ``no_response`` and ``max_item_count`` for every
     value, as a keyword or inside either options dictionary. It reads one database's
     properties, so there is no page to size and no write reply to skip. Nothing is
@@ -573,7 +573,7 @@ def _call_create_database(client, *args, method_name="create_database", **kwargs
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("value", [None, False, True])
-def test_create_database_rejects_hedging_rust(create_database_client, method_name, value):
+def test_create_database_rejects_hedging(create_database_client, method_name, value):
     client = create_database_client
     with pytest.raises(TypeError, match=_AVAILABILITY_ERROR):
         _call_create_database(client, "db1", method_name=method_name, availability_strategy=value)
@@ -598,7 +598,7 @@ def test_create_database_rejects_hedging_rust(create_database_client, method_nam
     )],
     ({"feed_options": {"initialHeaders": {"IF-NONE-MATCH": None}}}, "if-none-match"),
 ])
-def test_create_rejects_unsupported_options_before_sending_rust(
+def test_create_rejects_unsupported_options_before_sending(
     create_database_client, method_name, options, name,
 ):
     """Options that create calls do not support raise a ``TypeError`` that names the
@@ -617,7 +617,7 @@ def test_create_rejects_unsupported_options_before_sending_rust(
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("options", [{"misspelled_setting": None}, {"retry_writes": True}])
-def test_create_rejects_unknown_keywords_before_sending_rust(
+def test_create_rejects_unknown_keywords_before_sending(
     create_database_client, method_name, options,  # pylint: disable=redefined-outer-name
 ):
     """A misspelled or unknown keyword raises a ``TypeError`` that names it. Nothing
@@ -641,7 +641,7 @@ def test_create_rejects_unknown_keywords_before_sending_rust(
     ("stream", False, "Remove these options"),
     ("retry_connect", 0, "Remove these options"),
 ])
-def test_create_rejects_transport_options_with_guidance_rust(
+def test_create_rejects_transport_options_with_guidance(
     create_database_client, method_name, mapping_name, name, value, guidance,
 ):
     """Transport options such as ``retry_total`` and ``proxy`` cannot be set per
@@ -675,7 +675,7 @@ _RETRY_WRITE_ERROR = r"retry_write is not supported.*chooses which write failure
     ("retry_write", True, _RETRY_WRITE_ERROR),
     ("retry_write", 2, _RETRY_WRITE_ERROR),
 ])
-def test_create_rejects_connection_timeout_and_retry_write_before_sending_rust(
+def test_create_rejects_connection_timeout_and_retry_write_before_sending(
     create_database_client,  # pylint: disable=redefined-outer-name
     method_name, mapping_name, setting_name, value, message,
 ):
@@ -704,7 +704,7 @@ def test_create_rejects_connection_timeout_and_retry_write_before_sending_rust(
     ("feed_options", "no_response"),
 ])
 @pytest.mark.parametrize("value", [True, False, None])
-def test_create_rejects_no_response_before_sending_rust(
+def test_create_rejects_no_response_before_sending(
     create_database_client,  # pylint: disable=redefined-outer-name
     method_name, mapping_name, setting_name, value,
 ):
@@ -732,7 +732,7 @@ def test_create_rejects_no_response_before_sending_rust(
     {"request_options": {"PrEfEr": "return=minimal"}},
     {"feed_options": {"prefer": "return=minimal"}},
 ])
-def test_create_rejects_prefer_before_sending_rust(
+def test_create_rejects_prefer_before_sending(
     create_database_client, method_name, options,  # pylint: disable=redefined-outer-name
 ):
     """A ``Prefer`` header is refused in any letter case and from any input, because
@@ -753,7 +753,7 @@ def test_create_rejects_prefer_before_sending_rust(
     ("create_database_if_not_exists", [404, 409, 200]),
 ])
 @pytest.mark.parametrize("mapping_name", [None, "request_options", "feed_options"])
-def test_create_keeps_caller_headers_unchanged_rust(
+def test_create_keeps_caller_headers_unchanged(
     create_database_client, method_name, statuses, mapping_name,  # pylint: disable=redefined-outer-name
 ):
     """Headers the caller sets, including standard ones such as ``User-Agent`` and
@@ -804,7 +804,7 @@ def test_create_keeps_caller_headers_unchanged_rust(
     ("supported_query_features", "supportedQueryFeatures", "Aggregate"),
     ("query_version", "queryVersion", "1.0"),
 ])
-def test_create_rejects_query_options_before_sending_rust(
+def test_create_rejects_query_options_before_sending(
     create_database_client,  # pylint: disable=redefined-outer-name
     method_name, mapping_name, keyword_name, option_name, value,
 ):
@@ -825,7 +825,7 @@ def test_create_rejects_query_options_before_sending_rust(
 
 @pytest.mark.parametrize("timeout", [0.25, 0, -1, True, "5", float("nan"), float("inf"), 2**64])
 @pytest.mark.parametrize("nested", [False, True])
-def test_create_rejects_invalid_timeout_before_sending_rust(create_database_client, timeout, nested):
+def test_create_rejects_invalid_timeout_before_sending(create_database_client, timeout, nested):
     """A timeout must be a number of seconds from 1 up to, but not including, 2**64.
     Booleans and strings are the wrong type, so they raise ``TypeError``. Values
     under one second, zero, negatives, NaN, infinity and 2**64 raise ``ValueError``.
@@ -846,7 +846,7 @@ def test_create_rejects_invalid_timeout_before_sending_rust(create_database_clie
     ThroughputProperties(auto_scale_increment_percent=10),
     ThroughputProperties(),
 ])
-def test_create_rejects_invalid_throughput_choice_rust(create_database_client, throughput):
+def test_create_rejects_invalid_throughput_choice(create_database_client, throughput):
     """A ``ThroughputProperties`` that does not describe one clear choice raises
     ``ValueError``. That covers fixed and autoscale together (even with a fixed
     value of zero), an autoscale increment with no autoscale maximum, and an empty
@@ -867,7 +867,7 @@ def test_create_rejects_invalid_throughput_choice_rust(create_database_client, t
         "x-ms-cosmos-offer-autopilot-settings": '{"maxThroughput":4000}',
     }},
 ])
-def test_create_rejects_mixed_throughput_from_different_inputs_rust(create_database_client, options):
+def test_create_rejects_mixed_throughput_from_different_inputs(create_database_client, options):
     """Fixed and autoscale throughput together raise ``ValueError``, even when they
     come from different inputs: raw request options, the ``offer_throughput``
     argument plus a header, or two headers.
@@ -877,7 +877,7 @@ def test_create_rejects_mixed_throughput_from_different_inputs_rust(create_datab
     assert not create_database_client._adapter.prepared_requests
 
 
-def test_create_does_not_change_or_reuse_caller_options_rust(create_database_client):
+def test_create_does_not_change_or_reuse_caller_options(create_database_client):
     """The caller's options dictionary is used for two creates, the first with
     throughput and the second without. Afterwards it is unchanged, only the first
     request has the throughput header, and editing the dictionary later does not
@@ -898,7 +898,7 @@ def test_create_does_not_change_or_reuse_caller_options_rust(create_database_cli
     assert wire_headers(first)["x-trace-id"] == "original"
 
 
-def test_create_offer_throughput_replaces_autoscale_in_raw_options_rust(create_database_client):
+def test_create_offer_throughput_replaces_autoscale_in_raw_options(create_database_client):
     """The ``offer_throughput`` argument wins over an autoscale setting in raw
     options. Only the fixed throughput header is sent, not both.
     """
@@ -909,7 +909,7 @@ def test_create_offer_throughput_replaces_autoscale_in_raw_options_rust(create_d
     assert "x-ms-cosmos-offer-autopilot-settings" not in headers
 
 
-def test_create_hook_changes_do_not_affect_result_rust(create_database_client):
+def test_create_hook_changes_do_not_affect_result(create_database_client):
     """The response hook gets its own copy of the headers and properties.
 
     The hook here is falsey but callable, so it must still run. It edits the
@@ -943,7 +943,7 @@ def test_create_hook_changes_do_not_affect_result_rust(create_database_client):
     assert client._client_context.response_state.last_response_headers["x-ms-activity-id"] == "own"
 
 
-def test_create_hook_gets_headers_from_its_own_call_rust(create_database_client, monkeypatch):
+def test_create_hook_gets_headers_from_its_own_call(create_database_client, monkeypatch):
     """The hook gets the headers from its own call, not the client's most recent
     response.
 
@@ -971,7 +971,7 @@ def test_create_hook_gets_headers_from_its_own_call_rust(create_database_client,
 
 
 @pytest.mark.parametrize("hook", [False, "invalid", 0])
-def test_create_rejects_non_callable_hook_before_sending_rust(create_database_client, hook):
+def test_create_rejects_non_callable_hook_before_sending(create_database_client, hook):
     """A ``response_hook`` that cannot be called raises ``TypeError`` before
     anything is prepared. ``False`` and ``0`` are included because a check that only
     tested for truth would treat them as "no hook" and create the database anyway.
@@ -981,7 +981,7 @@ def test_create_rejects_non_callable_hook_before_sending_rust(create_database_cl
     assert not create_database_client._adapter.prepared_requests
 
 
-def test_create_hook_error_is_raised_unchanged_and_not_retried_rust(create_database_client):
+def test_create_hook_error_is_raised_unchanged_and_not_retried(create_database_client):
     """An error raised by the hook reaches the caller unchanged and does not cause a
     second create.
 
@@ -1000,7 +1000,7 @@ def test_create_hook_error_is_raised_unchanged_and_not_retried_rust(create_datab
     assert len(create_database_client._adapter.prepared_requests) == 1
 
 
-def test_create_computes_deadline_once_from_raw_timeout_rust(create_database_client, monkeypatch):
+def test_create_computes_deadline_once_from_raw_timeout(create_database_client, monkeypatch):
     """A timeout in raw options becomes one deadline, worked out once.
 
     With the clock fixed at 10, a 3.5 second timeout gives a deadline of 13.5, and
@@ -1029,7 +1029,7 @@ def test_create_computes_deadline_once_from_raw_timeout_rust(create_database_cli
 
 
 @pytest.mark.parametrize("setup_seconds", [0.75, 1.25])
-def test_create_client_setup_counts_against_timeout_rust(real_adapter_client, monkeypatch, setup_seconds):
+def test_create_client_setup_counts_against_timeout(real_adapter_client, monkeypatch, setup_seconds):
     """Time the client spends getting ready on first use counts against the caller's
     timeout.
 
@@ -1073,7 +1073,7 @@ def test_create_client_setup_counts_against_timeout_rust(real_adapter_client, mo
         hook.assert_called_once()
 
 
-def test_create_async_timeout_cancels_pending_request_rust(monkeypatch):
+def test_create_async_timeout_cancels_pending_request(monkeypatch):
     """When an async create times out, the request still running is cancelled, and
     the SDK waits for it to stop before raising.
 
@@ -1120,7 +1120,7 @@ def test_create_async_timeout_cancels_pending_request_rust(monkeypatch):
 @pytest.mark.parametrize("name", ["create_database", "create_database_async"])
 @pytest.mark.parametrize("remaining", [None, 0.125, 1.0])
 @pytest.mark.parametrize("include_attempts", [False, True])
-def test_create_low_level_function_rejects_text_handle_rust(name, remaining, include_attempts):
+def test_create_low_level_function_rejects_text_handle(name, remaining, include_attempts):
     """The low-level create function refuses a plain string in place of a real
     client handle, with or without a time limit. Its ``include_attempts`` option is
     off by default.
@@ -1156,7 +1156,7 @@ def _assert_return_properties_overloads(client_type, method):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_create_boolean_overload_preserves_literal_overloads_rust(client_type):
+def test_create_boolean_overload_preserves_literal_overloads(client_type):
     """The literal False and True overloads of create_database precede its general bool overload."""
     _assert_return_properties_overloads(client_type, "create_database")
 
@@ -1168,7 +1168,7 @@ def test_create_boolean_overload_preserves_literal_overloads_rust(client_type):
     if not (value is None and option in ("etag", "match_condition"))
 ])
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
-def test_create_database_rejects_inapplicable_options_rust(create_database_client, option, value, method_name):
+def test_create_database_rejects_inapplicable_options(create_database_client, option, value, method_name):
     """``populate_query_metrics``, ``session_token``, ``etag`` and
     ``match_condition`` are not supported by either create method. Each raises a
     ``TypeError`` that names the option. ``populate_query_metrics`` and
@@ -1188,7 +1188,7 @@ def test_create_database_rejects_inapplicable_options_rust(create_database_clien
 
 @pytest.mark.parametrize("option", ["etag", "match_condition", "if_match", "if_none_match", "access_condition"])
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
-def test_create_database_treats_none_condition_as_not_set_rust(create_database_client, option, method_name):
+def test_create_database_treats_none_condition_as_not_set(create_database_client, option, method_name):
     """A condition option set to ``None`` counts as not set, so the create runs
     as if the option were left out, with no condition header."""
     client = create_database_client
@@ -1213,7 +1213,7 @@ def test_create_database_treats_none_condition_as_not_set_rust(create_database_c
     ],
 )
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
-def test_create_database_rejects_invalid_arguments_rust(create_database_client, args, kwargs, method_name):
+def test_create_database_rejects_invalid_arguments(create_database_client, args, kwargs, method_name):
     """Arguments that do not fit the method signature raise ``TypeError`` before
     anything is sent. The cases are: extra positional arguments, throughput passed
     as the second positional argument, no id, and the id given both by position and
@@ -1229,7 +1229,7 @@ def test_create_database_rejects_invalid_arguments_rust(create_database_client, 
 @pytest.mark.parametrize("return_properties", [False, True])
 @pytest.mark.parametrize("throughput", [None, 400, ThroughputProperties(auto_scale_max_throughput=4000)])
 @pytest.mark.parametrize("workflow", ["create", "existing", "missing", "race"])
-def test_create_database_preserves_supported_settings_rust(
+def test_create_database_preserves_supported_settings(
     create_database_client, keyword_id, return_properties, throughput, workflow
 ):
     """Supported settings are kept in all four ways a create can go: ``create`` (one
@@ -1335,7 +1335,7 @@ def test_create_database_preserves_supported_settings_rust(
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
-def test_create_database_signature_is_keyword_only_after_id_rust(client_type, method_name):
+def test_create_database_signature_is_keyword_only_after_id(client_type, method_name):
     """Both create methods take the database id by position or by name, and
     everything else by name only. The id has no default, and ``offer_throughput``
     must be passed by name. This stops a throughput value passed by position from
@@ -1361,7 +1361,7 @@ def test_create_database_signature_is_keyword_only_after_id_rust(client_type, me
         [404, 409, 500],
     ],
 )
-def test_if_not_exists_makes_at_most_three_requests_and_raises_last_error_rust(create_database_client, statuses):
+def test_if_not_exists_makes_at_most_three_requests_and_raises_last_error(create_database_client, statuses):
     """Get-or-create reads, creates if the read found nothing, and reads once more
     if the create hit a conflict. Each case here fails at a different step.
 
@@ -1395,7 +1395,7 @@ def test_if_not_exists_makes_at_most_three_requests_and_raises_last_error_rust(c
 
 
 @pytest.mark.parametrize("failure_type", [ServiceRequestError, asyncio.CancelledError])
-def test_if_not_exists_final_read_error_or_cancellation_is_raised_unchanged_rust(
+def test_if_not_exists_final_read_error_or_cancellation_is_raised_unchanged(
     create_database_client, failure_type
 ):
     """The read finds nothing, the create hits a conflict, and the final read fails
@@ -1430,7 +1430,7 @@ def test_if_not_exists_final_read_error_or_cancellation_is_raised_unchanged_rust
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_public_create_database_hands_off_to_helper_rust(client_type):
+def test_public_create_database_hands_off_to_helper(client_type):
     """The public ``create_database`` (sync and async) passes the work to an
     internal helper. Its source does not build a request adapter, check whether
     Rust can be used, or call the connection's ``CreateDatabase`` directly.
@@ -1442,7 +1442,7 @@ def test_public_create_database_hands_off_to_helper_rust(client_type):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_public_create_database_if_not_exists_hands_off_to_helper_rust(client_type):
+def test_public_create_database_if_not_exists_hands_off_to_helper(client_type):
     """The public ``create_database_if_not_exists`` (sync and async) passes the work
     to an internal helper. Its source does not build a request adapter or call the
     connection's ``ReadDatabase`` or ``CreateDatabase`` directly.
@@ -1458,7 +1458,7 @@ def test_public_create_database_if_not_exists_hands_off_to_helper_rust(client_ty
 # ---------------------------------------------------------------------------
 
 
-def test_async_if_not_exists_returns_existing_database_with_one_read_rust():
+def test_async_if_not_exists_returns_existing_database_with_one_read():
     """Async version: the database already exists, so one read is the only request.
     The hook gets the read's response, and the connection methods are not called.
     """
@@ -1493,7 +1493,7 @@ def test_async_if_not_exists_returns_existing_database_with_one_read_rust():
     asyncio.run(run())
 
 
-def test_async_if_not_exists_creates_after_not_found_rust():
+def test_async_if_not_exists_creates_after_not_found():
     """Async version: the read finds nothing, so the database is created. Throughput
     is sent only on the create request, the throughput bucket is sent on the read as
     well, and the hook gets the create's response.
@@ -1540,7 +1540,7 @@ def test_async_if_not_exists_creates_after_not_found_rust():
     asyncio.run(run())
 
 
-def test_async_if_not_exists_reads_again_after_create_conflict_rust():
+def test_async_if_not_exists_reads_again_after_create_conflict():
     """Async version: the read finds nothing, and the create fails with a conflict
     because someone else created the database first. One more read returns that
     database.
@@ -1625,7 +1625,7 @@ def _get_or_create_responses(statuses):
     ("db1\n", ValueError),
     (123, TypeError),
 ])
-def test_if_not_exists_rejects_invalid_id_before_read_rust(
+def test_if_not_exists_rejects_invalid_id_before_read(
     create_database_client, exists, database_id, error_type,
 ):
     """The database id is checked before anything is read. Ids with a slash, a
@@ -1671,7 +1671,7 @@ def test_if_not_exists_rejects_invalid_id_before_read_rust(
     ({"initial_headers": {"x-ms-session-token": "unused"}}, TypeError),
     ({"initial_headers": {"Prefer": "return=minimal"}}, TypeError),
 ])
-def test_if_not_exists_checks_all_options_before_sending_rust(create_database_client, options, error):
+def test_if_not_exists_checks_all_options_before_sending(create_database_client, options, error):
     """Get-or-create checks every option before it sends anything.
 
     The bad inputs cover timeouts, throughput that is not one clear choice, hooks
@@ -1692,7 +1692,7 @@ def test_if_not_exists_checks_all_options_before_sending_rust(create_database_cl
     ("X-MS-OFFER-THROUGHPUT", "400"),
     ("X-MS-COSMOS-OFFER-AUTOPILOT-SETTINGS", '{"maxThroughput":4000}'),
 ])
-def test_if_not_exists_ignores_later_option_changes_and_limits_throughput_to_create_rust(
+def test_if_not_exists_ignores_later_option_changes_and_limits_throughput_to_create(
     create_database_client, statuses, mapping_name, header, value
 ):
     """Options are copied when the call starts, and throughput is sent only on the
@@ -1746,7 +1746,7 @@ def test_if_not_exists_ignores_later_option_changes_and_limits_throughput_to_cre
 @pytest.mark.parametrize("kind", [
     "function", "method", "partial", "callable", "partial-callable", "async-generator",
 ])
-def test_creation_rejects_async_hook_before_sending_rust(create_database_client, method_name, kind):
+def test_creation_rejects_async_hook_before_sending(create_database_client, method_name, kind):
     """An async response hook raises ``TypeError`` before anything is sent. This
     covers an async function, a method, a ``partial``, a callable object and an
     async generator, for both create methods.
@@ -1783,7 +1783,7 @@ def test_creation_rejects_async_hook_before_sending_rust(create_database_client,
     assert fake_adapter.prepared_requests == []
 
 
-def test_if_not_exists_accepts_partial_of_sync_hook_rust(create_database_client):
+def test_if_not_exists_accepts_partial_of_sync_hook(create_database_client):
     """A ``functools.partial`` that wraps a normal function is accepted as a hook.
     It is called once with the read's response.
     """
@@ -1802,7 +1802,7 @@ def test_if_not_exists_accepts_partial_of_sync_hook_rust(create_database_client)
 
 
 @pytest.mark.parametrize("statuses", [[200], [404, 201], [404, 409, 200]])
-def test_if_not_exists_hook_gets_final_response_as_own_copy_rust(create_database_client, monkeypatch, statuses):
+def test_if_not_exists_hook_gets_final_response_as_own_copy(create_database_client, monkeypatch, statuses):
     """The hook is called once, with the response of the last request, and gets its
     own copy.
 
@@ -1852,7 +1852,7 @@ def test_if_not_exists_hook_gets_final_response_as_own_copy_rust(create_database
     CosmosResourceNotFoundError(status_code=404, message="customer hook"),
     CosmosResourceExistsError(status_code=409, message="customer hook"),
 ])
-def test_if_not_exists_hook_error_does_not_trigger_more_requests_rust(create_database_client, statuses, failure):
+def test_if_not_exists_hook_error_does_not_trigger_more_requests(create_database_client, statuses, failure):
     """An error raised by the hook goes to the caller and is never treated as a
     service response.
 
@@ -1876,7 +1876,7 @@ def test_if_not_exists_hook_error_does_not_trigger_more_requests_rust(create_dat
 
 
 @pytest.mark.parametrize("expire_after", [1, 2, 3])
-def test_if_not_exists_stops_when_deadline_passes_rust(
+def test_if_not_exists_stops_when_deadline_passes(
     create_database_client, monkeypatch, expire_after
 ):
     """Once the deadline passes, no more requests are sent and the success hook is
@@ -1920,7 +1920,7 @@ def test_if_not_exists_stops_when_deadline_passes_rust(
     hook.assert_not_called()
 
 
-def test_if_not_exists_each_request_gets_only_time_left_rust(real_adapter_client, monkeypatch):
+def test_if_not_exists_each_request_gets_only_time_left(real_adapter_client, monkeypatch):
     """Each request is given only the time left, not the full timeout. The timeout
     is five seconds, client setup takes one second and each request takes one
     second, so the three requests get four, three and two seconds.
@@ -1968,7 +1968,7 @@ def test_if_not_exists_each_request_gets_only_time_left_rust(real_adapter_client
 
 @pytest.mark.parametrize("stage", [1, 2, 3])
 @pytest.mark.parametrize("cancel", [False, True])
-def test_if_not_exists_async_timeout_or_cancel_stops_running_request_rust(stage, cancel):
+def test_if_not_exists_async_timeout_or_cancel_stops_running_request(stage, cancel):
     """When the async get-or-create stops, the request in progress is cancelled, and
     the SDK waits for it to finish before raising.
 
@@ -2021,7 +2021,7 @@ def test_if_not_exists_async_timeout_or_cancel_stops_running_request_rust(stage,
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_if_not_exists_boolean_overload_preserves_literal_overloads_rust(client_type):
+def test_if_not_exists_boolean_overload_preserves_literal_overloads(client_type):
     """Get-or-create declares the same three overloads, in the same order, as create_database."""
     _assert_return_properties_overloads(client_type, "create_database_if_not_exists")
 
@@ -2047,7 +2047,7 @@ def test_if_not_exists_boolean_overload_preserves_literal_overloads_rust(client_
     ({"request_options": {"autoUpgradePolicy": {"maxThroughput": 4000}}}, TypeError),
     ({"feed_options": {"autoUpgradePolicy": 4000}}, TypeError),
 ])
-def test_creation_values_fail_before_any_request_rust(create_database_client, method_name, options, error):
+def test_creation_values_fail_before_any_request(create_database_client, method_name, options, error):
     """Throughput values of the wrong type, or outside the signed 64-bit integer
     range, raise an error before any request is sent. This holds for both create
     methods.
@@ -2065,7 +2065,7 @@ def test_creation_values_fail_before_any_request_rust(create_database_client, me
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("mapping_name", ["request_options", "feed_options"])
 @pytest.mark.parametrize("throughput", [None, 0, -(2**63), 2**63 - 1])
-def test_manual_throughput_accepts_any_64_bit_value_rust(
+def test_manual_throughput_accepts_any_64_bit_value(
     create_database_client, method_name, mapping_name, throughput
 ):
     """Fixed throughput from raw options is accepted for any value that fits in a
@@ -2102,7 +2102,7 @@ def test_manual_throughput_accepts_any_64_bit_value_rust(
      {"x-ms-cosmos-priority-level": "Low", "x-ms-cosmos-throughput-bucket": "2"},
      {"priority": None, "throughput_bucket": 0}, ("Low", "2")),
 ])
-def test_database_defaults_and_overrides_are_stable_across_every_step_rust(
+def test_database_defaults_and_overrides_are_stable_across_every_step(
     create_database_client, method_name, statuses, reverse, typed, raw, explicit, expected,
 ):
     """Priority and throughput bucket can come from client defaults, typed options,
@@ -2145,7 +2145,7 @@ def test_database_defaults_and_overrides_are_stable_across_every_step_rust(
     ("contentType", "content-type", "application/json", "application/custom+json"),
     ("correlatedActivityId", "x-ms-cosmos-correlated-activityid", "raw", "typed"),
 ])
-def test_get_or_create_typed_options_override_headers_without_order_dependency_rust(
+def test_get_or_create_typed_options_override_headers_without_order_dependency(
     create_database_client, reverse, option, header, value, override,
 ):
     """For throughput, autoscale, content type and correlated activity id, a typed
@@ -2166,7 +2166,7 @@ def test_get_or_create_typed_options_override_headers_without_order_dependency_r
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("offer", [4000, ThroughputProperties(auto_scale_max_throughput=4000)])
-def test_explicit_throughput_replaces_invalid_unused_nested_values_rust(create_database_client, method_name, offer):
+def test_explicit_throughput_replaces_invalid_unused_nested_values(create_database_client, method_name, offer):
     """When ``offer_throughput`` is given, invalid throughput values in raw options
     are replaced rather than rejected. The caller's options are not changed.
     """
@@ -2189,7 +2189,7 @@ def test_explicit_throughput_replaces_invalid_unused_nested_values_rust(create_d
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("options", [{}, {"priority": None, "throughput_bucket": None},
                                     {"priority": "", "throughput_bucket": 0}])
-def test_unset_priority_and_bucket_send_no_headers_rust(create_database_client, method_name, options):
+def test_unset_priority_and_bucket_send_no_headers(create_database_client, method_name, options):
     """With no client defaults, and priority and throughput bucket missing,
     ``None``, ``""`` or ``0``, no priority, throughput bucket or throughput is sent
     on any request.
@@ -2271,7 +2271,7 @@ def _call_delete_database(client, *args, **kwargs):
     }}, ("High", "2")),
     ({"request_options": {"priorityLevel": "High", "throughputBucket": 4}}, ("High", "4")),
 ])
-def test_delete_database_preserves_client_defaults_and_overrides_rust(
+def test_delete_database_preserves_client_defaults_and_overrides(
     delete_database_client, options, expected,
 ):
     """Client-level priority and throughput bucket are sent unless the call sets its
@@ -2299,7 +2299,7 @@ def test_delete_database_preserves_client_defaults_and_overrides_rust(
     ("feed_options", "request_options"),
 ])
 @pytest.mark.parametrize("value", [None, False, True, "unused"])
-def test_delete_database_rejects_obsolete_options_before_sending_rust(
+def test_delete_database_rejects_obsolete_options_before_sending(
     delete_database_client, option, key, source, other_source, value
 ):
     """Removed options are refused before anything is deleted.
@@ -2328,7 +2328,7 @@ def test_delete_database_rejects_obsolete_options_before_sending_rust(
 
 
 @pytest.mark.parametrize("value", [None, False, True])
-def test_delete_database_rejects_positional_query_metrics_rust(delete_database_client, value):
+def test_delete_database_rejects_positional_query_metrics(delete_database_client, value):
     """A second positional argument raises ``TypeError``.
 
     Older versions of the SDK accepted ``populate_query_metrics`` in this position.
@@ -2340,7 +2340,7 @@ def test_delete_database_rejects_positional_query_metrics_rust(delete_database_c
     client._adapter.execute.assert_not_called()
 
 
-def test_delete_database_hook_gets_its_own_copy_of_headers_rust(delete_database_client):
+def test_delete_database_hook_gets_its_own_copy_of_headers(delete_database_client):
     """The delete hook gets one argument: its own copy of the headers.
 
     A successful delete has no body, so the hook gets only the headers and the call
@@ -2372,7 +2372,7 @@ def test_delete_database_hook_gets_its_own_copy_of_headers_rust(delete_database_
     assert client._client_context.response_state.last_response_headers["x-ms-request-charge"] == "4.24"
 
 
-def test_delete_database_hook_uses_request_headers_when_shared_state_changes_rust(
+def test_delete_database_hook_uses_request_headers_when_shared_state_changes(
     delete_database_client,
 ):
     """The hook gets the headers from this delete, even if another call replaces the
@@ -2412,7 +2412,7 @@ def test_delete_database_hook_uses_request_headers_when_shared_state_changes_rus
 
 
 @pytest.mark.parametrize("hook", [False, 0, "", object()], ids=["false", "zero", "empty-string", "object"])
-def test_delete_database_rejects_noncallable_hook_before_sending_rust(delete_database_client, hook):
+def test_delete_database_rejects_noncallable_hook_before_sending(delete_database_client, hook):
     """A hook that cannot be called raises ``TypeError`` before anything is deleted, so the error does not appear after the database is already
     gone.
     """
@@ -2426,7 +2426,7 @@ def test_delete_database_rejects_noncallable_hook_before_sending_rust(delete_dat
 @pytest.mark.parametrize("kind", [
     "function", "method", "partial", "callable", "partial-callable", "async-generator",
 ])
-def test_delete_database_rejects_async_hook_before_sending_rust(delete_database_client, kind):
+def test_delete_database_rejects_async_hook_before_sending(delete_database_client, kind):
     """An async hook raises ``TypeError`` before anything is deleted.
 
     This covers async functions, methods, partials, callable objects, and async
@@ -2463,7 +2463,7 @@ def test_delete_database_rejects_async_hook_before_sending_rust(delete_database_
     adapter.execute.assert_not_called()
 
 
-def test_delete_database_invokes_falsey_callable_hook_rust(delete_database_client):
+def test_delete_database_invokes_falsey_callable_hook(delete_database_client):
     """A hook object that tests as false is still a valid hook, so it runs exactly
     once. Deciding whether to call a hook by testing it as true or
     false would skip a valid hook and lose the caller's record of the delete.
@@ -2484,7 +2484,7 @@ def test_delete_database_invokes_falsey_callable_hook_rust(delete_database_clien
 
 
 @pytest.mark.parametrize("error_type", [ValueError, NotImplementedError, asyncio.CancelledError])
-def test_delete_database_hook_error_is_not_retried_rust(delete_database_client, error_type):
+def test_delete_database_hook_error_is_not_retried(delete_database_client, error_type):
     """If the hook raises after a successful delete, the same error reaches the caller
     and the delete is not sent again.
 
@@ -2504,7 +2504,7 @@ def test_delete_database_hook_error_is_not_retried_rust(delete_database_client, 
 
 
 @pytest.mark.parametrize("error_type", [ServiceRequestError, NotImplementedError, asyncio.CancelledError])
-def test_delete_database_request_error_is_not_retried_rust(delete_database_client, error_type):
+def test_delete_database_request_error_is_not_retried(delete_database_client, error_type):
     """An error while sending the delete is raised unchanged, and the delete is not
     sent again.
 
@@ -2524,7 +2524,7 @@ def test_delete_database_request_error_is_not_retried_rust(delete_database_clien
 
 
 @pytest.mark.parametrize("status", [403, 404, 412, 429, 500])
-def test_delete_database_service_error_skips_hook_and_is_not_retried_rust(delete_database_client, status):
+def test_delete_database_service_error_skips_hook_and_is_not_retried(delete_database_client, status):
     """When the service rejects the delete, the error keeps its status code and the
     delete is not sent again.
 
@@ -2564,7 +2564,7 @@ def test_delete_database_service_error_skips_hook_and_is_not_retried_rust(delete
         ({"unknown_option": True}, "unknown_option"),
     ],
 )
-def test_delete_database_unsupported_options_are_rejected_rust(delete_database_client, kwargs, expected):
+def test_delete_database_unsupported_options_are_rejected(delete_database_client, kwargs, expected):
     """Options the SDK cannot apply to a delete raise ``TypeError`` instead of being
     ignored.
 
@@ -2585,7 +2585,7 @@ def test_delete_database_unsupported_options_are_rejected_rust(delete_database_c
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "user-agent", "X-MS-VERSION"])
-def test_delete_database_passes_on_standard_initial_headers_rust(delete_database_client, header):
+def test_delete_database_passes_on_standard_initial_headers(delete_database_client, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the delete instead of being rejected.
     """
@@ -2602,7 +2602,7 @@ def test_delete_database_passes_on_standard_initial_headers_rust(delete_database
     ids=["false", "true", "zero", "negative", "subsecond", "string", "nan", "inf",
          "negative-inf", "rounds-out-of-range", "out-of-range", "overflow"],
 )
-def test_delete_database_rejects_invalid_timeout_before_sending_rust(delete_database_client, timeout):
+def test_delete_database_rejects_invalid_timeout_before_sending(delete_database_client, timeout):
     """Bad timeout values raise an error before any request is sent, and the hook
     does not run. A timeout must be a number of seconds from 1 up to, but not
     including, 2**64. Booleans and strings are the wrong type, so they raise
@@ -2621,7 +2621,7 @@ def test_delete_database_rejects_invalid_timeout_before_sending_rust(delete_data
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 3.5, float(2**64 - 2048)])
-def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_database_client, timeout):
+def test_delete_database_preserves_supported_deadlines_and_options(delete_database_client, timeout):
     """Supported options reach the delete request unchanged, and a successful delete
     returns ``None``.
 
@@ -2653,7 +2653,7 @@ def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_d
         ({"if_match": "v1"}, {"If-Match": "v1"}),
     ],
 )
-def test_delete_database_preserves_conditional_headers_on_both_request_paths_rust(
+def test_delete_database_preserves_conditional_headers_on_both_request_paths(
     delete_database_client, kwargs, expected
 ):
     """Conditional delete arguments become the expected headers.
@@ -2688,7 +2688,7 @@ def test_delete_database_preserves_conditional_headers_on_both_request_paths_rus
         {"if_none_match": "v1"},
     ],
 )
-def test_delete_database_rejects_if_none_match_before_sending_rust(delete_database_client, kwargs):
+def test_delete_database_rejects_if_none_match_before_sending(delete_database_client, kwargs):
     """Deleting a database supports only If-Match, so If-None-Match fails before
     any request is sent and the hook does not run.
     """
@@ -2710,7 +2710,7 @@ def test_delete_database_rejects_if_none_match_before_sending_rust(delete_databa
         ({"etag": "v1", "match_condition": "invalid"}, TypeError),
     ],
 )
-def test_delete_database_invalid_conditions_fail_before_sending_rust(
+def test_delete_database_invalid_conditions_fail_before_sending(
     delete_database_client, kwargs, error
 ):
     """Incomplete or invalid conditional arguments stop the delete on both request
@@ -2735,7 +2735,7 @@ def test_delete_database_invalid_conditions_fail_before_sending_rust(
 @pytest.mark.parametrize("name", ["delete_database", "delete_database_async"])
 @pytest.mark.parametrize("remaining", [None, 0.125, 1.0])
 @pytest.mark.parametrize("include_attempts", [False, True])
-def test_delete_low_level_function_rejects_text_handle_rust(name, remaining, include_attempts):
+def test_delete_low_level_function_rejects_text_handle(name, remaining, include_attempts):
     """The low-level delete functions refuse a plain string in place of a real client
     handle, with or without a time limit. Their ``include_attempts`` option is off
     by default.
@@ -2753,7 +2753,7 @@ def test_delete_low_level_function_rejects_text_handle_rust(name, remaining, inc
 
 @pytest.mark.parametrize("name", ["delete_database", "delete_database_async"])
 @pytest.mark.parametrize("remaining", [0, -1, float("inf"), float("nan")])
-def test_delete_low_level_function_checks_handle_before_timeout_rust(name, remaining):
+def test_delete_low_level_function_checks_handle_before_timeout(name, remaining):
     """The low-level delete functions check the client handle before the time limit, so
     a bad handle is reported even when the time limit is also invalid.
     """
@@ -2765,7 +2765,7 @@ def test_delete_low_level_function_checks_handle_before_timeout_rust(name, remai
 
 
 @pytest.mark.parametrize("setup_seconds", [0.75, 1.25])
-def test_delete_client_setup_counts_against_timeout_rust(real_adapter_client, monkeypatch, setup_seconds):
+def test_delete_client_setup_counts_against_timeout(real_adapter_client, monkeypatch, setup_seconds):
     """Time the client spends getting ready on first use counts against the caller's
     timeout.
 
@@ -2811,7 +2811,7 @@ def test_delete_client_setup_counts_against_timeout_rust(real_adapter_client, mo
         hook.assert_called_once()
 
 
-def test_delete_database_is_registered_as_single_response_operation_rust():
+def test_delete_database_is_registered_as_single_response_operation():
     """Delete database is mapped to its own lower-level ``delete_database`` call."""
     assert OP_TO_BINDING_FUNCTION_NAME[OP_DELETE_DATABASE] == "delete_database"
 
@@ -2825,7 +2825,7 @@ def test_delete_database_is_registered_as_single_response_operation_rust():
         ("dbs/my db", "my db"),
     ],
 )
-def test_delete_database_prepared_derives_the_id_from_the_link_rust(database_link, expected_id):
+def test_delete_database_prepared_derives_the_id_from_the_link(database_link, expected_id):
     """The delete request carries the database name taken from the ``dbs/{id}`` link.
 
     Leading and trailing slashes are ignored and spaces in the name are kept, so
@@ -2841,7 +2841,7 @@ def test_delete_database_prepared_derives_the_id_from_the_link_rust(database_lin
 
 
 @pytest.mark.parametrize("database_link", ["dbs/", "dbs", "/dbs/", ""])
-def test_delete_database_prepared_rejects_a_link_with_no_id_rust(database_link):
+def test_delete_database_prepared_rejects_a_link_with_no_id(database_link):
     """A link with no database name raises ``ValueError`` before any request is built,
     instead of sending a request that fails later with a different error.
     """
@@ -2849,7 +2849,7 @@ def test_delete_database_prepared_rejects_a_link_with_no_id_rust(database_link):
         build_delete_database_prepared(database_link, {})
 
 
-def test_delete_database_prepared_drops_session_token_and_container_id_rust():
+def test_delete_database_prepared_drops_session_token_and_container_id():
     """A database belongs to the account, so the delete request does not carry a
     session token or the container resource id. Other options the caller set, such
     as the throughput bucket and timeout, are kept.
@@ -2870,7 +2870,7 @@ def test_delete_database_prepared_drops_session_token_and_container_id_rust():
     assert settings_options(prepared)["timeout_seconds"] == 3.5
 
 
-def test_sync_helper_deletes_database_and_records_headers_rust():
+def test_sync_helper_deletes_database_and_records_headers():
     """The sync helper sends the delete, records the reply headers on the client, and
     returns ``None``. A 204 reply with no body counts as success.
     """
@@ -2892,7 +2892,7 @@ def test_sync_helper_deletes_database_and_records_headers_rust():
     assert connection.last_response_headers["x-ms-request-charge"] == "4.24"
 
 
-def test_sync_delete_database_raises_not_found_for_a_missing_database_rust():
+def test_sync_delete_database_raises_not_found_for_a_missing_database():
     """A 404 reply raises ``CosmosResourceNotFoundError``. The reply is still checked
     even though a delete returns nothing, so a failed delete is not reported as a
     success.
@@ -2912,7 +2912,7 @@ def test_sync_delete_database_raises_not_found_for_a_missing_database_rust():
         DatabaseHelper(CosmosClientContext(fake_adapter, response_state=connection)).delete_database("dbs/db1", {})
 
 
-def test_async_helper_deletes_database_and_records_headers_rust():
+def test_async_helper_deletes_database_and_records_headers():
     """The async helper sends the delete, records the reply headers on the client, and
     returns ``None`` without using the connection's delete.
     """
@@ -2941,7 +2941,7 @@ def test_async_helper_deletes_database_and_records_headers_rust():
     ["db1", {"id": "db1", "_self": "dbs/db1/"}],
     ids=["name", "properties"],
 )
-def test_public_sync_delete_database_accepts_name_or_properties_rust(database_argument):
+def test_public_sync_delete_database_accepts_name_or_properties(database_argument):
     """``delete_database`` accepts the database name or its properties dictionary, and
     both delete the same database. The proxy form is tested next.
     """
@@ -2958,7 +2958,7 @@ def test_public_sync_delete_database_accepts_name_or_properties_rust(database_ar
     assert fake_adapter.prepared.item_id == "db1"
 
 
-def test_public_sync_delete_database_accepts_a_proxy_rust():
+def test_public_sync_delete_database_accepts_a_proxy():
     """``delete_database`` also accepts a ``DatabaseProxy`` and deletes the database it
     names.
     """
@@ -2975,7 +2975,7 @@ def test_public_sync_delete_database_accepts_a_proxy_rust():
     assert fake_adapter.prepared.item_id == "db1"
 
 
-def test_public_sync_delete_database_fires_response_hook_with_headers_only_rust():
+def test_public_sync_delete_database_fires_response_hook_with_headers_only():
     """The public delete hook gets only the headers, because a delete reply has no
     body.
     """
@@ -2993,7 +2993,7 @@ def test_public_sync_delete_database_fires_response_hook_with_headers_only_rust(
     assert hook_calls[0]["x-ms-request-charge"] == "4.24"
 
 
-def test_sync_delete_database_preserves_access_conditions_without_warnings_rust():
+def test_sync_delete_database_preserves_access_conditions_without_warnings():
     """A conditional delete keeps its ``if-match`` header, raises no warnings, and
     sends no session token.
     """
@@ -3022,7 +3022,7 @@ def test_sync_delete_database_preserves_access_conditions_without_warnings_rust(
     assert "x-ms-session-token" not in wire_headers(prepared)
 
 
-def test_sync_delete_database_preserves_wildcard_condition_rust():
+def test_sync_delete_database_preserves_wildcard_condition():
     """With ``IfPresent``, an extra etag is ignored and the request still carries ``if-
     match: *``. No warning is raised and the connection's delete is not used.
     """
@@ -3046,7 +3046,7 @@ def test_sync_delete_database_preserves_wildcard_condition_rust():
     assert wire_headers(fake_adapter.prepared)["if-match"] == "*"
 
 
-def test_async_delete_database_preserves_access_conditions_without_warnings_rust():
+def test_async_delete_database_preserves_access_conditions_without_warnings():
     """The async delete keeps its ``if-match`` header, raises no warnings, and sends no
     session token.
     """

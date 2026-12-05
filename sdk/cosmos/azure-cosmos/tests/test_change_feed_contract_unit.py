@@ -71,7 +71,7 @@ def feed(base_feed):
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("epk", ["11622DAA78F835834610ABE56EFF5CB5", "00FF", "01" * 48, "00" * 16])
 @pytest.mark.parametrize("resume_with_range", [False, True])
-def test_change_feed_accepts_sdk_point_range_and_preserves_resume_scope_rust(feed, mode, epk, resume_with_range):
+def test_change_feed_accepts_sdk_point_range_and_preserves_resume_scope(feed, mode, epk, resume_with_range):
     expected_range = FeedRangeInternalEpk(Range(epk, epk, True, True)).get_normalized_range()
     payload = {"Range": {"min": epk, "max": epk, "isMinInclusive": True, "isMaxInclusive": True}}
     result = (200, 0, {}, json.dumps(payload).encode(), None)
@@ -270,7 +270,7 @@ def test_partition_scope_roundtrips(feed, key, wire):
 @pytest.mark.parametrize("channel,other", [
     ("request_options", {}), ("feed_options", {}), ("feed_options", {"request_options": {}}),
 ])
-def test_nested_partition_key_scopes_initial_and_resumed_pages_rust(feed, channel, other):
+def test_nested_partition_key_scopes_initial_and_resumed_pages(feed, channel, other):
     options = {"partitionKey": ["customer-17", 0]}
     pages = feed.proxy.query_items_change_feed(**{channel: options}, **other).by_page()
     feed.next_page(pages)
@@ -398,7 +398,7 @@ def test_custom_headers_reach_binding_without_becoming_resume_settings(feed, cha
     ("If-None-Match", "If-None-Match"),
     ("if-match", "If-Match"),
 ])
-def test_condition_headers_are_rejected_before_io_rust(feed, channel, name, kind):
+def test_condition_headers_are_rejected_before_io(feed, channel, name, kind):
     """The change feed does not support conditions, so an If-Match or If-None-Match
     custom header fails before any request is sent."""
     headers = {name: '"customer-position"', "X-App-Check": "value"}
@@ -426,7 +426,7 @@ def test_custom_header_input_validation_still_fails_before_dispatch(feed, header
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, 0, 1000, -1, True])
-def test_cache_staleness_is_rejected_at_pager_construction_rust(feed, source, value):
+def test_cache_staleness_is_rejected_at_pager_construction(feed, source, value):
     kwargs = (
         {"max_integrated_cache_staleness_in_ms": value}
         if source == "keyword"
@@ -444,7 +444,7 @@ def test_cache_staleness_is_rejected_at_pager_construction_rust(feed, source, va
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [True, False, None])
-def test_stream_is_rejected_before_io_rust(feed, source, value):
+def test_stream_is_rejected_before_io(feed, source, value):
     kwargs = {"stream": value} if source == "keyword" else {source: {"stream": value}}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=r"does not accept stream.*always buffered.*Omit this option"):
@@ -461,7 +461,7 @@ def test_stream_is_rejected_before_io_rust(feed, source, value):
     "option", ["retry_total", "retry_connect", "retry_read", "retry_status", "retry_backoff_factor", "retry_backoff_max"]
 )
 @pytest.mark.parametrize("value", [None, 0, 3])
-def test_per_call_retry_options_are_rejected_before_io_rust(feed, source, option, value):
+def test_per_call_retry_options_are_rejected_before_io(feed, source, option, value):
     kwargs = {option: value} if source == "keyword" else {source: {option: value}}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=rf"per-call {option}.*omit this option; the SDK retries reads itself"):
@@ -475,7 +475,7 @@ def test_per_call_retry_options_are_rejected_before_io_rust(feed, source, option
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, [], ["GET"], ["POST"]])
-def test_retry_on_methods_is_rejected_before_io_rust(feed, source, value):
+def test_retry_on_methods_is_rejected_before_io(feed, source, value):
     kwargs = {"retry_on_methods": value} if source == "keyword" else {source: {"retry_on_methods": value}}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=r"per-call retry_on_methods.*omit this option; the SDK retries reads itself"):
@@ -489,7 +489,7 @@ def test_retry_on_methods_is_rejected_before_io_rust(feed, source, value):
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [True, False, None])
-def test_disable_ru_per_minute_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_disable_ru_per_minute_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"disable_ru_per_minute_usage": value}
         if source == "keyword"
@@ -510,7 +510,7 @@ def test_disable_ru_per_minute_rejected_before_io_rust(feed, source, value):  # 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [True, False, None])
-def test_offer_ru_per_minute_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_offer_ru_per_minute_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"offer_enable_ru_per_minute_throughput": value}
         if source == "keyword"
@@ -534,7 +534,7 @@ def test_offer_ru_per_minute_rejected_before_io_rust(feed, source, value):  # py
     {"request_options": {"retry_write": 0}},
     {"feed_options": {"retry_write": 2}},
 ])
-def test_retry_write_rejected_before_io_rust(feed, kwargs):  # pylint: disable=redefined-outer-name
+def test_retry_write_rejected_before_io(feed, kwargs):  # pylint: disable=redefined-outer-name
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=r"^retry_write is not supported by this SDK; omit this keyword\."):
         feed.proxy.query_items_change_feed(**kwargs)
@@ -547,7 +547,7 @@ def test_retry_write_rejected_before_io_rust(feed, kwargs):  # pylint: disable=r
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [True, False, None])
-def test_no_response_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_no_response_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"no_response": value}
         if source == "keyword"
@@ -568,7 +568,7 @@ def test_no_response_rejected_before_io_rust(feed, source, value):  # pylint: di
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, "", "1.0"])
-def test_query_version_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_query_version_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"query_version": value}
         if source == "keyword"
@@ -589,7 +589,7 @@ def test_query_version_rejected_before_io_rust(feed, source, value):  # pylint: 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, "", "OrderBy,Top"])
-def test_query_features_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_query_features_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"supported_query_features": value}
         if source == "keyword"
@@ -610,7 +610,7 @@ def test_query_features_rejected_before_io_rust(feed, source, value):  # pylint:
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [True, False, None])
-def test_query_plan_flag_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_query_plan_flag_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"is_query_plan_request": value}
         if source == "keyword"
@@ -631,7 +631,7 @@ def test_query_plan_flag_rejected_before_io_rust(feed, source, value):  # pylint
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, "", "application/json", "text/plain"])
-def test_content_type_is_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_content_type_is_rejected_before_io(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"content_type": value}
         if source == "keyword"
@@ -674,7 +674,7 @@ _ACCESS_CONDITION_CASES = [
     for value, message in _ACCESS_CONDITION_CASES
     if not (source == "keyword" and value is None)
 ])
-def test_access_condition_is_rejected_before_io_rust(feed, source, value, message):  # pylint: disable=redefined-outer-name
+def test_access_condition_is_rejected_before_io(feed, source, value, message):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"access_condition": value}
         if source == "keyword"
@@ -697,7 +697,7 @@ def test_access_condition_is_rejected_before_io_rust(feed, source, value, messag
     ({"Range": {"min": 1, "max": "FF"}}, TypeError),
     ({"Range": {"min": "FF", "max": "00"}}, ValueError),
 ])
-def test_invalid_feed_range_is_rejected_before_io_rust(feed, feed_range, error):  # pylint: disable=redefined-outer-name
+def test_invalid_feed_range_is_rejected_before_io(feed, feed_range, error):  # pylint: disable=redefined-outer-name
     """A feed range whose ``Range`` entry, or a bound, has the wrong type raises
     TypeError. A missing ``Range`` or an empty range raises ValueError. Nothing is sent.
     """
@@ -709,7 +709,7 @@ def test_invalid_feed_range_is_rejected_before_io_rust(feed, feed_range, error):
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, "", "http://proxy.example:8080"])
-def test_per_call_proxy_is_rejected_before_io_rust(feed, source, value):
+def test_per_call_proxy_is_rejected_before_io(feed, source, value):
     kwargs = {"proxy": value} if source == "keyword" else {source: {"proxy": value}}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=r"per-call proxy.*environment variables.*ConnectionPoolOptions\.proxy_allowed"):
@@ -723,7 +723,7 @@ def test_per_call_proxy_is_rejected_before_io_rust(feed, source, value):
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, 2])
-def test_per_call_connection_timeout_is_rejected_before_io_rust(feed, source, value):
+def test_per_call_connection_timeout_is_rejected_before_io(feed, source, value):
     kwargs = (
         {"connection_timeout": value}
         if source == "keyword"
@@ -832,7 +832,7 @@ def test_hook_failure_does_not_advance_public_bookmark_or_replay(feed):
     assert len(feed.calls) == 2
 
 
-def test_change_feed_uses_each_calls_remaining_timeout_rust(feed):
+def test_change_feed_uses_each_calls_remaining_timeout(feed):
     feed.init_delay = 2
     for timeout in (19, 7):
         pages = feed.proxy.query_items_change_feed(timeout=timeout).by_page()
@@ -856,7 +856,7 @@ def test_deadline_is_page_local_and_failure_safe(feed):
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_continuation_settings_are_validated_at_call_rust(feed, source):
+def test_continuation_settings_are_validated_at_call(feed, source):
     token = "cf1." + base64.urlsafe_b64encode(json.dumps({
         "backend": "rust",
         "container": feed.proxy.container_link,
@@ -904,7 +904,7 @@ def _v4_checkpoint(mode, key):
 @pytest.mark.parametrize("channel", ["keyword", "request_options", "feed_options", "by_page"])
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("key", [None, False, 0, ""])
-def test_v4_key_checkpoint_rejected_before_io_rust(
+def test_v4_key_checkpoint_rejected_before_io(
     feed, channel, mode, key
 ):  # pylint: disable=redefined-outer-name
     token = base64.b64encode(json.dumps(_v4_checkpoint(mode, key)).encode()).decode()
@@ -924,7 +924,7 @@ def test_v4_key_checkpoint_rejected_before_io_rust(
 
 @pytest.mark.parametrize("wrapped", [False, True])
 @pytest.mark.parametrize("channel", ["keyword", "request_options", "feed_options", "by_page"])
-def test_v4_etag_rejected_even_with_complete_key_rust(
+def test_v4_etag_rejected_even_with_complete_key(
     feed, wrapped, channel
 ):  # pylint: disable=redefined-outer-name
     token = '"42"'
@@ -948,7 +948,7 @@ def test_v4_etag_rejected_even_with_complete_key_rust(
     assert not feed.calls
 
 
-def test_multiple_v4_positions_remain_unsupported_rust(feed):
+def test_multiple_v4_positions_remain_unsupported(feed):
     saved = _v4_checkpoint("LatestVersion", "customer")
     saved["continuation"]["continuation"] *= 2
     token = base64.b64encode(json.dumps(saved).encode()).decode()
@@ -987,7 +987,7 @@ def test_iteration_stop_hook_is_not_silent_exhaustion(feed):
 
 
 @pytest.mark.parametrize("base_feed", [True], ids=["async"], indirect=True)
-def test_async_cancellation_and_concurrent_fetch_are_failure_safe_rust(feed):
+def test_async_cancellation_and_concurrent_fetch_are_failure_safe(feed):
     async def run():
         pages = feed.proxy.query_items_change_feed().by_page()
         await pages.__anext__()
@@ -1061,7 +1061,7 @@ def test_change_feed_samples_resume_from_pager(feed, scenario, monkeypatch):
         sample.clean_up.assert_called_once_with(context.proxy)
 
 
-def test_v4_range_id_checkpoint_is_not_restarted_rust(feed):
+def test_v4_range_id_checkpoint_is_not_restarted(feed):
     token = "cf1." + base64.urlsafe_b64encode(json.dumps({
         "backend": "core-python", "container": feed.proxy.container_link, "token": '"1"',
         "settings": {

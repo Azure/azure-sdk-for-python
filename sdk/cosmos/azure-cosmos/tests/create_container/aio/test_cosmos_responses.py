@@ -33,7 +33,7 @@ class TestCosmosResponsesAsync(AsyncCreationCase):
     def _create_client(self):
         return create_setup_client_async()
 
-    async def test_create_container_headers_async_rust(self):
+    async def test_create_container_headers_async(self):
         """With ``return_properties=True``, the response headers come back populated.
 
         The second half of the returned pair is what a customer reads the
@@ -46,7 +46,7 @@ class TestCosmosResponsesAsync(AsyncCreationCase):
         )
         assert len(first_response[1].get_response_headers()) > 0
 
-    async def test_create_container_returns_container_proxy_async_rust(self):
+    async def test_create_container_returns_container_proxy_async(self):
         """Without ``return_properties``, the plain ``ContainerProxy`` comes back.
 
         This is the default and by far the common case: callers chain straight

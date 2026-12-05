@@ -55,7 +55,7 @@ def query_rows(values, asynchronous, error=None):
     ],
 )
 @pytest.mark.parametrize("during_iteration", [False, True])
-def test_distinct_report_starts_with_error_and_preserves_traceback_rust(error, during_iteration, asynchronous):
+def test_distinct_report_starts_with_error_and_preserves_traceback(error, during_iteration, asynchronous):
     calls = []
 
     def query_items(**kwargs):
@@ -78,7 +78,7 @@ def test_distinct_report_starts_with_error_and_preserves_traceback_rust(error, d
 
 
 @pytest.mark.parametrize("values", [[1], [2], [1, 1]])
-def test_distinct_diagnostics_preserve_result_assertions_rust(values, asynchronous):
+def test_distinct_diagnostics_preserve_result_assertions(values, asynchronous):
     collection = SimpleNamespace(query_items=lambda **kwargs: query_rows(values, asynchronous))
     if values == [1]:
         validate(collection, asynchronous)
@@ -88,7 +88,7 @@ def test_distinct_diagnostics_preserve_result_assertions_rust(values, asynchrono
 
 
 @pytest.mark.parametrize("error", [ValueError("unexpected input"), asyncio.CancelledError()])
-def test_distinct_diagnostics_do_not_convert_unrelated_errors_or_cancellation_rust(error, asynchronous):
+def test_distinct_diagnostics_do_not_convert_unrelated_errors_or_cancellation(error, asynchronous):
     def query_items(**kwargs):
         raise error
 
@@ -97,7 +97,7 @@ def test_distinct_diagnostics_do_not_convert_unrelated_errors_or_cancellation_ru
     assert caught.value is error
 
 
-def test_distinct_junit_contains_error_query_and_original_cause_rust(pytester, asynchronous):
+def test_distinct_junit_contains_error_query_and_original_cause(pytester, asynchronous):
     pytester.makepyfile(test_reporting="""
         import asyncio
         from types import SimpleNamespace

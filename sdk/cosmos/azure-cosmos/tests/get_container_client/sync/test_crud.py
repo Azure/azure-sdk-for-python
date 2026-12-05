@@ -15,7 +15,7 @@ class TestCRUDOperations(SyncContainerCase):
     def setUp(self):
         self.prepare_container(clients.create_data_client())
 
-    def test_get_resource_with_dictionary_and_object_rust(self):
+    def test_get_resource_with_dictionary_and_object(self):
         created_db = self.databaseForTest
 
         created_container = self.databaseForTest.get_container_client(self.container_id)

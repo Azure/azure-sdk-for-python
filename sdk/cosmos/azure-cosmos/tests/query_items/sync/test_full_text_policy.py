@@ -68,7 +68,7 @@ class TestFullTextPolicy(unittest.TestCase):
     @pytest.mark.skip(reason="environment-gap: the test environment does not "
                              "support multilingual full-text search; pt-BR and pt-PT items tie under "
                              "TOP 1 ORDER BY RANK.")
-    def test_default_language_fallback_rust(self):
+    def test_default_language_fallback(self):
         # Use centralized dictionaries
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -116,7 +116,7 @@ class TestFullTextPolicy(unittest.TestCase):
 
     @pytest.mark.skip(reason="environment-gap: the test environment does not "
                              "support multilingual full-text search.")
-    def test_multi_path_multi_language_policy_rust(self):
+    def test_multi_path_multi_language_policy(self):
         # Create a container with a different language in each path
         full_text_paths_multi = []
         for lang_code in self.supported_languages.values():

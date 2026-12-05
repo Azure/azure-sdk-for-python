@@ -27,7 +27,7 @@ class TestCRUDOperationsSubPartition(unittest.TestCase):
             self.client, "throughput_hpk_" + uuid.uuid4().hex,
         ))
 
-    def test_partitioned_collection_subpartition_rust(self):
+    def test_partitioned_collection_subpartition(self):
         created_db = self.database
         collection_definition = {
             "id": "hierarchical",

@@ -45,7 +45,7 @@ from common.request_preparation import (
 # ---------------------------------------------------------------------------
 
 
-def test_baseline_is_write_with_body_not_bodiless_rust():
+def test_baseline_is_write_with_body_not_bodiless():
     """An upsert carries the id inside the body, so the prep serialises the
     body to JSON bytes -- unlike the delete / read prep, which sends no body. It also copies
     the body's id onto ``item_id`` as a fast-path hint so the binding can skip
@@ -69,7 +69,7 @@ def test_baseline_is_write_with_body_not_bodiless_rust():
     assert wire_headers(prepared)["x-ms-cosmos-intended-collection-rid"] == "RID=="
 
 
-def test_body_bytes_round_trip_to_the_same_dict_rust():
+def test_body_bytes_round_trip_to_the_same_dict():
     """The serialised bytes parse back to the body the customer passed --
     upsert never rewrites the body."""
     body = {"id": "order-42", "pk": "customerA"}
@@ -88,7 +88,7 @@ def test_body_bytes_round_trip_to_the_same_dict_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_missing_id_is_not_generated_or_added_to_input_body_rust():
+def test_missing_id_is_not_generated_or_added_to_input_body():
     body = {"pk": "customerA", "total": 109.5}
     with pytest.raises(ValueError, match="non-empty 'id'"):
         prepare_upsert_item_request(
@@ -101,7 +101,7 @@ def test_missing_id_is_not_generated_or_added_to_input_body_rust():
     assert "id" not in body
 
 
-def test_request_builder_encodes_if_missing_as_if_none_match_wildcard_rust():
+def test_request_builder_encodes_if_missing_as_if_none_match_wildcard():
     """The request builder encodes IfMissing as If-None-Match: *. Public upsert rejects it."""
     prepared = prepare_upsert_item_request(
         container_link="dbs/d/colls/c",
@@ -114,7 +114,7 @@ def test_request_builder_encodes_if_missing_as_if_none_match_wildcard_rust():
     assert "if-match" not in wire_headers(prepared)
 
 
-def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
+def test_etag_if_not_modified_translates_to_if_match_guarded_replace():
     """``etag=<v>`` + ``IfNotModified`` narrows it to a version-guarded
     replace: ``If-Match: <v>``."""
     prepared = prepare_upsert_item_request(
@@ -128,7 +128,7 @@ def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
     assert "if-none-match" not in wire_headers(prepared)
 
 
-def test_if_present_translates_to_if_match_wildcard_rust():
+def test_if_present_translates_to_if_match_wildcard():
     """``match_condition=IfPresent`` (no etag) -> ``If-Match: *`` (replace
     only if it exists at all)."""
     prepared = prepare_upsert_item_request(
@@ -141,7 +141,7 @@ def test_if_present_translates_to_if_match_wildcard_rust():
     assert wire_headers(prepared)["if-match"] == "*"
 
 
-def test_no_access_condition_emits_no_precondition_headers_rust():
+def test_no_access_condition_emits_no_precondition_headers():
     """A plain upsert (no etag / match_condition) carries neither
     ``If-Match`` nor ``If-None-Match``."""
     prepared = prepare_upsert_item_request(
@@ -158,7 +158,7 @@ def test_no_access_condition_emits_no_precondition_headers_rust():
     assert "accessCondition" not in wire_headers(prepared)
 
 
-def test_etag_without_match_condition_raises_value_error_up_front_rust():
+def test_etag_without_match_condition_raises_value_error_up_front():
     """``etag`` without ``match_condition`` is an application bug; the SDK
     refuses to guess and raises before any network round trip, on the
     caller's own frame -- the same gate delete / read enforce."""
@@ -174,7 +174,7 @@ def test_etag_without_match_condition_raises_value_error_up_front_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_initial_headers_are_flattened_into_outer_headers_rust():
+def test_initial_headers_are_flattened_into_outer_headers():
     """``initial_headers={'x-trace-id': 'abc'}`` is kept as a nested
     ``initialHeaders`` dict so the binding forwards each entry verbatim."""
     prepared = prepare_upsert_item_request(
@@ -189,7 +189,7 @@ def test_initial_headers_are_flattened_into_outer_headers_rust():
     assert "initial_headers" not in wire_headers(prepared)
 
 
-def test_priority_bucket_no_response_land_as_option_keys_rust():
+def test_priority_bucket_no_response_land_as_option_keys():
     """The body-carrying option set reaches the headers map under the
     internal option-key names (the binding then renders each on the wire).
     ``no_response`` is kept on upsert, unlike delete / read."""
@@ -209,7 +209,7 @@ def test_priority_bucket_no_response_land_as_option_keys_rust():
     assert settings_options(prepared)["responsePayloadOnWriteDisabled"] is True
 
 
-def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
+def test_timeout_kwarg_is_forwarded_under_sentinel_header():
     """``timeout=30`` is forwarded as ``__overall_timeout_seconds: 30`` so
     the binding can turn it into the driver's own timeout setting -- the
     same mechanism as create / delete / read prep."""
@@ -223,7 +223,7 @@ def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
     assert settings_options(prepared)["timeout_seconds"] == 30
 
 
-def test_unknown_upsert_keyword_is_rejected_without_changing_caller_options_rust():
+def test_unknown_upsert_keyword_is_rejected_without_changing_caller_options():
     kwargs = {"priority": "High", "extra_unknown": "left-alone"}
     with pytest.raises(TypeError, match="extra_unknown"):
         prepare_upsert_item_request(
@@ -241,7 +241,7 @@ def test_unknown_upsert_keyword_is_rejected_without_changing_caller_options_rust
 # ---------------------------------------------------------------------------
 
 
-def test_merge_omits_none_entries_rust():
+def test_merge_omits_none_entries():
     """Only the explicit keyword arguments that aren't None land in the
     merged dict -- None means "not supplied" and must not be set."""
     kwargs: dict = {}
@@ -260,7 +260,7 @@ def test_merge_omits_none_entries_rust():
     assert kwargs == {"session_token": "0:1#42"}
 
 
-def test_merge_keeps_etag_match_condition_and_no_response_rust():
+def test_merge_keeps_etag_match_condition_and_no_response():
     """The shared upsert/replace helper retains response suppression and conditions."""
     kwargs: dict = {}
     merge_upsert_replace_item_kwargs(
@@ -274,7 +274,7 @@ def test_merge_keeps_etag_match_condition_and_no_response_rust():
     assert kwargs["no_response"] is True
 
 
-def test_merge_does_not_accept_create_only_kwargs_rust():
+def test_merge_does_not_accept_create_only_kwargs():
     """``indexing_directive`` / ``enable_automatic_id_generation`` are not
     on the public ``upsert_item`` signature, so the merge helper must not
     even accept those parameter names."""

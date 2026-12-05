@@ -26,7 +26,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         if cls.key_client is not None:
             cls.key_client.close()
 
-    def test_sql_query_crud_rust(self):
+    def test_sql_query_crud(self):
         """Query databases by id with a parameterized dict, a no-match filter and a raw string."""
         # create two databases.
         db1 = self.key_client.create_database(settings.unique_database_id("db1"))

@@ -57,7 +57,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
-    def test_collection_crud_rust(self):
+    def test_collection_crud(self):
         """Container creation updates listing counts and yields a nonempty id-filtered query.
 
         This full legacy lifecycle checks the listing count before and after
@@ -107,7 +107,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                            created_container.read)
 
     @pytest.mark.cosmosAADLong
-    def test_collection_crud_with_write_payload_disabled_rust(self):
+    def test_collection_crud_with_write_payload_disabled(self):
         """Disabling write response bodies must not suppress queried container properties."""
         client = CosmosClient(HOST, KEY, no_response_on_write=True)
         self.addCleanup(client.close)
@@ -144,7 +144,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, created_container.read)
 
     @pytest.mark.cosmosAADLong
-    def test_collection_crud_subpartition_rust(self):
+    def test_collection_crud_subpartition(self):
         """A three-level partition key must survive querying and recreating the container."""
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())

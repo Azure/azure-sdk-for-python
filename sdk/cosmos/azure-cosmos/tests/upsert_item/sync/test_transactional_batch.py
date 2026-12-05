@@ -53,7 +53,7 @@ class TestTransactionalBatch(unittest.TestCase):
         """Delete container via key-auth setup client (control-plane)."""
         self.key_database.delete_container(container_id)
 
-    def test_batch_subpartition_rust(self):
+    def test_batch_subpartition(self):
         container = self._create_container_for_test(
             "batch_subpartition" + str(uuid.uuid4()),
             partition_key=PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"))

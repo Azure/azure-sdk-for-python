@@ -43,7 +43,7 @@ def setup():
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
     @pytest.mark.parametrize("change_feed_filter_param", ["partitionKey", "partitionKeyRangeId", "feedRange"])
-    def test_query_change_feed_with_different_filter_rust(self, change_feed_filter_param, setup):
+    def test_query_change_feed_with_different_filter(self, change_feed_filter_param, setup):
         # Core test: read the change feed scoped by each filter type (partition key /
         # range id / feed range), from current, from beginning, and from a continuation
         # token, and check new items show up and paging works. Without it, any of these

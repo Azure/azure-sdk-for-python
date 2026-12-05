@@ -27,7 +27,7 @@ from config.settings import unique_database_id
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
+def test_concurrent_container_creation_returns_same_resource(asynchronous):
     database_id = unique_database_id("ContainerRace")
     initial_read = ContextVar("initial_read", default=False)
 

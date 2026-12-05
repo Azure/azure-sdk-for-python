@@ -28,7 +28,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 @pytest.mark.parametrize(
     "return_properties", [False, True], ids=["proxy", "properties"]
 )
-def test_container_create_fault_rust(
+def test_container_create_fault(
     owned_target, fault, retry_limit, hit_limit, inject, return_properties
 ):
     database_id, _ = owned_target

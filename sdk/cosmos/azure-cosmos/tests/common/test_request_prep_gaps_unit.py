@@ -38,14 +38,14 @@ _NO_RESPONSE_KEY = "responsePayloadOnWriteDisabled"
 
 @pytest.mark.parametrize("option", ["consistencyLevel", "consistency_level"])
 @pytest.mark.parametrize("value", ["Session", "", None])
-def test_obsolete_consistency_option_is_rejected_by_presence_rust(option, value):
+def test_obsolete_consistency_option_is_rejected_by_presence(option, value):
     with pytest.raises(TypeError, match=option):
         flatten_options_to_headers({option: value})
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("strategy", ["Session", None])
-def test_create_item_rejects_read_strategy_rust(source, strategy):
+def test_create_item_rejects_read_strategy(source, strategy):
     options = {"read_consistency_strategy": strategy}
     with pytest.raises(TypeError, match="read_consistency_strategy"):
         _create_options(default=False, kwargs=options if source == "keyword" else {source: options})
@@ -56,7 +56,7 @@ def test_create_item_rejects_read_strategy_rust(source, strategy):
 # ---------------------------------------------------------------------------
 
 
-def test_internal_option_keys_are_not_emitted_as_headers_rust():
+def test_internal_option_keys_are_not_emitted_as_headers():
     """Option keys that the SDK uses internally are not sent as headers, while the
     customer's real options are.
 
@@ -87,7 +87,7 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
     assert headers["x-ms-cosmos-priority-level"] == "High"
 
 
-def test_container_rid_is_truthy_gated_rust():
+def test_container_rid_is_truthy_gated():
     """An empty or None container id sends no header.
 
     The ``x-ms-cosmos-intended-collection-rid`` header names the container a request
@@ -105,7 +105,7 @@ def test_container_rid_is_truthy_gated_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_default_fallback_sets_option_when_absent_rust():
+def test_default_fallback_sets_option_when_absent():
     """When the call passes no value, a True client setting asks the service not to
     return the item.
     """
@@ -114,14 +114,14 @@ def test_default_fallback_sets_option_when_absent_rust():
     assert options[_NO_RESPONSE_KEY] is True
 
 
-def test_default_false_leaves_options_untouched_rust():
+def test_default_false_leaves_options_untouched():
     """A False client setting (the usual case) adds nothing to the options."""
     options = {}
     apply_no_response_on_write_default(options, False)
     assert _NO_RESPONSE_KEY not in options
 
 
-def test_percall_value_wins_over_default_rust():
+def test_percall_value_wins_over_default():
     """A value passed on the call is never replaced by the client setting, including an
     explicit False that asks for the item to be returned.
     """
@@ -194,7 +194,7 @@ def _patch_options(*, default, kwargs):
 _BUILDERS = (_create_options, _upsert_options, _replace_options, _patch_options)
 
 
-def test_client_default_suppresses_response_on_every_write_builder_rust():
+def test_client_default_suppresses_response_on_every_write_builder():
     """Create, upsert, replace, and patch all use a True client setting when the call
     passes no ``no_response``.
     """
@@ -203,7 +203,7 @@ def test_client_default_suppresses_response_on_every_write_builder_rust():
         assert options.get(_NO_RESPONSE_KEY) is True, make_options.__name__
 
 
-def test_no_default_leaves_option_unset_on_every_write_builder_rust():
+def test_no_default_leaves_option_unset_on_every_write_builder():
     """When the client setting is off and the call passes no value, create, upsert,
     replace, and patch leave the option unset.
 
@@ -214,7 +214,7 @@ def test_no_default_leaves_option_unset_on_every_write_builder_rust():
         assert _NO_RESPONSE_KEY not in options, make_options.__name__
 
 
-def test_percall_no_response_false_beats_client_default_on_every_write_builder_rust():
+def test_percall_no_response_false_beats_client_default_on_every_write_builder():
     """A call that passes ``no_response=False`` keeps the option False, even when the
     client setting is True.
 

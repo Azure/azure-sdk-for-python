@@ -54,14 +54,14 @@ def _method(*supported, hint=""):
 
 
 @pytest.mark.parametrize("kwargs, source", IF_MATCH_FORMS)
-def test_every_form_is_accepted_where_supported_rust(kwargs, source):
+def test_every_form_is_accepted_where_supported(kwargs, source):
     method, calls = _method(IF_MATCH)
     method(**kwargs)
     assert len(calls) == 1
 
 
 @pytest.mark.parametrize("kwargs, source", IF_MATCH_FORMS)
-def test_every_form_is_rejected_where_unsupported_and_names_its_source_rust(kwargs, source):
+def test_every_form_is_rejected_where_unsupported_and_names_its_source(kwargs, source):
     method, calls = _method(IF_NONE_MATCH)
     original = deepcopy(kwargs)
     with pytest.raises(TypeError) as error:
@@ -73,13 +73,13 @@ def test_every_form_is_rejected_where_unsupported_and_names_its_source_rust(kwar
     assert kwargs == original
 
 
-def test_same_value_given_twice_is_accepted_rust():
+def test_same_value_given_twice_is_accepted():
     method, calls = _method(IF_MATCH)
     method(etag='"1"', match_condition=MatchConditions.IfNotModified, initial_headers={"if-match": '"1"'})
     assert len(calls) == 1
 
 
-def test_different_values_are_rejected_rust():
+def test_different_values_are_rejected():
     method, calls = _method(IF_MATCH)
     with pytest.raises(TypeError, match=r"received different If-Match values from 'if_match' and "
                                         r"the 'If-Match' header in initial_headers"):
@@ -87,21 +87,21 @@ def test_different_values_are_rejected_rust():
     assert calls == []
 
 
-def test_both_condition_kinds_are_rejected_even_in_one_dictionary_rust():
+def test_both_condition_kinds_are_rejected_even_in_one_dictionary():
     method, calls = _method(IF_MATCH, IF_NONE_MATCH)
     with pytest.raises(TypeError, match=r"cannot use If-Match and If-None-Match together"):
         method(initial_headers={"If-Match": '"1"', "If-None-Match": '"1"'})
     assert calls == []
 
 
-def test_etag_without_match_condition_keeps_its_error_where_conditions_are_supported_rust():
+def test_etag_without_match_condition_keeps_its_error_where_conditions_are_supported():
     method, calls = _method(IF_MATCH)
     with pytest.raises(ValueError, match=r"'etag' specified without 'match_condition'"):
         method(etag='"1"')
     assert calls == []
 
 
-def test_etag_alone_is_rejected_where_no_condition_is_supported_rust():
+def test_etag_alone_is_rejected_where_no_condition_is_supported():
     method, calls = _method()
     with pytest.raises(TypeError, match=r"does not support If-Match conditions; remove 'etag'"):
         method(etag='"1"')
@@ -109,32 +109,32 @@ def test_etag_alone_is_rejected_where_no_condition_is_supported_rust():
 
 
 @pytest.mark.parametrize("value", [{}, {"type": "Other"}, "IfMatch"])
-def test_malformed_access_condition_is_left_to_the_call_where_no_condition_is_supported_rust(value):
+def test_malformed_access_condition_is_left_to_the_call_where_no_condition_is_supported(value):
     method, calls = _method()
     method(access_condition=value)
     assert len(calls) == 1
 
 
-def test_values_set_to_none_are_not_conditions_rust():
+def test_values_set_to_none_are_not_conditions():
     method, calls = _method()
     method(etag=None, match_condition=None, if_match=None, initial_headers={"If-None-Match": None})
     assert len(calls) == 1
 
 
-def test_condition_keywords_set_to_none_are_removed_before_the_call_runs_rust():
+def test_condition_keywords_set_to_none_are_removed_before_the_call_runs():
     """A call's own keyword check never sees a condition keyword that is None."""
     method, _ = _method()
     unset = dict.fromkeys(("etag", "match_condition", "if_match", "if_none_match", "access_condition"))
     assert method(**unset, other=None) == {"other": None}
 
 
-def test_hint_is_added_to_the_rejection_rust():
+def test_hint_is_added_to_the_rejection():
     method, _ = _method(hint="Use continuation instead.")
     with pytest.raises(TypeError, match=r"remove 'if_none_match'\. Use continuation instead\.$"):
         method(if_none_match='"1"')
 
 
-def test_async_method_is_checked_before_its_body_runs_rust():
+def test_async_method_is_checked_before_its_body_runs():
     calls = []
 
     @check_conditions(IF_NONE_MATCH)
@@ -247,7 +247,7 @@ def clients(request, monkeypatch):
 
 @pytest.mark.parametrize("form", list(_forms(IF_MATCH, "")))
 @pytest.mark.parametrize("operation", list(_OPERATIONS))
-def test_accepted_condition_reaches_the_request_with_other_headers_rust(clients, operation, form):
+def test_accepted_condition_reaches_the_request_with_other_headers(clients, operation, form):
     """Each form of an accepted condition reaches the request, next to an unrelated header.
 
     Other headers must not push the condition out of the request. If they did, a
@@ -263,7 +263,7 @@ def test_accepted_condition_reaches_the_request_with_other_headers_rust(clients,
 
 @pytest.mark.parametrize("form", ["initial_headers", "options_initial_headers", "options_key"])
 @pytest.mark.parametrize("operation", list(_OPERATIONS))
-def test_condition_header_set_to_none_is_not_sent_rust(clients, operation, form):
+def test_condition_header_set_to_none_is_not_sent(clients, operation, form):
     """A condition header set to None means "not set", so nothing is sent for it.
 
     Without this, the header would be sent as the text "None", which is not a real
@@ -281,7 +281,7 @@ def test_condition_header_set_to_none_is_not_sent_rust(clients, operation, form)
 
 @pytest.mark.parametrize("form", ["keyword", "access_condition", "initial_headers", "options_key"])
 @pytest.mark.parametrize("operation", list(_OPERATIONS))
-def test_empty_condition_is_rejected_before_sending_rust(clients, operation, form):
+def test_empty_condition_is_rejected_before_sending(clients, operation, form):
     """An empty condition would be dropped, so the call is rejected instead of running unprotected."""
     kind = _OPERATIONS[operation][0]
     with pytest.raises(ValueError, match=f"empty {kind} value"):
@@ -292,7 +292,7 @@ def test_empty_condition_is_rejected_before_sending_rust(clients, operation, for
 @pytest.mark.parametrize("value", [0, False, b"v1"], ids=["zero", "false", "bytes"])
 @pytest.mark.parametrize("form", list(_forms(IF_MATCH, "")))
 @pytest.mark.parametrize("operation", list(_OPERATIONS))
-def test_condition_that_is_not_a_string_is_rejected_before_sending_rust(clients, operation, form, value):
+def test_condition_that_is_not_a_string_is_rejected_before_sending(clients, operation, form, value):
     """A condition must be a string ETag.
 
     Other values could be dropped, so the call would run without its condition, or

@@ -71,7 +71,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         except exceptions.CosmosHttpResponseError:
             pass
 
-    def test_first_and_last_slashes_trimmed_for_query_string_rust(self):
+    def test_first_and_last_slashes_trimmed_for_query_string(self):
         doc_id = 'myId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.created_container.create_item(body=document_definition)
@@ -84,7 +84,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         iter_list = list(query_iterable)
         self.assertEqual(iter_list[0]['id'], doc_id)
 
-    def test_populate_query_metrics_rust(self):
+    def test_populate_query_metrics(self):
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.created_container.create_item(body=document_definition)
@@ -111,7 +111,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertTrue(len(metrics) > 1)
         self.assertTrue(all(['=' in x for x in metrics]))
 
-    def test_populate_index_metrics_rust(self):
+    def test_populate_index_metrics(self):
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.created_container.create_item(body=document_definition)
@@ -156,7 +156,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             "Gateway V2 on or off."
         )
     )
-    def test_populate_query_advice_rust(self):
+    def test_populate_query_advice(self):
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {
             'pk': 'pk', 'id': doc_id, 'name': 'test document',
@@ -237,7 +237,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1009", query_advice)
 
-    def test_non_value_aggregate_queries_rust(self):
+    def test_non_value_aggregate_queries(self):
         self.assertEqual(list(self.created_container.query_items(
             query='SELECT COUNT(1) FROM c', enable_cross_partition_query=True)), [{'$1': 0}])
         queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
@@ -249,16 +249,16 @@ class TestCrossPartitionQuery(unittest.TestCase):
             except exceptions.CosmosHttpResponseError as e:
                 self.assertEqual(e.status_code, 400)
 
-    def test_query_with_non_overlapping_pk_ranges_rust(self):
+    def test_query_with_non_overlapping_pk_ranges(self):
         query_iterable = self.created_container.query_items("select * from c where c.pk='1' or c.pk='2'",
                                                             enable_cross_partition_query=True)
         self.assertListEqual(list(query_iterable), [])
 
     @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
-    def test_distinct_on_different_types_and_field_orders_rust(self):
+    def test_distinct_on_different_types_and_field_orders(self):
         check_mixed_distinct(self, self.created_container, enable_cross_partition_query=True)
 
-    def test_paging_with_continuation_token_rust(self):
+    def test_paging_with_continuation_token(self):
         document_definition = {'pk': 'pk', 'id': '1'}
         self.created_container.create_item(body=document_definition)
         document_definition = {'pk': 'pk', 'id': '2'}
@@ -280,7 +280,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
-    def test_cross_partition_query_with_continuation_token_rust(self):
+    def test_cross_partition_query_with_continuation_token(self):
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         self.created_container.create_item(body=document_definition)
         document_definition = {'pk': 'pk2', 'id': str(uuid.uuid4())}
@@ -306,7 +306,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
     @pytest.mark.skip(
         reason="driver-gap: empty MAX returns [] instead of [None]."
     )
-    def test_value_max_query_rust(self):
+    def test_value_max_query(self):
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = self.created_container.query_items(query, parameters=[
             {"name": "@lookupVersion", "value": "console_csat"}  # cspell:disable-line
@@ -314,7 +314,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         self.assertListEqual(list(query_results), [None])
 
-    def test_continuation_token_size_limit_query_rust(self):
+    def test_continuation_token_size_limit_query(self):
         for i in range(1, 1000):
             self.created_container.create_item(body=dict(pk='123', id=str(i), some_value=str(i % 3)))
         query = "Select * from c where c.some_value='2'"
@@ -331,7 +331,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         # verify a second time
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
-    def test_cross_partition_query_response_hook_rust(self):
+    def test_cross_partition_query_response_hook(self):
         created_collection_ref = self.key_db.create_container_if_not_exists(
             id="query_response_hook_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -356,7 +356,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         assert response_hook.count == 2
         self.key_db.delete_container(created_collection.id)
 
-    def test_cross_partition_query_pagination_with_max_item_count_rust(self):
+    def test_cross_partition_query_pagination_with_max_item_count(self):
         """Test cross-partition pagination showing per-page limits and total results."""
         created_collection_ref = self.key_db.create_container(
             "cross_partition_pagination_test_" + str(uuid.uuid4()),
@@ -415,7 +415,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         TestSettings.data_auth_mode == 'aad',
         reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
-    def test_cross_partition_query_pagination_counting_results_rust(self):
+    def test_cross_partition_query_pagination_counting_results(self):
         """Test counting total results while paginating across partitions."""
         created_collection_ref = self.key_db.create_container(
             "cross_partition_count_test_" + str(uuid.uuid4()),
@@ -477,7 +477,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.key_db.delete_container(created_collection.id)
 
 
-    def test_offset_limit_rust(self):
+    def test_offset_limit(self):
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}

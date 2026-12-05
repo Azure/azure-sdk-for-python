@@ -18,7 +18,7 @@ RID_HEADER = "x-ms-cosmos-intended-collection-rid"
 
 
 @pytest.mark.parametrize("existing", [None, "", "customer-rid"])
-def test_existing_container_rid_option_is_kept_even_when_empty_rust(existing):
+def test_existing_container_rid_option_is_kept_even_when_empty(existing):
     """A container RID that is already in the options is never replaced, even when it
     is empty.
 
@@ -31,7 +31,7 @@ def test_existing_container_rid_option_is_kept_even_when_empty_rust(existing):
     assert options == {Constants.ContainerRID: existing, "other": "untouched"}
 
 
-def test_container_rid_helper_takes_the_id_and_does_not_overwrite_rust():
+def test_container_rid_helper_takes_the_id_and_does_not_overwrite():
     """The helper takes only two arguments: the options and a RID that is already
     known. It does not look the RID up itself.
 
@@ -53,7 +53,7 @@ def test_container_rid_helper_takes_the_id_and_does_not_overwrite_rust():
     ({"initialHeaders": {RID_HEADER: "customer"}, "containerRID": "option"}, "option"),
     ({RID_HEADER: "wire", "containerRID": "option"}, "option"),
 ])
-def test_resolved_container_rid_wins_and_options_are_not_changed_rust(resolved, options, expected):
+def test_resolved_container_rid_wins_and_options_are_not_changed(resolved, options, expected):
     """A known container RID passed to the request builder is always used, and the
     caller's options are not changed.
 

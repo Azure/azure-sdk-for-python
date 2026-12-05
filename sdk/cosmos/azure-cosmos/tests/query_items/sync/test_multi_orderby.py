@@ -110,7 +110,7 @@ class TestMultiOrderBy(unittest.TestCase):
         for item in self.items:
             container.create_item(body=item)
 
-    def test_multi_orderby_queries_rust(self):
+    def test_multi_orderby_queries(self):
         indexingPolicy = {
             "indexingMode": "consistent",
             "automatic": True,

@@ -54,7 +54,7 @@ def client_type(request):
 
 @pytest.mark.parametrize("suffix", ["", ";", ";;"])
 @pytest.mark.parametrize("strategy", ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
-def test_factory_passes_address_key_and_options_to_constructor_rust(client_type, suffix, strategy):
+def test_factory_passes_address_key_and_options_to_constructor(client_type, suffix, strategy):
     """The factory passes the address, the key and every other option to the constructor.
 
     Trailing semicolons are allowed. An ``=`` inside the key is kept, because each
@@ -78,7 +78,7 @@ def test_factory_passes_address_key_and_options_to_constructor_rust(client_type,
     )
 
 
-def test_factory_passes_no_strategy_when_none_given_rust(client_type):
+def test_factory_passes_no_strategy_when_none_given(client_type):
     """Without an explicit strategy, the driver selects its default."""
     with patch.object(client_type, "__init__", return_value=None) as constructor:
         client_type.from_connection_string(CONNECTION_STRING)
@@ -88,14 +88,14 @@ def test_factory_passes_no_strategy_when_none_given_rust(client_type):
 
 
 @pytest.mark.parametrize("legacy", [None, "Session"])
-def test_legacy_consistency_level_is_rejected_rust(client_type, legacy):
+def test_legacy_consistency_level_is_rejected(client_type, legacy):
     with pytest.raises(TypeError, match="consistency_level.*use read_consistency_strategy"):
         client_type(ENDPOINT, "test-key==", consistency_level=legacy)
     with pytest.raises(TypeError, match="consistency_level.*use read_consistency_strategy"):
         client_type.from_connection_string(CONNECTION_STRING, consistency_level=legacy)
 
 
-def test_positional_consistency_is_not_reinterpreted_as_strategy_rust(client_type):
+def test_positional_consistency_is_not_reinterpreted_as_strategy(client_type):
     with pytest.raises(TypeError, match="positional"):
         client_type(ENDPOINT, "test-key==", "Session")
 
@@ -124,7 +124,7 @@ def test_positional_consistency_is_not_reinterpreted_as_strategy_rust(client_typ
         ("not-a-connection-string", None),
     ],
 )
-def test_missing_or_empty_settings_are_refused_rust(
+def test_missing_or_empty_settings_are_refused(
     client_type, connection_string, message
 ):
     """A connection string without a usable address or key is refused, and no client is created.
@@ -140,7 +140,7 @@ def test_missing_or_empty_settings_are_refused_rust(
 
 
 @pytest.mark.parametrize("connection_string", [None, 42, b"AccountKey=private-key", {}, []])
-def test_value_that_is_not_text_is_refused_rust(
+def test_value_that_is_not_text_is_refused(
     client_type, connection_string
 ):
     """A connection string that is not a ``str`` is refused with an exact message.
@@ -165,7 +165,7 @@ def test_value_that_is_not_text_is_refused_rust(
         f"AccountEndpoint={ENDPOINT};;AccountKey=private-key",
     ],
 )
-def test_badly_formed_strings_get_a_fixed_message_rust(client_type, connection_string):
+def test_badly_formed_strings_get_a_fixed_message(client_type, connection_string):
     """A string whose parts are not in ``name=value`` form is refused with a fixed message.
 
     No client is created. The test strings contain fake key-like text, and the
@@ -180,7 +180,7 @@ def test_badly_formed_strings_get_a_fixed_message_rust(client_type, connection_s
     constructor.assert_not_called()
 
 
-def test_repeated_setting_uses_last_value_and_unknown_settings_are_ignored_rust(client_type):
+def test_repeated_setting_uses_last_value_and_unknown_settings_are_ignored(client_type):
     """When a setting appears twice, the later value is used.
 
     Settings the SDK does not use, including one with an empty name, are ignored
@@ -198,7 +198,7 @@ def test_repeated_setting_uses_last_value_and_unknown_settings_are_ignored_rust(
 
 
 @pytest.mark.parametrize("name", ["AccountEndpoint", "AccountKey"])
-def test_repeated_setting_is_checked_after_last_value_is_chosen_rust(client_type, name):
+def test_repeated_setting_is_checked_after_last_value_is_chosen(client_type, name):
     """A good setting followed by a repeat that is only spaces is refused.
 
     The later value is the one that would be used, so the check must look at it,
@@ -210,7 +210,7 @@ def test_repeated_setting_is_checked_after_last_value_is_chosen_rust(client_type
     constructor.assert_not_called()
 
 
-def test_parser_keeps_values_unchanged_and_names_case_sensitive_rust():
+def test_parser_keeps_values_unchanged_and_names_case_sensitive():
     """The parser returns each value exactly as written, including spaces around it.
 
     Setting names must match exactly: ``accountendpoint`` in lowercase is reported
@@ -230,7 +230,7 @@ def test_parser_keeps_values_unchanged_and_names_case_sensitive_rust():
         )
 
 
-def test_both_clients_use_the_same_parser_rust(client_type):
+def test_both_clients_use_the_same_parser(client_type):
     """Both factories use the same ``parse_connection_string`` function.
 
     It comes from its own module, ``azure.cosmos._connection_string``. Two copies
@@ -250,7 +250,7 @@ def test_both_clients_use_the_same_parser_rust(client_type):
     "credential", ["replacement-key", None, "", {"masterKey": "replacement"}, object()]
 )
 @pytest.mark.parametrize("connection_string", [CONNECTION_STRING, f"AccountEndpoint={ENDPOINT}"])
-def test_credential_keyword_is_refused_rust(
+def test_credential_keyword_is_refused(
     client_type, credential, connection_string
 ):
     """Passing ``credential`` together with a connection string is refused, whatever the credential is.
@@ -266,7 +266,7 @@ def test_credential_keyword_is_refused_rust(
     constructor.assert_not_called()
 
 
-def test_credential_passed_by_position_is_refused_rust(client_type):
+def test_credential_passed_by_position_is_refused(client_type):
     """A credential passed as a second positional argument is refused with ``TypeError``.
 
     Earlier versions of the factory accepted one there. Code written for those
@@ -278,7 +278,7 @@ def test_credential_passed_by_position_is_refused_rust(client_type):
     constructor.assert_not_called()
 
 
-def test_factory_signature_has_no_credential_rust(client_type):
+def test_factory_signature_has_no_credential(client_type):
     """The factory's signature has no ``credential`` parameter.
 
     ``read_consistency_strategy`` can only be given by name. The other keywords are typed
@@ -290,7 +290,7 @@ def test_factory_signature_has_no_credential_rust(client_type):
     assert parameters["kwargs"].annotation is Any
 
 
-def test_subclass_factory_returns_subclass_rust(client_type):
+def test_subclass_factory_returns_subclass(client_type):
     """Calling the factory on a subclass of the client returns an object of that subclass.
     """
     class CustomClient(client_type):
@@ -305,7 +305,7 @@ def test_subclass_factory_returns_subclass_rust(client_type):
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-def test_connection_string_samples_run_and_close_client_rust(
+def test_connection_string_samples_run_and_close_client(
     asynchronous, monkeypatch, capsys,
 ):
     """Each connection string sample (sync and async) runs and closes its client.

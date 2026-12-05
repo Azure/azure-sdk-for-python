@@ -50,7 +50,7 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
             partition_key=PartitionKey(path="/id"),
         )
 
-    async def test_partition_key_to_feed_range_async_rust(self):
+    async def test_partition_key_to_feed_range_async(self):
         """Pin the normalized effective-key range for the sample key '1'.
 
         Check the literal lower bound, successor upper bound, and inclusivity flags.

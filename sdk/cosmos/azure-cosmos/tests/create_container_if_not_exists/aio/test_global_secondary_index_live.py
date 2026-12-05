@@ -21,7 +21,7 @@ class TestGlobalSecondaryIndexLiveAsync(AsyncCreationCase):
             os.environ["GSI_ACCOUNT_KEY"],
         )
 
-    async def test_create_gsi_container_if_not_exists_async_rust(self):
+    async def test_create_gsi_container_if_not_exists_async(self):
         source_container = await self.test_db.create_container(
             id="source-notexist-" + str(uuid.uuid4())[:8],
             partition_key=PartitionKey(path="/id"),

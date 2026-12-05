@@ -36,7 +36,7 @@ def _payload():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_read_capture_preserves_native_result_and_exclusions_rust(monkeypatch, asynchronous):
+async def test_read_capture_preserves_native_result_and_exclusions(monkeypatch, asynchronous):
     if asynchronous:
         from azure.cosmos.aio._backend import binding_adapter as module
     else:
@@ -61,7 +61,7 @@ async def test_read_capture_preserves_native_result_and_exclusions_rust(monkeypa
 
 
 @pytest.mark.parametrize("fault", ["wrong-region", "incomplete-history", "metadata-only", "wrong-item"])
-def test_read_capture_rejects_misleading_routing_evidence_rust(monkeypatch, fault):
+def test_read_capture_rejects_misleading_routing_evidence(monkeypatch, fault):
     capture = ReadRoutingCapture(monkeypatch)
     payload = _payload()
     prepared = SimpleNamespace(
@@ -92,7 +92,7 @@ def test_read_capture_rejects_misleading_routing_evidence_rust(monkeypatch, faul
     ("https://127.0.0.1.account.invalid/", False),
     ("https://localhost@account.invalid/", False),
 ])
-def test_consistency_fixture_reads_account_without_legacy_sdk_rust(
+def test_consistency_fixture_reads_account_without_legacy_sdk(
     monkeypatch, level, multi_write, expected, endpoint, loopback, opt_in
 ):
     if opt_in is not None:
@@ -125,7 +125,7 @@ def test_consistency_fixture_reads_account_without_legacy_sdk_rust(
     assert request.call_args.kwargs["timeout"] == 30
 
 
-def test_consistency_fixture_propagates_account_discovery_failure_rust(monkeypatch):
+def test_consistency_fixture_propagates_account_discovery_failure(monkeypatch):
     failure = OSError("account unavailable")
     monkeypatch.setattr(
         account_discovery, "build_opener", Mock(return_value=SimpleNamespace(open=Mock(side_effect=failure)))
@@ -136,7 +136,7 @@ def test_consistency_fixture_propagates_account_discovery_failure_rust(monkeypat
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
-def test_consistency_fixture_does_not_follow_account_redirects_rust(status):
+def test_consistency_fixture_does_not_follow_account_redirects(status):
     requests = []
 
     class RedirectHandler(BaseHTTPRequestHandler):

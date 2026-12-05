@@ -27,7 +27,7 @@ from azure.cosmos._helpers._request_settings import (
 
 
 @pytest.mark.parametrize("mode", [True, 1, "", "lossy", "REPLACE", "IGNORE"])
-def test_utf8_decoding_rejects_invalid_client_and_request_modes_rust(mode):
+def test_utf8_decoding_rejects_invalid_client_and_request_modes(mode):
     """Only "Strict" and "Lossy", in that exact case, are accepted.
 
     This applies on the client and per request. A value that is not a string raises
@@ -40,7 +40,7 @@ def test_utf8_decoding_rejects_invalid_client_and_request_modes_rust(mode):
         build_request_headers_and_settings({"utf8DecodingMode": mode})
 
 
-def test_utf8_decoding_keyword_overrides_nested_option_without_becoming_header_rust():
+def test_utf8_decoding_keyword_overrides_nested_option_without_becoming_header():
     """The utf8_decoding_mode keyword wins over the same option in request_options.
 
     It becomes a setting, not a header, and the caller's request_options is not
@@ -69,7 +69,7 @@ def test_utf8_decoding_keyword_overrides_nested_option_without_becoming_header_r
         "delete_item",
     ],
 )
-def test_utf8_decoding_reaches_point_request_rust(asynchronous, operation):
+def test_utf8_decoding_reaches_point_request(asynchronous, operation):
     """utf8_decoding_mode reaches the request settings for each item operation."""
     from common.test_connection_free_items_unit import AsyncFakeSender, FakeSender, invoke
     from azure.cosmos._helpers._item_operations import ItemHelper
@@ -84,7 +84,7 @@ def test_utf8_decoding_reaches_point_request_rust(asynchronous, operation):
 @pytest.mark.parametrize(
     "operation", ["query_items", "read_all_items", "query_items_change_feed"]
 )
-def test_utf8_decoding_reaches_feed_request_rust(operation):
+def test_utf8_decoding_reaches_feed_request(operation):
     """utf8_decoding_mode reaches the request settings for queries, read all and change
     feed.
     """
@@ -105,7 +105,7 @@ def test_utf8_decoding_reaches_feed_request_rust(operation):
 
 
 @pytest.mark.parametrize("surface", ["sync", "async"])
-def test_utf8_decoding_with_real_clients_rust(surface):
+def test_utf8_decoding_with_real_clients(surface):
     # A child process keeps connection pool settings and cached client settings
     # away from other tests.
     """Runs real sync or async clients against a local server that returns bad UTF-8."""

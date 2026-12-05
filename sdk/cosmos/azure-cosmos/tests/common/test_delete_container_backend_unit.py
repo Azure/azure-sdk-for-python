@@ -61,7 +61,7 @@ def delete_case(request):
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status", [204, 503], ids=["success", "failure"])
-def test_delete_works_without_old_request_path_code_rust(
+def test_delete_works_without_old_request_path_code(
     monkeypatch, asynchronous, status
 ):
     """Delete works when the old request path code cannot be loaded.
@@ -122,7 +122,7 @@ def test_delete_works_without_old_request_path_code_rust(
 @pytest.mark.parametrize(
     "target_kind", ["name", "dict", "mapping", "proxy", "other_database_proxy"]
 )
-def test_delete_accepts_target_forms_and_returns_none_rust(delete_case, target_kind):
+def test_delete_accepts_target_forms_and_returns_none(delete_case, target_kind):
     """The same container is deleted however it is named, and nothing is returned.
 
     The target is given five ways: a name, a dictionary, a dictionary-like mapping,
@@ -165,14 +165,14 @@ def test_delete_accepts_target_forms_and_returns_none_rust(delete_case, target_k
     assert "x-ms-cosmos-sdk-diagnostics" in hook.call_args.args[0]
 
 
-def test_delete_container_is_registered_rust():
+def test_delete_container_is_registered():
     """Delete container is mapped to its own lower-level ``delete_container`` call."""
     assert OP_TO_BINDING_FUNCTION_NAME[OP_DELETE_CONTAINER] == "delete_container"
 
 
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics"])
 @pytest.mark.parametrize("value", [None, False, True, "unused"])
-def test_delete_rejects_obsolete_options_rust(delete_case, option, value):
+def test_delete_rejects_obsolete_options(delete_case, option, value):
     """Removed options are refused on both clients, whatever their value.
 
     ``session_token`` and ``populate_query_metrics`` raise ``TypeError`` naming the
@@ -202,7 +202,7 @@ def test_delete_rejects_obsolete_options_rust(delete_case, option, value):
     ],
 )
 @pytest.mark.parametrize("value", [None, False, "unused"])
-def test_delete_rejects_nested_obsolete_options_before_sending_rust(
+def test_delete_rejects_nested_obsolete_options_before_sending(
     delete_case, option, key, source, other_source, value
 ):
     """Removed options inside ``request_options`` or ``feed_options`` raise
@@ -225,7 +225,7 @@ def test_delete_rejects_nested_obsolete_options_before_sending_rust(
 
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_delete_rejects_non_callable_hook_before_sending_rust(delete_case, hook):
+def test_delete_rejects_non_callable_hook_before_sending(delete_case, hook):
     """A hook that cannot be called raises ``TypeError`` before anything is deleted."""
     with pytest.raises(
         TypeError, match="delete_container response_hook must be callable or None"
@@ -245,7 +245,7 @@ def test_delete_rejects_non_callable_hook_before_sending_rust(delete_case, hook)
         "async-generator",
     ],
 )
-def test_delete_rejects_async_hook_before_sending_rust(delete_case, kind):
+def test_delete_rejects_async_hook_before_sending(delete_case, kind):
     """An async hook raises ``TypeError`` before anything is deleted.
 
     This covers async functions, methods, partials, callable objects, and async
@@ -285,7 +285,7 @@ def test_delete_rejects_async_hook_before_sending_rust(delete_case, kind):
 @pytest.mark.parametrize(
     "args, kwargs", [((), {}), (("c1", None), {}), (("c1",), {"container": "c2"})]
 )
-def test_delete_rejects_wrong_arguments_and_keeps_signature_rust(delete_case, args, kwargs):
+def test_delete_rejects_wrong_arguments_and_keeps_signature(delete_case, args, kwargs):
     """Calls that don't match the method signature fail before anything is deleted.
 
     Three mistakes are covered: no container, an extra positional value, and the
@@ -324,7 +324,7 @@ def test_delete_rejects_wrong_arguments_and_keeps_signature_rust(delete_case, ar
         {"request_options": {Constants.ContainerRID: "unexpected"}},
     ],
 )
-def test_delete_rejects_unsupported_settings_before_sending_rust(
+def test_delete_rejects_unsupported_settings_before_sending(
     delete_case, kwargs
 ):
     """Settings the SDK cannot apply stop the delete before any request is sent.
@@ -369,7 +369,7 @@ def test_delete_rejects_unsupported_settings_before_sending_rust(
         },
     ],
 )
-def test_delete_rejects_retry_write_before_sending_rust(delete_case, kwargs):
+def test_delete_rejects_retry_write_before_sending(delete_case, kwargs):
     """Any explicit ``retry_write`` value raises ``TypeError``, whether it
     is a keyword or inside ``request_options`` or ``feed_options``.
 
@@ -396,7 +396,7 @@ def test_delete_rejects_retry_write_before_sending_rust(delete_case, kwargs):
         {"request_options": {}, "feed_options": {"maxItemCount": 2}},
     ],
 )
-def test_delete_rejects_max_item_count_before_sending_rust(delete_case, kwargs):
+def test_delete_rejects_max_item_count_before_sending(delete_case, kwargs):
     """``max_item_count`` raises ``TypeError`` for every value, because deleting a
     container returns no pages.
 
@@ -422,7 +422,7 @@ def test_delete_rejects_max_item_count_before_sending_rust(delete_case, kwargs):
         {"feed_options": {"no_response": False}},
     ],
 )
-def test_delete_rejects_no_response_before_sending_rust(delete_case, kwargs):
+def test_delete_rejects_no_response_before_sending(delete_case, kwargs):
     """``no_response`` raises ``TypeError`` for every value, because a delete
     returns no body to skip.
 
@@ -438,7 +438,7 @@ def test_delete_rejects_no_response_before_sending_rust(delete_case, kwargs):
     hook.assert_not_called()
 
 
-def test_delete_allows_default_write_retries_rust(delete_case):
+def test_delete_allows_default_write_retries(delete_case):
     """Omitting retry_write sends the delete without adding a retry setting."""
     assert _call_container_delete(delete_case, "c1") is None
     delete_case.sender.execute.assert_called_once()
@@ -448,7 +448,7 @@ def test_delete_allows_default_write_retries_rust(delete_case):
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
-def test_delete_forwards_supported_timeout_and_application_headers_rust(
+def test_delete_forwards_supported_timeout_and_application_headers(
     delete_case, timeout
 ):
     """A supported timeout and the caller's own headers reach the request.
@@ -495,7 +495,7 @@ def test_delete_forwards_supported_timeout_and_application_headers_rust(
         ),
     ],
 )
-def test_delete_conditions_are_sent_without_warnings_rust(
+def test_delete_conditions_are_sent_without_warnings(
     delete_case, kwargs, expected
 ):
     """A conditional delete carries its condition, and an unconditional one carries
@@ -544,7 +544,7 @@ def test_delete_conditions_are_sent_without_warnings_rust(
         {"if_none_match": '"v1"'},
     ],
 )
-def test_delete_rejects_if_none_match_before_sending_rust(delete_case, kwargs):
+def test_delete_rejects_if_none_match_before_sending(delete_case, kwargs):
     """Deleting a container supports only If-Match, so If-None-Match fails before
     any request is sent.
     """
@@ -565,7 +565,7 @@ def test_delete_rejects_if_none_match_before_sending_rust(delete_case, kwargs):
         ({"match_condition": "invalid"}, TypeError),
     ],
 )
-def test_delete_invalid_conditions_fail_before_sending_rust(
+def test_delete_invalid_conditions_fail_before_sending(
     delete_case, kwargs, error
 ):
     """An incomplete or invalid condition stops the delete.
@@ -581,7 +581,7 @@ def test_delete_invalid_conditions_fail_before_sending_rust(
 
 
 @pytest.mark.parametrize("falsey", [False, True])
-def test_delete_hook_runs_once_with_own_headers_and_none_rust(delete_case, falsey):
+def test_delete_hook_runs_once_with_own_headers_and_none(delete_case, falsey):
     """The hook runs once and gets ``None`` as the body, and it cannot change what the
     client records.
 
@@ -621,7 +621,7 @@ def test_delete_hook_runs_once_with_own_headers_and_none_rust(delete_case, false
         CosmosResourceNotFoundError(status_code=404),
     ],
 )
-def test_delete_hook_errors_do_not_resend_the_delete_rust(delete_case, error):
+def test_delete_hook_errors_do_not_resend_the_delete(delete_case, error):
     """An error from the hook never causes a second delete.
 
     The same exception reaches the caller, the hook runs once, and one request is
@@ -642,7 +642,7 @@ def test_delete_hook_errors_do_not_resend_the_delete_rust(delete_case, error):
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 412, 429, 500])
-def test_delete_service_errors_keep_status_and_headers_rust(
+def test_delete_service_errors_keep_status_and_headers(
     delete_case, status
 ):
     """Every failure status from the service reaches the caller with its details, and
@@ -678,7 +678,7 @@ def test_delete_service_errors_keep_status_and_headers_rust(
     "error",
     [ValueError("request"), NotImplementedError("request"), asyncio.CancelledError()],
 )
-def test_delete_request_errors_and_cancellation_are_not_retried_rust(
+def test_delete_request_errors_and_cancellation_are_not_retried(
     delete_case, error
 ):
     """An error while sending the delete, including cancellation, is raised unchanged
@@ -705,7 +705,7 @@ def test_delete_request_errors_and_cancellation_are_not_retried_rust(
 @pytest.mark.parametrize(
     "link", ["", "dbs/db1", "dbs/db1/colls/", "dbs/db1/colls/c1/docs/i1"]
 )
-def test_delete_builder_rejects_malformed_targets_rust(link):
+def test_delete_builder_rejects_malformed_targets(link):
     """A link that does not name a container is refused rather than guessed at.
 
     Four cases are covered: an empty link, a database link, a container link with an
@@ -716,7 +716,7 @@ def test_delete_builder_rejects_malformed_targets_rust(link):
         build_delete_container_prepared(link, {})
 
 
-def test_delete_builder_does_not_mutate_options_or_forward_session_token_rust():
+def test_delete_builder_does_not_mutate_options_or_forward_session_token():
     """Building the request cleans up the link, leaves out the session token, and does
     not change the caller's options.
 
@@ -734,7 +734,7 @@ def test_delete_builder_does_not_mutate_options_or_forward_session_token_rust():
     assert options["sessionToken"] == "unused"
 
 
-def test_delete_parser_returns_none_and_does_not_expose_empty_properties_rust():
+def test_delete_parser_returns_none_and_does_not_expose_empty_properties():
     """A delete reply becomes ``None``, never an empty dictionary.
 
     A 204 reply has no body. Returning an empty dictionary would make a deleted

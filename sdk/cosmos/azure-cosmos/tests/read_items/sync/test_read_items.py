@@ -70,14 +70,14 @@ class TestReadItems(unittest.TestCase):
             container.create_item({'id': doc_id, 'data': i})
         return items_to_read, item_ids
 
-    def test_read_items_single_item_rust(self):
+    def test_read_items_single_item(self):
         """One (id, pk) pair in the batch -> read_items returns exactly that one item."""
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 1)
         read_items = self.container.read_items(items=items_to_read)
         self.assertEqual(len(read_items), 1)
         self.assertEqual(read_items[0]['id'], item_ids[0])
 
-    def test_read_items_with_missing_items_rust(self):
+    def test_read_items_with_missing_items(self):
         """A batch mixing real and non-existent ids -> only the real items come back; missing ids are omitted, not errors."""
         items_to_read, _ = self._create_records_for_read_items(self.container, 3, "existing_item")
         items_to_read.append(("non_existent_item1" + str(uuid.uuid4()), "non_existent_pk1"))
@@ -88,7 +88,7 @@ class TestReadItems(unittest.TestCase):
         expected_ids = {item_tuple[0] for item_tuple in items_to_read if "existing" in item_tuple[0]}
         self.assertSetEqual(returned_ids, expected_ids)
 
-    def test_read_items_different_partition_key_rust(self):
+    def test_read_items_different_partition_key(self):
         """Partition key on its own path (/pk, not /id) -> read_items still finds every requested item."""
         container_id = 'read_items_pk_container_' + str(uuid.uuid4())
         self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
@@ -109,7 +109,7 @@ class TestReadItems(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)
 
-    def test_read_items_fails_with_incomplete_hierarchical_pk_rust(self):
+    def test_read_items_fails_with_incomplete_hierarchical_pk(self):
         """A hierarchical partition key with too few components makes read_items raise ValueError."""
         container_id = 'read_items_hpk_incomplete_container_' + str(uuid.uuid4())
         self.key_database.create_container(
@@ -133,7 +133,7 @@ class TestReadItems(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)
 
-    def test_read_items_hierarchical_partition_key_rust(self):
+    def test_read_items_hierarchical_partition_key(self):
         """Two-level (tenantId, userId) partition key -> read_items returns every requested item."""
         container_id = 'read_hpk_container_' + str(uuid.uuid4())
         self.key_database.create_container(
@@ -158,7 +158,7 @@ class TestReadItems(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)
 
-    def test_read_items_with_no_results_preserve_headers_rust(self):
+    def test_read_items_with_no_results_preserve_headers(self):
         """All ids non-existent -> an empty result, but the aggregated x-ms-request-charge header is still present and non-zero."""
         items_to_read = [
             ("non_existent_item_1_" + str(uuid.uuid4()), "non_existent_pk_1"),
@@ -170,7 +170,7 @@ class TestReadItems(unittest.TestCase):
         self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
-    def test_headers_being_returned_on_success_rust(self):
+    def test_headers_being_returned_on_success(self):
         """Success exposes only the total request charge."""
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 5)
         read_items = self.container.read_items(items=items_to_read)
@@ -180,7 +180,7 @@ class TestReadItems(unittest.TestCase):
         self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
-    def test_read_items_order_using_zip_comparison_rust(self):
+    def test_read_items_order_using_zip_comparison(self):
         """The returned items come back in the same order as the input (id, pk) list."""
         container_id = 'read_order_zip_container_' + str(uuid.uuid4())
         self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
@@ -201,7 +201,7 @@ class TestReadItems(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)
 
-    def test_read_items_large_count_rust(self):
+    def test_read_items_large_count(self):
         """Tests read_items with a large number of items."""
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 3100)
 
@@ -211,7 +211,7 @@ class TestReadItems(unittest.TestCase):
         read_ids = {item['id'] for item in read_items}
         self.assertSetEqual(read_ids, set(item_ids))
 
-    def test_read_items_preserves_input_order_rust(self):
+    def test_read_items_preserves_input_order(self):
         """Tests that read_items preserves the original order of input items."""
         container_id = 'read_order_container_' + str(uuid.uuid4())
         self.key_database.create_container(
@@ -274,7 +274,7 @@ class TestReadItems(unittest.TestCase):
             # Clean up
             self.key_database.delete_container(container_id)  # control-plane
 
-    def test_read_after_container_recreation_rust(self):
+    def test_read_after_container_recreation(self):
         """Tests read_items after a container is deleted and recreated with a different configuration."""
         container_id = self._container_id
         initial_items_to_read, initial_item_ids = self._create_records_for_read_items(self.container, 3, "initial")

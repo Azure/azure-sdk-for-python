@@ -56,7 +56,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         if self.client_activity_id:
             await self.client_activity_id.close()
 
-    async def test_activity_id_logging_policy_async_rust(self):
+    async def test_activity_id_logging_policy_async(self):
         # Create a mock handler and logger for the new client
         self.logger.addHandler(self.mock_handler_activity_id)
 

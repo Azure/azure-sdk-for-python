@@ -45,7 +45,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self._databases = AsyncExitStack()
         self.addAsyncCleanup(self._databases.aclose)
 
-    async def test_database_level_offer_throughput_async_rust(self):
+    async def test_database_level_offer_throughput_async(self):
         """Throughput on a database can be raised after creation and reports the new value.
 
         Created at 1000 request units, then moved to 2000 through

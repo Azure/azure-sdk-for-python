@@ -30,7 +30,7 @@ def database_id():
             yield database.id
 
 
-def test_replace_database_throughput_hook_cannot_change_result_rust(database_id):
+def test_replace_database_throughput_hook_cannot_change_result(database_id):
     """The hook runs once; editing its headers or offer body changes neither the returned nor stored 2000 RU/s."""
     calls = []
 
@@ -50,7 +50,7 @@ def test_replace_database_throughput_hook_cannot_change_result_rust(database_id)
         assert database.get_throughput().offer_throughput == 2000
 
 
-def test_replace_database_throughput_persists_new_value_rust(database_id):
+def test_replace_database_throughput_persists_new_value(database_id):
     """After replacing shared throughput, a later get_throughput returns the new 3000 RU/s."""
     with _rust_client() as client:
         database = client.get_database_client(database_id)

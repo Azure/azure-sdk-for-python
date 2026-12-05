@@ -161,7 +161,7 @@ class TestPartitionKey:
     @pytest.mark.parametrize("pk_field,pk_value", [
         (None, partition_key.NonePartitionKeyValue), ("pk", None), ("pk", partition_key.NullPartitionKeyValue),
     ])
-    def test_partition_key_delete_rust(self, setup, version, pk_field, pk_value):
+    def test_partition_key_delete(self, setup, version, pk_field, pk_value):
         name = "partition_key_tail_" + uuid.uuid4().hex
         setup["key_db"].create_container(name, partition_key=PartitionKey(path="/pk", version=version))
         try:
@@ -172,7 +172,7 @@ class TestPartitionKey:
             setup["key_db"].delete_container(name)
 
     @pytest.mark.parametrize("version", VERSIONS)
-    def test_multi_partition_collection_read_document_with_no_pk_rust(self, setup, version) -> None:
+    def test_multi_partition_collection_read_document_with_no_pk(self, setup, version) -> None:
         pk_val: PkField = partition_key.NonePartitionKeyValue  # type: ignore[assignment]
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
@@ -188,7 +188,7 @@ class TestPartitionKey:
             setup["key_db"].delete_container(container_id)
 
     @pytest.mark.parametrize("version", VERSIONS)
-    def test_with_null_pk_rust(self, setup, version) -> None:
+    def test_with_null_pk(self, setup, version) -> None:
         pk_field = 'pk'
         pk_vals = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.

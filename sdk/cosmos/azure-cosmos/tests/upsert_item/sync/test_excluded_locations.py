@@ -95,7 +95,7 @@ def orders_database():
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
     @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
-    def test_upsert_item_result_with_excluded_locations_rust(self, orders_database, test_data):
+    def test_upsert_item_result_with_excluded_locations(self, orders_database, test_data):
         self._upsert(orders_database, test_data)
 
     def _upsert(self, database_id, test_data):
@@ -115,7 +115,7 @@ class TestExcludedLocations:
             assert all(stored[key] == value for key, value in item.items())
 
     @pytest.mark.parametrize("test_data", write_item_test_data())
-    def test_delete_item_result_with_excluded_locations_rust(self, orders_database, test_data):
+    def test_delete_item_result_with_excluded_locations(self, orders_database, test_data):
         self._delete(orders_database, test_data)
 
     def _delete(self, database_id, test_data):

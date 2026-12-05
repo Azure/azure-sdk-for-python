@@ -25,7 +25,7 @@ def _offer():
     return {"Offers": [{"content": {"offerThroughput": 4000}, "_self": "offers/offer/"}]}
 
 
-def test_async_hook_rejected_before_database_or_offer_read_rust(case):
+def test_async_hook_rejected_before_database_or_offer_read(case):
     async def hook(headers, offers):
         pass
 
@@ -45,7 +45,7 @@ def test_async_hook_rejected_before_database_or_offer_read_rust(case):
     {"request_options": {"sessionToken": "0:-1#1"}},
     {"request_options": {}, "feed_options": {"session_token": None}},
 ])
-def test_session_token_rejected_before_throughput_requests_rust(case, resource, method, args, options):
+def test_session_token_rejected_before_throughput_requests(case, resource, method, args, options):
     database = case.client.get_database_client("sales")
     owner = database if resource == "database" else database.get_container_client("orders")
     with pytest.raises(TypeError, match="session_token"):
@@ -67,7 +67,7 @@ def test_session_token_rejected_before_throughput_requests_rust(case, resource, 
     ("read_consistency_strategy", {"request_options": {"read_consistency_strategy": "Session"}}),
     ("read_consistency_strategy", {"request_options": {}, "feed_options": {"read_consistency_strategy": None}}),
 ])
-def test_unsupported_read_options_rejected_before_metadata_or_offer_lookup_rust(case, resource, name, options):
+def test_unsupported_read_options_rejected_before_metadata_or_offer_lookup(case, resource, name, options):
     database = case.client.get_database_client("sales")
     owner = database if resource == "database" else database.get_container_client("orders")
     metadata = case.add_fake_request("read_" + resource)
@@ -79,7 +79,7 @@ def test_unsupported_read_options_rejected_before_metadata_or_offer_lookup_rust(
 
 
 @pytest.mark.parametrize("resource", ["database", "container"])
-def test_get_throughput_signature_has_no_read_strategy_rust(case, resource):
+def test_get_throughput_signature_has_no_read_strategy(case, resource):
     database = case.client.get_database_client("sales")
     owner = database if resource == "database" else database.get_container_client("orders")
     assert "read_consistency_strategy" not in inspect.signature(owner.get_throughput).parameters
@@ -96,7 +96,7 @@ def test_get_throughput_signature_has_no_read_strategy_rust(case, resource):
     ],
 )
 @pytest.mark.parametrize("warm", [False, True])
-def test_read_shares_budget_and_next_call_resets_rust(case, clock, options, budget, warm):
+def test_read_shares_budget_and_next_call_resets(case, clock, options, budget, warm):
     calls = []
 
     def metadata(*args, **kwargs):
@@ -126,7 +126,7 @@ def test_read_shares_budget_and_next_call_resets_rust(case, clock, options, budg
 
 
 @pytest.mark.parametrize("phase", ["metadata", "offers"])
-def test_expired_read_skips_callback_and_does_not_replay_rust(case, clock, phase):
+def test_expired_read_skips_callback_and_does_not_replay(case, clock, phase):
     hook = MagicMock()
 
     def metadata(*args, **kwargs):
@@ -147,7 +147,7 @@ def test_expired_read_skips_callback_and_does_not_replay_rust(case, clock, phase
 
 
 @pytest.mark.parametrize("phase", ["metadata", "offers"])
-def test_read_service_failure_keeps_error_and_skips_callback_rust(case, phase):
+def test_read_service_failure_keeps_error_and_skips_callback(case, phase):
     hook = MagicMock()
     case.add_fake_request(
         "read_database",
@@ -162,7 +162,7 @@ def test_read_service_failure_keeps_error_and_skips_callback_rust(case, phase):
     hook.assert_not_called()
 
 
-def test_read_callback_timeout_is_not_reclassified_rust(case):
+def test_read_callback_timeout_is_not_reclassified(case):
     failure = TimeoutError("customer callback")
     hook = MagicMock(side_effect=failure)
     case.add_fake_request("get_throughput", result=_response(_offer()))
@@ -176,7 +176,7 @@ def test_read_callback_timeout_is_not_reclassified_rust(case):
 
 @pytest.mark.parametrize("phase", ["metadata", "offers"])
 @pytest.mark.parametrize("case", [True], indirect=True, ids=["async"])
-def test_async_cancellation_stops_current_phase_and_skips_callback_rust(case, phase):
+def test_async_cancellation_stops_current_phase_and_skips_callback(case, phase):
     async def run():
         entered = asyncio.Event()
         cancelled = asyncio.Event()
@@ -213,7 +213,7 @@ def test_async_cancellation_stops_current_phase_and_skips_callback_rust(case, ph
 
 @pytest.mark.parametrize("phase", ["metadata", "offers"])
 @pytest.mark.parametrize("case", [True], indirect=True, ids=["async"])
-def test_async_deadline_cancels_pending_phase_and_awaits_cleanup_rust(case, phase):
+def test_async_deadline_cancels_pending_phase_and_awaits_cleanup(case, phase):
     async def run():
         cancelled = asyncio.Event()
         hook = MagicMock()

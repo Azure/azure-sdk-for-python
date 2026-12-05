@@ -62,7 +62,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         print(f"\nDeleted owned hybrid query database: {cls.database_id}")
 
     def setUp(self):
-        if self._testMethodName == "test_hybrid_search_env_variables_rust":
+        if self._testMethodName == "test_hybrid_search_env_variables":
             name = "AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"
             previous = os.environ.get(name)
             if previous is None:
@@ -70,7 +70,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             else:
                 self.addCleanup(os.environ.__setitem__, name, previous)
 
-    def test_wrong_hybrid_search_queries_rust(self):
+    def test_wrong_hybrid_search_queries(self):
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
             results = self.test_container.query_items(query, enable_cross_partition_query=True)
@@ -105,7 +105,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             assert ("One of the input values is invalid" in e.message or
                     "Specifying a sort order (ASC or DESC) in the ORDER BY RANK clause is not allowed." in e.message)
 
-    def test_hybrid_search_env_variables_rust(self):
+    def test_hybrid_search_env_variables(self):
         os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "0"
         try:
             query = "SELECT TOP 1 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
@@ -119,7 +119,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         finally:
             os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
 
-    def test_hybrid_search_default_limit_rust(self):
+    def test_hybrid_search_default_limit(self):
         # Default/overridden hybrid limits and real results; legacy env test only sets max to zero.
         item_vector = self.test_container.read_item("50", "1")["vector"]
         missing_limit = (
@@ -177,7 +177,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 hybrid_search_data.get_hybrid_search_items()["items"]
             )
 
-    def test_hybrid_search_queries_rust(self):
+    def test_hybrid_search_queries(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -273,7 +273,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(result_indices) == 10
         assert result_indices <= expected_unfiltered_indices
 
-    def test_hybrid_search_query_pagination_rust(self):
+    def test_hybrid_search_query_pagination(self):
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States')) " \
                 "OFFSET 0 LIMIT 13"
@@ -291,7 +291,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         reason="driver-gap: Rust combines the cross-partition hybrid statistics and component responses into one "
         "ranked page, so response_hook fires once instead of 6 times."
     )
-    def test_hybrid_search_cross_partition_query_response_hook_rust(self):
+    def test_hybrid_search_cross_partition_query_response_hook(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
         response_hook = test_config.ResponseHookCaller()
         query = "SELECT c.index, c.title FROM c " \
@@ -302,7 +302,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(result_list) == 10
         assert response_hook.count == 6 # one global stat query per partition, two queries per partition for each component query
 
-    def test_hybrid_search_partitioned_query_response_hook_rust(self):
+    def test_hybrid_search_partitioned_query_response_hook(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
         response_hook = test_config.ResponseHookCaller()
         query = "SELECT c.index, c.title FROM c " \
@@ -313,7 +313,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(result_list) == 10
         assert response_hook.count == 1
 
-    def test_hybrid_search_weighted_reciprocal_rank_fusion_rust(self):
+    def test_hybrid_search_weighted_reciprocal_rank_fusion(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         # Test case 1
         query = """
@@ -388,7 +388,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(result_list_with_equal_weights) == 10
         assert result_list_with_equal_weights == result_list_without_weights
 
-    def test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion_rust(self):
+    def test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion(self):
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
             results = self.test_container.query_items(query, enable_cross_partition_query=True)
@@ -397,7 +397,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
 
-    def test_weighted_vs_non_weighted_reciprocal_rank_fusion_rust(self):
+    def test_weighted_vs_non_weighted_reciprocal_rank_fusion(self):
         # Non-weighted RRF query
         query_non_weighted = """
             SELECT TOP 10 c.index, c.title FROM c
@@ -428,7 +428,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert result_list_non_weighted == result_list_weighted_equal, "Non-weighted and equally weighted RRF results should match."
         assert result_list_non_weighted != result_list_weighted_different, "Non-weighted and differently weighted RRF results should not match."
 
-    def test_weighted_reciprocal_rank_fusion_with_missing_or_extra_weights_rust(self):
+    def test_weighted_reciprocal_rank_fusion_with_missing_or_extra_weights(self):
         try:
             # Weighted RRF query with one weight missing
             query_missing_weight = """
@@ -452,7 +452,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
 
-    def test_weighted_reciprocal_rank_fusion_with_response_hook_rust(self):
+    def test_weighted_reciprocal_rank_fusion_with_response_hook(self):
         response_hook = test_config.ResponseHookCaller()
         query_weighted_rrf = """
             SELECT TOP 10 c.index, c.title FROM c
@@ -464,7 +464,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(result_list) == 10
         assert response_hook.count > 0  # Ensure the response hook was called
 
-    def test_hybrid_search_query_with_params_equivalence_rust(self):
+    def test_hybrid_search_query_with_params_equivalence(self):
         # Literal hybrid query
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
@@ -492,7 +492,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(literal_indices) == len(param_indices) == 3
         assert set(literal_indices) == set(param_indices) == {2, 85, 57}
 
-    def test_weighted_rrf_hybrid_search_with_params_and_response_hook_rust(self):
+    def test_weighted_rrf_hybrid_search_with_params_and_response_hook(self):
         # Literal weighted RRF hybrid query
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
@@ -524,7 +524,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert set(literal_indices) == set(param_indices)
         assert response_hook.count > 0
 
-    def test_hybrid_and_non_hybrid_param_queries_equivalence_rust(self):
+    def test_hybrid_and_non_hybrid_param_queries_equivalence(self):
         # Hybrid query with vector distance (literal vs param) and compare equality
         item = self.test_container.read_item('50', '1')
         item_vector = item['vector']
@@ -570,7 +570,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(literal_simple_indices) == len(param_simple_indices) == 5
         assert literal_simple_indices == param_simple_indices
 
-    def test_hybrid_search_with_full_text_score_scope_global_rust(self):
+    def test_hybrid_search_with_full_text_score_scope_global(self):
         """Test that full_text_score_scope='Global' returns the same results as the default (no scope set)."""
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -587,7 +587,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(result_list_default) == len(result_list_global) == 3
         assert set(result_list_default) == set(result_list_global) == {2, 85, 57}
 
-    def test_hybrid_search_with_full_text_score_scope_local_rust(self):
+    def test_hybrid_search_with_full_text_score_scope_local(self):
         """Test that full_text_score_scope='Local' returns valid results for a cross-partition query."""
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -599,7 +599,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         for res in result_list_local:
             assert res in [2, 85, 57]
 
-    def test_hybrid_search_with_full_text_score_scope_local_partition_key_rust(self):
+    def test_hybrid_search_with_full_text_score_scope_local_partition_key(self):
         """Test that full_text_score_scope='Local' works with a specific partition key."""
         query = "SELECT TOP 10 c.index, c.title, c.pk FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -614,7 +614,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             assert res['pk'] == '2'
             assert res['index'] == 2
 
-    def test_hybrid_search_with_invalid_full_text_score_scope_rust(self):
+    def test_hybrid_search_with_invalid_full_text_score_scope(self):
         """Test that an invalid full_text_score_scope value raises ValueError."""
         query = "SELECT TOP 10 c.index FROM c WHERE FullTextContains(c.title, 'John') " \
                 "ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -622,7 +622,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             list(self.test_container.query_items(query, enable_cross_partition_query=True,
                                                  full_text_score_scope="invalid"))
 
-    def test_hybrid_search_rrf_with_full_text_score_scope_local_rust(self):
+    def test_hybrid_search_rrf_with_full_text_score_scope_local(self):
         """Test RRF hybrid search with Local scope returns valid results."""
         query = "SELECT TOP 10 c.index, c.title, c.text FROM c WHERE " \
                 "FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR " \
@@ -636,7 +636,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         for res in result_list_local:
             assert res['index'] in [61, 51, 49, 54, 75, 24, 77, 76, 80, 25, 22, 2, 66, 57, 85]
 
-    def test_hybrid_search_local_vs_global_scope_both_return_results_rust(self):
+    def test_hybrid_search_local_vs_global_scope_both_return_results(self):
         """Verify both Local and Global scopes return valid, non-empty results for the same query."""
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -649,7 +649,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             for res in result_list:
                 assert res['index'] in [2, 85, 57]
 
-    def test_weighted_rrf_with_full_text_score_scope_local_rust(self):
+    def test_weighted_rrf_with_full_text_score_scope_local(self):
         """Test weighted RRF with Local scope returns valid results."""
         query = """
             SELECT TOP 15 c.index AS Index, c.title AS Title, c.text AS Text
@@ -668,7 +668,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             for result in result_list:
                 assert result in [61, 51, 49, 54, 75, 24, 77, 76, 80, 25, 22, 2, 66, 57, 85]
 
-    def test_hybrid_search_parameterized_with_full_text_score_scope_rust(self):
+    def test_hybrid_search_parameterized_with_full_text_score_scope(self):
         """Test parameterized hybrid search with full_text_score_scope."""
         param_query = (
             "SELECT TOP 10 c.index, c.title FROM c "

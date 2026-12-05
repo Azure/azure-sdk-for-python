@@ -62,7 +62,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         finally:
             self.client.close()
 
-    def test_replace_throughput_offer_with_int_rust(self):
+    def test_replace_throughput_offer_with_int(self):
         """Throughput can be changed by passing a plain number.
 
         The container starts at 400 request units and is moved to 2500 by
@@ -79,7 +79,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         retrieve_throughput = collection.get_throughput()
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
 
-    def test_replace_throughput_offer_with_object_rust(self):
+    def test_replace_throughput_offer_with_object(self):
         """Throughput can be changed by passing a ``ThroughputProperties`` object.
 
         The same move from 400 to 2500 request units, expressed as an object
@@ -97,7 +97,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         retrieve_throughput = collection.get_throughput()
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
 
-    def test_negative_replace_throughput_with_all_configs_set_rust(self):
+    def test_negative_replace_throughput_with_all_configs_set(self):
         """Mixing fixed and autoscale settings is refused before anything is sent.
 
         A ``ThroughputProperties`` carrying both a fixed throughput and

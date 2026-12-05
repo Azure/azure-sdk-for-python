@@ -38,7 +38,7 @@ class TestHeaders(unittest.TestCase):
         )
         cls.container = cls.client.get_database_client(cls._db_id).get_container_client(cls._container_id)
 
-    def test_container_patch_item_throughput_bucket_rust(self):
+    def test_container_patch_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
         pkValue = "patch_item_pk"
         # Create item to patch

@@ -60,7 +60,7 @@ def existing_container_id(database_id):
     return name
 
 
-def test_existing_container_keeps_original_settings_rust(database_id, existing_container_id):
+def test_existing_container_keeps_original_settings(database_id, existing_container_id):
     """Asking for different settings on an existing container returns its original partition key and policy."""
     with _create_client() as client:
         database = client.get_database_client(database_id)

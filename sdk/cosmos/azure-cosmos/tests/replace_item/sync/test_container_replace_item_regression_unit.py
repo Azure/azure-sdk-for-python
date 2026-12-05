@@ -46,7 +46,7 @@ class _CapturingSender(CosmosAdapter):
 class TestContainerReplaceItemTarget(unittest.TestCase):
     """The replace targets the ``item`` argument, not the id in the body."""
 
-    def test_backend_path_uses_item_id_from_item_not_body_rust(self):
+    def test_backend_path_uses_item_id_from_item_not_body(self):
         """A replacement targets the supplied string ID or dictionary's _self link, not the body's ID."""
         cc = MagicMock()
         backend = _CapturingSender()

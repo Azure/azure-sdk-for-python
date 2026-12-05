@@ -67,7 +67,7 @@ class TestCommonOptionsTableContent(unittest.TestCase):
         "max_integrated_cache_staleness_in_ms": "maxIntegratedCacheStaleness",
     }
 
-    def test_table_has_exactly_the_documented_supported_entries_rust(self):
+    def test_table_has_exactly_the_documented_supported_entries(self):
         """The table has exactly the expected entries, apart from the two trigger
         options.
         """
@@ -78,7 +78,7 @@ class TestCommonOptionsTableContent(unittest.TestCase):
         }
         self.assertEqual(supported, self.EXPECTED_ENTRIES)
 
-    def test_compatibility_alias_in_base_module_is_the_same_object_rust(self):
+    def test_compatibility_alias_in_base_module_is_the_same_object(self):
         """`_base._COMMON_OPTIONS` is the same dictionary object, not a separate copy."""
         self.assertIs(_base._COMMON_OPTIONS, COMMON_OPTIONS)
 
@@ -92,19 +92,19 @@ class TestComposeOptionsFromKwargs(unittest.TestCase):
     dictionary each time.
     """
 
-    def test_empty_kwargs_returns_empty_options_rust(self):
+    def test_empty_kwargs_returns_empty_options(self):
         """Empty input gives empty options, and the input is not changed."""
         kwargs = {}
         self.assertEqual(compose_options_from_kwargs(kwargs), {})
         self.assertEqual(kwargs, {})
 
-    def test_known_kwarg_is_translated_to_internal_key_rust(self):
+    def test_known_kwarg_is_translated_to_internal_key(self):
         """A known keyword appears in the result under its option name."""
         kwargs = {"priority": "High"}
         options = compose_options_from_kwargs(kwargs)
         self.assertEqual(options, {"priorityLevel": "High"})
 
-    def test_known_kwarg_is_popped_out_of_kwargs_rust(self):
+    def test_known_kwarg_is_popped_out_of_kwargs(self):
         """A known keyword is removed from the input.
 
         The remaining keywords are passed on to azure-core. If the known keyword
@@ -117,14 +117,14 @@ class TestComposeOptionsFromKwargs(unittest.TestCase):
         # Unknown keywords are left alone.
         self.assertEqual(kwargs, {"extra": 1})
 
-    def test_unknown_kwarg_is_left_in_kwargs_and_not_in_options_rust(self):
+    def test_unknown_kwarg_is_left_in_kwargs_and_not_in_options(self):
         """An unknown keyword stays in the input and does not appear in the options."""
         kwargs = {"some_brand_new_kwarg": "x"}
         options = compose_options_from_kwargs(kwargs)
         self.assertEqual(options, {})
         self.assertEqual(kwargs, {"some_brand_new_kwarg": "x"})
 
-    def test_multiple_known_kwargs_all_translated_rust(self):
+    def test_multiple_known_kwargs_all_translated(self):
         """With several known keywords, as in a typical `create_item` call, all are
         mapped and removed from the input.
         """
@@ -146,7 +146,7 @@ class TestComposeOptionsFromKwargs(unittest.TestCase):
         )
         self.assertEqual(kwargs, {})
 
-    def test_request_options_seed_is_consumed_and_overridden_rust(self):
+    def test_request_options_seed_is_consumed_and_overridden(self):
         """A `request_options` dictionary is used as the starting point, and a matching
         keyword overrides its entry.
 
@@ -165,7 +165,7 @@ class TestComposeOptionsFromKwargs(unittest.TestCase):
         # The request_options key itself is consumed too.
         self.assertNotIn("request_options", kwargs)
 
-    def test_request_options_seed_with_no_kwarg_overrides_rust(self):
+    def test_request_options_seed_with_no_kwarg_overrides(self):
         """Without any matching keyword, the `request_options` dictionary is returned
         unchanged.
         """
@@ -173,7 +173,7 @@ class TestComposeOptionsFromKwargs(unittest.TestCase):
         options = compose_options_from_kwargs(kwargs)
         self.assertEqual(options, {"customKey": "customValue"})
 
-    def test_returns_a_fresh_dict_each_call_rust(self):
+    def test_returns_a_fresh_dict_each_call(self):
         """Each call returns a new dictionary, so calls do not share state."""
         first = compose_options_from_kwargs({"priority": "High"})
         second = compose_options_from_kwargs({"priority": "Low"})
@@ -214,7 +214,7 @@ class TestMatchesOldBuildOptions(unittest.TestCase):
                 options[opt_key] = kwargs.pop(kwarg)
         return options
 
-    def test_kwarg_mapping_matches_old_build_options_rust(self):
+    def test_kwarg_mapping_matches_old_build_options(self):
         """For each input, both give the same options and remove the same keywords from
         the input.
         """

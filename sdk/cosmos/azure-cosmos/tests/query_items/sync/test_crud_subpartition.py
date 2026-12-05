@@ -43,7 +43,7 @@ class TestSubpartitionCrud(unittest.TestCase):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
-    def test_delete_all_items_by_partition_key_subpartition_rust(self):
+    def test_delete_all_items_by_partition_key_subpartition(self):
         container = self._create_container_for_test(
             "hierarchical-" + uuid.uuid4().hex,
             PartitionKey(path=["/tenant", "/region", "/customer"], kind="MultiHash"),
@@ -58,7 +58,7 @@ class TestSubpartitionCrud(unittest.TestCase):
             container.delete_all_items_by_partition_key(["T", "R", "one"])
         assert_remaining_items(container.read_all_items, [survivor])
 
-    def test_partitioned_collection_document_crud_and_query_subpartition_rust(self):
+    def test_partitioned_collection_document_crud_and_query_subpartition(self):
         created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_partition_document_crud_and_query_MH ' + str(uuid.uuid4())
@@ -193,7 +193,7 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         self._delete_container_for_test(collection_id)
 
-    def test_partitioned_collection_prefix_partition_query_subpartition_rust(self):
+    def test_partitioned_collection_prefix_partition_query_subpartition(self):
         created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_partition_key_prefix_query_MH ' + str(uuid.uuid4())
@@ -341,7 +341,7 @@ class TestSubpartitionCrud(unittest.TestCase):
         )
         self.assertEqual(len(document_list), len(document_definitions))
 
-    def test_partitioned_collection_full_partition_key_pagination_resume_subpartition_rust(self):
+    def test_partitioned_collection_full_partition_key_pagination_resume_subpartition(self):
         created_db = self.databaseForTest
         collection_id = 'test_partitioned_collection_full_partition_key_resume_MH ' + str(uuid.uuid4())
         created_collection = created_db.create_container(
@@ -392,7 +392,7 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         created_db.delete_container(created_collection.id)
 
-    def test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition_rust(self):
+    def test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition(self):
         created_db = self.databaseForTest
         collection_id = 'test_partitioned_collection_prefix_partition_key_resume_MH ' + str(uuid.uuid4())
         created_collection = created_db.create_container(
@@ -450,7 +450,7 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         created_db.delete_container(created_collection.id)
 
-    def test_partitioned_collection_query_with_tuples_subpartition_rust(self):
+    def test_partitioned_collection_query_with_tuples_subpartition(self):
         created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_query_with_tuples_MH ' + str(uuid.uuid4())

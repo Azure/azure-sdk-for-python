@@ -17,7 +17,7 @@ class TestBackwardsCompatibilityAsync(AsyncReplacementCase):
     def _create_key_client(self):
         return CosmosClient(self.host, self.key)
 
-    async def test_session_token_compatibility_async_rust(self):
+    async def test_session_token_compatibility_async(self):
         # Contract change: an ignored session_token is now rejected, including None.
         database = self.client.get_database_client(self.database_id)
         with patch.object(self.client._adapter, "execute") as execute:
@@ -26,7 +26,7 @@ class TestBackwardsCompatibilityAsync(AsyncReplacementCase):
                     await database.replace_container("orders", PartitionKey(path="/pk"), session_token=token)
             execute.assert_not_called()
 
-    async def test_if_modified_is_rejected_before_sending_async_rust(self):
+    async def test_if_modified_is_rejected_before_sending_async(self):
         # replace_container supports only If-Match, so IfModified raises TypeError and the container is unchanged.
         # A fresh client for the database, because the shared one also checks that every call reaches the service.
         database = self.client.get_database_client(self.database_id)

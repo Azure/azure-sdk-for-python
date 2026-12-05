@@ -110,7 +110,7 @@ def _drain(case, pager):
     return _run(case, lambda: list(pager), collect)
 
 
-def test_lazy_pages_and_continuation_resume_rust(listing_case):
+def test_lazy_pages_and_continuation_resume(listing_case):
     """No request is sent until the caller iterates, each page is one request, and a
     continuation token resumes on a new pager.
 
@@ -164,7 +164,7 @@ def test_lazy_pages_and_continuation_resume_rust(listing_case):
 
 
 @pytest.mark.parametrize("empty_first", [False, True])
-def test_falsey_hook_receives_each_page_as_an_isolated_snapshot_rust(listing_case, empty_first):
+def test_falsey_hook_receives_each_page_as_an_isolated_snapshot(listing_case, empty_first):
     """The response hook runs once per page with that page's own headers, and its
     changes do not reach the client.
 
@@ -205,7 +205,7 @@ def test_falsey_hook_receives_each_page_as_an_isolated_snapshot_rust(listing_cas
     assert "x-hook-mutation" not in case.connection.last_response_headers
 
 
-def test_empty_database_still_reports_its_successful_page_rust(listing_case):
+def test_empty_database_still_reports_its_successful_page(listing_case):
     """A database with no containers returns nothing, but the hook still runs once for
     the successful page.
 
@@ -221,7 +221,7 @@ def test_empty_database_still_reports_its_successful_page_rust(listing_case):
     assert hook.call_args.args[1] is pager
 
 
-def test_hook_keeps_each_listings_iterator_and_can_retain_it_rust(listing_case):
+def test_hook_keeps_each_listings_iterator_and_can_retain_it(listing_case):
     """A hook shared by two listings receives each listing's own iterator, and that
     iterator still works after the hook returns.
     """
@@ -247,7 +247,7 @@ def test_hook_keeps_each_listings_iterator_and_can_retain_it_rust(listing_case):
 
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy", "no_response"])
 @pytest.mark.parametrize("value", [None, False, True])
-def test_obsolete_options_fail_before_paging_rust(listing_case, option, value):
+def test_obsolete_options_fail_before_paging(listing_case, option, value):
     """Retired options are rejected when the pager is built, not on the first fetch.
 
     Each raises TypeError naming the option, whatever its value, and nothing is sent.
@@ -259,7 +259,7 @@ def test_obsolete_options_fail_before_paging_rust(listing_case, option, value):
 
 
 @pytest.mark.parametrize("args", [(1,), (1, False)])
-def test_options_are_keyword_only_rust(listing_case, args):
+def test_options_are_keyword_only(listing_case, args):
     """Listing takes no positional arguments; every option must be passed by name.
 
     One and two positional values both raise TypeError, and nothing is sent.
@@ -272,7 +272,7 @@ def test_options_are_keyword_only_rust(listing_case, args):
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
-def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
+def test_supported_timeout_and_application_headers(listing_case, timeout):
     """A supported timeout and the customer's own headers reach every page request.
 
     Both page requests carry the headers, including standard ones such as
@@ -301,7 +301,7 @@ def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
 @pytest.mark.parametrize("kwargs", [
     {"connection_timeout": 10}, {"unknown_option": None},
 ])
-def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
+def test_unsupported_options_send_no_request(listing_case, kwargs):
     """Options that the Rust driver does not support raise TypeError without
     sending a request.
 
@@ -325,7 +325,7 @@ def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
     ("retry_total", 0),
     ("no_response", None),
 ])
-def test_rejected_container_feed_keywords_are_named_before_any_request_rust(
+def test_rejected_container_feed_keywords_are_named_before_any_request(
     listing_case, operation, name, value,
 ):
     """Unknown and unsupported keywords raise TypeError naming the keyword when the
@@ -345,7 +345,7 @@ def test_rejected_container_feed_keywords_are_named_before_any_request_rust(
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 @pytest.mark.parametrize("key", ["no_response", "responsePayloadOnWriteDisabled"])
-def test_no_response_inside_options_dict_rejected_rust(listing_case, operation, source, key):
+def test_no_response_inside_options_dict_rejected(listing_case, operation, source, key):
     """``no_response`` inside ``request_options`` or ``feed_options`` raises TypeError
     when the method is called, as it does for database listings, and nothing is sent.
     """
@@ -364,7 +364,7 @@ def test_no_response_inside_options_dict_rejected_rust(listing_case, operation, 
     exceptions.CosmosHttpResponseError(status_code=429),
     exceptions.CosmosHttpResponseError(status_code=500),
 ])
-def test_hook_failure_does_not_fetch_again_or_fall_back_rust(listing_case, error):
+def test_hook_failure_does_not_fetch_again_or_fall_back(listing_case, error):
     """An error raised by the customer's hook stops the walk without fetching the page
     again.
 
@@ -384,7 +384,7 @@ def test_hook_failure_does_not_fetch_again_or_fall_back_rust(listing_case, error
 
 
 @pytest.mark.parametrize("status", [403, 404, 429, 500])
-def test_error_page_does_not_invoke_success_hook_rust(listing_case, status):
+def test_error_page_does_not_invoke_success_hook(listing_case, status):
     """A failed page keeps its status code and does not run the response hook.
 
     Four status codes are covered. Each reaches the caller with its status code, and
@@ -406,7 +406,7 @@ def test_error_page_does_not_invoke_success_hook_rust(listing_case, status):
 @pytest.mark.parametrize("error", [
     PagePreflightError("unsupported page"), ValueError("send failure"), asyncio.CancelledError(),
 ])
-def test_sender_failures_are_not_retried_rust(listing_case, error):
+def test_sender_failures_are_not_retried(listing_case, error):
     """An error from the request sender, including cancellation, ends the walk after
     one request.
 
@@ -424,7 +424,7 @@ def test_sender_failures_are_not_retried_rust(listing_case, error):
     assert len(case.requests) == 1
 
 
-def test_timeout_restarts_between_public_page_fetches_rust(listing_case, monkeypatch):
+def test_timeout_restarts_between_public_page_fetches(listing_case, monkeypatch):
     """The timeout covers fetching one page, not the whole walk.
 
     The clock moves forward ten seconds before the first page and ten more before
@@ -453,7 +453,7 @@ def test_timeout_restarts_between_public_page_fetches_rust(listing_case, monkeyp
     assert len(_run(case, sync_call, async_call)) == 2
 
 
-def test_empty_service_page_does_not_reset_current_page_budget_rust(listing_case, monkeypatch):
+def test_empty_service_page_does_not_reset_current_page_budget(listing_case, monkeypatch):
     """Time spent skipping empty pages counts against the page the caller is waiting
     for.
 
@@ -476,7 +476,7 @@ def test_empty_service_page_does_not_reset_current_page_budget_rust(listing_case
     assert len(case.requests) == 1
 
 
-def test_query_container_timeout_policy_matches_listing_rust():
+def test_query_container_timeout_policy_matches_listing():
     """A container query with a normal timeout can use the Rust driver, just like a
     container listing.
 

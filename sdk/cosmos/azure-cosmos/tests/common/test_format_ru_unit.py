@@ -20,38 +20,38 @@ class TestFormatRuCharge(unittest.TestCase):
     normal float-to-text form, str(float(value)).
     """
 
-    def test_whole_ru_renders_with_decimal_zero_rust(self):
+    def test_whole_ru_renders_with_decimal_zero(self):
         """A whole number keeps its decimal point: 1.0 becomes "1.0", not "1"."""
         self.assertEqual(format_ru_charge(1.0), "1.0")
 
-    def test_two_digit_decimal_renders_as_typed_rust(self):
+    def test_two_digit_decimal_renders_as_typed(self):
         """A value with two decimals is kept as typed, with no rounding."""
         self.assertEqual(format_ru_charge(1.43), "1.43")
 
-    def test_trailing_zero_after_decimal_is_dropped_rust(self):
+    def test_trailing_zero_after_decimal_is_dropped(self):
         """1.50 becomes "1.5", the normal Python form, not a fixed number of decimals.
         """
         self.assertEqual(format_ru_charge(1.50), "1.5")
 
-    def test_zero_renders_as_zero_point_zero_rust(self):
+    def test_zero_renders_as_zero_point_zero(self):
         """0.0 becomes "0.0", not "0"."""
         self.assertEqual(format_ru_charge(0.0), "0.0")
 
-    def test_int_input_is_coerced_to_float_rust(self):
+    def test_int_input_is_coerced_to_float(self):
         """An integer is turned into a float first, so 2 becomes "2.0", not "2"."""
         self.assertEqual(format_ru_charge(2), "2.0")  # type: ignore[arg-type]
 
-    def test_large_charge_does_not_use_scientific_notation_rust(self):
+    def test_large_charge_does_not_use_scientific_notation(self):
         """Large charges are not written in scientific notation, so 123456.78 stays
         "123456.78".
         """
         self.assertEqual(format_ru_charge(123456.78), "123456.78")
 
-    def test_negative_value_passes_through_rust(self):
+    def test_negative_value_passes_through(self):
         """A negative value is formatted, not rejected."""
         self.assertEqual(format_ru_charge(-1.5), "-1.5")
 
-    def test_typical_charges_render_as_expected_rust(self):
+    def test_typical_charges_render_as_expected(self):
         """Typical charges for reads, queries and writes render as expected. Whole
         numbers such as 1.0 and 5.0 keep ".0".
         """

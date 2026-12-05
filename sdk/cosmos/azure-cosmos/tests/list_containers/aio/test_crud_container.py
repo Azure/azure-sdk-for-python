@@ -49,7 +49,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosResourceNotFoundError:
             pass
 
-    async def test_collection_listing_with_write_payload_disabled_async_rust(self):
+    async def test_collection_listing_with_write_payload_disabled_async(self):
         """Disabling write payloads must not suppress listed container properties.
 
         Retain the original before/after listing assertion with its client setting.
@@ -70,7 +70,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert len(collections) == before_create_collections_count + 1
         assert collection_id in [collection["id"] for collection in collections]
 
-    async def test_collection_listing_with_subpartitions_async_rust(self):
+    async def test_collection_listing_with_subpartitions_async(self):
         """Retain the original listing count check for a two-level partition key.
 
         Creation-hook header assertions are separate from this listing check.

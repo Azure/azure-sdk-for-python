@@ -12,7 +12,7 @@ from read_container._container_setup import AsyncContainerReadCase
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestCosmosResponsesAsync(AsyncContainerReadCase):
-    async def test_container_read_headers_async_rust(self):
+    async def test_container_read_headers_async(self):
         container = await self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                              partition_key=PartitionKey(path="/company"))
         first_response = await container.read()

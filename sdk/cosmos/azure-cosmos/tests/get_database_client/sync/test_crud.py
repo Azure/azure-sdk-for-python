@@ -15,7 +15,7 @@ class TestCRUDOperations(SyncDatabaseCase):
     def setUp(self):
         self.prepare_database(clients.create_data_client())
 
-    def test_get_resource_with_dictionary_and_object_rust(self):
+    def test_get_resource_with_dictionary_and_object(self):
         created_db = self.databaseForTest
 
         # read database with id

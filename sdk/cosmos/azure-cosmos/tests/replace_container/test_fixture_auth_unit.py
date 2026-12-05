@@ -9,7 +9,7 @@ import pytest
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-def test_replacement_fixture_keeps_aad_on_rust_rust(monkeypatch, asynchronous):
+def test_replacement_fixture_keeps_aad(monkeypatch, asynchronous):
     from config import clients
     from replace_container import _container_setup as setup
 

@@ -60,7 +60,7 @@ def existing_container_id(database_id):
     return name
 
 
-async def test_existing_container_keeps_original_settings_async_rust(database_id, existing_container_id):
+async def test_existing_container_keeps_original_settings_async(database_id, existing_container_id):
     """Asking for different settings on an existing container returns its original partition key and policy."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)

@@ -19,7 +19,7 @@ class TestBackwardsCompatibility(SyncCreationCase):
     def _create_client(self):
         return create_setup_client()
 
-    def test_etag_match_condition_is_rejected_before_sending_rust(self):
+    def test_etag_match_condition_is_rejected_before_sending(self):
         container_id = str(uuid.uuid4())
         with pytest.raises(TypeError, match=r"create_container_if_not_exists\(\) does not support If-Match conditions"):
             self.databaseForTest.create_container_if_not_exists(

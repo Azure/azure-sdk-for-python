@@ -47,7 +47,7 @@ class TestCRUDOperations(unittest.TestCase):
             self.client.close()
             self.key_client.close()
 
-    def test_query_iterable_functionality_rust(self):
+    def test_query_iterable_functionality(self):
         """Enumerating a whole container works item by item and page by page.
 
         Three items are created, then read back three ways with a page size of

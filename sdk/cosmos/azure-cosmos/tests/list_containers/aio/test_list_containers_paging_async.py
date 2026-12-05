@@ -53,7 +53,7 @@ def populated_database_id():
     yield from _owned_database("rust_list_containers_a_", CONTAINER_COUNT)
 
 
-async def test_empty_database_lists_no_containers_async_rust(empty_database_id):
+async def test_empty_database_lists_no_containers_async(empty_database_id):
     """Listing the containers of a database that has none returns an empty list instead of raising."""
     async with _rust_client() as client:
         database = client.get_database_client(empty_database_id)
@@ -64,7 +64,7 @@ async def test_empty_database_lists_no_containers_async_rust(empty_database_id):
         assert await run_on_rust_async(client, target) == []
 
 
-async def test_one_container_per_page_returns_every_container_async_rust(populated_database_id):
+async def test_one_container_per_page_returns_every_container_async(populated_database_id):
     """With ``max_item_count=1`` each page holds one container and the pages together hold all of them."""
     async with _rust_client() as client:
         database = client.get_database_client(populated_database_id)
@@ -89,7 +89,7 @@ async def test_one_container_per_page_returns_every_container_async_rust(populat
     assert sorted(item["id"] for page in pages for item in page) == EXPECTED_IDS
 
 
-async def test_resume_from_continuation_token_returns_remaining_containers_async_rust(populated_database_id):
+async def test_resume_from_continuation_token_returns_remaining_containers_async(populated_database_id):
     """Resuming from the token after the first page returns exactly the containers not yet seen."""
     async with _rust_client() as client:
         database = client.get_database_client(populated_database_id)

@@ -109,7 +109,7 @@ async def setup_and_teardown_async():
 @pytest.mark.usefixtures("setup_and_teardown_async")
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize('test_data', read_item_test_data())
-    async def test_query_items_with_partition_key_async_rust(self, test_data):
+    async def test_query_items_with_partition_key_async(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
@@ -130,7 +130,7 @@ class TestExcludedLocationsAsync:
             assert_serving_regions(attempts, expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
-    async def test_query_items_with_query_plan_async_rust(self, test_data):
+    async def test_query_items_with_query_plan_async(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 

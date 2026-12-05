@@ -31,7 +31,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
     def tearDownClass(cls):
         cls.key_client.close()
 
-    def test_database_level_offer_throughput_rust(self):
+    def test_database_level_offer_throughput(self):
         """Throughput set at the database level can be read back and then changed.
 
         Creates a database with 1000 request units, confirms ``get_throughput``
@@ -63,7 +63,7 @@ class TestDatabaseIdValidation(unittest.TestCase):
         self.key_client = CosmosClient(HOST, KEY)
         self.addCleanup(self.key_client.close)
 
-    def test_id_validation_rust(self):
+    def test_id_validation(self):
         """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
         with a ``ValueError``. An id that starts with a space is accepted.
         """

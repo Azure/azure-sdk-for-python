@@ -39,7 +39,7 @@ class TestNoneOptions(unittest.TestCase):
         self.database = self.client.get_database_client(self._db_id)
         self.container = self.database.get_container_client(self._container_id)
 
-    def test_upsert_item_none_options_rust(self):
+    def test_upsert_item_none_options(self):
         """Verify upsert_item accepts None for supported optional kwargs and returns the upserted item.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and

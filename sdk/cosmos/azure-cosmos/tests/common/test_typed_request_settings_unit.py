@@ -169,7 +169,7 @@ _VALIDATION_VALUES = (
     (cls, member.name) for cls in _SETTINGS_TYPES for member in fields(cls)
 ])
 @pytest.mark.parametrize("value", _VALIDATION_VALUES, ids=lambda value: type(value).__name__)
-def test_settings_checks_match_type_hint_reference_rust(cls, field_name, value):
+def test_settings_checks_match_type_hint_reference(cls, field_name, value):
     """Every settings field accepts and rejects the same values as the reference
     checks.
 
@@ -203,7 +203,7 @@ def test_settings_checks_match_type_hint_reference_rust(cls, field_name, value):
 
 
 @pytest.mark.parametrize("cls", _SETTINGS_TYPES)
-def test_settings_construction_does_not_inspect_annotations_or_fields_rust(monkeypatch, cls):
+def test_settings_construction_does_not_inspect_annotations_or_fields(monkeypatch, cls):
     """Building settings does not read type hints or dataclass fields at run time."""
     import dataclasses
     import typing
@@ -224,7 +224,7 @@ def test_settings_construction_does_not_inspect_annotations_or_fields_rust(monke
     ({"throughput_bucket": -1, "session_token": 3}, "session_token"),
     ({"timeout_seconds": 0, "item": None}, "item"),
 ])
-def test_field_type_errors_still_precede_range_errors_rust(kwargs, field_name):
+def test_field_type_errors_still_precede_range_errors(kwargs, field_name):
     """A wrong type is reported before an out-of-range value on another field."""
     with pytest.raises(TypeError) as caught:
         RequestSettings(**kwargs)
@@ -239,7 +239,7 @@ def test_field_type_errors_still_precede_range_errors_rust(kwargs, field_name):
     (cls, first.name, second.name)
     for cls in _SETTINGS_TYPES for first, second in combinations(fields(cls), 2)
 ])
-def test_multiple_invalid_fields_preserve_error_order_rust(cls, first, second):
+def test_multiple_invalid_fields_preserve_error_order(cls, first, second):
     """With two bad fields, the error names the same field as the reference checks."""
     kwargs = {**_required_settings_values(cls), first: object(), second: object()}
     with pytest.raises(TypeError) as expected:
@@ -263,7 +263,7 @@ def test_multiple_invalid_fields_preserve_error_order_rust(cls, first, second):
     ("Medium", ValueError, "priority must be 'High' or 'Low'."),
     (123, TypeError, "priority must be a string or None."),
 ])
-def test_invalid_priority_names_public_option_before_client_setup_rust(
+def test_invalid_priority_names_public_option_before_client_setup(
     monkeypatch, async_mode, priority, error_type, message,
 ):
     """An invalid per-call priority raises an error that names the option, before
@@ -306,7 +306,7 @@ def test_invalid_priority_names_public_option_before_client_setup_rust(
 
 @pytest.mark.parametrize("enabled", [False, True])
 @pytest.mark.parametrize("threshold", [None, True, -1, 0, 1, 2**64 - 1, 2**64])
-def test_hedging_range_and_type_checks_match_reference_rust(enabled, threshold):
+def test_hedging_range_and_type_checks_match_reference(enabled, threshold):
     """Hedging settings accept and reject the same values as the reference checks."""
     kwargs = {"enabled": enabled, "threshold_ms": threshold}
     try:
@@ -320,7 +320,7 @@ def test_hedging_range_and_type_checks_match_reference_rust(enabled, threshold):
         assert (actual.enabled, actual.threshold_ms) == (expected["enabled"], expected["threshold_ms"])
 
 
-def test_settings_are_validated_and_immutable_rust():
+def test_settings_are_validated_and_immutable():
     """Settings cannot be changed after they are built, and reject unknown names.
 
     A field left unset reads back as None, which is different from an empty tuple.
@@ -335,7 +335,7 @@ def test_settings_are_validated_and_immutable_rust():
         RequestSettings(unrecognized_option=True)
 
 
-def test_mutable_inputs_are_snapshotted_rust():
+def test_mutable_inputs_are_snapshotted():
     """A list the caller passes in is copied, so later changes to it do not affect the
     request.
     """
@@ -346,7 +346,7 @@ def test_mutable_inputs_are_snapshotted_rust():
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_incompatible_settings_layout_fails_before_client_setup_rust(monkeypatch, async_mode):
+def test_incompatible_settings_layout_fails_before_client_setup(monkeypatch, async_mode):
     """A settings mismatch with the compiled extension is reported before client setup.
 
     Client setup changes settings for the whole process, so the error must come
@@ -380,7 +380,7 @@ def test_incompatible_settings_layout_fails_before_client_setup_rust(monkeypatch
             adapter.close()
 
 
-def test_missing_settings_layout_does_not_block_imports_rust():
+def test_missing_settings_layout_does_not_block_imports():
     """An out-of-date compiled extension does not stop the package from importing.
 
     A child process loads the extension, removes the function that lists its
@@ -419,7 +419,7 @@ assert sync_adapter._REQUEST_CONTRACT_ERROR == async_adapter._REQUEST_CONTRACT_E
     {"timeout_seconds": 0}, {"excluded_locations": []}, {"excluded_locations": (1,)},
     {"session_token": 42}, {"timeout_seconds": 10**500},
 ])
-def test_invalid_values_fail_before_sending_rust(kwargs):
+def test_invalid_values_fail_before_sending(kwargs):
     """Each bad value raises an error in Python, before anything is sent.
 
     Cases include a word that is not allowed, True where a number is expected, a
@@ -431,7 +431,7 @@ def test_invalid_values_fail_before_sending_rust(kwargs):
 
 
 @pytest.mark.parametrize("strict", ["0", "1"])
-def test_unknown_options_are_never_silently_dropped_rust(monkeypatch, strict):
+def test_unknown_options_are_never_silently_dropped(monkeypatch, strict):
     """An unknown option always raises an error that names it.
 
     The test sets COSMOS_WIRE_STRICT to 0 and 1 to show the result does not depend
@@ -446,7 +446,7 @@ def test_unknown_options_are_never_silently_dropped_rust(monkeypatch, strict):
     (None, None), (False, HedgingSettings(False)), (True, HedgingSettings(True, 500)),
     (SimpleNamespace(threshold_ms=250), HedgingSettings(True, 250)),
 ])
-def test_hedging_retains_inherit_disabled_and_enabled_rust(value, expected):
+def test_hedging_retains_inherit_disabled_and_enabled(value, expected):
     """The availability strategy option keeps three choices: not set, off, and on.
 
     Not set uses the client setting. False turns it off for this call. True, or an
@@ -457,7 +457,7 @@ def test_hedging_retains_inherit_disabled_and_enabled_rust(value, expected):
     assert headers == {}
 
 
-def test_customer_headers_and_typed_service_values_remain_separate_rust():
+def test_customer_headers_and_typed_service_values_remain_separate():
     """Caller headers stay headers, and options the SDK knows become typed fields.
 
     Only the caller's own header is left, in lower case. The write condition becomes
@@ -478,7 +478,7 @@ def test_customer_headers_and_typed_service_values_remain_separate_rust():
 
 
 @pytest.mark.parametrize("initial_first", [False, True])
-def test_access_condition_wins_over_a_raw_condition_header_in_either_order_rust(initial_first):
+def test_access_condition_wins_over_a_raw_condition_header_in_either_order(initial_first):
     """The accessCondition option wins over an If-Match header for the same condition.
 
     Both orders are checked. The header is dropped, so only one value is sent.
@@ -495,7 +495,7 @@ def test_access_condition_wins_over_a_raw_condition_header_in_either_order_rust(
 @pytest.mark.parametrize("header, field", [
     ("x-ms-session-token", "session_token"), ("x-ms-activity-id", "activity_id"),
 ])
-def test_last_raw_key_wins_when_the_same_header_is_given_in_different_cases_rust(header, field):
+def test_last_raw_key_wins_when_the_same_header_is_given_in_different_cases(header, field):
     """Raw header keys in the options follow the same rule as headers: the last one wins."""
     headers, settings = build_request_headers_and_settings({header: "first", header.upper(): "last"})
     assert headers == {}
@@ -507,7 +507,7 @@ def test_last_raw_key_wins_when_the_same_header_is_given_in_different_cases_rust
     ("x-ms-session-token", "sessionToken", "X-MS-SESSION-TOKEN"),
     ("x-ms-session-token", "X-MS-SESSION-TOKEN", "sessionToken"),
 ])
-def test_session_token_option_wins_over_raw_keys_in_any_order_rust(order):
+def test_session_token_option_wins_over_raw_keys_in_any_order(order):
     """The session_token option wins over raw session-token keys, wherever it comes in the options."""
     options = {key: ("named" if key == "sessionToken" else f"raw {index}") for index, key in enumerate(order)}
     headers, settings = build_request_headers_and_settings(options)
@@ -516,7 +516,7 @@ def test_session_token_option_wins_over_raw_keys_in_any_order_rust(order):
 
 
 @pytest.mark.parametrize("condition", [None, 42, False])
-def test_invalid_condition_is_not_silently_omitted_rust(condition):
+def test_invalid_condition_is_not_silently_omitted(condition):
     """A write condition that is not a string raises an error instead of being dropped.
 
     Dropping it would turn a conditional write into a normal write.
@@ -531,7 +531,7 @@ def test_invalid_condition_is_not_silently_omitted_rust(condition):
     ("x-ms-activity-id", "activity_id"), ("x-ms-session-token", "session_token"),
 ])
 @pytest.mark.parametrize("initial_first", [False, True])
-def test_explicit_activity_and_session_win_over_nested_headers_rust(wire, field, initial_first):
+def test_explicit_activity_and_session_win_over_nested_headers(wire, field, initial_first):
     """A directly passed activity id or session token wins over the same header.
 
     Both orders are checked. No loose header is left.
@@ -560,7 +560,7 @@ _NAMED_OPTION_VALUES = {
     if in_initial_headers or OPTION_HEADER_NAMES[option].startswith("x-ms-")
 ])
 @pytest.mark.parametrize("header_first", [False, True])
-def test_named_option_wins_over_the_same_header_in_either_order_rust(option, in_initial_headers, header_first):
+def test_named_option_wins_over_the_same_header_in_either_order(option, in_initial_headers, header_first):
     """An option set by name beats the same header, whatever the order.
 
     The header is checked inside initialHeaders and, for x-ms- headers, as a
@@ -577,7 +577,7 @@ def test_named_option_wins_over_the_same_header_in_either_order_rust(option, in_
 
 
 @pytest.mark.parametrize("header_first", [False, True])
-def test_named_option_set_to_none_leaves_the_header_rust(header_first):
+def test_named_option_set_to_none_leaves_the_header(header_first):
     """An option set to None is not set, so the header in initialHeaders is kept."""
     values = [("maxItemCount", None), ("initialHeaders", {"x-ms-max-item-count": "7"})]
     headers, settings = build_request_headers_and_settings(dict(reversed(values) if header_first else values))
@@ -586,7 +586,7 @@ def test_named_option_set_to_none_leaves_the_header_rust(header_first):
 
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
-def test_page_adapter_keeps_typed_settings_without_an_invocation_deadline_rust(adapter):
+def test_page_adapter_keeps_typed_settings_without_an_invocation_deadline(adapter):
     """Building a request from a page copies the settings and leaves the page
     unchanged.
 
@@ -607,7 +607,7 @@ def test_page_adapter_keeps_typed_settings_without_an_invocation_deadline_rust(a
     assert page.settings is settings
 
 
-def test_extension_settings_fields_match_python_rust():
+def test_extension_settings_fields_match_python():
     """Python and the compiled extension list the same settings fields.
 
     The test also checks that the comparison catches a module with no field list and
@@ -629,7 +629,7 @@ def test_extension_settings_fields_match_python_rust():
     "delete_container", "replace_container", "get_throughput", "replace_throughput", "list_databases", "list_containers",
 ])
 @pytest.mark.parametrize("is_async", [False, True])
-def test_every_extension_call_rejects_old_settings_version_rust(method, is_async):
+def test_every_extension_call_rejects_old_settings_version(method, is_async):
     """Every request call in the compiled extension rejects an old settings version.
 
     The request claims settings version 1. Each of the 17 calls must fail with a

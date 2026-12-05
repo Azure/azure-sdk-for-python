@@ -53,7 +53,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
     host = settings.TestSettings.host
     masterKey = settings.TestSettings.masterKey
 
-    def test_activity_id_logging_policy_rust(self):
+    def test_activity_id_logging_policy(self):
         # Create a mock handler and logger for the new client
         self.mock_handler_activity_id = MockHandler()
         self.logger_activity_id = create_logger("upsert_test_logger_activity_id_rust", self.mock_handler_activity_id)

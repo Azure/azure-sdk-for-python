@@ -51,7 +51,7 @@ def native_database():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_native_collection_paging_keys_and_read_all_live_cursor_rust(native_database, asynchronous):
+async def test_native_collection_paging_keys_and_read_all_live_cursor(native_database, asynchronous):
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         TestSettings.host, TestSettings.masterKey, timeout=30
     )
@@ -141,7 +141,7 @@ async def test_native_collection_paging_keys_and_read_all_live_cursor_rust(nativ
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("failure", ["retry", "gone", "failure", "later-page", "timeout"])
-async def test_native_read_many_faults_and_same_client_recovery_rust(native_database, asynchronous, failure):
+async def test_native_read_many_faults_and_same_client_recovery(native_database, asynchronous, failure):
     identifier = uuid.uuid4().hex
     rule = {
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",
@@ -220,7 +220,7 @@ async def test_native_read_many_faults_and_same_client_recovery_rust(native_data
 
 
 @pytest.mark.asyncio
-async def test_native_read_many_cancellation_releases_cursor_rust(native_database):
+async def test_native_read_many_cancellation_releases_cursor(native_database):
     identifier = uuid.uuid4().hex
     rule = {
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",
@@ -287,7 +287,7 @@ async def test_native_read_many_cancellation_releases_cursor_rust(native_databas
     pytest.param("continuation", ValueError, "read_items does not support continuation tokens", id="continuation"),
     pytest.param("untyped", TypeError, r"azure\.cosmos\._rust does not match this version of the SDK", id="untyped"),
 ])
-async def test_compiled_read_many_rejects_invalid_selection_rust(native_database, method, invalid, error, message):
+async def test_compiled_read_many_rejects_invalid_selection(native_database, method, invalid, error, message):
     container = native_database.get_container_client("hpk")
     handle = container._client_context.adapter._ensure_driver_handle()
     key = BindingPartitionKey("components", ("t",) if invalid == "prefix" else ("t", "u"))

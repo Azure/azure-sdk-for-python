@@ -53,7 +53,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
             self.key_client.close()
 
     @pytest.mark.cosmosLong
-    def test_database_crud_rust(self):
+    def test_database_crud(self):
         """Keep the original create/query/read/delete and shared-throughput checks."""
         database_id = settings.unique_database_id()
         self._created_db_ids.append(database_id)
@@ -87,7 +87,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
             self.assertEqual(inst.status_code, status_code)
 
     @pytest.mark.cosmosLong
-    def test_database_level_offer_throughput_rust(self):
+    def test_database_level_offer_throughput(self):
         """Read provisioned throughput and check the replacement result.
 
         Creates a database at 1000 request units, confirms ``get_throughput``

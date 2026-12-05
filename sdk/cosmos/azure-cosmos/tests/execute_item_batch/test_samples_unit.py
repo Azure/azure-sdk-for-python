@@ -49,7 +49,7 @@ def _file_batch_example(filename, asynchronous):
 @pytest.mark.parametrize("sample", ["document_management", "transactional_batch"])
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("malformed", [False, True], ids=["valid-json", "invalid-json"])
-def test_file_batch_example_decodes_documents_and_supplies_partition_key_rust(
+def test_file_batch_example_decodes_documents_and_supplies_partition_key(
     sample, asynchronous, malformed, tmp_path, monkeypatch
 ):
     documents = [

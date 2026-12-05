@@ -54,7 +54,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         except Exception:  # pylint: disable=broad-except
             pass
 
-    async def test_container_upsert_item_throughput_bucket_async_rust(self):
+    async def test_container_upsert_item_throughput_bucket_async(self):
         """Verify the operation prepares the requested throughput bucket."""
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(binding, "upsert_item_async", wraps=binding.upsert_item_async) as operation:
@@ -66,7 +66,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         for call in operation.call_args_list:
             self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
-    async def test_container_delete_all_items_by_partition_key_throughput_bucket_async_rust(self):
+    async def test_container_delete_all_items_by_partition_key_throughput_bucket_async(self):
         # Control-plane container creation.
         created_collection_ref = await self.database.create_container(
             id='test_delete_all_items_by_partition_key_' + str(uuid.uuid4()),

@@ -24,7 +24,7 @@ class TestGlobalSecondaryIndexLive(SyncCreationCase):
             os.environ["GSI_ACCOUNT_KEY"],
         )
 
-    def test_create_gsi_container_rust(self):
+    def test_create_gsi_container(self):
         """Create a global secondary index container from a GlobalSecondaryIndexDefinition
         and check the stored definition.
         """
@@ -55,7 +55,7 @@ class TestGlobalSecondaryIndexLive(SyncCreationCase):
         self.test_db.delete_container(gsi_container.id)
         self.test_db.delete_container(source_container.id)
 
-    def test_create_gsi_container_with_dict_rust(self):
+    def test_create_gsi_container_with_dict(self):
         """Same check, but pass the definition as a plain dict."""
         source_container = self.test_db.create_container(
             id="source-dict-" + str(uuid.uuid4())[:8],

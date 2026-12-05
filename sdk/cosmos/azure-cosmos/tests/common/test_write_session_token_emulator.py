@@ -62,7 +62,7 @@ def _future_token(token):
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-def test_future_token_is_enforced_on_a_read_rust(orders, asynchronous):
+def test_future_token_is_enforced_on_a_read(orders, asynchronous):
     """A read that sends a session token far ahead of the service's current session
     fails instead of returning the item.
     """

@@ -42,7 +42,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             pass
         cls.client1.close()
 
-    def test_second_client_reads_seeded_items_rust(self):
+    def test_second_client_reads_seeded_items(self):
         """A second client can query items written by the first."""
         with CosmosClient(self.host, self.master_key) as client2:
             container2 = client2.get_database_client(self.TEST_DATABASE_ID).get_container_client(
@@ -54,7 +54,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             ))
             self.assertTrue(len(results) > 0)
 
-    def test_query_reflects_crud_results_rust(self):
+    def test_query_reflects_crud_results(self):
         crud_id = f"crud-{uuid.uuid4()}"
 
         # Create

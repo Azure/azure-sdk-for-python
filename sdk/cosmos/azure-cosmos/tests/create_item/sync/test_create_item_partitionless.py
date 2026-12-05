@@ -23,7 +23,7 @@ from azure.cosmos._backend.partition_key_input import BindingPartitionKey
 pytestmark = pytest.mark.cosmosEmulator
 
 
-def test_partitionless_partition_key_is_rejected_rust():
+def test_partitionless_partition_key_is_rejected():
     """The request is refused with ``ValueError`` or ``RuntimeError``, and the message contains "partitionless"."""
 
     # The client starts before the partition key is checked, so real account

@@ -14,7 +14,7 @@ class TestVectorPolicy(SyncReplacementCase):
     def _create_key_client(self):
         return CosmosClient(self.host, self.key)
 
-    def test_replace_vector_indexing_policy_rust(self):
+    def test_replace_vector_indexing_policy(self):
         """A vector embedding policy and its vector indexes survive a replace.
 
         Replaces a container carrying a vector embedding policy and matching
@@ -108,7 +108,7 @@ class TestVectorPolicy(SyncReplacementCase):
         finally:
             self.test_db.delete_container(container_id)
 
-    def test_fail_replace_vector_indexing_policy_rust(self):
+    def test_fail_replace_vector_indexing_policy(self):
         """Preserve the two original rejection checks for missing or changed embeddings."""
         vector_embedding_policy = {
             "vectorEmbeddings": [
@@ -163,7 +163,7 @@ class TestVectorPolicy(SyncReplacementCase):
         finally:
             self.test_db.delete_container(container_id)
 
-    def test_replace_vector_index_type_rust(self):
+    def test_replace_vector_index_type(self):
         vector_embedding_policy = {
             "vectorEmbeddings": [
                 {

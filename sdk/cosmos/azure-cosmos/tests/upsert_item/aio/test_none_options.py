@@ -47,7 +47,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         except Exception:  # pylint: disable=broad-except
             pass
 
-    async def test_upsert_item_none_options_async_rust(self):
+    async def test_upsert_item_none_options_async(self):
         """Verify the async upsert_item accepts None for supported optional kwargs and returns the upserted item.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and

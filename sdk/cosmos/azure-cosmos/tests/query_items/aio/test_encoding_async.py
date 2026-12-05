@@ -87,7 +87,7 @@ class TestEncodingAsync(unittest.IsolatedAsyncioTestCase):
             finally:
                 await self.setup_client.close()
 
-    async def test_round_trip_emoji_document_via_query_async_rust(self):
+    async def test_round_trip_emoji_document_via_query_async(self):
         """Same content as the test above, but pulled back via a SQL
         query instead of a point read."""
         emoji_payload = u'query 🎉 — café 日本'  # cspell:disable-line
@@ -109,7 +109,7 @@ class TestEncodingAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]['multibyte_content'], emoji_payload)
 
-    async def test_compact_utf8_item_writes_through_full_sdk_stack_async_rust(self):
+    async def test_compact_utf8_item_writes_through_full_sdk_stack_async(self):
         """Exercise every item-write operation covered by the client option."""
         captured = {}
 

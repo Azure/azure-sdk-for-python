@@ -109,7 +109,7 @@ def database_read(request):
     return invoke, database, recording, metadata
 
 
-def test_database_read_retains_its_own_headers_rust(database_read):
+def test_database_read_retains_its_own_headers(database_read):
     invoke, database, recording, _ = database_read
     result = invoke()
     headers = result.get_response_headers()
@@ -122,7 +122,7 @@ def test_database_read_retains_its_own_headers_rust(database_read):
     assert len(recording.requests) == 1
 
 
-def test_database_read_hook_cannot_change_result_rust(database_read):
+def test_database_read_hook_cannot_change_result(database_read):
     invoke, database, _, _ = database_read
     calls = []
 
@@ -141,7 +141,7 @@ def test_database_read_hook_cannot_change_result_rust(database_read):
 
 
 @pytest.mark.parametrize("hook", [False, 0, "", "not-callable", {}])
-def test_database_read_rejects_invalid_hook_before_requests_rust(database_read, hook):
+def test_database_read_rejects_invalid_hook_before_requests(database_read, hook):
     invoke, _, recording, metadata = database_read
     with pytest.raises(TypeError, match="response_hook must be callable or None"):
         invoke(response_hook=hook)
@@ -149,7 +149,7 @@ def test_database_read_rejects_invalid_hook_before_requests_rust(database_read, 
     assert not recording.requests
 
 
-def test_database_read_invokes_false_valued_callable_rust(database_read):
+def test_database_read_invokes_false_valued_callable(database_read):
     invoke, _, _, _ = database_read
 
     class Hook:
@@ -166,7 +166,7 @@ def test_database_read_invokes_false_valued_callable_rust(database_read):
     assert hook.calls == 1
 
 
-def test_database_read_does_not_replay_hook_failure_rust(database_read):
+def test_database_read_does_not_replay_hook_failure(database_read):
     invoke, _, recording, _ = database_read
     error = RuntimeError("callback failed")
 
@@ -180,7 +180,7 @@ def test_database_read_does_not_replay_hook_failure_rust(database_read):
 
 
 @pytest.mark.parametrize("alias", ["request_options", "feed_options"])
-def test_database_read_preserves_customer_options_rust(database_read, alias):
+def test_database_read_preserves_customer_options(database_read, alias):
     invoke, _, recording, _ = database_read
     options = {"initialHeaders": {"x-customer": "kept"}}
     initial_headers = {"x-customer": "override"}
@@ -192,7 +192,7 @@ def test_database_read_preserves_customer_options_rust(database_read, alias):
 
 @pytest.mark.parametrize("alias", ["request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, [], False, "options"])
-def test_database_read_rejects_invalid_options_before_requests_rust(database_read, alias, value):
+def test_database_read_rejects_invalid_options_before_requests(database_read, alias, value):
     invoke, _, recording, metadata = database_read
     with pytest.raises(TypeError, match=f"{alias} must be a mapping"):
         invoke(**{alias: value})
@@ -200,7 +200,7 @@ def test_database_read_rejects_invalid_options_before_requests_rust(database_rea
     assert not recording.requests
 
 
-def test_database_read_missing_offer_does_not_call_hook_rust(database_read):
+def test_database_read_missing_offer_does_not_call_hook(database_read):
     invoke, _, recording, _ = database_read
     recording.offers = []
     calls = []
@@ -210,7 +210,7 @@ def test_database_read_missing_offer_does_not_call_hook_rust(database_read):
     assert len(recording.requests) == 1
 
 
-def test_database_read_service_failure_keeps_headers_and_skips_hook_rust(database_read):
+def test_database_read_service_failure_keeps_headers_and_skips_hook(database_read):
     invoke, _, recording, _ = database_read
     recording.status = 403
     calls = []
@@ -231,7 +231,7 @@ def test_database_read_service_failure_keeps_headers_and_skips_hook_rust(databas
     {"unknown_option": True},
     {"timeout": 0.5},
 ])
-def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_read, kwargs):
+def test_database_read_rejects_unsupported_inputs_before_sending(database_read, kwargs):
     invoke, _, recording, metadata = database_read
     original = deepcopy(kwargs)
     hooks = []
@@ -250,7 +250,7 @@ def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_r
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
 @pytest.mark.parametrize("operation", ["read", "replace"])
-def test_standard_initial_headers_are_passed_on_rust(database_read, operation, header):
+def test_standard_initial_headers_are_passed_on(database_read, operation, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the throughput requests instead of
     being rejected.
@@ -269,7 +269,7 @@ def test_standard_initial_headers_are_passed_on_rust(database_read, operation, h
 
 
 @pytest.mark.parametrize("database_read", ["container-sync", "container-async"], indirect=True)
-def test_container_read_rejects_async_hook_before_requests_rust(database_read):
+def test_container_read_rejects_async_hook_before_requests(database_read):
     invoke, _, recording, metadata = database_read
 
     async def hook(headers, offers):
@@ -281,7 +281,7 @@ def test_container_read_rejects_async_hook_before_requests_rust(database_read):
     assert not recording.requests
 
 
-def test_database_read_rejects_unknown_nested_option_before_requests_rust(database_read):
+def test_database_read_rejects_unknown_nested_option_before_requests(database_read):
     invoke, _, recording, metadata = database_read
     with pytest.raises((TypeError, ValueError)):
         invoke(request_options={"unknown_option": True})
@@ -289,7 +289,7 @@ def test_database_read_rejects_unknown_nested_option_before_requests_rust(databa
     assert not recording.requests
 
 
-def test_database_read_preserves_autoscale_fields_rust(database_read):
+def test_database_read_preserves_autoscale_fields(database_read):
     invoke, _, recording, _ = database_read
     recording.offers[0]["content"] = {
         "offerAutopilotSettings": {
@@ -327,7 +327,7 @@ def throughput_replace(database_read):
     {"timeout": 0},
     {"timeout": 0.5},
 ])
-def test_replacement_rejects_unsupported_inputs_before_metadata_rust(throughput_replace, kwargs):
+def test_replacement_rejects_unsupported_inputs_before_metadata(throughput_replace, kwargs):
 
     invoke, _, recording, metadata = throughput_replace
     error, message = (
@@ -346,7 +346,7 @@ def test_replacement_rejects_unsupported_inputs_before_metadata_rust(throughput_
     {"raw_response_hook": None},
     {"transport": object()},
 ])
-def test_replacement_rejects_removed_options_before_requests_rust(throughput_replace, kwargs):
+def test_replacement_rejects_removed_options_before_requests(throughput_replace, kwargs):
     invoke, _, recording, metadata = throughput_replace
     with pytest.raises(TypeError):
         invoke(**kwargs)
@@ -354,7 +354,7 @@ def test_replacement_rejects_removed_options_before_requests_rust(throughput_rep
     assert not recording.requests
 
 
-def test_replacement_rejects_async_hook_before_requests_rust(throughput_replace):
+def test_replacement_rejects_async_hook_before_requests(throughput_replace):
     invoke, _, recording, metadata = throughput_replace
 
     async def hook(headers, offer):
@@ -367,7 +367,7 @@ def test_replacement_rejects_async_hook_before_requests_rust(throughput_replace)
 
 
 @pytest.mark.parametrize("hook", [False, 0, "", {}, "not-callable"])
-def test_replacement_rejects_invalid_hook_before_metadata_rust(throughput_replace, hook):
+def test_replacement_rejects_invalid_hook_before_metadata(throughput_replace, hook):
     invoke, _, recording, metadata = throughput_replace
     with pytest.raises(TypeError, match="response_hook must be callable or None"):
         invoke(response_hook=hook)
@@ -380,7 +380,7 @@ def test_replacement_rejects_invalid_hook_before_metadata_rust(throughput_replac
     {"auto_scale_increment_percent": 0},
     {"auto_scale_max_throughput": 10000, "auto_scale_increment_percent": 10},
 ])
-def test_replacement_rejects_mixed_settings_before_metadata_rust(throughput_replace, autoscale):
+def test_replacement_rejects_mixed_settings_before_metadata(throughput_replace, autoscale):
     from azure.cosmos import ThroughputProperties
 
     invoke, _, recording, metadata = throughput_replace
@@ -396,7 +396,7 @@ def test_replacement_rejects_mixed_settings_before_metadata_rust(throughput_repl
     (ThroughputProperties(auto_scale_increment_percent=0), "needs auto_scale_max_throughput"),
     (ThroughputProperties(), "must set offer_throughput or auto_scale_max_throughput"),
 ])
-def test_replacement_that_would_change_nothing_is_rejected_before_metadata_rust(
+def test_replacement_that_would_change_nothing_is_rejected_before_metadata(
     throughput_replace, autoscale, requested, message
 ):
     """A replacement must set a manual value or a maximum autoscale throughput.
@@ -417,7 +417,7 @@ def test_replacement_that_would_change_nothing_is_rejected_before_metadata_rust(
 
 
 @pytest.mark.parametrize("value", [None, "500", {}, 500.5, True, False])
-def test_replacement_rejects_invalid_type_before_metadata_rust(throughput_replace, value):
+def test_replacement_rejects_invalid_type_before_metadata(throughput_replace, value):
     invoke, _, recording, metadata = throughput_replace
     with pytest.raises(TypeError, match="offer_throughput must be"):
         invoke(value)
@@ -430,7 +430,7 @@ def test_replacement_rejects_invalid_type_before_metadata_rust(throughput_replac
     (True, ThroughputProperties(offer_throughput=500), "uses autoscale throughput"),
     (False, ThroughputProperties(auto_scale_max_throughput=5000), "uses manual throughput"),
 ])
-def test_replacement_mode_mismatch_does_not_write_or_call_hook_rust(throughput_replace, autoscale, requested, expected):
+def test_replacement_mode_mismatch_does_not_write_or_call_hook(throughput_replace, autoscale, requested, expected):
     invoke, _, recording, _ = throughput_replace
     if autoscale:
         recording.offers[0]["content"]["offerAutopilotSettings"] = {"maxThroughput": 4000}
@@ -448,7 +448,7 @@ def test_replacement_mode_mismatch_does_not_write_or_call_hook_rust(throughput_r
     ({"request_options": {"priority": "High"}}, "priority"),
     ({"feed_options": {"throughputBucket": 2}}, "throughput_bucket"),
 ])
-def test_replacement_rejects_priority_and_throughput_bucket_before_metadata_rust(throughput_replace, kwargs, name):
+def test_replacement_rejects_priority_and_throughput_bucket_before_metadata(throughput_replace, kwargs, name):
     """Priority and throughput bucket are rejected on a throughput change.
 
     These settings do not apply to a throughput change, so they raise TypeError
@@ -462,7 +462,7 @@ def test_replacement_rejects_priority_and_throughput_bucket_before_metadata_rust
     assert not recording.requests
 
 
-def test_replacement_ignores_client_priority_and_throughput_bucket_defaults_rust(throughput_replace):
+def test_replacement_ignores_client_priority_and_throughput_bucket_defaults(throughput_replace):
     """A client created with priority and a throughput bucket can still change throughput."""
     invoke, proxy, recording, _ = throughput_replace
     proxy._client_context = dataclasses.replace(
@@ -472,7 +472,7 @@ def test_replacement_ignores_client_priority_and_throughput_bucket_defaults_rust
     assert [request.op for request in recording.requests] == ["get_throughput", "replace_throughput"]
 
 
-def test_replacement_missing_offer_does_not_write_or_call_hook_rust(throughput_replace):
+def test_replacement_missing_offer_does_not_write_or_call_hook(throughput_replace):
     invoke, proxy, recording, _ = throughput_replace
     recording.offers = []
     hooks = []
@@ -486,7 +486,7 @@ def test_replacement_missing_offer_does_not_write_or_call_hook_rust(throughput_r
 
 
 @pytest.mark.parametrize("alias", ["request_options", "feed_options"])
-def test_replacement_owns_payload_options_and_response_rust(throughput_replace, alias):
+def test_replacement_owns_payload_options_and_response(throughput_replace, alias):
     invoke, proxy, recording, _ = throughput_replace
     options = {"initialHeaders": {"x-customer": "kept"}}
     original = deepcopy((recording.offers, options))
@@ -517,7 +517,7 @@ def test_replacement_owns_payload_options_and_response_rust(throughput_replace, 
 
 
 @pytest.mark.parametrize("increment", [0, 10])
-def test_replacement_preserves_autoscale_result_and_zero_increment_rust(throughput_replace, increment):
+def test_replacement_preserves_autoscale_result_and_zero_increment(throughput_replace, increment):
     from azure.cosmos import ThroughputProperties
 
     invoke, _, recording, _ = throughput_replace
@@ -532,7 +532,7 @@ def test_replacement_preserves_autoscale_result_and_zero_increment_rust(throughp
     assert recording.offers == original
 
 
-def test_replacement_does_not_replay_hook_failure_rust(throughput_replace):
+def test_replacement_does_not_replay_hook_failure(throughput_replace):
     invoke, _, recording, _ = throughput_replace
     error = RuntimeError("callback failed")
 
@@ -546,7 +546,7 @@ def test_replacement_does_not_replay_hook_failure_rust(throughput_replace):
 
 
 @pytest.mark.parametrize("failed_leg", ["get_throughput", "replace_throughput"])
-def test_replacement_preserves_service_error_without_replay_rust(throughput_replace, failed_leg):
+def test_replacement_preserves_service_error_without_replay(throughput_replace, failed_leg):
     invoke, _, recording, _ = throughput_replace
     execute = recording.execute
     hooks = []
@@ -567,7 +567,7 @@ def test_replacement_preserves_service_error_without_replay_rust(throughput_repl
 @pytest.mark.parametrize("proxy", [
     SyncDatabaseProxy, AsyncDatabaseProxy, SyncContainerProxy, AsyncContainerProxy,
 ])
-def test_public_throughput_surface_has_no_offer_aliases_rust(proxy):
+def test_public_throughput_surface_has_no_offer_aliases(proxy):
     assert callable(proxy.get_throughput)
     assert callable(proxy.replace_throughput)
     instance = proxy.__new__(proxy)
@@ -655,7 +655,7 @@ def _async_database(backend: Any) -> AsyncDatabaseProxy:
 # --- the option a database offer must not carry ---------------------------
 
 
-def test_database_read_sends_no_intended_collection_rid_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_database_read_sends_no_intended_collection_rid(monkeypatch: pytest.MonkeyPatch) -> None:
     """A database throughput read does not send a container-only header."""
     seen: Dict[str, Any] = {}
 
@@ -674,7 +674,7 @@ def test_database_read_sends_no_intended_collection_rid_rust(monkeypatch: pytest
     assert Constants.ContainerRID not in seen["options"]
 
 
-def test_container_read_still_sends_the_intended_collection_rid_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_container_read_still_sends_the_intended_collection_rid(monkeypatch: pytest.MonkeyPatch) -> None:
     """A container throughput read still sends its required container ID."""
     from azure.cosmos.container import ContainerProxy
 
@@ -701,7 +701,7 @@ def test_container_read_still_sends_the_intended_collection_rid_rust(monkeypatch
 # --- Rust route -----------------------------------------------------------
 
 
-def test_sync_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sync_get_throughput_routes_to(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported sync read uses Rust and does not call the Python query path."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -719,7 +719,7 @@ def test_sync_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) -> 
     assert len(hooks) == 1
 
 
-def test_sync_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sync_replace_throughput_routes_both_legs_to(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported sync replacement uses Rust for its read and write."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -735,7 +735,7 @@ def test_sync_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.Mo
     assert backend.eligibility == [True, True]
 
 
-def test_async_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_async_get_throughput_routes_to(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported async read uses Rust and does not call the Python query path."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -750,7 +750,7 @@ def test_async_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) ->
     assert backend.calls == ["get_throughput"]
 
 
-def test_async_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_async_replace_throughput_routes_both_legs_to(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported async replacement uses Rust for its read and write."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -768,7 +768,7 @@ def test_async_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.M
 # --- a database with no provisioned throughput ----------------------------
 
 
-def test_sync_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sync_get_throughput_raises_when_no_offer_exists(monkeypatch: pytest.MonkeyPatch) -> None:
     """Missing database throughput raises a typed error instead of ``IndexError``."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -782,7 +782,7 @@ def test_sync_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytes
     assert "Could not find ThroughputProperties for database dbs/db" in caught.value.message
 
 
-def test_sync_replace_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sync_replace_throughput_raises_when_no_offer_exists(monkeypatch: pytest.MonkeyPatch) -> None:
     """Missing offer stops the replacement before it attempts a write."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -798,7 +798,7 @@ def test_sync_replace_throughput_raises_when_no_offer_exists_rust(monkeypatch: p
     assert backend.calls == ["get_throughput"]
 
 
-def test_async_replace_throughput_uses_consistent_not_found_wording_rust(
+def test_async_replace_throughput_uses_consistent_not_found_wording(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Both replacement variants name the missing throughput resource."""
@@ -817,7 +817,7 @@ def test_async_replace_throughput_uses_consistent_not_found_wording_rust(
 # --- async-specific regression cases --------------------------------------
 
 
-def test_async_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_async_get_throughput_raises_when_no_offer_exists(monkeypatch: pytest.MonkeyPatch) -> None:
     """An async read uses the stable typed error and message for no throughput."""
     monkeypatch.setattr(
         "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
@@ -831,7 +831,7 @@ def test_async_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pyte
     assert "Could not find ThroughputProperties for database dbs/db" in caught.value.message
 
 
-def test_async_replace_throughput_raises_before_writing_an_offer_rust(
+def test_async_replace_throughput_raises_before_writing_an_offer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An async replacement does not write when no throughput offer exists."""

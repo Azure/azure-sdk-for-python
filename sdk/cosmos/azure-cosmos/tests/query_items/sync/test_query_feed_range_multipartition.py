@@ -31,7 +31,7 @@ class TestFeedRangeMultiPartition(unittest.TestCase):
         self.client.delete_database(self.database_id)
         print(f"Deleted owned prefix query database: {self.database_id}")
 
-    def test_prefix_partition_key_query_pagination_resume_rust(self):
+    def test_prefix_partition_key_query_pagination_resume(self):
         """Prefix query resumes all matching items and preserves the COUNT result."""
         db = self.database
         container_id = "FeedRangeMultiPartitionPrefixPK-" + str(uuid.uuid4())
@@ -95,7 +95,7 @@ class TestFeedRangeMultiPartition(unittest.TestCase):
         finally:
             db.delete_container(created_container.id)
 
-    def test_prefix_partition_key_query_cross_partition_disabled_rust(self):
+    def test_prefix_partition_key_query_cross_partition_disabled(self):
         """A prefix query with cross-partition disabled returns the prefix items, as on legacy."""
         # Explicit False with a hierarchical key prefix; legacy prefix paging omits this option.
         db = self.database
@@ -273,7 +273,7 @@ def repro_setup():
 class TestFeedRangeMultiPartitionRust:
     """Sync multi-overlap feed_range query tests."""
 
-    def test_single_partition_feed_range_rust(self):
+    def test_single_partition_feed_range(self):
         """``feed_range`` strictly inside one physical partition's EPK range."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -328,11 +328,11 @@ class TestFeedRangeMultiPartitionRust:
             f"expected empty continuation after draining all pages; got "
             f"{pager.continuation_token!r}")
 
-    def test_full_partition_key_paging_and_count_rust(self):
+    def test_full_partition_key_paging_and_count(self):
         self._check_full_partition_key_query(check_index_metrics=False)
 
     @pytest.mark.skip(reason="driver-gap: Gateway V2 does not return the query metrics needed to verify an index-only count.")
-    def test_full_partition_key_query_pagination_resume_and_count_is_index_only_rust(self):
+    def test_full_partition_key_query_pagination_resume_and_count_is_index_only(self):
         self._check_full_partition_key_query(check_index_metrics=True)
 
     def _check_full_partition_key_query(self, *, check_index_metrics):
@@ -449,7 +449,7 @@ class TestFeedRangeMultiPartitionRust:
         finally:
             db.delete_container(created_container.id)
 
-    def test_two_partition_feed_range_rust(self):
+    def test_two_partition_feed_range(self):
         """Feed_range overlapping two adjacent physical partitions."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -501,7 +501,7 @@ class TestFeedRangeMultiPartitionRust:
             f"missing={len(ground_truth - unique)}, "
             f"unexpected={len(unique - ground_truth)}.")
 
-    def test_two_partition_feed_range_count_aggregate_pagination_rust(self):
+    def test_two_partition_feed_range_count_aggregate_pagination(self):
         """Run a VALUE aggregate through a two-partition crossing feed_range."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -552,7 +552,7 @@ class TestFeedRangeMultiPartitionRust:
             f"expected empty continuation after draining aggregate query; got "
             f"{pager.continuation_token!r}")
 
-    def test_two_partition_feed_range_min_aggregate_pagination_rust(self):
+    def test_two_partition_feed_range_min_aggregate_pagination(self):
         """Run a VALUE MIN aggregate through a two-partition crossing feed_range."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -603,7 +603,7 @@ class TestFeedRangeMultiPartitionRust:
             f"expected empty continuation after draining aggregate query; got "
             f"{pager.continuation_token!r}")
 
-    def test_two_partition_feed_range_max_aggregate_pagination_rust(self):
+    def test_two_partition_feed_range_max_aggregate_pagination(self):
         """Run a VALUE MAX aggregate through a two-partition crossing feed_range."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -654,7 +654,7 @@ class TestFeedRangeMultiPartitionRust:
             f"expected empty continuation after draining aggregate query; got "
             f"{pager.continuation_token!r}")
 
-    def test_three_way_overlap_rust(self):
+    def test_three_way_overlap(self):
         """Feed_range overlapping three adjacent physical partitions."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -701,7 +701,7 @@ class TestFeedRangeMultiPartitionRust:
 
     @pytest.mark.cosmosSplit
     @pytest.mark.cosmosAADSplit
-    def test_post_split_resume_rust(self):
+    def test_post_split_resume(self):
         """Resume a saved continuation after a real partition split."""
         container = _get_container()
         partitions_before = _sorted_partition_ranges(container)
@@ -780,7 +780,7 @@ class TestFeedRangeMultiPartitionRust:
             f"missing={len(ground_truth - unique)}, "
             f"unexpected={len(unique - ground_truth)}.")
 
-    def test_feed_range_token_resumes_without_duplicates_rust(self):
+    def test_feed_range_token_resumes_without_duplicates(self):
         """Resume a saved page and return the remaining IDs exactly once."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
@@ -812,7 +812,7 @@ class TestFeedRangeMultiPartitionRust:
         assert all(len(page) <= PAGE_SIZE for page in [first, *pages])
         assert not resumed.continuation_token
 
-    def test_token_identity_mismatch_rejected_rust(self):
+    def test_token_identity_mismatch_rejected(self):
         """Replaying a token against a different query or feed_range must raise ValueError."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)

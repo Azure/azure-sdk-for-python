@@ -41,7 +41,7 @@ def database_ids():
         client.close()
 
 
-async def test_continuation_token_replays_second_page_async_rust(database_ids):
+async def test_continuation_token_replays_second_page_async(database_ids):
     """With one database per page, the token saved after page one fetches the same second page again."""
     assert len(database_ids) == 3
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:

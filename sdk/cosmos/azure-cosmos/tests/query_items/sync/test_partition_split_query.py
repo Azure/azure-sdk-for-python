@@ -105,7 +105,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             cls.client.close()
             cls.key_client.close()
 
-    def test_partition_split_query_rust(self):
+    def test_partition_split_query(self):
         for i in range(100):
             body = get_test_item()
             self.container.create_item(body=body)
@@ -135,7 +135,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
                 self.assertTrue(offer.offer_throughput > self.throughput)
                 return
 
-    def test_single_range_splits_into_two_rust(self):
+    def test_single_range_splits_into_two(self):
         container_id = 'single_partition_split_test_' + str(uuid.uuid4())
         # Control-plane: create via key-auth key_database
         key_container = self.key_database.create_container(
@@ -174,7 +174,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)
 
-    def test_two_ranges_split_into_three_rust(self):
+    def test_two_ranges_split_into_three(self):
         container_id = 'partial_split_test_' + str(uuid.uuid4())
         # Control-plane: create via key-auth key_database
         key_container = self.key_database.create_container(
@@ -214,7 +214,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)
 
-    def test_split_changes_only_target_container_ranges_rust(self):
+    def test_split_changes_only_target_container_ranges(self):
         container_a_id = 'container_a_' + str(uuid.uuid4())
         container_b_id = 'container_b_' + str(uuid.uuid4())
         # Control-plane: create via key-auth key_database

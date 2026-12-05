@@ -52,7 +52,7 @@ class TestFeedRange(unittest.TestCase):
         except Exception:  # pylint: disable=broad-except
             pass
 
-    def test_partition_key_to_feed_range_rust(self):
+    def test_partition_key_to_feed_range(self):
         """Pin the normalized effective-key range for the sample key '1'.
 
         Check the literal lower bound, successor upper bound, and inclusivity flags.

@@ -52,7 +52,7 @@ def database_with_containers():
             client.close()
 
 
-async def test_query_with_no_match_returns_empty_async_rust(database_with_containers):
+async def test_query_with_no_match_returns_empty_async(database_with_containers):
     """A parameterized filter that matches no container returns an empty result instead of raising."""
     database_id, _ = database_with_containers
     ids = await _query_ids(
@@ -62,13 +62,13 @@ async def test_query_with_no_match_returns_empty_async_rust(database_with_contai
     assert ids == []
 
 
-async def test_select_all_query_returns_every_container_async_rust(database_with_containers):
+async def test_select_all_query_returns_every_container_async(database_with_containers):
     """An unfiltered ``SELECT *`` query passed as a query dict returns exactly the containers created."""
     database_id, container_ids = database_with_containers
     assert await _query_ids(database_id, {"query": "SELECT * FROM root r"}) == sorted(container_ids)
 
 
-async def test_plain_string_query_returns_matching_containers_async_rust(database_with_containers):
+async def test_plain_string_query_returns_matching_containers_async(database_with_containers):
     """A query passed as a bare string returns exactly the containers it matches."""
     database_id, container_ids = database_with_containers
     assert await _query_ids(database_id, "SELECT * FROM root r") == sorted(container_ids)

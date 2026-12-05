@@ -58,7 +58,7 @@ def client():
         rust_client.close()
 
 
-def test_query_with_no_match_returns_empty_rust(client, database_with_containers):
+def test_query_with_no_match_returns_empty(client, database_with_containers):
     """A parameterized filter that matches no container returns an empty result instead of raising."""
     database_id, _ = database_with_containers
     database = client.get_database_client(database_id)
@@ -69,14 +69,14 @@ def test_query_with_no_match_returns_empty_rust(client, database_with_containers
     assert ids == []
 
 
-def test_select_all_query_returns_every_container_rust(client, database_with_containers):
+def test_select_all_query_returns_every_container(client, database_with_containers):
     """An unfiltered ``SELECT *`` query passed as a query dict returns exactly the containers created."""
     database_id, container_ids = database_with_containers
     database = client.get_database_client(database_id)
     assert _query_ids(client, database, {"query": "SELECT * FROM root r"}) == sorted(container_ids)
 
 
-def test_plain_string_query_returns_matching_containers_rust(client, database_with_containers):
+def test_plain_string_query_returns_matching_containers(client, database_with_containers):
     """A query passed as a bare string returns exactly the containers it matches."""
     database_id, container_ids = database_with_containers
     database = client.get_database_client(database_id)

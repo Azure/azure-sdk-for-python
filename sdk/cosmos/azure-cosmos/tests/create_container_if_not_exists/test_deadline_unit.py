@@ -44,7 +44,7 @@ def _invoke(case, **kwargs):
     ({}, 1), ({"timeout": None}, 1), ({"timeout": 2}, 2),
     ({"timeout": 2, "request_options": {"timeout": 3}}, 2),
 ])
-def test_read_and_create_share_time_limit_and_next_call_starts_fresh_rust(case, clock, existing, options, time_limit):
+def test_read_and_create_share_time_limit_and_next_call_starts_fresh(case, clock, existing, options, time_limit):
     """The read and the create share one time limit, and the next call starts with a full time limit again."""
     calls = []
 
@@ -69,7 +69,7 @@ def test_read_and_create_share_time_limit_and_next_call_starts_fresh_rust(case, 
 
 
 @pytest.mark.parametrize("phase", ["missing-read", "existing-read", "create"])
-def test_expiry_prevents_later_requests_and_success_hook_rust(case, clock, phase):
+def test_expiry_prevents_later_requests_and_success_hook(case, clock, phase):
     """Once the time limit runs out, no further request is sent and the response hook is not called."""
     calls = []
 
@@ -95,7 +95,7 @@ def test_expiry_prevents_later_requests_and_success_hook_rust(case, clock, phase
 
 
 @pytest.mark.parametrize("existing", [False, True])
-def test_customer_hook_timeout_is_not_reclassified_or_replayed_rust(case, clock, existing):
+def test_customer_hook_timeout_is_not_reclassified_or_replayed(case, clock, existing):
     """A ``TimeoutError`` raised by the response hook is passed through unchanged, and no request is sent again."""
     read = case.add_fake_request("read_container", result=_response(200 if existing else 404))
     create = case.add_fake_request("create_container", result=_response(201))
@@ -113,7 +113,7 @@ def test_customer_hook_timeout_is_not_reclassified_or_replayed_rust(case, clock,
 
 
 @pytest.mark.parametrize("expires", [False, True])
-def test_conflict_reread_uses_remaining_time_rust(case, clock, expires):
+def test_conflict_reread_uses_remaining_time(case, clock, expires):
     """If the create finds the container already exists, the read that follows gets only the time that is left."""
     calls = []
 
@@ -144,7 +144,7 @@ def test_conflict_reread_uses_remaining_time_rust(case, clock, expires):
 
 
 @pytest.mark.parametrize("outcome", ["ready", "deadline", "limit"])
-def test_conflict_reread_waits_for_container_creation_rust(case, clock, monkeypatch, outcome):
+def test_conflict_reread_waits_for_container_creation(case, clock, monkeypatch, outcome):
     """If the container is still being created, the read is retried with short waits.
 
     It stops when the container is ready, the time limit runs out, or the retry limit is reached.
@@ -201,7 +201,7 @@ def test_conflict_reread_waits_for_container_creation_rust(case, clock, monkeypa
 
 
 @pytest.mark.parametrize("case", [True], indirect=True, ids=["async"])
-def test_cancellation_stops_container_creation_wait_rust(case, monkeypatch):
+def test_cancellation_stops_container_creation_wait(case, monkeypatch):
     """Cancelling the async call while it waits for the container to be ready stops it without calling the hook."""
     transient = (404, SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS, {}, b'{"message":"creating"}', None)
     read = case.add_fake_request("read_container", side_effect=[_response(404), transient])
@@ -221,7 +221,7 @@ def test_cancellation_stops_container_creation_wait_rust(case, monkeypatch):
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", ["create-if-missing", "delete", "replace"])
-def test_real_binding_bounds_container_workflows_rust(asynchronous, operation):
+def test_real_binding_bounds_container_workflows(asynchronous, operation):
     """Two slow responses that together take longer than the one-second timeout make the call time out."""
     # Run in a separate Python process so the fake clock and fake requests used by
     # the other tests here do not affect it.
@@ -324,7 +324,7 @@ async def _awaited(value):
 
 
 @pytest.mark.parametrize("expire_source_read", [False, True])
-def test_gsi_source_read_shares_get_or_create_time_limit_rust(case, clock, expire_source_read):
+def test_gsi_source_read_shares_get_or_create_time_limit(case, clock, expire_source_read):
     """For a global secondary index container, reading the source container uses the same time limit."""
     calls = []
 

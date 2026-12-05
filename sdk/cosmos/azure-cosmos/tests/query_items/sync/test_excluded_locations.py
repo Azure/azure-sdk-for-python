@@ -110,7 +110,7 @@ def setup_and_teardown():
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
     @pytest.mark.parametrize('test_data', read_item_test_data())
-    def test_query_items_with_partition_key_rust(self, test_data):
+    def test_query_items_with_partition_key(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
@@ -129,7 +129,7 @@ class TestExcludedLocations:
             assert_serving_regions(attempts, expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
-    def test_query_items_with_query_plan_rust(self, test_data):
+    def test_query_items_with_query_plan(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 

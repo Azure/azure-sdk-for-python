@@ -49,7 +49,7 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
         self._owned_database_ids.append(database_id)
         return database_id
 
-    async def test_id_unicode_validation_async_rust(self):
+    async def test_id_unicode_validation_async(self):
         resource_id1 = self._unique_database_id(
             "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
@@ -90,7 +90,7 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
         assert resource_id1 == item1.get("id")
         assert resource_id2 == item2.get("id")
 
-    async def test_upsert_unicode_item_id_async_rust(self):
+    async def test_upsert_unicode_item_id_async(self):
         # Check item IDs independently of database and container names.
         database_id = self._unique_database_id("item-ids")
         db = await self.key_client.create_database(database_id)
@@ -103,7 +103,7 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
                 stored = await orders.read_item(item_id, partition_key=item_id)
                 self.assertEqual((stored["id"], stored["status"]), (item_id, "shipped"))
 
-    async def test_create_illegal_characters_async_rust(self):
+    async def test_create_illegal_characters_async(self):
         database_id = self._unique_database_id()
         container_id = str(uuid.uuid4())
         partition_key = PartitionKey(path="/id")

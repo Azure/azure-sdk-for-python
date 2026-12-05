@@ -29,7 +29,7 @@ from azure.cosmos.exceptions import CosmosClientTimeoutError
     for cursor, methods in ((False, STATELESS_PAGE_BINDING_FUNCTION_NAMES), (True, RETAINED_PAGE_BINDING_FUNCTION_NAMES))
     for op, method in methods.items()
 ])
-def test_every_page_call_passes_cursor_and_time_limit_rust(
+def test_every_page_call_passes_cursor_and_time_limit(
     monkeypatch, async_mode, time_limit, uses_cursor, op, method
 ):
     """Each page operation, sync and async, passes the right arguments and returns the
@@ -97,7 +97,7 @@ def test_every_page_call_passes_cursor_and_time_limit_rust(
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("has_deadline", [False, True])
 @pytest.mark.parametrize("error_kind", ["timeout", "unsupported", "transport", "cancelled"])
-def test_page_error_translation_preserves_cause_and_cancellation_rust(
+def test_page_error_translation_preserves_cause_and_cancellation(
     monkeypatch, async_mode, has_deadline, error_kind
 ):
     """Errors from a page call are turned into SDK errors, and the original error is
@@ -161,7 +161,7 @@ def test_page_error_translation_preserves_cause_and_cancellation_rust(
     assert fake_page_call.call_count == 1
 
 
-def test_async_page_cancellation_stops_pending_page_call_rust(monkeypatch):
+def test_async_page_cancellation_stops_pending_page_call(monkeypatch):
     """Cancelling an async page fetch that is still waiting also cancels the page call,
     and its cleanup code runs.
     """
@@ -197,7 +197,7 @@ def test_async_page_cancellation_stops_pending_page_call_rust(monkeypatch):
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("op,method", list(STATELESS_PAGE_BINDING_FUNCTION_NAMES.items()))
-def test_installed_page_functions_check_handle_before_timeout_rust(op, method, async_mode):
+def test_installed_page_functions_check_handle_before_timeout(op, method, async_mode):
     """The installed page functions reject a value that is not a client handle with
     `TypeError`, even when the timeout is zero.
     """

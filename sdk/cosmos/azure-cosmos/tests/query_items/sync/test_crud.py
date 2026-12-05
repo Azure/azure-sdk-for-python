@@ -72,7 +72,7 @@ class TestCRUDOperations(unittest.TestCase):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
-    def test_partitioned_collection_document_crud_and_query_rust(self):
+    def test_partitioned_collection_document_crud_and_query(self):
         created_db = self.databaseForTest
 
         created_collection = self._create_container_for_test("crud-query-container", partition_key=PartitionKey("/pk"))
@@ -160,7 +160,7 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(1, len(documentlist))
         self._delete_container_for_test(created_collection.id)
 
-    def test_document_crud_rust(self):
+    def test_document_crud(self):
         # create database
         created_db = self.databaseForTest
         # create collection
@@ -321,7 +321,7 @@ class TestCRUDOperations(unittest.TestCase):
                                            replaced_document['id'],
                                            replaced_document['id'])
 
-    def test_geospatial_index_rust(self):
+    def test_geospatial_index(self):
         db = self.databaseForTest
         # partial policy specified
         collection = self._create_container_for_test(
@@ -371,7 +371,7 @@ class TestCRUDOperations(unittest.TestCase):
 
         self._delete_container_for_test(collection)
 
-    def test_timeout_for_paged_request_rust(self):
+    def test_timeout_for_paged_request(self):
         """Waiting between public pages must not consume the next page's timeout."""
         container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         for item_id in ("first", "second"):
@@ -387,7 +387,7 @@ class TestCRUDOperations(unittest.TestCase):
         second = list(next(pages))
         self.assertEqual([item["id"] for item in second], ["second"])
 
-    def test_priority_level_rust(self):
+    def test_priority_level(self):
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

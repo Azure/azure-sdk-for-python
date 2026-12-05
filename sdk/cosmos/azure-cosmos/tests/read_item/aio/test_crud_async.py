@@ -35,7 +35,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         await key_database.create_container("orders", partition_key=PartitionKey(path="/pk"))
         self.container = self.client.get_database_client(key_database.id).get_container_client("orders")
 
-    async def test_get_resource_with_dictionary_and_object_async_rust(self):
+    async def test_get_resource_with_dictionary_and_object_async(self):
         created_container = self.container
         created_item = await created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
         await sleep(5)

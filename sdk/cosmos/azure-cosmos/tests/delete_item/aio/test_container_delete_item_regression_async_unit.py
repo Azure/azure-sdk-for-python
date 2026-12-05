@@ -57,7 +57,7 @@ def _make_async_proxy():
 class TestAsyncContainerDeleteItemRouting(unittest.IsolatedAsyncioTestCase):
     """The async delete goes to the Rust backend, like the sync delete."""
 
-    async def test_mapping_preserves_self_link_even_without_item_id_rust(self):
+    async def test_mapping_preserves_self_link_even_without_item_id(self):
         for include_id in (False, True):
             with self.subTest(include_id=include_id):
                 proxy, cc, backend = _make_async_proxy()
@@ -69,20 +69,20 @@ class TestAsyncContainerDeleteItemRouting(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(backend.prepared.item_id)
                 cc.DeleteItem.assert_not_awaited()
 
-    async def test_mapping_without_self_link_does_not_fall_back_to_id_rust(self):
+    async def test_mapping_without_self_link_does_not_fall_back_to_id(self):
         proxy, cc, backend = _make_async_proxy()
         with self.assertRaises(KeyError):
             await proxy.delete_item({"id": "same-id"}, "a")
         self.assertFalse(backend.executed)
         cc.DeleteItem.assert_not_awaited()
 
-    async def test_non_string_self_link_fails_before_sending_rust(self):
+    async def test_non_string_self_link_fails_before_sending(self):
         proxy, _, backend = _make_async_proxy()
         with self.assertRaisesRegex(TypeError, "target _self must be a string"):
             await proxy.delete_item({"id": "same-id", "_self": None}, "a")
         self.assertFalse(backend.executed)
 
-    async def test_delete_routes_to_backend_with_item_id_rust(self):
+    async def test_delete_routes_to_backend_with_item_id(self):
         """A delete goes to the Rust backend with the item id; the
         existing client is not called and the call returns nothing."""
         proxy, cc, backend = _make_async_proxy()

@@ -12,7 +12,7 @@ import pytest
 from azure.cosmos import exceptions
 
 
-def test_split_query_uses_data_client_not_provisioning_client_rust(monkeypatch):
+def test_split_query_uses_data_client_not_provisioning_client(monkeypatch):
     from query_items.sync import test_query_feed_range_multipartition as split
 
     setup = MagicMock()
@@ -41,7 +41,7 @@ def test_split_query_uses_data_client_not_provisioning_client_rust(monkeypatch):
     ("database-delete", ["body", "database-delete", "data-close", "key-close"]),
     ("data-close", ["body", "database-delete", "data-close", "key-close"]),
 ])
-def test_async_subpartition_fixture_releases_owned_resources_rust(monkeypatch, failure, expected):
+def test_async_subpartition_fixture_releases_owned_resources(monkeypatch, failure, expected):
     path = Path(__file__).parent / "aio" / "test_crud_subpartition_async.py"
     spec = importlib.util.spec_from_file_location("query_subpartition_fixture", path)
     module = importlib.util.module_from_spec(spec)
@@ -76,7 +76,7 @@ def test_async_subpartition_fixture_releases_owned_resources_rust(monkeypatch, f
         return_value=data_client,
         side_effect=RuntimeError(failure) if failure == "data-factory" else None,
     ))
-    method = "test_partitioned_collection_document_crud_and_query_subpartition_async_rust"
+    method = "test_partitioned_collection_document_crud_and_query_subpartition_async"
     case = module.TestSubpartitionCrudAsync(method)
 
     async def body():
@@ -104,10 +104,10 @@ def test_async_subpartition_fixture_releases_owned_resources_rust(monkeypatch, f
         (None, False),
     ],
 )
-def test_retained_orderby_error_assertion_checks_both_core_python_messages_rust(monkeypatch, message, accepted):
+def test_retained_orderby_error_assertion_checks_both_core_python_messages(monkeypatch, message, accepted):
     from query_items.sync import test_orderby
 
-    case = test_orderby.TestCrossPartitionTopOrderBy("test_orderby_query_noncomparable_orderby_item_rust")
+    case = test_orderby.TestCrossPartitionTopOrderBy("test_orderby_query_noncomparable_orderby_item")
     case.document_definitions = []
 
     def execute_query(*_args):
@@ -118,7 +118,7 @@ def test_retained_orderby_error_assertion_checks_both_core_python_messages_rust(
     # Exercise only the assertion offline; the service test's skip stays in place.
     monkeypatch.setattr(test_orderby.pytest, "skip", lambda *_args, **_kwargs: None)
     if accepted:
-        case.test_orderby_query_noncomparable_orderby_item_rust()
+        case.test_orderby_query_noncomparable_orderby_item()
     else:
         with pytest.raises(AssertionError):
-            case.test_orderby_query_noncomparable_orderby_item_rust()
+            case.test_orderby_query_noncomparable_orderby_item()

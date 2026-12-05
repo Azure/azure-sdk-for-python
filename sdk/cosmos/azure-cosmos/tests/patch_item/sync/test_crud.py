@@ -40,7 +40,7 @@ class _PatchSetup(unittest.TestCase):
 
 @pytest.mark.cosmosEmulator
 class TestNoneOptions(_PatchSetup):
-    def test_patch_item_none_options_rust(self):
+    def test_patch_item_none_options(self):
         orders = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         item = orders.create_item({"id": "order", "pk": "customer"})
         for trigger in ("pre_trigger_include", "post_trigger_include"):
@@ -57,7 +57,7 @@ class TestNoneOptions(_PatchSetup):
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(_PatchSetup):
-    def test_patch_operations_rust(self):
+    def test_patch_operations(self):
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         pkValue = "patch_item_pk" + str(uuid.uuid4())
@@ -120,7 +120,7 @@ class TestCRUDOperations(_PatchSetup):
             created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
         self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
 
-    def test_conditional_patching_rust(self):
+    def test_conditional_patching(self):
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Create item to patch
         pkValue = "patch_item_pk" + str(uuid.uuid4())
@@ -187,7 +187,7 @@ class TestCRUDOperations(_PatchSetup):
 class TestPatchWithoutResponse(_PatchSetup):
     no_response_on_write = True
 
-    def test_patch_operations_rust(self):
+    def test_patch_operations(self):
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         # Create item to patch
@@ -253,7 +253,7 @@ class TestPatchWithoutResponse(_PatchSetup):
         except exceptions.CosmosHttpResponseError as e:
             self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
 
-    def test_conditional_patching_rust(self):
+    def test_conditional_patching(self):
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Create item to patch
         pkValue = "patch_item_pk" + str(uuid.uuid4())

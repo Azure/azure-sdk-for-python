@@ -19,7 +19,7 @@ class TestBackwardsCompatibilityAsync(AsyncCreationCase):
     def _create_client(self):
         return create_setup_client_async()
 
-    async def test_etag_match_condition_is_rejected_before_sending_async_rust(self):
+    async def test_etag_match_condition_is_rejected_before_sending_async(self):
         container_id = str(uuid.uuid4())
         with pytest.raises(TypeError, match=r"create_container_if_not_exists\(\) does not support If-Match conditions"):
             await self.test_db.create_container_if_not_exists(

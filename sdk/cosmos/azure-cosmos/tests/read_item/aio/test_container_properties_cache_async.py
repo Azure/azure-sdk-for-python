@@ -46,7 +46,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
                 await container.create_item(body=item, request_options={"partitionKey": key})
         return saved, readers
 
-    async def test_container_recreate_read_item_async_rust(self):
+    async def test_container_recreate_read_item_async(self):
         saved, readers = await self._recreate(
             "/PK", "/partkey",
             [{"id": "item1", "PK": "val"}, {"id": "item2", "PK": "OtherValue"}],
@@ -66,7 +66,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             await readers[1].read_item(item=item_to_read2, partition_key="OtherValue")
         assert caught.exception.status_code == 404
 
-    async def test_container_recreate_read_item_sub_partition_async_rust(self):
+    async def test_container_recreate_read_item_sub_partition_async(self):
         saved, readers = await self._recreate(
             ["/country", "/state"], ["/county", "/city"],
             [{"id": "item1", "country": "USA", "state": "CA"},

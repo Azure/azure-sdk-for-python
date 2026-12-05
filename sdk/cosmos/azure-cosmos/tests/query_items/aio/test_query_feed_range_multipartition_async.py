@@ -43,7 +43,7 @@ class _PrefixQueryTestCase(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADQuery
 class TestFeedRangeMultiPartitionAsync(_PrefixQueryTestCase):
-    async def test_prefix_partition_key_query_pagination_resume_async_rust(self):
+    async def test_prefix_partition_key_query_pagination_resume_async(self):
         """Prefix query resumes all matching items and preserves the COUNT result."""
         db = self.database
         container_id = "FeedRangeMultiPartitionAsyncPrefixPK-" + str(uuid.uuid4())
@@ -124,7 +124,7 @@ class TestFeedRangeMultiPartitionAsync(_PrefixQueryTestCase):
 
 @pytest.mark.cosmosQuery
 class TestFeedRangeMultiPartitionRegressionsAsync(_PrefixQueryTestCase):
-    async def test_prefix_partition_key_query_cross_partition_disabled_async_rust(self):
+    async def test_prefix_partition_key_query_cross_partition_disabled_async(self):
         """A prefix query with cross-partition disabled returns the prefix items, as on legacy."""
         # Explicit False with a hierarchical key prefix; legacy prefix paging omits this option.
         db = self.database
@@ -296,7 +296,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
     """Async end-to-end tests for feed_range queries that overlap multiple
     physical partitions."""
 
-    async def test_single_partition_feed_range_async_rust(self):
+    async def test_single_partition_feed_range_async(self):
         """Single-partition regression guard."""
         client = _client()
         try:
@@ -347,7 +347,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_two_partition_feed_range_async_rust(self):
+    async def test_two_partition_feed_range_async(self):
         client = _client()
         try:
             container = _get_container(client)
@@ -397,7 +397,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_two_partition_feed_range_count_aggregate_pagination_async_rust(self):
+    async def test_two_partition_feed_range_count_aggregate_pagination_async(self):
         client = _client()
         try:
             container = _get_container(client)
@@ -449,7 +449,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_two_partition_feed_range_min_aggregate_pagination_async_rust(self):
+    async def test_two_partition_feed_range_min_aggregate_pagination_async(self):
         client = _client()
         try:
             container = _get_container(client)
@@ -502,7 +502,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_two_partition_feed_range_max_aggregate_pagination_async_rust(self):
+    async def test_two_partition_feed_range_max_aggregate_pagination_async(self):
         client = _client()
         try:
             container = _get_container(client)
@@ -555,7 +555,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_three_way_overlap_async_rust(self):
+    async def test_three_way_overlap_async(self):
         client = _client()
         try:
             container = _get_container(client)
@@ -609,7 +609,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
 
     @pytest.mark.cosmosSplit
     @pytest.mark.cosmosAADSplit
-    async def test_post_split_resume_async_rust(self):
+    async def test_post_split_resume_async(self):
         client = _client()
         try:
             container = _get_container(client)
@@ -705,7 +705,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_feed_range_token_resumes_without_duplicates_async_rust(self):
+    async def test_feed_range_token_resumes_without_duplicates_async(self):
         """Resume a saved page and return the remaining IDs exactly once."""
         client = _client()
         try:
@@ -742,7 +742,7 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_token_identity_mismatch_rejected_async_rust(self):
+    async def test_token_identity_mismatch_rejected_async(self):
         """Live identity-mismatch rejection test."""
         client = _client()
         try:
@@ -820,11 +820,11 @@ class TestFeedRangeMultiPartitionAsyncRust:
         finally:
             await client.close()
 
-    async def test_full_partition_key_paging_and_count_async_rust(self):
+    async def test_full_partition_key_paging_and_count_async(self):
         await self._check_full_partition_key_query(check_index_metrics=False)
 
     @pytest.mark.skip(reason="driver-gap: Gateway V2 does not return the query metrics needed to verify an index-only count.")
-    async def test_full_partition_key_query_pagination_resume_and_count_is_index_only_async_rust(self):
+    async def test_full_partition_key_query_pagination_resume_and_count_is_index_only_async(self):
         """Query with a full partition key on a hierarchical container, drain
         page 1, resume from the returned continuation token, and confirm the
         resumed pages match the remaining pages of a fresh iterator and

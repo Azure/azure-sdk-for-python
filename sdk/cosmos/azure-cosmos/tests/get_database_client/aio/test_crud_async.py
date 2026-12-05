@@ -15,7 +15,7 @@ class TestCRUDOperationsAsync(AsyncDatabaseCase):
     async def asyncSetUp(self):
         await self.prepare_database(clients.create_data_client_async())
 
-    async def test_get_resource_with_dictionary_and_object_async_rust(self):
+    async def test_get_resource_with_dictionary_and_object_async(self):
         created_db = self.database_for_test
 
         # read database with id

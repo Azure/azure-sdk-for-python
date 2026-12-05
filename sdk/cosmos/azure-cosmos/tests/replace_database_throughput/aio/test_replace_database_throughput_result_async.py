@@ -27,7 +27,7 @@ def database_id():
             yield database.id
 
 
-async def test_replace_database_throughput_hook_cannot_change_result_async_rust(database_id):
+async def test_replace_database_throughput_hook_cannot_change_result_async(database_id):
     """The hook runs once; editing its headers or offer body changes neither the returned nor stored 2000 RU/s."""
     calls = []
 

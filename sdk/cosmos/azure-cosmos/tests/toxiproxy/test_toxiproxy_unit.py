@@ -27,7 +27,7 @@ ENDPOINT = "https://127.0.0.1:12345/"
 ITEM = {"id": "order-42", "pk": "customer-17"}
 
 
-def test_wrong_close_releases_replacement_but_still_fails_reset_rust():
+def test_wrong_close_releases_replacement_but_still_fails_reset():
     gate = threading.Event()
     gate.set()
     closed = threading.Event()
@@ -54,7 +54,7 @@ def test_wrong_close_releases_replacement_but_still_fails_reset_rust():
     assert released_during_read, "Replacement stayed blocked until teardown"
 
 
-def test_cutoff_counts_each_independent_rust_commit_check_rust(monkeypatch):
+def test_cutoff_counts_each_independent_rust_commit_check(monkeypatch):
     from toxiproxy import test_toxiproxy_write as writes
 
     callbacks = []
@@ -105,7 +105,7 @@ def records(endpoint=ENDPOINT, applied=False, status=200):
         (ServiceRequestError("closed"), 0.5, "terminal_transport_failure"),
     ],
 )
-def test_persistent_cutoff_classifies_bounded_failure_rust(error, elapsed, expected):
+def test_persistent_cutoff_classifies_bounded_failure(error, elapsed, expected):
     attempts = [dict(record, sub_status=20003) for record in records(status=503)] * 2
     assert assert_persistent_cutoff_outcome(error, elapsed, attempts) == expected
 
@@ -126,7 +126,7 @@ def test_persistent_cutoff_classifies_bounded_failure_rust(error, elapsed, expec
         (exceptions.CosmosHttpResponseError(408), 3.01, [(503, 20003)] * 2),
     ],
 )
-def test_persistent_cutoff_rejects_wrong_classification_or_budget_rust(error, elapsed, pairs):
+def test_persistent_cutoff_rejects_wrong_classification_or_budget(error, elapsed, pairs):
     with pytest.raises(AssertionError):
         assert_persistent_cutoff_outcome(
             error,
@@ -137,7 +137,7 @@ def test_persistent_cutoff_rejects_wrong_classification_or_budget_rust(error, el
 
 @pytest.mark.parametrize("failure", [None, "body", "remove", "configuration"])
 @pytest.mark.parametrize("active", [False, True])
-def test_persistent_fault_leaves_gates_open_until_cleanup_rust(active, failure, monkeypatch):
+def test_persistent_fault_leaves_gates_open_until_cleanup(active, failure, monkeypatch):
     monkeypatch.setattr("toxiproxy._toxiproxy.emit", lambda *args, **kwargs: None)
     gate = threading.Event()
     gate.set()
@@ -192,7 +192,7 @@ def test_persistent_fault_leaves_gates_open_until_cleanup_rust(active, failure, 
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
-def test_attempt_destination_accepts_only_configured_emulator_aliases_rust(host):
+def test_attempt_destination_accepts_only_configured_emulator_aliases(host):
     assert_emulator_destinations(records(endpoint=f"https://{host}:12345/"), ENDPOINT)
 
 
@@ -206,12 +206,12 @@ def test_attempt_destination_accepts_only_configured_emulator_aliases_rust(host)
         "https://127.0.0.1:8081/",
     ],
 )
-def test_attempt_destination_rejects_remote_or_wrong_emulator_rust(endpoint):
+def test_attempt_destination_rejects_remote_or_wrong_emulator(endpoint):
     with pytest.raises(AssertionError):
         assert_emulator_destinations(records(endpoint=endpoint), ENDPOINT)
 
 
-def test_success_and_network_failure_are_distinct_rust():
+def test_success_and_network_failure_are_distinct():
     assert_read_outcome(ITEM.copy(), None, 0.01, records(), ENDPOINT, ITEM, False)
     assert_read_outcome(None, ServiceRequestError("offline"), 1, [], ENDPOINT, ITEM, True)
     assert_read_outcome(None, exceptions.CosmosClientTimeoutError(), 3, [], ENDPOINT, ITEM, True)
@@ -227,7 +227,7 @@ def test_success_and_network_failure_are_distinct_rust():
         (None, exceptions.CosmosHttpResponseError(429)),
     ],
 )
-def test_disabled_route_rejects_success_and_unrelated_failure_rust(returned, error):
+def test_disabled_route_rejects_success_and_unrelated_failure(returned, error):
     with pytest.raises(AssertionError):
         assert_read_outcome(returned, error, 1, [], ENDPOINT, ITEM, True)
 
@@ -241,18 +241,18 @@ def test_disabled_route_rejects_success_and_unrelated_failure_rust(returned, err
         records(status=503),
     ],
 )
-def test_success_requires_real_proxy_attempt_rust(attempts):
+def test_success_requires_real_proxy_attempt(attempts):
     with pytest.raises(AssertionError):
         assert_read_outcome(ITEM, None, 0.01, attempts, ENDPOINT, ITEM, False)
 
 
 @pytest.mark.parametrize("elapsed", [-1, 6, float("inf"), float("nan")])
-def test_rejects_unbounded_or_invalid_elapsed_rust(elapsed):
+def test_rejects_unbounded_or_invalid_elapsed(elapsed):
     with pytest.raises(AssertionError):
         assert_read_outcome(None, ServiceRequestError("offline"), elapsed, [], ENDPOINT, ITEM, True)
 
 
-def test_rejects_unverified_executable_rust(tmp_path):
+def test_rejects_unverified_executable(tmp_path):
     with pytest.raises(FileNotFoundError):
         verify_server(tmp_path / "missing.exe")
     fake = tmp_path / "fake.exe"
@@ -279,7 +279,7 @@ def metrics(name="owned"):
     )
 
 
-def test_completed_transfer_metrics_select_only_owned_proxy_rust():
+def test_completed_transfer_metrics_select_only_owned_proxy():
     assert proxy_transfers("# HELP comment\n" + metrics("other") + "\n" + metrics(), "owned") == transfers()
 
 
@@ -292,12 +292,12 @@ def test_completed_transfer_metrics_select_only_owned_proxy_rust():
         metrics() + "\n" + metrics(),
     ],
 )
-def test_transfer_metrics_reject_missing_invalid_or_duplicate_counters_rust(text):
+def test_transfer_metrics_reject_missing_invalid_or_duplicate_counters(text):
     with pytest.raises(AssertionError):
         proxy_transfers(text, "owned")
 
 
-def test_stall_requires_sdk_timeout_and_dropped_response_bytes_rust():
+def test_stall_requires_sdk_timeout_and_dropped_response_bytes():
     assert_stall_outcome(exceptions.CosmosClientTimeoutError(), 3.01, transfers())
     connections = {"accepted": ["127.0.0.1:1234"], "closed_links": []}
     assert_warmed_connections(connections, copy.deepcopy(connections))
@@ -314,7 +314,7 @@ def test_stall_requires_sdk_timeout_and_dropped_response_bytes_rust():
         (exceptions.CosmosClientTimeoutError(), float("nan")),
     ],
 )
-def test_stall_rejects_wrong_timeout_or_budget_rust(error, elapsed):
+def test_stall_rejects_wrong_timeout_or_budget(error, elapsed):
     with pytest.raises(AssertionError):
         assert_stall_outcome(error, elapsed, transfers())
 
@@ -329,7 +329,7 @@ def test_stall_rejects_wrong_timeout_or_budget_rust(error, elapsed):
         ("upstream_sent", 401),
     ],
 )
-def test_stall_rejects_missing_or_inconsistent_network_evidence_rust(field, value):
+def test_stall_rejects_missing_or_inconsistent_network_evidence(field, value):
     actual = transfers()
     actual[field] = value
     with pytest.raises(AssertionError):
@@ -350,7 +350,7 @@ def test_stall_rejects_missing_or_inconsistent_network_evidence_rust(field, valu
         ),
     ],
 )
-def test_stall_rejects_unwarmed_or_new_connections_rust(before, after):
+def test_stall_rejects_unwarmed_or_new_connections(before, after):
     with pytest.raises(AssertionError):
         assert_warmed_connections(before, after)
 
@@ -361,7 +361,7 @@ def reset_attempts():
     return [failed, records()[0]]
 
 
-def test_reset_retry_requires_transport_failure_then_success_rust():
+def test_reset_retry_requires_transport_failure_then_success():
     assert_read_outcome(ITEM, None, 0.1, reset_attempts(), ENDPOINT, ITEM, False, transport_retry=True)
 
 
@@ -377,12 +377,12 @@ def test_reset_retry_requires_transport_failure_then_success_rust():
         [reset_attempts()[0], records(status=503)[0]],
     ],
 )
-def test_reset_retry_rejects_missing_extra_or_unrelated_attempts_rust(attempts):
+def test_reset_retry_rejects_missing_extra_or_unrelated_attempts(attempts):
     with pytest.raises(AssertionError):
         assert_read_outcome(ITEM, None, 0.1, attempts, ENDPOINT, ITEM, False, transport_retry=True)
 
 
-def test_reset_retry_does_not_accept_a_late_success_rust():
+def test_reset_retry_does_not_accept_a_late_success():
     with pytest.raises(AssertionError, match="budget"):
         assert_read_outcome(
             ITEM,
@@ -404,7 +404,7 @@ def test_reset_retry_does_not_accept_a_late_success_rust():
         (5000, exceptions.CosmosClientTimeoutError(), 3.01, []),
     ],
 )
-def test_latency_outcome_requires_delay_and_original_budget_rust(delay_ms, error, elapsed, attempts):
+def test_latency_outcome_requires_delay_and_original_budget(delay_ms, error, elapsed, attempts):
     assert assert_latency_outcome(error, elapsed, 0.005, delay_ms, attempts) == (elapsed - 0.005)
 
 
@@ -433,14 +433,14 @@ def test_latency_outcome_requires_delay_and_original_budget_rust(delay_ms, error
         (3000, None, 0.51, 0.005, records()),
     ],
 )
-def test_latency_rejects_unproven_delay_and_wrong_deadline_rust(delay_ms, error, elapsed, response_after_start, attempts):
+def test_latency_rejects_unproven_delay_and_wrong_deadline(delay_ms, error, elapsed, response_after_start, attempts):
     with pytest.raises(AssertionError):
         assert_latency_outcome(error, elapsed, response_after_start, delay_ms, attempts)
 
 
 @pytest.mark.parametrize("delay_ms", [0, 500, 5000])
 @pytest.mark.parametrize("body_fails", [False, True])
-def test_latency_configuration_and_cleanup_rust(delay_ms, body_fails, monkeypatch):
+def test_latency_configuration_and_cleanup(delay_ms, body_fails, monkeypatch):
     calls, toxics = [], []
     monkeypatch.setattr("toxiproxy._toxiproxy.emit", lambda *args, **kwargs: None)
 
@@ -487,7 +487,7 @@ def test_latency_configuration_and_cleanup_rust(delay_ms, body_fails, monkeypatc
 
 
 @pytest.mark.parametrize("mismatch", [False, True])
-def test_latency_surfaces_removal_failure_or_configuration_mismatch_rust(mismatch, monkeypatch):
+def test_latency_surfaces_removal_failure_or_configuration_mismatch(mismatch, monkeypatch):
     monkeypatch.setattr("toxiproxy._toxiproxy.emit", lambda *args, **kwargs: None)
     deleted = []
 
@@ -525,7 +525,7 @@ def bandwidth_progress(rate):
 
 
 @pytest.mark.parametrize("rate", [0, 64, 16])
-def test_bandwidth_requires_complete_success_or_timeout_despite_progress_rust(rate):
+def test_bandwidth_requires_complete_success_or_timeout_despite_progress(rate):
     progress = bandwidth_progress(rate)
     observed = assert_bandwidth_outcome(
         exceptions.CosmosClientTimeoutError() if rate == 16 else None,
@@ -558,7 +558,7 @@ def test_bandwidth_requires_complete_success_or_timeout_despite_progress_rust(ra
         {"response_bytes": 0},
     ],
 )
-def test_bandwidth_rejects_stall_burst_setup_or_unrelated_progress_rust(change):
+def test_bandwidth_rejects_stall_burst_setup_or_unrelated_progress(change):
     with pytest.raises(AssertionError):
         assert_bandwidth_outcome(
             exceptions.CosmosClientTimeoutError(),
@@ -585,14 +585,14 @@ def test_bandwidth_rejects_stall_burst_setup_or_unrelated_progress_rust(change):
         (64, None, 1.1, 65000, records(status=503)),
     ],
 )
-def test_bandwidth_rejects_wrong_outcomes_and_unbounded_wait_rust(rate, error, elapsed, baseline, attempts):
+def test_bandwidth_rejects_wrong_outcomes_and_unbounded_wait(rate, error, elapsed, baseline, attempts):
     with pytest.raises(AssertionError):
         assert_bandwidth_outcome(error, elapsed, bandwidth_progress(rate), baseline, rate, attempts)
 
 
 @pytest.mark.parametrize("rate", [0, 64, 16])
 @pytest.mark.parametrize("body_fails", [False, True])
-def test_bandwidth_configuration_and_cleanup_rust(rate, body_fails, monkeypatch):
+def test_bandwidth_configuration_and_cleanup(rate, body_fails, monkeypatch):
     toxics, deleted = [], []
     monkeypatch.setattr("toxiproxy._toxiproxy.emit", lambda *args, **kwargs: None)
 
@@ -636,7 +636,7 @@ def test_bandwidth_configuration_and_cleanup_rust(rate, body_fails, monkeypatch)
 
 
 @pytest.mark.parametrize("failure", [None, "body", "close", "remove", "configuration"])
-def test_single_cutoff_gates_replacements_and_surfaces_failures_rust(failure, monkeypatch):
+def test_single_cutoff_gates_replacements_and_surfaces_failures(failure, monkeypatch):
     monkeypatch.setattr("toxiproxy._toxiproxy.emit", lambda *args, **kwargs: None)
     gate = threading.Event()
     gate.set()
@@ -703,7 +703,7 @@ def test_single_cutoff_gates_replacements_and_surfaces_failures_rust(failure, mo
     assert gate.is_set() and removed and not toxics
 
 
-def test_recovered_read_rejects_a_partial_receipt_rust():
+def test_recovered_read_rejects_a_partial_receipt():
     expected = dict(ITEM, receipt="complete receipt")
     with pytest.raises(AssertionError):
         assert_read_outcome(

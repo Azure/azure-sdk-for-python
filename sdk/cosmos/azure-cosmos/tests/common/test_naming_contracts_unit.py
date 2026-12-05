@@ -83,7 +83,7 @@ from azure.cosmos.exceptions import (
         (shared_adapter_module, "BindingAdapterShared", "RustBackendShared"),
     ],
 )
-def test_binding_adapter_class_names_have_no_retired_aliases_rust(module, current, retired):
+def test_binding_adapter_class_names_have_no_retired_aliases(module, current, retired):
     """The adapter classes keep their current names, and their older names no longer
     exist.
     """
@@ -100,7 +100,7 @@ def test_binding_adapter_class_names_have_no_retired_aliases_rust(module, curren
         (async_adapter_module, async_adapter_module.AsyncBindingAdapter, "azure.cosmos.aio._backend.binding_adapter"),
     ],
 )
-def test_binding_adapter_modules_match_their_role_rust(module, adapter_type, expected_module):
+def test_binding_adapter_modules_match_their_role(module, adapter_type, expected_module):
     """The sync and async adapter classes live in `binding_adapter.py`, and the files
     under their older names are gone.
     """
@@ -111,7 +111,7 @@ def test_binding_adapter_modules_match_their_role_rust(module, adapter_type, exp
     assert not Path(module.__file__).with_name("rust_backend.py").exists()
 
 
-def test_shared_adapter_module_identifies_which_implementations_share_it_rust():
+def test_shared_adapter_module_identifies_which_implementations_share_it():
     """The code shared by the sync and async adapters lives in
     `_binding_adapter_shared.py`, and the files under its older names are gone.
     """
@@ -123,7 +123,7 @@ def test_shared_adapter_module_identifies_which_implementations_share_it_rust():
     assert not Path(shared_adapter_module.__file__).with_name("_rust_backend_shared.py").exists()
 
 
-def test_client_context_field_is_named_adapter_rust():
+def test_client_context_field_is_named_adapter():
     """The client context stores its adapter in a field called `adapter`. The older
     field name no longer exists and is rejected as an argument.
     """
@@ -147,7 +147,7 @@ def test_client_context_field_is_named_adapter_rust():
         ("BackendPage", "QueryPage"),
     ],
 )
-def test_page_contracts_have_no_query_only_aliases_rust(current, retired):
+def test_page_contracts_have_no_query_only_aliases(current, retired):
     """The page request and page record types are used by every paged operation, not
     only queries. Their older query-only names no longer exist.
     """
@@ -167,7 +167,7 @@ def test_page_contracts_have_no_query_only_aliases_rust(current, retired):
         ("_build_prepared_page_request", "_build_feed_request"),
     ],
 )
-def test_page_request_builders_name_the_record_they_return_rust(current, retired):
+def test_page_request_builders_name_the_record_they_return(current, retired):
     """Each page request builder returns a `PreparedPageRequest`, and its older name no
     longer exists.
     """
@@ -190,7 +190,7 @@ def test_page_request_builders_name_the_record_they_return_rust(current, retired
         (backend_operations, "RETAINED_PAGE_BINDING_FUNCTION_NAMES", "CURSOR_QUERY_TO_BINDING_METHOD"),
     ],
 )
-def test_internal_helpers_have_no_retired_aliases_rust(module, current, retired):
+def test_internal_helpers_have_no_retired_aliases(module, current, retired):
     """Several internal helpers were renamed. Each one has its current name, and its
     older name no longer exists.
     """
@@ -205,7 +205,7 @@ def test_internal_helpers_have_no_retired_aliases_rust(module, current, retired)
         ("_driver_acquisition_finished", "_driver_initialization_finished"),
     ],
 )
-def test_async_client_handle_helpers_have_no_retired_names_rust(current, retired):
+def test_async_client_handle_helpers_have_no_retired_names(current, retired):
     """The async adapter's helpers for getting its client handle keep their current
     names. The older names suggested that a new handle was built each time, and they
     no longer exist.
@@ -214,7 +214,7 @@ def test_async_client_handle_helpers_have_no_retired_names_rust(current, retired
     assert not hasattr(async_adapter_module.AsyncBindingAdapter, retired)
 
 
-def test_item_argument_module_has_no_retired_file_name_rust():
+def test_item_argument_module_has_no_retired_file_name():
     """The module that sorts out item arguments is `_item_arguments.py`. The file under
     its older name is gone.
     """
@@ -232,7 +232,7 @@ def test_item_argument_module_has_no_retired_file_name_rust():
         (ChangeFeedPageState, "encode_continuation_token", "bookmark"),
     ],
 )
-def test_helper_names_use_continuation_and_response_terms_rust(module, current, retired):
+def test_helper_names_use_continuation_and_response_terms(module, current, retired):
     """Helper names use the terms "continuation token" and "response headers". The
     older names no longer exist.
     """
@@ -241,7 +241,7 @@ def test_helper_names_use_continuation_and_response_terms_rust(module, current, 
 
 
 @pytest.mark.parametrize("iterator_type", [_query_items.QueryPageIterator, AsyncQueryPageIterator])
-def test_query_iterator_exposes_last_delivered_continuation_not_pending_progress_rust(iterator_type):
+def test_query_iterator_exposes_last_delivered_continuation_not_pending_progress(iterator_type):
     """A query pager reports the continuation token of the last page it delivered, not
     the token of a page it is still fetching.
     """
@@ -255,7 +255,7 @@ def test_query_iterator_exposes_last_delivered_continuation_not_pending_progress
     assert iterator.continuation_token == "delivered-token"
 
 
-def test_response_header_accumulator_combines_charges_and_keeps_latest_headers_rust():
+def test_response_header_accumulator_combines_charges_and_keeps_latest_headers():
     """When results come from several requests, the header collector adds up the
     request charges, joins the diagnostics, and keeps the latest value of every
     other header.
@@ -275,7 +275,7 @@ def test_response_header_accumulator_combines_charges_and_keeps_latest_headers_r
         ("run_page_operation", PreparedPageRequest),
     ],
 )
-def test_sync_and_async_use_the_same_typed_builder_rust(method, request_type):
+def test_sync_and_async_use_the_same_typed_builder(method, request_type):
     """The sync and async adapters take a request builder of the same declared type,
     named `build_request`. The older name `prepare_request` is gone, and
     `process_response` is still there.
@@ -287,7 +287,7 @@ def test_sync_and_async_use_the_same_typed_builder_rust(method, request_type):
         assert "process_response" in inspect.signature(function).parameters
 
 
-def test_single_requests_have_one_send_method_and_take_deadline_per_call_rust():
+def test_single_requests_have_one_send_method_and_take_deadline_per_call():
     """Single requests have one send method, `execute`, with declared request and reply
     types. The separate item method is gone.
 
@@ -307,7 +307,7 @@ def test_single_requests_have_one_send_method_and_take_deadline_per_call_rust():
         assert "deadline" not in {field.name for field in fields(contract)}
 
 
-def test_retired_helpers_have_no_forwarding_modules_rust():
+def test_retired_helpers_have_no_forwarding_modules():
     """Ten replaced helper files are gone, so old imports cannot keep working through a
     file that only forwards to the new one. Three files that might look like
     leftovers are still in use and must stay.
@@ -331,7 +331,7 @@ def test_retired_helpers_have_no_forwarding_modules_rust():
         assert (directory / f"{name}.py").exists()
 
 
-def test_old_python_request_path_modules_are_gone_rust():
+def test_old_python_request_path_modules_are_gone():
     """All requests go through Rust, so the files for the old Python request path must
     not come back.
     """
@@ -422,7 +422,7 @@ def point_request():
 @pytest.mark.parametrize(
     "setup_delay,expires", [(0.75, False), (1.0, True), (2.0, True)]
 )
-def test_setup_time_counts_against_the_timeout_rust(
+def test_setup_time_counts_against_the_timeout(
     adapter_setup, paged, setup_delay, expires
 ):
     """Time spent on client setup counts against the caller's time limit.
@@ -457,7 +457,7 @@ def test_setup_time_counts_against_the_timeout_rust(
     assert adapter_setup.handle_deadline == (None if adapter_setup.async_mode else 101.0)
 
 
-def test_missing_request_is_rejected_before_client_setup_rust(adapter_setup):
+def test_missing_request_is_rejected_before_client_setup(adapter_setup):
     """Passing `None` instead of a request raises `TypeError` before client setup and
     before anything is sent.
     """
@@ -467,7 +467,7 @@ def test_missing_request_is_rejected_before_client_setup_rust(adapter_setup):
     adapter_setup.send.assert_not_called()
 
 
-def test_empty_reply_reports_missing_response_rust(adapter_setup):
+def test_empty_reply_reports_missing_response(adapter_setup):
     """A missing response is reported without exposing the internal operation name."""
     adapter_setup.send.return_value = None
     with pytest.raises(BindingProtocolError) as failure:
@@ -477,7 +477,7 @@ def test_empty_reply_reports_missing_response_rust(adapter_setup):
 
 
 @pytest.mark.parametrize("deadline", [None, 101.0])
-def test_timeout_is_reported_as_sdk_timeout_only_when_caller_set_one_rust(adapter_setup, deadline):
+def test_timeout_is_reported_as_sdk_timeout_only_when_caller_set_one(adapter_setup, deadline):
     """A lower-level timeout is reported as the SDK's timeout error only when the
     caller set a time limit, and the original error is kept as the cause. With no
     time limit, the original error is raised unchanged.
@@ -494,7 +494,7 @@ def test_timeout_is_reported_as_sdk_timeout_only_when_caller_set_one_rust(adapte
         assert raised.value.__cause__ is error
 
 
-def test_no_response_write_still_returns_a_response_record_rust(adapter_setup):
+def test_no_response_write_still_returns_a_response_record(adapter_setup):
     """A write that asks for no response body still returns a response record, with an
     empty body and the headers that came back.
     """
@@ -512,7 +512,7 @@ def test_no_response_write_still_returns_a_response_record_rust(adapter_setup):
     assert result.headers["etag"] == "written"
 
 
-def test_serializer_never_generates_ids_rust(monkeypatch):
+def test_serializer_never_generates_ids(monkeypatch):
     """Turning an item into bytes never generates an ID, and has no option to do so.
     The bytes match the item. Creating an ID is the job of the code that handles the
     operation.
@@ -527,7 +527,7 @@ def test_serializer_never_generates_ids_rust(monkeypatch):
     generate.assert_not_called()
 
 
-def test_processing_preserves_original_response_headers_and_body_rust():
+def test_processing_preserves_original_response_headers_and_body():
     """Reading a reply does not change its headers, not even to add diagnostics, and
     changing the parsed result does not change the original bytes. Header values are
     returned as strings.
@@ -551,7 +551,7 @@ def test_processing_preserves_original_response_headers_and_body_rust():
         (200, b"not JSON", json.JSONDecodeError),
     ],
 )
-def test_headers_are_saved_before_errors_and_hook_is_not_called_rust(status, body, error):
+def test_headers_are_saved_before_errors_and_hook_is_not_called(status, body, error):
     """When a reply is an error, or cannot be read as JSON, its headers are saved on
     the client before the error is raised. The response hook is not called, because
     it is only for successful replies.
@@ -565,7 +565,7 @@ def test_headers_are_saved_before_errors_and_hook_is_not_called_rust(status, bod
     hook.assert_not_called()
 
 
-def test_completion_checks_timeout_without_hook_and_has_no_old_names_rust(
+def test_completion_checks_timeout_without_hook_and_has_no_old_names(
     monkeypatch,
 ):
     """Finishing a call checks the time limit even when there is no hook. The older
@@ -581,7 +581,7 @@ def test_completion_checks_timeout_without_hook_and_has_no_old_names_rust(
     assert not hasattr(_item_prep, "complete_item_response")
 
 
-def test_patch_argument_cleanup_changes_options_but_validation_does_not_rust():
+def test_patch_argument_cleanup_changes_options_but_validation_does_not():
     """Sorting out patch arguments turns the `If-Match` header into a write condition,
     without changing the caller's dictionary. Validating the options afterwards
     changes nothing.
@@ -611,7 +611,7 @@ ALL_PAGE_OPS = sorted(
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("uses_cursor", [False, True])
 @pytest.mark.parametrize("op", ALL_PAGE_OPS)
-def test_page_call_is_chosen_once_by_operation_and_cursor_mode_rust(
+def test_page_call_is_chosen_once_by_operation_and_cursor_mode(
     monkeypatch, caplog, async_mode, uses_cursor, op
 ):
     """For every paged operation, sync and async, with and without a cursor, the
@@ -699,7 +699,7 @@ def test_page_call_is_chosen_once_by_operation_and_cursor_mode_rust(
         cursor_factory.assert_not_called()
 
 
-def test_installed_module_page_functions_have_no_old_names_rust():
+def test_installed_module_page_functions_have_no_old_names():
     """The installed module has one cursor type and one pair of page functions that
     take it. The older per-operation names no longer exist.
 
@@ -724,7 +724,7 @@ def test_installed_module_page_functions_have_no_old_names_rust():
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("uses_cursor", [False, True], ids=["container-query", "item-cursor"])
 @pytest.mark.parametrize("export_state", ["missing", "none", "non-callable"])
-def test_invalid_page_function_fails_before_client_setup_rust(
+def test_invalid_page_function_fails_before_client_setup(
     monkeypatch, async_mode, uses_cursor, export_state
 ):
     """An unavailable page function raises RuntimeError before setup and recommends reinstalling the package."""
@@ -763,7 +763,7 @@ def test_invalid_page_function_fails_before_client_setup_rust(
     must_not_run.assert_not_called()
 
 
-def test_query_execution_and_protocol_errors_are_not_page_preflight_errors_rust():
+def test_query_execution_and_protocol_errors_are_not_page_preflight_errors():
     """`UnsupportedQueryError` and `BindingProtocolError` are not kinds of
     `PagePreflightError`, and `BindingProtocolError` is not an HTTP response error.
     So code that handles one kind of error does not catch the others by mistake.
@@ -774,7 +774,7 @@ def test_query_execution_and_protocol_errors_are_not_page_preflight_errors_rust(
     assert not issubclass(BindingProtocolError, HttpResponseError)
 
 
-def test_installed_module_debug_and_internal_functions_are_private_rust():
+def test_installed_module_debug_and_internal_functions_are_private():
     """Debug counters and internal functions in the installed module have names that
     start with an underscore. They have no public names.
     """
@@ -818,7 +818,7 @@ def _runtime_parameters(callable_object):
     ]
 
 
-def test_type_stub_matches_the_installed_rust_module_rust():
+def test_type_stub_matches_the_installed_rust_module():
     """The type stub `_rust.pyi` declares exactly what the installed module exports,
     with the same parameter names, kinds, and defaults, class properties, and
     constructors.
@@ -892,7 +892,7 @@ def test_type_stub_matches_the_installed_rust_module_rust():
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("method", sorted(set(OP_TO_BINDING_FUNCTION_NAME.values()) | set(STATELESS_PAGE_BINDING_FUNCTION_NAMES.values())))
-def test_installed_module_rejects_request_for_another_operation_rust(method, async_mode):
+def test_installed_module_rejects_request_for_another_operation(method, async_mode):
     """Each installed-module function rejects a request that was built for another
     operation, before doing any work.
     """
@@ -910,7 +910,7 @@ def test_installed_module_rejects_request_for_another_operation_rust(method, asy
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_client_handle_release_logs_do_not_show_handle_or_error_details_rust(monkeypatch, caplog, async_mode):
+def test_client_handle_release_logs_do_not_show_handle_or_error_details(monkeypatch, caplog, async_mode):
     """If releasing the client handle fails while the client closes, the log does not
     show the handle value or the error text, which may contain sensitive details.
     """
@@ -940,7 +940,7 @@ def test_client_handle_release_logs_do_not_show_handle_or_error_details_rust(mon
     assert all(record.exc_info is None for record in caplog.records)
 
 
-def test_wrong_handle_type_error_does_not_show_the_handle_rust():
+def test_wrong_handle_type_error_does_not_show_the_handle():
     """Passing a string instead of a client handle raises `TypeError`, and the message
     does not include the string.
     """

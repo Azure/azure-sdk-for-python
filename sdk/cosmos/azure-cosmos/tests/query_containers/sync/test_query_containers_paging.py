@@ -51,7 +51,7 @@ def database_with_containers():
 
 
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
-def test_parameters_changed_before_iteration_rust(database_with_containers, form):
+def test_parameters_changed_before_iteration(database_with_containers, form):
     """The service receives the parameter given to the call, not a later edit."""
     database_id, container_ids = database_with_containers
     with _rust_client() as client:
@@ -69,7 +69,7 @@ def test_parameters_changed_before_iteration_rust(database_with_containers, form
         assert _ids(run_on_rust(client, target)) == [container_ids[0]]
 
 
-def test_one_container_per_page_resumes_from_continuation_token_rust(database_with_containers):
+def test_one_container_per_page_resumes_from_continuation_token(database_with_containers):
     """A parameterized query pages one container at a time and resumes from a token with no overlap or loss."""
     database_id, container_ids = database_with_containers
     client = _rust_client()

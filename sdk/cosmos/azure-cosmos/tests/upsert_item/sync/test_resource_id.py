@@ -44,7 +44,7 @@ class TestResourceIds(unittest.TestCase):
             except exceptions.CosmosResourceNotFoundError:
                 pass
 
-    def test_id_unicode_validation_rust(self):
+    def test_id_unicode_validation(self):
         resource_id1 = self._unique_database_id(
             "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
@@ -84,7 +84,7 @@ class TestResourceIds(unittest.TestCase):
         assert resource_id1 == item1.get("id")
         assert resource_id2 == item2.get("id")
 
-    def test_upsert_unicode_item_id_rust(self):
+    def test_upsert_unicode_item_id(self):
         # Check item IDs independently of database and container names.
         database_id = self._unique_database_id("item-ids")
         db = self.key_client.create_database(database_id)
@@ -97,7 +97,7 @@ class TestResourceIds(unittest.TestCase):
                 stored = orders.read_item(item_id, partition_key=item_id)
                 self.assertEqual((stored["id"], stored["status"]), (item_id, "shipped"))
 
-    def test_create_illegal_characters_rust(self):
+    def test_create_illegal_characters(self):
         database_id = self._unique_database_id()
         container_id = str(uuid.uuid4())
         partition_key = PartitionKey(path="/id")

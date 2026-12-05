@@ -25,7 +25,7 @@ def load(path):
     "test_crud_response_payload_on_write_disabled", "test_none_options",
 ])
 @pytest.mark.parametrize("failure", [None, "database-create", "conflict", "container-create", "body", "delete"])
-def test_copied_setup_registers_cleanup_before_creation_rust(monkeypatch, asynchronous, family, failure):
+def test_copied_setup_registers_cleanup_before_creation(monkeypatch, asynchronous, family, failure):
     monkeypatch.setenv("ACCOUNT_HOST", "https://unused.invalid")
     monkeypatch.setenv("ACCOUNT_KEY", "unused")
     filename = family + ("_async" if asynchronous and family == "test_auto_scale" else "") + ".py"

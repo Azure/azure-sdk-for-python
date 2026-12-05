@@ -17,7 +17,7 @@ from config.settings import TestSettings
 @pytest.mark.cosmosAADLong
 class TestSessionAsync:
     @pytest.mark.asyncio
-    async def test_session_response_tokens_rust(self):
+    async def test_session_response_tokens(self):
         async with CosmosClient(TestSettings.host, TestSettings.masterKey) as setup, create_data_client_async() as client:
             db = await setup.create_database("replace_item_session_async_" + uuid.uuid4().hex)
             try:

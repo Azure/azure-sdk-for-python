@@ -122,7 +122,7 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             time.sleep(1)
         self.assertEqual(last_count, expected_count)
 
-    def test_computed_properties_query_rust(self):
+    def test_computed_properties_query(self):
 
         created_collection_ref = self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -138,7 +138,7 @@ class TestComputedPropertiesQuery(unittest.TestCase):
         self.key_db.delete_container(created_collection.id)
 
 
-    def test_replace_with_same_computed_properties_rust(self):
+    def test_replace_with_same_computed_properties(self):
         created_collection_ref = self.key_db.create_container(
             id="computed_properties_query_test_" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -160,7 +160,7 @@ class TestComputedPropertiesQuery(unittest.TestCase):
         self.computedPropertiesTestCases(replaced_collection)
         self.key_db.delete_container(replaced_collection.id)
 
-    def test_replace_without_computed_properties_rust(self):
+    def test_replace_without_computed_properties(self):
         created_collection_ref = self.key_db.create_container(
             id="computed_properties_query_test_" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"))
@@ -180,7 +180,7 @@ class TestComputedPropertiesQuery(unittest.TestCase):
         self.computedPropertiesTestCases(replaced_collection)
         self.key_db.delete_container(replaced_collection.id)
 
-    def test_replace_with_new_computed_properties_rust(self):
+    def test_replace_with_new_computed_properties(self):
         created_collection_ref = self.key_db.create_container(
             id="computed_properties_query_test_" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),

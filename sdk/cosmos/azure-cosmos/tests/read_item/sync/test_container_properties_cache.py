@@ -46,7 +46,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
                 container.create_item(body=item, request_options={"partitionKey": key})
         return saved, readers
 
-    def test_container_recreate_read_item_rust(self):
+    def test_container_recreate_read_item(self):
         saved, readers = self._recreate(
             "/PK", "/partkey",
             [{"id": "item1", "PK": "val"}, {"id": "item2", "PK": "OtherValue"}],
@@ -64,7 +64,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             readers[1].read_item(item=item_to_read2, partition_key="OtherValue")
         self.assertEqual(caught.exception.status_code, 404)
 
-    def test_container_recreate_read_item_sub_partition_rust(self):
+    def test_container_recreate_read_item_sub_partition(self):
         saved, readers = self._recreate(
             ["/country", "/state"], ["/county", "/city"],
             [{"id": "item1", "country": "USA", "state": "CA"},

@@ -100,7 +100,7 @@ async def recover(run, observer, operations, faults, *, committed):
 
 
 @pytest.mark.parametrize("error_type", ["ConnectionError", "ResponseTimeout"])
-async def test_batch_unsent_transport_failure_and_recovery_rust(fault_client, observer, transaction, error_type):
+async def test_batch_unsent_transport_failure_and_recovery(fault_client, observer, transaction, error_type):
     fault = rule(observer, error_type=error_type)
     run = await fault_client([fault])
     await invoke(run.container.read)
@@ -115,7 +115,7 @@ async def test_batch_unsent_transport_failure_and_recovery_rust(fault_client, ob
     await recover(run, observer, transaction, [fault], committed=False)
 
 
-async def test_batch_lost_success_response_preserves_atomic_commit_rust(fault_client, observer, transaction):
+async def test_batch_lost_success_response_preserves_atomic_commit(fault_client, observer, transaction):
     fault = rule(observer, error_type="ResponseTimeoutAfterService", hit_limit=1)
     run = await fault_client([fault])
     await invoke(run.container.read)
@@ -135,7 +135,7 @@ async def test_batch_lost_success_response_preserves_atomic_commit_rust(fault_cl
 
 
 @pytest.mark.parametrize("after_service", [False, True], ids=["before-service", "after-commit"])
-async def test_batch_deadline_and_recovery_rust(fault_client, observer, transaction, after_service):
+async def test_batch_deadline_and_recovery(fault_client, observer, transaction, after_service):
     result = {"error_type": "ResponseTimeoutAfterService"} if after_service else {"status_code": 502}
     fault = rule(observer, **result, delay_ms=30000, hit_limit=1)
     run = await fault_client([fault])
@@ -168,7 +168,7 @@ async def test_batch_deadline_and_recovery_rust(fault_client, observer, transact
 
 @pytest.mark.parametrize("asynchronous", [True], ids=["async"])
 @pytest.mark.parametrize("after_service", [False, True], ids=["before-service", "after-commit"])
-async def test_batch_cancellation_and_recovery_rust(fault_client, observer, transaction, after_service):
+async def test_batch_cancellation_and_recovery(fault_client, observer, transaction, after_service):
     result = {"error_type": "ResponseTimeoutAfterService"} if after_service else {"status_code": 502}
     fault = rule(observer, **result, delay_ms=30000, hit_limit=1)
     run = await fault_client([fault])
@@ -191,7 +191,7 @@ async def test_batch_cancellation_and_recovery_rust(fault_client, observer, tran
     await recover(run, observer, transaction, [fault], committed=after_service)
 
 
-async def test_batch_cold_metadata_failure_and_recovery_rust(fault_client, observer, transaction):
+async def test_batch_cold_metadata_failure_and_recovery(fault_client, observer, transaction):
     metadata = rule(observer, "MetadataReadContainer", status_code=403, sub_status=32002)
     guard = rule(observer, status_code=400, sub_status=32003)
     # A new client can share warmed metadata through the default runtime.
@@ -251,7 +251,7 @@ async def regional_case(fault_client, observer, transaction, case, *, require_mu
 
 
 @pytest.mark.parametrize("case", [0, 5], ids=["preferred-write", "all-excluded-fallback"])
-async def test_batch_writable_region_policy_rust(fault_client, observer, transaction, case):
+async def test_batch_writable_region_policy(fault_client, observer, transaction, case):
     await regional_case(fault_client, observer, transaction, case, require_multiple=False)
 
 
@@ -259,5 +259,5 @@ async def test_batch_writable_region_policy_rust(fault_client, observer, transac
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.parametrize("case", range(6))
-async def test_batch_regional_exclusion_matrix_rust(fault_client, observer, transaction, case):
+async def test_batch_regional_exclusion_matrix(fault_client, observer, transaction, case):
     await regional_case(fault_client, observer, transaction, case, require_multiple=True)

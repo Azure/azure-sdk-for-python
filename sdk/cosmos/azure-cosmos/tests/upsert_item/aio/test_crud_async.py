@@ -74,7 +74,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         await self.key_database_for_test.delete_container(cid)
 
-    async def test_upsert_mapping_body_async_rust(self):
+    async def test_upsert_mapping_body_async(self):
         # Upsert a dictionary-like body and read the saved item.
         container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
@@ -82,7 +82,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         stored = await container.read_item("order-42", partition_key="north")
         self.assertEqual(stored["status"], "shipped")
 
-    async def test_document_upsert_async_rust(self):
+    async def test_document_upsert_async(self):
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -160,7 +160,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         document_list = [document async for document in created_collection.read_all_items()]
         assert len(document_list) == before_create_documents_count
 
-    async def test_concurrent_upsert_results_async_rust(self):
+    async def test_concurrent_upsert_results_async(self):
         # Verify concurrent writes without depending on request logging.
         container = self.database_for_test.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]
@@ -168,12 +168,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
 
     @pytest.mark.skip(reason="driver-gap: Python request logs cannot count container reads on the Rust path.")
-    async def test_read_collection_only_once_async_rust(self):
+    async def test_read_collection_only_once_async(self):
         with self.assertLogs("azure.cosmos", level="INFO") as logs:
-            await self.test_concurrent_upsert_results_async_rust()
+            await self.test_concurrent_upsert_results_async()
         self.assertEqual(sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in line for line in logs.output), 1)
 
-    async def test_request_level_timeout_overrides_client_read_timeout_async_rust(self):
+    async def test_request_level_timeout_overrides_client_read_timeout_async(self):
         # `read_timeout` is rejected even when set to None.
         container = self.database_for_test.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         order = {"id": str(uuid.uuid4()), "pk": "north"}
@@ -182,7 +182,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(exceptions.CosmosResourceNotFoundError):
             await container.read_item(order["id"], partition_key="north")
 
-    async def test_query_iterable_functionality_async_rust(self):
+    async def test_query_iterable_functionality_async(self):
 
         collection = await self._create_container_for_test("query-iterable-container-async",
                                                             partition_key=PartitionKey("/pk"))
@@ -233,7 +233,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         # Container delete and replace require preliminary metadata. On Rust this delete_container step first resolves container metadata (possible extra GET) before the DELETE; the step still executes.
         await self._delete_container_for_test(collection.id)
 
-    async def test_delete_all_items_by_partition_key_async_rust(self):
+    async def test_delete_all_items_by_partition_key_async(self):
         # create container via setup client (control-plane)
         created_collection = await self._create_container_for_test(
             container_id='test_delete_all_items_by_partition_key_' + str(uuid.uuid4()),
@@ -279,7 +279,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(created_collection)
 
-    async def test_priority_level_async_rust(self):
+    async def test_priority_level_async(self):
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

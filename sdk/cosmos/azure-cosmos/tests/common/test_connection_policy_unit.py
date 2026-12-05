@@ -105,7 +105,7 @@ def configured_policy():
     return policy
 
 
-def test_policy_and_keywords_give_same_settings_rust(construct_client):
+def test_policy_and_keywords_give_same_settings(construct_client):
     """A connection policy and the matching keywords give the same settings.
 
     Two clients are created, one each way, with the same four settings: preferred
@@ -126,7 +126,7 @@ def test_policy_and_keywords_give_same_settings_rust(construct_client):
 
 
 @pytest.mark.parametrize("policy", [None, ConnectionPolicy()])
-def test_default_policy_sets_nothing_rust(construct_client, policy):
+def test_default_policy_sets_nothing(construct_client, policy):
     """No policy and a default policy both leave the compiled-module settings as ``None``.
 
     The client creates a policy even when the caller gives none, so a default
@@ -144,7 +144,7 @@ def test_default_policy_sets_nothing_rust(construct_client, policy):
     ("multiple_write_locations", "UseMultipleWriteLocations"),
 ])
 @pytest.mark.parametrize("value", [True, False, None, "unused"])
-def test_routing_options_are_refused_before_client_starts_rust(
+def test_routing_options_are_refused_before_client_starts(
     client_module, monkeypatch, from_connection_string, grouped, option, attribute, value,
 ):
     """``enable_endpoint_discovery`` and ``multiple_write_locations`` are refused.
@@ -185,7 +185,7 @@ def test_routing_options_are_refused_before_client_starts_rust(
     ("EnableEndpointDiscovery", True), ("UseMultipleWriteLocations", False),
 ])
 @pytest.mark.parametrize("duplicate", [copy, deepcopy])
-def test_routing_field_set_to_default_is_refused_even_in_copy_rust(
+def test_routing_field_set_to_default_is_refused_even_in_copy(
     construct_client, attribute, default, duplicate,
 ):
     """Setting a routing field on a policy is refused even when the value equals the default.
@@ -203,7 +203,7 @@ def test_routing_field_set_to_default_is_refused_even_in_copy_rust(
     ("EnableEndpointDiscovery", True), ("EnableEndpointDiscovery", False),
     ("UseMultipleWriteLocations", False), ("UseMultipleWriteLocations", True),
 ])
-def test_routing_field_set_by_policy_subclass_is_refused_rust(construct_client, attribute, value):
+def test_routing_field_set_by_policy_subclass_is_refused(construct_client, attribute, value):
     """A routing field set as a class attribute on a ``ConnectionPolicy`` subclass is refused too.
     """
     policy = type("RoutingPolicy", (ConnectionPolicy,), {attribute: value})()
@@ -211,7 +211,7 @@ def test_routing_field_set_by_policy_subclass_is_refused_rust(construct_client, 
         construct_client(connection_policy=policy)
 
 
-def test_policy_can_be_reused_without_modification_rust(construct_client):
+def test_policy_can_be_reused_without_modification(construct_client):
     """A caller can give the same unmodified policy to a second client."""
     policy = configured_policy()
     policy_before = dict(vars(policy))
@@ -238,7 +238,7 @@ def test_policy_can_be_reused_without_modification_rust(construct_client):
         (True, "500"),
     ],
 )
-def test_fixed_throttled_retry_wait_is_refused_rust(
+def test_fixed_throttled_retry_wait_is_refused(
     client_module, monkeypatch, from_connection_string, grouped, value
 ):
     """A fixed wait between throttled retries is refused.
@@ -280,7 +280,7 @@ def test_fixed_throttled_retry_wait_is_refused_rust(
     "retry_total", "retry_backoff_max", "retry_status", "retry_on_status_codes", "retry_write", "retry_options",
 ])
 @pytest.mark.parametrize("value", [None, 0, 2, False, "2", MagicMock()])
-def test_connection_retry_keywords_are_refused_rust(
+def test_connection_retry_keywords_are_refused(
     client_module, monkeypatch, from_connection_string, keyword, value
 ):
     """These retry keywords are refused with any value, even ``None``.
@@ -315,7 +315,7 @@ def test_connection_retry_keywords_are_refused_rust(
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("value", [None, 0, 2])
-def test_hedging_concurrency_options_are_refused_rust(
+def test_hedging_concurrency_options_are_refused(
     client_module, monkeypatch, from_connection_string, value,
 ):
     """The options that control how hedged requests run are refused with any value, even ``None``.
@@ -351,7 +351,7 @@ def test_hedging_concurrency_options_are_refused_rust(
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("custom_policy", [0, False, 4, MagicMock()])
-def test_client_refuses_policy_connection_retry_rust(
+def test_client_refuses_policy_connection_retry(
     client_module, monkeypatch, from_connection_string, custom_policy,
 ):
     """Reject the override before client setup without modifying the caller's policy."""
@@ -378,7 +378,7 @@ def test_client_refuses_policy_connection_retry_rust(
     assert policy.ConnectionRetryConfiguration is custom_policy
 
 
-def test_connection_string_keeps_policy_settings_rust(construct_client):
+def test_connection_string_keeps_policy_settings(construct_client):
     """Creating a client with ``from_connection_string`` keeps the policy's settings.
 
     It must behave just as the constructor does. The compiled-module settings must
@@ -393,7 +393,7 @@ def test_connection_string_keeps_policy_settings_rust(construct_client):
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("seconds", [0, 2.5, 10.0, None])
-def test_throttled_wait_limit_reaches_adapter_rust(construct_client, from_connection_string, seconds):
+def test_throttled_wait_limit_reaches_adapter(construct_client, from_connection_string, seconds):
     """The throttled wait limit keyword reaches the compiled-module settings.
 
     ``0`` stays ``0``. ``None`` means not set, so the policy's value of 12 is
@@ -422,7 +422,7 @@ def test_throttled_wait_limit_reaches_adapter_rust(construct_client, from_connec
         {"options": {"retry_throttle_backoff_max": None}},
     ],
 )
-def test_old_throttled_wait_keyword_name_is_refused_rust(
+def test_old_throttled_wait_keyword_name_is_refused(
     client_module,
     monkeypatch,
     from_connection_string,
@@ -459,7 +459,7 @@ def test_old_throttled_wait_keyword_name_is_refused_rust(
     context.assert_not_called()
 
 
-def test_policy_zero_retry_limits_are_kept_rust(construct_client):
+def test_policy_zero_retry_limits_are_kept(construct_client):
     """A policy with a throttled retry count and wait limit of ``0`` keeps both zeros.
 
     The adapter must not replace them with defaults.
@@ -476,7 +476,7 @@ def test_policy_zero_retry_limits_are_kept_rust(construct_client):
     ({"retry_throttle_total": 7, "throttle_retry_wait_threshold_seconds": 20}, 7, 20),
     ({"retry_throttle_total": None, "throttle_retry_wait_threshold_seconds": None}, 3, 12),
 ])
-def test_retry_keywords_win_over_policy_including_zero_rust(construct_client, overrides, count, wait):
+def test_retry_keywords_win_over_policy_including_zero(construct_client, overrides, count, wait):
     """The throttled retry count and wait limit keywords win over the policy, even when they are ``0``.
 
     Zero must not be treated as "not set". ``None`` means not set, so the
@@ -488,7 +488,7 @@ def test_retry_keywords_win_over_policy_including_zero_rust(construct_client, ov
 
 
 @pytest.mark.parametrize("locations", [[], ["North Europe"]])
-def test_region_keywords_win_over_policy_even_when_empty_rust(construct_client, locations):
+def test_region_keywords_win_over_policy_even_when_empty(construct_client, locations):
     """Region keywords win over the policy, even when the keyword is an empty list.
 
     An empty list means the caller wants no regions in that list. That is
@@ -508,7 +508,7 @@ def test_region_keywords_win_over_policy_even_when_empty_rust(construct_client, 
     ["proxy_config", "proxies", "ssl_config", "connection_verify", "connection_cert", "transport"],
 )
 @pytest.mark.parametrize("value", [None, True, False, {}, "alpha-bank-ca.pem"])
-def test_removed_network_options_are_refused_rust(
+def test_removed_network_options_are_refused(
     client_module, monkeypatch, from_connection_string, option, value,
 ):
     """Proxy, secure connection (TLS) and transport options are no longer accepted.
@@ -537,7 +537,7 @@ def test_removed_network_options_are_refused_rust(
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("attribute", ["ProxyConfiguration", "SSLConfiguration", "DisableSSLVerification"])
 @pytest.mark.parametrize("value", [None, False, object()])
-def test_removed_policy_fields_are_refused_rust(
+def test_removed_policy_fields_are_refused(
     client_module, monkeypatch, from_connection_string, attribute, value,
 ):
     """A policy with ``ProxyConfiguration``, ``SSLConfiguration`` or ``DisableSSLVerification`` is refused.
@@ -568,7 +568,7 @@ def test_removed_policy_fields_are_refused_rust(
     "option",
     ["proxy_config", "proxies", "ssl_config", "connection_verify", "connection_cert", "transport"],
 )
-def test_removed_network_options_inside_option_dicts_are_refused_rust(nested, option):
+def test_removed_network_options_inside_option_dicts_are_refused(nested, option):
     """The removed network options are refused even inside ``request_options``, ``feed_options`` or ``options``.
     """
     from azure.cosmos._backend.capabilities import reject_removed_options
@@ -580,7 +580,7 @@ def test_removed_network_options_inside_option_dicts_are_refused_rust(nested, op
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
 @pytest.mark.parametrize("value", [None, False, lambda _message: None])
-def test_removed_raw_hooks_are_refused_rust(
+def test_removed_raw_hooks_are_refused(
     client_module, monkeypatch, from_connection_string, option, value,
 ):
     """``raw_request_hook`` and ``raw_response_hook`` are refused with any value, even ``None``.
@@ -604,7 +604,7 @@ def test_removed_raw_hooks_are_refused_rust(
     sender_factory.assert_not_called()
 
 
-def test_removed_configuration_classes_are_not_exported_rust():
+def test_removed_configuration_classes_are_not_exported():
     """``ProxyConfiguration`` and ``SSLConfiguration`` can no longer be imported.
 
     Neither ``azure.cosmos`` nor ``azure.cosmos.documents`` has them.
@@ -617,7 +617,7 @@ def test_removed_configuration_classes_are_not_exported_rust():
         assert not hasattr(documents, name)
 
 
-def test_changing_caller_policy_does_not_change_client_settings_rust(construct_client):
+def test_changing_caller_policy_does_not_change_client_settings(construct_client):
     """The adapter takes a snapshot of the caller's policy."""
     policy = configured_policy()
     client = construct_client(connection_policy=policy)
@@ -629,7 +629,7 @@ def test_changing_caller_policy_does_not_change_client_settings_rust(construct_c
     assert client._adapter._client_config.throttling_max_retry_count == 3
 
 
-def test_resolving_settings_changes_nothing_and_repeats_same_result_rust():
+def test_resolving_settings_changes_nothing_and_repeats_same_result():
     """``resolve_connection_policy_kwargs`` turns policy fields and keywords into one set of settings.
 
     It must not change the keywords or the policy it is given, and running it
@@ -644,7 +644,7 @@ def test_resolving_settings_changes_nothing_and_repeats_same_result_rust():
     assert resolve_connection_policy_kwargs(resolved) == resolved
 
 
-def test_value_that_is_not_a_policy_is_refused_rust(construct_client, client_module):
+def test_value_that_is_not_a_policy_is_refused(construct_client, client_module):
     """A value that is not a ``ConnectionPolicy`` is refused, and the error names ``connection_policy``.
 
     A plain dictionary is an easy mistake, so one is used here. The client

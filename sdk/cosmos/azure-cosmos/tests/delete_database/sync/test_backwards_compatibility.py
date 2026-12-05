@@ -16,7 +16,7 @@ from config.settings import TestSettings, unique_database_id
 
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibility(unittest.TestCase):
-    def test_delete_database_if_modified_is_rejected_before_sending_rust(self):
+    def test_delete_database_if_modified_is_rejected_before_sending(self):
         with CosmosClient(TestSettings.host, TestSettings.masterKey) as client:
             # ``create_database`` rejects etag and match_condition, so the database is created without them;
             # only ``delete_database`` gets them.

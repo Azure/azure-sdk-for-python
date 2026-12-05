@@ -54,7 +54,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         )
         self.container = self.client.get_database_client(self._db_id).get_container_client(self._container_id)
 
-    async def test_container_read_item_throughput_bucket_async_rust(self):
+    async def test_container_read_item_throughput_bucket_async(self):
         """Verify the operation prepares the requested throughput bucket."""
         created_document = await self.container.create_item(
             body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}

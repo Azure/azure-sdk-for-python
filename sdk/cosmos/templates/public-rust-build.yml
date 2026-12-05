@@ -85,7 +85,7 @@ steps:
         # The checks above compare rustc with the committed file's own pin. This test also checks
         # that pin against rust-version in Cargo.toml, which official builds cannot check after the copy.
         & $python -I -m pytest -p no:cacheprovider `
-          tests/common/test_build_configuration_unit.py::test_minimum_compiler_version_matches_toolchain_rust
+          tests/common/test_build_configuration_unit.py::test_minimum_compiler_version_matches_toolchain
 
         $env:PYO3_PYTHON = $python
         & $python -I scripts/run_rust_ci.py native --results "$results/native"

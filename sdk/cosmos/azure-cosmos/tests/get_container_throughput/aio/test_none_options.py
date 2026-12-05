@@ -29,6 +29,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             id="orders", partition_key=PartitionKey(path="/pk"), offer_throughput=400,
         )
 
-    async def test_get_throughput_none_options_async_rust(self):
+    async def test_get_throughput_none_options_async(self):
         tp = await self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0

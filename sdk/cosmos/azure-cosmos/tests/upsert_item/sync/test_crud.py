@@ -7,7 +7,7 @@ other methods keep the original steps and assertions; only setup changed. Every 
 Rust and each test owns a uniquely named database with the ``/pk`` containers the original
 class setup provided, deleted afterwards.
 
-The shared ``test_partitioned_collection_document_crud_and_query_rust``
+The shared ``test_partitioned_collection_document_crud_and_query``
 scenario is retained in ``tests/query_items/sync/test_crud.py``.
 """
 
@@ -61,7 +61,7 @@ class TestCRUDOperations(unittest.TestCase):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
-    def test_concurrent_upsert_results_rust(self):
+    def test_concurrent_upsert_results(self):
         # Verify concurrent writes without depending on request logging.
         container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]
@@ -70,12 +70,12 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
 
     @pytest.mark.skip(reason="driver-gap: Python request logs cannot count container reads on the Rust path.")
-    def test_read_collection_only_once_rust(self):
+    def test_read_collection_only_once(self):
         with self.assertLogs("azure.cosmos", level="INFO") as logs:
-            self.test_concurrent_upsert_results_rust()
+            self.test_concurrent_upsert_results()
         self.assertEqual(sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in line for line in logs.output), 1)
 
-    def test_request_level_timeout_overrides_client_read_timeout_rust(self):
+    def test_request_level_timeout_overrides_client_read_timeout(self):
         # `read_timeout` is rejected even when set to None.
         container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         order = {"id": str(uuid.uuid4()), "pk": "north"}
@@ -84,14 +84,14 @@ class TestCRUDOperations(unittest.TestCase):
         with self.assertRaises(exceptions.CosmosResourceNotFoundError):
             container.read_item(order["id"], partition_key="north")
 
-    def test_upsert_mapping_body_rust(self):
+    def test_upsert_mapping_body(self):
         # Upsert a dictionary-like body and read the saved item.
         container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
         container.upsert_item(order)
         self.assertEqual(container.read_item("order-42", partition_key="north")["status"], "shipped")
 
-    def test_document_upsert_rust(self):
+    def test_document_upsert(self):
         created_db = self.databaseForTest
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         documents = list(created_collection.read_all_items())
@@ -161,7 +161,7 @@ class TestCRUDOperations(unittest.TestCase):
             before_create_documents_count,
             'number of documents should remain same')
 
-    def test_delete_all_items_by_partition_key_rust(self):
+    def test_delete_all_items_by_partition_key(self):
         # create container via setup client (control-plane)
         created_collection = self._create_container_for_test(
             container_id='test_delete_all_items_by_partition_key_' + str(uuid.uuid4()),
@@ -208,7 +208,7 @@ class TestCRUDOperations(unittest.TestCase):
 
         self._delete_container_for_test(created_collection)
 
-    def test_priority_level_rust(self):
+    def test_priority_level(self):
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

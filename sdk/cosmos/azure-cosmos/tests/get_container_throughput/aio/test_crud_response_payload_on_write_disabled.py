@@ -42,7 +42,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    async def test_offer_read_and_query_async_rust(self):
+    async def test_offer_read_and_query_async(self):
         collection = self.container
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
@@ -50,7 +50,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    async def test_offer_replace_async_rust(self):
+    async def test_offer_replace_async(self):
         collection = self.container
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
@@ -64,7 +64,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
-    async def test_partitioned_collection_async_rust(self):
+    async def test_partitioned_collection_async(self):
         created_db = self.database
         collection_definition = {
             "id": "partitioned", "partitionKey": {"paths": ["/id"], "kind": documents.PartitionKind.Hash},

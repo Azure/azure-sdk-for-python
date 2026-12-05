@@ -28,7 +28,7 @@ def database():
             client.delete_database(owned.id)
 
 
-def test_delete_missing_id_raises_not_found_rust(database):
+def test_delete_missing_id_raises_not_found(database):
     """Deleting an id that was never created raises CosmosResourceNotFoundError with status 404."""
     client, owned = database
     orders = owned.create_container("orders", partition_key=PartitionKey(path="/pk"))
@@ -39,7 +39,7 @@ def test_delete_missing_id_raises_not_found_rust(database):
 
 
 @pytest.mark.parametrize("self_link_only", [False, True], ids=["item_dict", "self_link_only"])
-def test_delete_through_stale_item_address_leaves_recreated_container_item_rust(database, self_link_only):
+def test_delete_through_stale_item_address_leaves_recreated_container_item(database, self_link_only):
     """A stale item dict or bare _self from a deleted container cannot delete the recreated container's item.
 
     The container is deleted and recreated with the same name and an item with the same id. Deleting

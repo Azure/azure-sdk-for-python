@@ -36,7 +36,7 @@ def _offer(throughput: int = 400) -> CosmosDict:
     }, response_headers=CaseInsensitiveDict())
 
 
-def test_sync_replace_throughput_routes_to_rust_when_supported_rust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sync_replace_throughput_routes_to_rust_when_supported(monkeypatch: pytest.MonkeyPatch) -> None:
     """Both offer operations reach Rust, and the eligibility check receives the timeout."""
     container = SyncContainerProxy.__new__(SyncContainerProxy)
     container.container_link = "dbs/db/colls/coll"
@@ -80,7 +80,7 @@ def test_sync_replace_throughput_routes_to_rust_when_supported_rust(monkeypatch:
 
 
 @pytest.mark.asyncio
-async def test_async_replace_throughput_routes_to_rust_when_supported_rust(
+async def test_async_replace_throughput_routes_to_rust_when_supported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The async proxy forwards both offer operations and preserves the timeout."""

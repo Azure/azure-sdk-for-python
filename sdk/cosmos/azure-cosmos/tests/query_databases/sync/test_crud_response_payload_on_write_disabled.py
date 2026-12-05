@@ -28,7 +28,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         except CosmosResourceNotFoundError:
             pass
 
-    def test_sql_query_crud_rust(self):
+    def test_sql_query_crud(self):
         db1 = self.key_client.create_database(settings.unique_database_id("db1"))
         self.addCleanup(self._delete_database, db1.id)
         db2 = self.key_client.create_database(settings.unique_database_id("db2"))

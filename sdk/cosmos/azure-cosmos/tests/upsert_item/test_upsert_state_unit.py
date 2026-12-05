@@ -29,7 +29,7 @@ COPY = ROOT / "tests" / "upsert_item" / "sync" / "test_crud.py"
      ({"id": "bad/id"}, ValueError, "Id contains illegal chars."),
      ({"id": "trailing "}, ValueError, "Id ends with a space or newline.")],
 )
-def test_upsert_rejects_invalid_id_before_execution_rust(asynchronous, id_fields, error_type, message):
+def test_upsert_rejects_invalid_id_before_execution(asynchronous, id_fields, error_type, message):
     from azure.cosmos._helpers._item_operations import ItemHelper
     from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 
@@ -67,7 +67,7 @@ def test_upsert_rejects_invalid_id_before_execution_rust(asynchronous, id_fields
         "replacement_and_delete",
     ],
 )
-def test_upsert_checks_both_stored_states_and_cleanup_rust(monkeypatch, failure):
+def test_upsert_checks_both_stored_states_and_cleanup(monkeypatch, failure):
     spec = importlib.util.spec_from_file_location("upsert_crud_copy", COPY)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -141,7 +141,7 @@ def test_upsert_checks_both_stored_states_and_cleanup_rust(monkeypatch, failure)
     monkeypatch.setattr(module, "create_data_client", data_factory)
     monkeypatch.setenv("ACCOUNT_HOST", "https://example.invalid")
     monkeypatch.setenv("ACCOUNT_KEY", "unused")
-    case = module.TestCRUDOperations("test_document_upsert_rust")
+    case = module.TestCRUDOperations("test_document_upsert")
     result = unittest.TestResult()
     case.run(result)
 

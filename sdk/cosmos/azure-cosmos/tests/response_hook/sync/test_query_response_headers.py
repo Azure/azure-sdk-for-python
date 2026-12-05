@@ -39,7 +39,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
     def _delete_container_for_test(self, container_id):
         self.key_db.delete_container(container_id)
 
-    def test_query_response_headers_match_last_response_hook_invocation_rust(self):
+    def test_query_response_headers_match_last_response_hook_invocation(self):
         container_id = "test_headers_hookparity_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -64,7 +64,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
         finally:
             self._delete_container_for_test(container_id)
 
-    def test_response_hook_parity_query_items_change_feed_rust(self):
+    def test_response_hook_parity_query_items_change_feed(self):
         container_id = "test_hookparity_cf_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -89,7 +89,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
         finally:
             self._delete_container_for_test(container_id)
 
-    def test_response_hook_parity_point_ops_rust(self):
+    def test_response_hook_parity_point_ops(self):
         container_id = "test_hookparity_point_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -131,7 +131,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
         finally:
             self._delete_container_for_test(container_id)
 
-    def test_response_hook_parity_query_databases_and_query_containers_rust(self):
+    def test_response_hook_parity_query_databases_and_query_containers(self):
         second_database_id = "response_hooks_" + uuid.uuid4().hex
         self.key_client.create_database(second_database_id)
         self.addCleanup(self.key_client.delete_database, second_database_id)
@@ -168,7 +168,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
         self.assertEqual(len(captured_c), 1, "query_containers response_hook must fire exactly once")
         self.assertIsInstance(captured_c[0], Mapping)
 
-    def test_response_hook_fires_at_least_once_for_every_paged_surface_rust(self):
+    def test_response_hook_fires_at_least_once_for_every_paged_surface(self):
         container_id = "test_hookfires_paged_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -196,7 +196,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
         finally:
             self._delete_container_for_test(container_id)
 
-    def test_response_hook_parity_patch_item_rust(self):
+    def test_response_hook_parity_patch_item(self):
         container_id = "test_hookparity_patch_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -219,7 +219,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
         finally:
             self._delete_container_for_test(container_id)
 
-    def test_response_hook_parity_execute_item_batch_rust(self):
+    def test_response_hook_parity_execute_item_batch(self):
         container_id = "test_hookparity_batch_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:

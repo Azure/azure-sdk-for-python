@@ -45,7 +45,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             self._db_id
         ).get_container_client(self._container_id)
 
-    async def test_query_iterable_functionality_async_rust(self):
+    async def test_query_iterable_functionality_async(self):
         """Enumerating a whole container works item by item and page by page.
 
         Three items are created, then read back three ways with a page size of

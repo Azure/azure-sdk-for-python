@@ -22,7 +22,7 @@ from toxiproxy._toxiproxy_config import validate_endpoint
 from fault_injection._regional_routing import assert_fields
 
 
-def test_local_runner_selections_use_dedicated_folder_rust():
+def test_local_runner_selections_use_dedicated_folder():
     folder = Path(__file__).parent
     assert Path(run_toxiproxy.__file__).parent == folder
     for selection in run_toxiproxy.SELECTIONS.values():
@@ -30,7 +30,7 @@ def test_local_runner_selections_use_dedicated_folder_rust():
 
 
 @pytest.mark.parametrize("valid", [False, True])
-def test_server_install_checks_hash_before_publishing_executable_rust(tmp_path, monkeypatch, valid):
+def test_server_install_checks_hash_before_publishing_executable(tmp_path, monkeypatch, valid):
     content = b"controlled executable bytes"
     expected = hashlib.sha256(content if valid else b"different release").hexdigest()
     monkeypatch.setattr(_toxiproxy_config, "SERVER_SHA256", expected)
@@ -49,7 +49,7 @@ def test_server_install_checks_hash_before_publishing_executable_rust(tmp_path, 
     assert list(path.parent.iterdir()) == ([path] if valid else [])
 
 
-def test_server_install_does_not_replace_an_unverified_existing_file_rust(tmp_path, monkeypatch):
+def test_server_install_does_not_replace_an_unverified_existing_file(tmp_path, monkeypatch):
     path = tmp_path / "server.exe"
     path.write_bytes(b"not the requested release")
     download = Mock()
@@ -60,7 +60,7 @@ def test_server_install_does_not_replace_an_unverified_existing_file_rust(tmp_pa
     assert path.read_bytes() == b"not the requested release"
 
 
-def test_resource_fixture_is_shared_between_fault_suites_rust():
+def test_resource_fixture_is_shared_between_fault_suites():
     from config.fault_resources import owned_target
     from fault_injection import conftest as driver_fixtures
     from toxiproxy import conftest as proxy_fixtures
@@ -70,7 +70,7 @@ def test_resource_fixture_is_shared_between_fault_suites_rust():
     assert not hasattr(driver_fixtures, "proxy_route")
 
 
-def test_proxy_fixture_rejects_remote_endpoint_before_startup_rust(tmp_path, monkeypatch):
+def test_proxy_fixture_rejects_remote_endpoint_before_startup(tmp_path, monkeypatch):
     from toxiproxy import conftest as fixtures
 
     start = Mock()
@@ -83,7 +83,7 @@ def test_proxy_fixture_rejects_remote_endpoint_before_startup_rust(tmp_path, mon
     request.addfinalizer.assert_not_called()
 
 
-def test_proxy_fixture_accepts_current_driver_revision_rust(tmp_path, monkeypatch):
+def test_proxy_fixture_accepts_current_driver_revision(tmp_path, monkeypatch):
     from azure.cosmos import _rust
     from toxiproxy import conftest as fixtures
 
@@ -103,7 +103,7 @@ def test_proxy_fixture_accepts_current_driver_revision_rust(tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize("endpoint", ["https://localhost:8081/", "https://127.0.0.1:8081"])
-def test_local_runner_accepts_only_loopback_rust(endpoint):
+def test_local_runner_accepts_only_loopback(endpoint):
     validate_endpoint(endpoint)
 
 
@@ -119,13 +119,13 @@ def test_local_runner_accepts_only_loopback_rust(endpoint):
         "https://localhost:0/",
     ],
 )
-def test_local_runner_rejects_unsafe_endpoint_rust(endpoint):
+def test_local_runner_rejects_unsafe_endpoint(endpoint):
     with pytest.raises(ValueError):
         validate_endpoint(endpoint)
 
 
 @pytest.mark.parametrize("counter", [0, 2])
-def test_stored_increment_rejects_missing_or_duplicate_application_rust(counter):
+def test_stored_increment_rejects_missing_or_duplicate_application(counter):
     with pytest.raises(AssertionError):
         assert_fields(
             {"refund_attempts": counter, "receipt": "full"},
@@ -133,7 +133,7 @@ def test_stored_increment_rejects_missing_or_duplicate_application_rust(counter)
         )
 
 
-def test_stored_write_rejects_partial_receipt_rust():
+def test_stored_write_rejects_partial_receipt():
     with pytest.raises(AssertionError):
         assert_fields(
             {"refund_attempts": 1, "receipt": "par"},
@@ -218,7 +218,7 @@ def job_process_lists(api, *snapshots):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_waits_for_members_and_discovers_late_descendants_rust(process_tree_api):
+def test_cleanup_waits_for_members_and_discovers_late_descendants(process_tree_api):
     tree = process_tree_api
     job_process_lists(tree.api, [10], [11], [])
     waited = []
@@ -238,7 +238,7 @@ def test_cleanup_waits_for_members_and_discovers_late_descendants_rust(process_t
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_waits_for_exit_when_termination_is_already_in_progress_rust(process_tree_api):
+def test_cleanup_waits_for_exit_when_termination_is_already_in_progress(process_tree_api):
     tree = process_tree_api
     job_process_lists(tree.api, [10], [])
     tree.api.TerminateProcess.return_value = 0
@@ -253,7 +253,7 @@ def test_cleanup_waits_for_exit_when_termination_is_already_in_progress_rust(pro
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_access_denied_does_not_hide_a_live_process_rust(process_tree_api):
+def test_cleanup_access_denied_does_not_hide_a_live_process(process_tree_api):
     tree = process_tree_api
     job_process_lists(tree.api, [10], [])
     tree.api.TerminateProcess.return_value = 0
@@ -269,7 +269,7 @@ def test_cleanup_access_denied_does_not_hide_a_live_process_rust(process_tree_ap
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_other_termination_errors_are_not_ignored_rust(process_tree_api):
+def test_cleanup_other_termination_errors_are_not_ignored(process_tree_api):
     tree = process_tree_api
     job_process_lists(tree.api, [10], [])
     tree.api.TerminateProcess.return_value = 0
@@ -286,7 +286,7 @@ def test_cleanup_other_termination_errors_are_not_ignored_rust(process_tree_api)
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
 @pytest.mark.parametrize("wait_result, error", [(0x102, TimeoutError), (0xFFFFFFFF, OSError)])
-def test_cleanup_wait_failure_is_not_reported_as_stopped_rust(process_tree_api, wait_result, error):
+def test_cleanup_wait_failure_is_not_reported_as_stopped(process_tree_api, wait_result, error):
     tree = process_tree_api
     job_process_lists(tree.api, [10], [])
     tree.api.WaitForSingleObject.return_value = wait_result
@@ -299,7 +299,7 @@ def test_cleanup_wait_failure_is_not_reported_as_stopped_rust(process_tree_api, 
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_does_not_terminate_a_reused_foreign_pid_rust(process_tree_api):
+def test_cleanup_does_not_terminate_a_reused_foreign_pid(process_tree_api):
     tree = process_tree_api
     job_process_lists(tree.api, [10], [])
 
@@ -316,7 +316,7 @@ def test_cleanup_does_not_terminate_a_reused_foreign_pid_rust(process_tree_api):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_reads_the_complete_job_process_list_rust(process_tree_api):
+def test_cleanup_reads_the_complete_job_process_list(process_tree_api):
     tree = process_tree_api
     capacities = []
 
@@ -340,7 +340,7 @@ def test_cleanup_reads_the_complete_job_process_list_rust(process_tree_api):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
 @pytest.mark.parametrize("outcome", ["0", "7", "timeout"], ids=["success", "failure", "timeout"])
-def test_worker_cleanup_reaps_descendants_but_not_unrelated_processes_rust(tmp_path, gated_worker, outcome):
+def test_worker_cleanup_reaps_descendants_but_not_unrelated_processes(tmp_path, gated_worker, outcome):
     marker = tmp_path / "child.json"
     state = {}
     control = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -367,7 +367,7 @@ def test_worker_cleanup_reaps_descendants_but_not_unrelated_processes_rust(tmp_p
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_assignment_failure_never_releases_worker_rust(tmp_path, gated_worker, monkeypatch):
+def test_assignment_failure_never_releases_worker(tmp_path, gated_worker, monkeypatch):
     processes, state = [], {}
     popen = subprocess.Popen
 
@@ -397,7 +397,7 @@ def test_assignment_failure_never_releases_worker_rust(tmp_path, gated_worker, m
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process-tree ownership")
-def test_cleanup_failure_preserves_timeout_and_does_not_report_success_rust(tmp_path, gated_worker, monkeypatch):
+def test_cleanup_failure_preserves_timeout_and_does_not_report_success(tmp_path, gated_worker, monkeypatch):
     close = OwnedProcessTree.close
 
     def fail_close(self):
@@ -425,7 +425,7 @@ def test_cleanup_failure_preserves_timeout_and_does_not_report_success_rust(tmp_
         assert probe.connect_ex(("127.0.0.1", child["port"])) != 0
 
 
-def test_worker_rejects_missing_ownership_release_rust():
+def test_worker_rejects_missing_ownership_release():
     result = subprocess.run(
         [sys.executable, str(Path(run_toxiproxy.__file__)), "--worker"],
         input=b"",
@@ -436,7 +436,7 @@ def test_worker_rejects_missing_ownership_release_rust():
     assert b"did not establish process-tree ownership" in result.stderr
 
 
-def test_worker_accepts_snapshot_driver_revision_rust(tmp_path, monkeypatch):
+def test_worker_accepts_snapshot_driver_revision(tmp_path, monkeypatch):
     import azure
     import azure.cosmos
     from config.settings import TestSettings
@@ -459,7 +459,7 @@ def test_worker_accepts_snapshot_driver_revision_rust(tmp_path, monkeypatch):
     execute.assert_called_once()
 
 
-def test_runner_records_timeout_without_success_fallback_rust(tmp_path, monkeypatch):
+def test_runner_records_timeout_without_success_fallback(tmp_path, monkeypatch):
     root, base = tmp_path / "package", tmp_path / "snapshot"
     for directory in (root, base):
         binary = directory / "azure" / "cosmos" / "_rust.pyd"

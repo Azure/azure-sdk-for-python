@@ -46,7 +46,7 @@ class TestNoneOptions(unittest.TestCase):
         self.client.close()
         self.key_client.close()
 
-    def test_container_query_items_none_options_partition_rust(self):
+    def test_container_query_items_none_options_partition(self):
         """query_items accepts None for every optional argument.
 
         None means "not supplied". Customers commonly build one call site that
@@ -81,7 +81,7 @@ class TestNoneOptions(unittest.TestCase):
         items = list(pager)
         assert len(items) >= 1
 
-    def test_delete_all_items_by_partition_key_none_options_rust(self):
+    def test_delete_all_items_by_partition_key_none_options(self):
         pk_value = "delete-pk"
         for _ in range(2):
             item = {"id": str(uuid.uuid4()), "pk": pk_value, "value": 1}

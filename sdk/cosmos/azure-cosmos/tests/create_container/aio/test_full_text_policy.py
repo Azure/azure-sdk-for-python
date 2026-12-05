@@ -15,7 +15,7 @@ from create_container._setup import AsyncCreationCase
 @pytest.mark.cosmosSearchQuery
 class TestFullTextPolicyAsync(AsyncCreationCase):
 
-    async def test_create_full_text_container_async_rust(self):
+    async def test_create_full_text_container_async(self):
         """Full-text policies, with or without paths and languages, are stored as sent."""
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -73,7 +73,7 @@ class TestFullTextPolicyAsync(AsyncCreationCase):
             == full_text_policy_no_langs["fullTextPaths"]
         )
 
-    async def test_fail_create_full_text_policy_async_rust(self):
+    async def test_fail_create_full_text_policy_async(self):
         """A full-text policy with a bad path or an unsupported language is rejected with a 400 error."""
         full_text_policy_wrong_path = {
             "defaultLanguage": "en-US",
@@ -124,7 +124,7 @@ class TestFullTextPolicyAsync(AsyncCreationCase):
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == 400
 
-    async def test_fail_create_full_text_indexing_policy_async_rust(self):
+    async def test_fail_create_full_text_indexing_policy_async(self):
         """Full-text indexes with a bad path or no path are rejected with a 400 error."""
         full_text_policy = {
             "defaultLanguage": "en-US",

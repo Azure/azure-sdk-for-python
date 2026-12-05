@@ -46,7 +46,7 @@ def regional_container():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("test_data", read_item_test_data())
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_read_all_items_excluded_locations_rust(
+async def test_read_all_items_excluded_locations(
     regional_container, test_data, asynchronous
 ):
     preferred, client_excluded, request_excluded, expected = test_data

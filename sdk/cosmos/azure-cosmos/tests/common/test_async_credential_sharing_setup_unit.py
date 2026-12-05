@@ -21,7 +21,7 @@ from auth.aio import test_async_credential_sharing_async as live_tests
 
 @pytest.mark.parametrize("shared", [True, False], ids=["shared", "distinct"])
 @pytest.mark.parametrize("failing_step", [None, "create_item", "read_item", "delete_container"])
-def test_live_sharing_tests_use_account_key_client_for_setup_rust(monkeypatch, shared, failing_step):
+def test_live_sharing_tests_use_account_key_client_for_setup(monkeypatch, shared, failing_step):
     """Runs each live test with one shared credential and with two separate credentials.
     In each run, one step fails (creating the item, reading the item, or deleting the
     container) or no step fails. Checks that:
@@ -106,9 +106,9 @@ def test_live_sharing_tests_use_account_key_client_for_setup_rust(monkeypatch, s
     monkeypatch.setattr(live_tests, "CosmosClient", Client)
     monkeypatch.setattr(live_tests, "make_async_token_credential", credential)
     scenario = (
-        live_tests.test_shared_async_credential_uses_one_wrapper_on_app_loop_rust
+        live_tests.test_shared_async_credential_uses_one_wrapper_on_app_loop
         if shared
-        else live_tests.test_separate_async_credentials_get_separate_wrappers_rust
+        else live_tests.test_separate_async_credentials_get_separate_wrappers
     )
     if failing_step:
         with pytest.raises(RuntimeError) as caught:

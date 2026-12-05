@@ -71,7 +71,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
             await self.key_database.delete_container(container_id)
             self._owned_containers.remove(container_id)
 
-    async def test_invalid_batch_sizes_async_rust(self):
+    async def test_invalid_batch_sizes_async(self):
         cid = "invalid_batch_size_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
 
@@ -110,7 +110,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_create_async_rust(self):
+    async def test_batch_create_async(self):
         cid = "batch_create_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         batch = []
@@ -168,7 +168,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_read_async_rust(self):
+    async def test_batch_read_async(self):
         cid = "batch_read_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         batch = []
@@ -198,7 +198,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_replace_async_rust(self):
+    async def test_batch_replace_async(self):
         cid = "batch_replace_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         batch = [("create", ({"id": "new-item", "company": "Microsoft"},)),
@@ -242,7 +242,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_upsert_async_rust(self):
+    async def test_batch_upsert_async(self):
         cid = "batch_upsert_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         item_id = str(uuid.uuid4())
@@ -256,7 +256,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_patch_async_rust(self):
+    async def test_batch_patch_async(self):
         cid = "batch_patch_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         item_id = str(uuid.uuid4())
@@ -325,7 +325,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_delete_async_rust(self):
+    async def test_batch_delete_async(self):
         cid = "batch_delete_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         create_batch = []
@@ -362,7 +362,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_lsn_async_rust(self):
+    async def test_batch_lsn_async(self):
         cid = "batch_lsn_async" + str(uuid.uuid4())
         container = await self._create_container_for_test(cid, PartitionKey(path="/company"))
         # Create test items
@@ -387,7 +387,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         await self._delete_container_for_test(cid)
 
-    async def test_batch_subpartition_rust(self):
+    async def test_batch_subpartition(self):
         cid = "batch_subpartition" + str(uuid.uuid4())
         container = await self._create_container_for_test(
             cid, PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"))

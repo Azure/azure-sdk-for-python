@@ -58,7 +58,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         except Exception:  # pylint: disable=broad-except
             pass
 
-    async def test_container_delete_item_throughput_bucket_async_rust(self):
+    async def test_container_delete_item_throughput_bucket_async(self):
         created_item = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
 
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module

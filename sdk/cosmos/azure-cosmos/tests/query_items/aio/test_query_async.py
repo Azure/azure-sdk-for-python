@@ -90,7 +90,7 @@ class _QueryTestCase(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.cosmosAADQuery
 class TestQueryAsync(_QueryTestCase):
     @pytest.mark.asyncio
-    async def test_populate_query_metrics_async_rust(self):
+    async def test_populate_query_metrics_async(self):
         container_id = self._container_id
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -122,7 +122,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_populate_index_metrics_async_rust(self):
+    async def test_populate_index_metrics_async(self):
         container_id = self._container_id
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -172,7 +172,7 @@ class TestQueryAsync(_QueryTestCase):
             "Gateway V2 on or off."
         )
     )
-    async def test_populate_query_advice_async_rust(self):
+    async def test_populate_query_advice_async(self):
         container_id = self._container_id
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -258,7 +258,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_value_max_query_results_async_rust(self):
+    async def test_value_max_query_results_async(self):
         container = self.container
         await container.create_item(
             {"id": str(uuid.uuid4()), "isComplete": True, "version": 3, "lookupVersion": "console_version"})
@@ -272,7 +272,7 @@ class TestQueryAsync(_QueryTestCase):
         assert len(item_list) == 1
         assert item_list[0] == 3
 
-    async def test_offset_limit_async_rust(self):
+    async def test_offset_limit_async(self):
         container_id = self._container_id
         created_collection = self.container
         values = []
@@ -314,7 +314,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_unordered_distinct_requires_total_limit_async_rust(self):
+    async def test_unordered_distinct_requires_total_limit_async(self):
         for i, status in enumerate(("active", "pending", "active", "shipped")):
             await self.container.create_item({"id": str(i), "pk": str(i), "status": status})
         options = {"enable_cross_partition_query": True, "max_item_count": 1}
@@ -327,7 +327,7 @@ class TestQueryAsync(_QueryTestCase):
         assert set(values) <= {"active", "pending", "shipped"}
 
     @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
-    async def test_distinct_async_rust(self):
+    async def test_distinct_async(self):
         distinct_field = 'distinct_field'
         pk_field = "pk"
         different_field = "different_field"
@@ -386,7 +386,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_partition_scoped_count_is_index_only_async_rust(self):
+    async def test_partition_scoped_count_is_index_only_async(self):
         created_collection = self.container
         partition_key = "PowerCut-" + str(uuid.uuid4())
         other_partition_key = "Other-" + str(uuid.uuid4())
@@ -437,7 +437,7 @@ class TestQueryAsync(_QueryTestCase):
             for item_id, item_partition_key in created_items:
                 await created_collection.delete_item(item_id, item_partition_key)
 
-    async def test_paging_with_continuation_token_async_rust(self):
+    async def test_paging_with_continuation_token_async(self):
         """A continuation token replays the page that follows it.
 
         Two items are queried one page at a time. After taking the first page,
@@ -472,7 +472,7 @@ class TestQueryAsync(_QueryTestCase):
 
         assert second_page['id'] == second_page_fetched_with_continuation_token['id']
 
-    async def test_continuation_token_size_limit_query_async_rust(self):
+    async def test_continuation_token_size_limit_query_async(self):
         """Preserve the original async one-kilobyte token assertions on owned data."""
         container = self.container
         for i in range(1, 1000):
@@ -488,7 +488,7 @@ class TestQueryAsync(_QueryTestCase):
         token = pager.continuation_token
         assert len(token.encode('utf-8')) <= 1024
 
-    async def test_cross_partition_query_with_continuation_token_async_rust(self):
+    async def test_cross_partition_query_with_continuation_token_async(self):
         """Async cross-partition replay, without an explicit enable flag."""
         created_collection = self.container
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
@@ -514,7 +514,7 @@ class TestQueryAsync(_QueryTestCase):
     # TEST_MULTI_PARTITION_CONTAINER_ID (``/pk``) becomes an owned ``/pk``
     # container with 11000 RU so it still spans more than one physical partition.
 
-    async def test_first_and_last_slashes_trimmed_for_query_string_async_rust(self):
+    async def test_first_and_last_slashes_trimmed_for_query_string_async(self):
         container_id = str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         doc_id = 'myId' + str(uuid.uuid4())
@@ -532,7 +532,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_max_item_count_honored_in_order_by_query_async_rust(self):
+    async def test_max_item_count_honored_in_order_by_query_async(self):
         container = self.container
         for i in range(5):
             await container.create_item({"id": str(i), "pk": "ordered", "n": i})
@@ -543,7 +543,7 @@ class TestQueryAsync(_QueryTestCase):
             assert [row for batch in batches for row in batch] == list(range(5))
 
 
-    async def test_non_value_aggregate_queries_async_rust(self):
+    async def test_non_value_aggregate_queries_async(self):
         created_collection = await self._create_multi_partition_container()
         # V5 supports simple non-VALUE aggregates; composite expressions remain unsupported.
         assert [item async for item in created_collection.query_items(
@@ -557,12 +557,12 @@ class TestQueryAsync(_QueryTestCase):
             except exceptions.CosmosHttpResponseError as e:
                 assert e.status_code == 400
 
-    async def test_query_with_non_overlapping_pk_ranges_async_rust(self):
+    async def test_query_with_non_overlapping_pk_ranges_async(self):
         created_collection = await self._create_multi_partition_container()
         query_iterable = created_collection.query_items("select * from c where c.pk='1' or c.pk='2'")
         assert [item async for item in query_iterable] == []
 
-    async def test_full_pk_continuation_emits_service_token_by_default_async_rust(self):
+    async def test_full_pk_continuation_emits_service_token_by_default_async(self):
         """Full partition-key queries return legacy continuation tokens by default."""
         created_collection = await self._create_multi_partition_container()
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -580,7 +580,7 @@ class TestQueryAsync(_QueryTestCase):
         assert token is not None
         assert decode_composite_checkpoint(token) is None
 
-    async def test_full_pk_service_token_replay_resumes_same_page_async_rust(self):
+    async def test_full_pk_service_token_replay_resumes_same_page_async(self):
         created_collection = await self._create_multi_partition_container()
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -602,7 +602,7 @@ class TestQueryAsync(_QueryTestCase):
         replay_second_page = [item async for item in await replay_pager.__anext__()][0]
         assert second_page['id'] == replay_second_page['id']
 
-    async def test_cross_partition_query_with_none_partition_key_async_rust(self):
+    async def test_cross_partition_query_with_none_partition_key_async(self):
         created_collection = await self._create_multi_partition_container()
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         await created_collection.create_item(body=document_definition)
@@ -616,7 +616,7 @@ class TestQueryAsync(_QueryTestCase):
 
         assert len([item async for item in query_iterable]) >= 2
 
-    async def test_partitioned_query_response_hook_async_rust(self):
+    async def test_partitioned_query_response_hook_async(self):
         container_id = "query_response_hook_test" + str(uuid.uuid4())
         created_collection = await self._create_container_if_not_exists_for_test(
             container_id, PartitionKey(path="/pk"))
@@ -638,7 +638,7 @@ class TestQueryAsync(_QueryTestCase):
         assert response_hook.count == 1
         await self._delete_container_for_test(container_id)
 
-    async def test_query_pagination_with_max_item_count_async_rust(self):
+    async def test_query_pagination_with_max_item_count_async(self):
         """Test pagination showing per-page limits and total results counting."""
         container_id = "pagination_test_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -680,7 +680,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_query_pagination_without_max_item_count_async_rust(self):
+    async def test_query_pagination_without_max_item_count_async(self):
         """Test pagination behavior without specifying max_item_count."""
         container_id = "pagination_no_max_test_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -707,7 +707,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_query_items_with_parameters_none_async_rust(self):
+    async def test_query_items_with_parameters_none_async(self):
         """Test that query_items handles parameters=None correctly (issue #43662)."""
         container_id = "test_params_none_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -756,7 +756,7 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    async def test_query_items_parameters_none_with_options_async_rust(self):
+    async def test_query_items_parameters_none_with_options_async(self):
         """Test parameters=None works with various query options."""
         container_id = "test_params_none_opts_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -808,7 +808,7 @@ class TestQueryAsync(_QueryTestCase):
         await self._delete_container_for_test(container_id)
 
 
-    async def test_outer_timeout_propagates_through_by_page_paging_async_rust(self):
+    async def test_outer_timeout_propagates_through_by_page_paging_async(self):
         container = self.container
         for i in range(3):
             await container.create_item({"id": str(i), "pk": "timed"})
@@ -816,7 +816,7 @@ class TestQueryAsync(_QueryTestCase):
         rows = [row async for page in pages async for row in page]
         assert sorted(rows) == ["0", "1", "2"]
 
-    async def test_connection_timeout_propagates_through_by_page_paging_async_rust(self):
+    async def test_connection_timeout_propagates_through_by_page_paging_async(self):
         container = self.container
         with pytest.raises(TypeError, match="connection_timeout"):
             container.query_items("SELECT * FROM c", connection_timeout=27)
@@ -824,7 +824,7 @@ class TestQueryAsync(_QueryTestCase):
     @pytest.mark.skip(
         reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
-    async def test_avg_aggregate_by_page_raises_value_error_cross_partition_async_rust(self):
+    async def test_avg_aggregate_by_page_raises_value_error_cross_partition_async(self):
         container_id = "by_page_avg_cross_async_" + str(uuid.uuid4())
         container = await self._create_container_for_test(
             container_id, PartitionKey(path="/pk"), offer_throughput=11000,
@@ -875,7 +875,7 @@ class TestQueryAsync(_QueryTestCase):
         reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
     @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
-    async def test_distinct_on_different_types_and_field_orders_async_rust(self):
+    async def test_distinct_on_different_types_and_field_orders_async(self):
         container_id = "test-distinct-container-" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(
             container_id,
@@ -947,7 +947,7 @@ class TestQueryAsync(_QueryTestCase):
 
 @pytest.mark.cosmosEmulator
 class TestQueryRegressionsAsync(_QueryTestCase):
-    async def test_continuation_token_limit_preserves_broad_scope_and_resume_async_rust(
+    async def test_continuation_token_limit_preserves_broad_scope_and_resume_async(
         self,
     ):
         """Forward the service limit without imposing a size cap on the SDK token."""
@@ -989,7 +989,7 @@ class TestQueryRegressionsAsync(_QueryTestCase):
                 self.assertEqual(len(rows), len(expected))
                 self.assertEqual({row["id"] for row in rows}, expected)
 
-    async def test_cross_partition_disabled_without_partition_key_matches_core_python_async_rust(self):
+    async def test_cross_partition_disabled_without_partition_key_matches_core_python_async(self):
         """Without partition_key, False runs only a query that the filter pins to one key."""
         # Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
         container = await self._create_multi_partition_container()

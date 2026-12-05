@@ -36,7 +36,7 @@ async def _replace(client, database, target, **kwargs):
 
 
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
-async def test_replace_container_honors_if_not_modified_async_rust(owned_database, warm):
+async def test_replace_container_honors_if_not_modified_async(owned_database, warm):
     """A stale etag with IfNotModified fails with 412, skips the hook and leaves the container unchanged.
 
     Replacing with the current etag then succeeds and calls the hook once.

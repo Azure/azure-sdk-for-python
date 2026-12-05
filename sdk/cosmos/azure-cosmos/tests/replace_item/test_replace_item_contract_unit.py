@@ -83,7 +83,7 @@ def replacement(request, monkeypatch):
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_replace_passes_only_remaining_timeout_rust(replacement, source):
+def test_replace_passes_only_remaining_timeout(replacement, source):
     replacement.initialization_delay = 2
     kwargs = {"timeout": 5} if source == "keyword" else {source: {"timeout": 5}}
     replacement.call(**kwargs)
@@ -102,7 +102,7 @@ def test_replace_passes_only_remaining_timeout_rust(replacement, source):
     ({"availability_strategy": True}, "availability_strategy"),
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
 ])
-def test_unsupported_replace_options_do_not_send_or_fall_back_rust(replacement, kwargs, option):
+def test_unsupported_replace_options_do_not_send_or_fall_back(replacement, kwargs, option):
     with pytest.raises(TypeError, match=option):
         replacement.call(**kwargs)
     replacement.initialize_call.assert_not_called()
@@ -111,7 +111,7 @@ def test_unsupported_replace_options_do_not_send_or_fall_back_rust(replacement, 
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
-def test_standard_initial_headers_are_passed_on_rust(replacement, header):
+def test_standard_initial_headers_are_passed_on(replacement, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the replacement instead of being
     rejected.
@@ -123,14 +123,14 @@ def test_standard_initial_headers_are_passed_on_rust(replacement, header):
     replacement.connection.ReplaceItem.assert_not_called()
 
 
-def test_expired_initialization_does_not_send_replacement_rust(replacement):
+def test_expired_initialization_does_not_send_replacement(replacement):
     replacement.initialization_delay = 6
     with pytest.raises(CosmosClientTimeoutError):
         replacement.call(timeout=5)
     replacement.native_call.assert_not_called()
 
 
-def test_native_timeout_uses_public_timeout_exception_without_success_hook_rust(replacement):
+def test_native_timeout_uses_public_timeout_exception_without_success_hook(replacement):
     replacement.native_error = TimeoutError("metadata exhausted the budget")
     hook = MagicMock()
     with pytest.raises(CosmosClientTimeoutError):
@@ -141,7 +141,7 @@ def test_native_timeout_uses_public_timeout_exception_without_success_hook_rust(
 
 
 @pytest.mark.parametrize("item_id", ["bad/id", "bad\\id", "bad#id", "bad?id", "trailing ", 42])
-def test_invalid_body_id_is_rejected_before_driver_acquisition_rust(replacement, item_id):
+def test_invalid_body_id_is_rejected_before_driver_acquisition(replacement, item_id):
     with pytest.raises((TypeError, ValueError)):
         replacement.call(body={"id": item_id, "tenant": "northwind"})
     replacement.initialize_call.assert_not_called()
@@ -149,7 +149,7 @@ def test_invalid_body_id_is_rejected_before_driver_acquisition_rust(replacement,
 
 
 @pytest.mark.parametrize("mapping", [UserDict, MappingProxyType])
-def test_replace_accepts_mapping_body_rust(replacement, mapping):
+def test_replace_accepts_mapping_body(replacement, mapping):
     expected = {"id": "order-42", "tenant": "northwind"}
     body = mapping(expected.copy())
     replacement.call(body=body)
@@ -157,13 +157,13 @@ def test_replace_accepts_mapping_body_rust(replacement, mapping):
     assert body == expected
 
 
-def test_valid_body_id_is_not_used_to_retarget_replacement_rust(replacement):
+def test_valid_body_id_is_not_used_to_retarget_replacement(replacement):
     replacement.call(body={"id": "different-order", "tenant": "northwind"})
     assert replacement.prepared.item_id == "order-42"
     assert b'"id":"different-order"' in replacement.prepared.body_bytes
 
 
-def test_dictionary_target_needs_only_self_link_rust(replacement):
+def test_dictionary_target_needs_only_self_link(replacement):
     item = {
         "_self": "dbs/AQAAAA==/colls/AQAAAIABAAA=/docs/AQAAAIABAAABAAAAAAAAAA==/",
     }
@@ -172,21 +172,21 @@ def test_dictionary_target_needs_only_self_link_rust(replacement):
     assert replacement.prepared.item_id is None
 
 
-def test_dictionary_target_without_self_link_is_still_rejected_rust(replacement):
+def test_dictionary_target_without_self_link_is_still_rejected(replacement):
     with pytest.raises(KeyError, match="_self"):
         replacement.call(item={"id": "order-42"})
     replacement.native_call.assert_not_called()
 
 
 @pytest.mark.parametrize("self_link", [None, 42])
-def test_invalid_self_link_never_falls_back_to_customer_id_rust(replacement, self_link):
+def test_invalid_self_link_never_falls_back_to_customer_id(replacement, self_link):
     with pytest.raises(TypeError, match="_self"):
         replacement.call(item={"id": "order-42", "_self": self_link})
     replacement.initialize_call.assert_not_called()
 
 
 @pytest.mark.parametrize("entry_point", ["replace_item", "replace_item_async"])
-def test_native_replacement_rejects_invalid_address_before_driver_lookup_rust(replacement, entry_point):
+def test_native_replacement_rejects_invalid_address_before_driver_lookup(replacement, entry_point):
     binding = pytest.importorskip("azure.cosmos._rust")
     replacement.call(item={"id": "order-42", "_self": "not-an-item-address"})
     with pytest.raises(ValueError, match="target _self must identify"):
@@ -199,7 +199,7 @@ def test_native_replacement_rejects_invalid_address_before_driver_lookup_rust(re
     ("status", "exception"),
     [(404, CosmosResourceNotFoundError), (412, CosmosAccessConditionFailedError)],
 )
-def test_service_failure_preserves_message_headers_and_skips_success_hook_rust(replacement, status, exception):
+def test_service_failure_preserves_message_headers_and_skips_success_hook(replacement, status, exception):
     replacement.status = status
     replacement.body = b'{"code":"ServiceFailure","message":"Original service explanation"}'
     hook = MagicMock()
@@ -212,7 +212,7 @@ def test_service_failure_preserves_message_headers_and_skips_success_hook_rust(r
     assert replacement.native_call.call_count == 1
 
 
-def test_no_response_retains_headers_and_invokes_hook_once_rust(replacement):
+def test_no_response_retains_headers_and_invokes_hook_once(replacement):
     replacement.body = b""
     hook = MagicMock()
     result = replacement.call(no_response=True, response_hook=hook)
@@ -223,12 +223,12 @@ def test_no_response_retains_headers_and_invokes_hook_once_rust(replacement):
     assert hook.call_args.args[1] == {}
 
 
-def test_conditional_replacement_keeps_customer_etag_rust(replacement):
+def test_conditional_replacement_keeps_customer_etag(replacement):
     replacement.call(etag='"previous"', match_condition=MatchConditions.IfNotModified)
     assert replacement.prepared.settings.item.if_match == '"previous"'
 
 
-def test_hook_failure_does_not_replay_replacement_rust(replacement):
+def test_hook_failure_does_not_replay_replacement(replacement):
     failure = ValueError("customer hook failed")
     hook = MagicMock(side_effect=failure)
     with pytest.raises(ValueError) as raised:

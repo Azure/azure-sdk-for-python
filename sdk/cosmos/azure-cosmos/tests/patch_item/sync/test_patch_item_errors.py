@@ -40,7 +40,7 @@ def _seed(orders):
     return orders.create_item(dict(_SEED, id=item_id))
 
 
-def test_eleven_operations_with_and_without_filter_rust(container):
+def test_eleven_operations_with_and_without_filter(container):
     _, orders = container
     item = _seed(orders)
     operations = [{"op": "set", "path": f"/field{i}", "value": i} for i in range(11)]
@@ -54,7 +54,7 @@ def test_eleven_operations_with_and_without_filter_rust(container):
     assert [stored[f"field{i}"] for i in range(11)] == list(range(11))
 
 
-def test_patch_missing_id_raises_not_found_rust(container):
+def test_patch_missing_id_raises_not_found(container):
     """Patching an id that was never created raises CosmosResourceNotFoundError with status 404."""
     _, orders = container
     with pytest.raises(CosmosResourceNotFoundError) as caught:
@@ -66,7 +66,7 @@ def test_patch_missing_id_raises_not_found_rust(container):
     assert caught.value.status_code == 404
 
 
-def test_patch_with_stale_etag_raises_precondition_failed_rust(container):
+def test_patch_with_stale_etag_raises_precondition_failed(container):
     """Patching with an outdated etag and IfNotModified fails with 412 instead of overwriting a newer write."""
     _, orders = container
     created = _seed(orders)
@@ -86,7 +86,7 @@ def test_patch_with_stale_etag_raises_precondition_failed_rust(container):
     assert orders.read_item(created["id"], partition_key="customerA")["n"] == 1
 
 
-def test_patch_with_non_matching_filter_predicate_raises_precondition_failed_rust(container):
+def test_patch_with_non_matching_filter_predicate_raises_precondition_failed(container):
     """A filter_predicate that does not match the document rejects the patch with 412 and leaves it unchanged."""
     _, orders = container
     created = _seed(orders)
@@ -104,7 +104,7 @@ def test_patch_with_non_matching_filter_predicate_raises_precondition_failed_rus
     assert stored["_etag"] == created["_etag"]
 
 
-def test_patch_incr_on_path_with_missing_parent_raises_bad_request_rust(container):
+def test_patch_incr_on_path_with_missing_parent_raises_bad_request(container):
     """An incr on a path whose parent does not exist fails with CosmosHttpResponseError status 400."""
     _, orders = container
     created = _seed(orders)

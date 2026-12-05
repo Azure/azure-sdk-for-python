@@ -36,7 +36,7 @@ async def collect(container, asynchronous, **kwargs):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_native_full_container_live_paging_and_empty_container_rust(native_database, asynchronous):
+async def test_native_full_container_live_paging_and_empty_container(native_database, asynchronous):
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         TestSettings.host, TestSettings.masterKey, timeout=30
     )
@@ -96,7 +96,7 @@ async def test_native_full_container_live_paging_and_empty_container_rust(native
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["fetch_page_with_cursor", "fetch_page_with_cursor_async"])
 @pytest.mark.parametrize("token", ["", "legacy-bookmark", "c1.driver", "c2.driver"])
-async def test_compiled_read_all_rejects_resume_tokens_rust(native_database, method, token):
+async def test_compiled_read_all_rejects_resume_tokens(native_database, method, token):
     container = native_database.get_container_client("items")
     handle = container._client_context.adapter._ensure_driver_handle()
     prepared = PreparedRequest(
@@ -114,7 +114,7 @@ async def test_compiled_read_all_rejects_resume_tokens_rust(native_database, met
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("failure", ["retry", "gone", "failure", "later-page", "timeout"])
-async def test_native_read_all_faults_and_fresh_enumeration_rust(native_database, asynchronous, failure):
+async def test_native_read_all_faults_and_fresh_enumeration(native_database, asynchronous, failure):
     identifier = uuid.uuid4().hex
     rule = {
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",
@@ -177,7 +177,7 @@ async def test_native_read_all_faults_and_fresh_enumeration_rust(native_database
 
 
 @pytest.mark.asyncio
-async def test_native_read_all_cancellation_releases_cursor_rust(native_database):
+async def test_native_read_all_cancellation_releases_cursor(native_database):
     identifier = uuid.uuid4().hex
     rule = {
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",

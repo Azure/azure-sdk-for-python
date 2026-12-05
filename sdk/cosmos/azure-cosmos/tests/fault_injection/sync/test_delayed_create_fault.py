@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 
 @pytest.mark.timeout(180)
 @pytest.mark.parametrize("inject", [True, False], ids=["delayed-502-rust", "no-injection-rust"])
-def test_throws_injected_error_rust(owned_target, inject):
+def test_throws_injected_error(owned_target, inject):
     database_id, owned_container = owned_target
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "sample document", "key": "value"}
@@ -69,7 +69,7 @@ def test_throws_injected_error_rust(owned_target, inject):
 
 
 @pytest.mark.timeout(180)
-def test_create_item_502_fault_rule_rust(owned_target):
+def test_create_item_502_fault_rule(owned_target):
     """Recreate the 502 transport fault through the Rust driver's fault layer."""
     database_id, owned_container = owned_target
     rule_id = "python-create-item-502-" + uuid.uuid4().hex

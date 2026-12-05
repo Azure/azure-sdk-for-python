@@ -20,7 +20,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.key_client = clients.create_setup_client(no_response_on_write=True)
         self.addCleanup(self.key_client.close)
 
-    def test_id_validation_rust(self):
+    def test_id_validation(self):
         """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
         with a ``ValueError``. An id that starts with a space is accepted.
         ``no_response_on_write`` only affects item writes, so these checks must behave the same.

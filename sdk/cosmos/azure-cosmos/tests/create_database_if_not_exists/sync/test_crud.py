@@ -22,11 +22,11 @@ from azure.cosmos import CosmosClient, _rust, exceptions
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(unittest.TestCase):
     @pytest.mark.timeout(60)
-    def test_timeout_on_read_operation_rust(self):
+    def test_timeout_on_read_operation(self):
         self._exercise_timeout(timeout=2, throttled=False)
 
     @pytest.mark.timeout(90)
-    def test_throttled_operation_timeout_rust(self):
+    def test_throttled_operation_timeout(self):
         # Unlike the original test, this does not check that the timeout error holds
         # the 429 error inside it. When the time limit runs out, the request can be
         # stopped before the 429 details are recorded. The test still checks that the

@@ -109,7 +109,7 @@ def setup_and_teardown():
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
-    def test_replace_item_result_with_excluded_locations_rust(self, test_data):
+    def test_replace_item_result_with_excluded_locations(self, test_data):
         result = self._replace_item(test_data)
         assert result["id"] == ITEM_ID
 

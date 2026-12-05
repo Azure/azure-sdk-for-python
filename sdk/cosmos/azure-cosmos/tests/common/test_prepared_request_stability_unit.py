@@ -26,7 +26,7 @@ from azure.cosmos._backend.binding_adapter import build_binding_request_from_pag
 from azure.cosmos.aio._backend.binding_adapter import build_binding_request_from_page as async_page
 
 
-def test_frozen_mapping_is_a_value_mapping_not_a_hash_key_rust():
+def test_frozen_mapping_is_a_value_mapping_not_a_hash_key():
     """A frozen mapping compares equal to a normal dictionary with the same content,
     but it cannot be hashed.
     """
@@ -52,7 +52,7 @@ def point(**kwargs):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("item_id", [None, "different-name"])
-def test_delete_item_self_link_takes_priority_over_item_id_rust(asynchronous, item_id):
+def test_delete_item_self_link_takes_priority_over_item_id(asynchronous, item_id):
     """When `delete_item` is given a `_self` link, the link is used to find the item,
     so the item ID can be missing or different.
 
@@ -74,7 +74,7 @@ def test_delete_item_self_link_takes_priority_over_item_id_rust(asynchronous, it
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("link", ["", "dbs/db/colls/c", "dbs/db/colls/c/docs/"])
-def test_delete_item_rejects_bad_self_link_before_handle_check_rust(asynchronous, link):
+def test_delete_item_rejects_bad_self_link_before_handle_check(asynchronous, link):
     """`delete_item` rejects an empty or incomplete `_self` link with `ValueError`
     before it checks the client handle.
     """
@@ -90,7 +90,7 @@ def test_delete_item_rejects_bad_self_link_before_handle_check_rust(asynchronous
     op="query_items", container_link="dbs/bank/colls/accounts", query="SELECT * FROM c", **kw
 )])
 @pytest.mark.parametrize("readonly_view", [False, True])
-def test_headers_are_owned_and_readonly_rust(factory, readonly_view):
+def test_headers_are_owned_and_readonly(factory, readonly_view):
     """A prepared request keeps its own copy of the headers. Later changes to the
     caller's dictionary do not affect it, and the copy cannot be changed.
     """
@@ -105,7 +105,7 @@ def test_headers_are_owned_and_readonly_rust(factory, readonly_view):
 
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
-def test_nested_query_parameters_keep_json_shape_and_previous_pages_rust(adapter):
+def test_nested_query_parameters_keep_json_shape_and_previous_pages(adapter):
     """Query parameters are copied when the request is prepared, including nested
     values.
 
@@ -137,7 +137,7 @@ def test_nested_query_parameters_keep_json_shape_and_previous_pages_rust(adapter
 
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
-def test_change_feed_snapshot_and_cursor_ownership_rust(adapter):
+def test_change_feed_snapshot_and_cursor_ownership(adapter):
     """Change feed settings are copied when the request is prepared and cannot be
     changed. The cursor object is kept as is when the next page is prepared.
     """
@@ -156,7 +156,7 @@ def test_change_feed_snapshot_and_cursor_ownership_rust(adapter):
     assert replace(page, continuation="next").cursor is cursor
 
 
-def test_retained_query_reuses_exact_bytes_rust():
+def test_retained_query_reuses_exact_bytes():
     """When a query body is already given as bytes, the same bytes object is sent for
     every page, in both the sync and async clients.
     """
@@ -170,7 +170,7 @@ def test_retained_query_reuses_exact_bytes_rust():
     assert async_page(replace(page, continuation="next")).body_bytes is body
 
 
-def test_nested_readonly_view_is_snapshotted_not_trusted_rust():
+def test_nested_readonly_view_is_snapshotted_not_trusted():
     """A read-only view inside a query parameter is still copied, because the
     dictionary behind it could change later.
     """
@@ -186,7 +186,7 @@ def test_nested_readonly_view_is_snapshotted_not_trusted_rust():
 
 
 @pytest.mark.parametrize("kind", ["mapping", "list"])
-def test_cyclic_query_data_is_rejected_but_shared_children_are_allowed_rust(kind):
+def test_cyclic_query_data_is_rejected_but_shared_children_are_allowed(kind):
     """Query parameters that contain themselves are rejected with `ValueError`. The
     same child value used twice is allowed.
     """
@@ -207,7 +207,7 @@ def test_cyclic_query_data_is_rejected_but_shared_children_are_allowed_rust(kind
     ]
 
 
-def test_unsupported_nested_values_are_not_silently_stringified_rust():
+def test_unsupported_nested_values_are_not_silently_stringified():
     """A query parameter value that cannot be written as JSON is rejected with
     `TypeError` instead of being turned into a string.
     """
@@ -221,7 +221,7 @@ def test_unsupported_nested_values_are_not_silently_stringified_rust():
 @pytest.mark.parametrize("factory", [point, lambda **kw: PreparedPageRequest(
     op="query_items", container_link="dbs/bank/colls/accounts", **kw
 )])
-def test_settings_are_typed_and_reused_without_revalidation_rust(factory):
+def test_settings_are_typed_and_reused_without_revalidation(factory):
     """Request settings must be a `RequestSettings` object. The same object is kept on
     the request, and it cannot be changed.
     """
@@ -235,7 +235,7 @@ def test_settings_are_typed_and_reused_without_revalidation_rust(factory):
 
 
 @pytest.mark.parametrize("body", [bytearray(b"{}"), memoryview(b"{}"), {}])
-def test_point_body_must_already_be_immutable_bytes_rust(body):
+def test_point_body_must_already_be_immutable_bytes(body):
     """The body of a single-item request must be `bytes`. Types that can be changed,
     such as `bytearray`, `memoryview` or a dictionary, are rejected.
     """
@@ -244,7 +244,7 @@ def test_point_body_must_already_be_immutable_bytes_rust(body):
 
 
 @pytest.mark.parametrize("headers", [{"x": []}, {1: "value"}, []])
-def test_headers_reject_mutable_or_nonstring_values_rust(headers):
+def test_headers_reject_mutable_or_nonstring_values(headers):
     """Headers must be a mapping of strings to strings. Anything else is rejected with
     `TypeError`.
     """
@@ -252,7 +252,7 @@ def test_headers_reject_mutable_or_nonstring_values_rust(headers):
         point(headers=headers)
 
 
-def test_client_config_snapshots_sequences_and_rejects_mutable_rule_fields_rust():
+def test_client_config_snapshots_sequences_and_rejects_mutable_rule_fields():
     """Client settings keep their own copies of location and fault injection lists.
     Values that can be changed, such as lists, are rejected inside these fields.
     """
@@ -275,7 +275,7 @@ def test_client_config_snapshots_sequences_and_rejects_mutable_rule_fields_rust(
         PreparedClientConfig(preferred_locations=[[]])
 
 
-def test_changing_source_while_async_call_waits_does_not_change_request_rust():
+def test_changing_source_while_async_call_waits_does_not_change_request():
     """Changing the caller's headers while an async call is waiting does not change the
     headers of the prepared request.
     """
@@ -298,7 +298,7 @@ def test_changing_source_while_async_call_waits_does_not_change_request_rust():
     asyncio.run(run())
 
 
-def test_installed_read_item_accepts_header_copy_before_handle_check_rust():
+def test_installed_read_item_accepts_header_copy_before_handle_check():
     """The installed `read_item` function accepts the copied headers of a prepared
     request. The call then fails only because no client handle is given.
     """
@@ -309,7 +309,7 @@ def test_installed_read_item_accepts_header_copy_before_handle_check_rust():
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_installed_page_reader_copies_body_without_iterating_it_rust(async_mode):
+def test_installed_page_reader_copies_body_without_iterating_it(async_mode):
     """The installed page function copies a query body directly, without going through
     it one byte at a time in Python.
     """

@@ -49,7 +49,7 @@ class _CapturingSender(CosmosAdapter):
 
 
 class TestContainerPatchItemBackendRouting(unittest.TestCase):
-    def test_plain_patch_routes_to_backend_with_item_id_and_operations_body_rust(self):
+    def test_plain_patch_routes_to_backend_with_item_id_and_operations_body(self):
         """A plain patch goes to the Rust backend with the item id and
         the operations as its body; the existing client is not called.
 
@@ -78,7 +78,7 @@ class TestContainerPatchItemBackendRouting(unittest.TestCase):
             ]},
         )
 
-    def test_filter_predicate_patch_uses_rust_without_core_python_rust(self):
+    def test_filter_predicate_patch_uses_rust_without_core_python(self):
         """Filtered patches reach the selected backend with the condition intact."""
         backend = _CapturingSender()
         cc = MagicMock()
@@ -93,7 +93,7 @@ class TestContainerPatchItemBackendRouting(unittest.TestCase):
         self.assertTrue(backend.executed)
         cc.PatchItem.assert_not_called()
 
-    def test_version_guarded_patch_uses_rust_without_core_python_rust(self):
+    def test_version_guarded_patch_uses_rust_without_core_python(self):
         backend = _CapturingSender()
         cc = MagicMock()
         cc.PatchItem = MagicMock()

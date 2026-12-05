@@ -36,7 +36,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.data_databaseForTest = self.client.get_database_client(self._db_id)
         self.database_for_test = self.key_databaseForTest
 
-    async def test_partitioned_collection_document_crud_and_query_async_rust(self):
+    async def test_partitioned_collection_document_crud_and_query_async(self):
         created_collection_ref = await self.key_databaseForTest.create_container(
             str(uuid.uuid4()), PartitionKey(path="/id")
         )

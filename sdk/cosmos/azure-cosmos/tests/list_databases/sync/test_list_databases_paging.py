@@ -53,7 +53,7 @@ def client():
 
 
 @pytest.mark.parametrize("content_type", [None, "application/vnd.alpha-bank+json"])
-def test_listed_databases_include_created_ones_with_system_properties_rust(client, database_ids, content_type):
+def test_listed_databases_include_created_ones_with_system_properties(client, database_ids, content_type):
     """Every created database is listed with its id, _rid, _self, _etag and _ts properties."""
     page_headers = []
 
@@ -86,7 +86,7 @@ def test_listed_databases_include_created_ones_with_system_properties_rust(clien
         assert {"id", "_rid", "_self", "_etag", "_ts"}.issubset(row)
 
 
-def test_continuation_token_replays_second_page_rust(client, database_ids):
+def test_continuation_token_replays_second_page(client, database_ids):
     """With one database per page, the token saved after page one fetches the same second page again."""
     assert len(database_ids) == 3
 

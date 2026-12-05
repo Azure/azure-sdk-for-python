@@ -12,7 +12,7 @@ from create_container._setup import AsyncCreationCase
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperationsAsync(AsyncCreationCase):
 
-    async def test_create_indexing_policy_with_composite_and_spatial_indexes_async_rust(
+    async def test_create_indexing_policy_with_composite_and_spatial_indexes_async(
         self,
     ):
         db = self.database_for_test

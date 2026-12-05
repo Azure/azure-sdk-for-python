@@ -51,7 +51,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         """Delete container via key-auth."""
         await self.key_db.delete_container(container_id)
 
-    async def test_query_response_headers_single_page_async_rust(self):
+    async def test_query_response_headers_single_page_async(self):
         """Test that response headers are captured for a single page query."""
         cid = "test_headers_single_async_" + str(uuid.uuid4())
 
@@ -87,7 +87,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_multiple_pages_async_rust(self):
+    async def test_query_response_headers_multiple_pages_async(self):
         """Test that response headers reflect the last page in a paginated query."""
         cid = "test_headers_multi_async_" + str(uuid.uuid4())
 
@@ -124,7 +124,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_empty_result_async_rust(self):
+    async def test_query_response_headers_empty_result_async(self):
         """Test that response headers are captured even when query returns no results."""
         cid = "test_headers_empty_async_" + str(uuid.uuid4())
 
@@ -156,7 +156,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_with_query_metrics_async_rust(self):
+    async def test_query_response_headers_with_query_metrics_async(self):
         """Test that query metrics are included in response headers when enabled."""
         cid = "test_headers_metrics_async_" + str(uuid.uuid4())
 
@@ -201,7 +201,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_by_page_iteration_async_rust(self):
+    async def test_query_response_headers_by_page_iteration_async(self):
         """Test response headers update per page, verified via x-ms-item-count."""
         cid = "test_headers_by_page_async_" + str(uuid.uuid4())
 
@@ -245,7 +245,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_long_pagination_bounded_memory_async_rust(self):
+    async def test_query_response_headers_long_pagination_bounded_memory_async(self):
         """Paging through many pages keeps response-header state bounded and
         keeps overall iterator memory growth under a linear safety ceiling.
         Document payloads are not retained during measurement so growth reflects
@@ -340,7 +340,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_returns_copies_async_rust(self):
+    async def test_query_response_headers_returns_copies_async(self):
         """Test that get_response_headers returns copies, not references."""
         cid = "test_headers_copies_async_" + str(uuid.uuid4())
 
@@ -372,7 +372,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_concurrent_async_rust(self):
+    async def test_query_response_headers_concurrent_async(self):
         """Each concurrent query must see only its own response headers.
         Each task installs a response_hook that records every page it sees;
         the iterator's final headers must match that task's own last hook payload."""
@@ -459,7 +459,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_high_concurrency_async_rust(self):
+    async def test_query_response_headers_high_concurrency_async(self):
         """Many tasks run the same query against the same partition at the same time.
         Item counts and request charges look identical across tasks, so isolation is
         checked on x-ms-activity-id, which the service assigns per request."""
@@ -542,7 +542,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_before_iteration_returns_empty_async_rust(self):
+    async def test_query_response_headers_before_iteration_returns_empty_async(self):
         """Headers must be an empty dict when no async page has been fetched yet."""
         cid = "test_headers_preiter_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
@@ -561,7 +561,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_return_type_is_dict_not_list_async_rust(self):
+    async def test_query_response_headers_return_type_is_dict_not_list_async(self):
         """The getter returns a single dict (not a list), and the old
         get_last_response_headers method is not available."""
         cid = "test_headers_returntype_async_" + str(uuid.uuid4())

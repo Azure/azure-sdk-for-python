@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.m
 # Persist the verified native deletion 401 and repeated-429 failure scenarios.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status", [401, 429], ids=["unauthorized", "repeated-throttling"])
-async def test_failed_delete_database_keeps_database_and_later_delete_succeeds_rust(
+async def test_failed_delete_database_keeps_database_and_later_delete_succeeds(
     monkeypatch, record_property, asynchronous, status,
 ):
     assert urlsplit(TestSettings.host).hostname in ("localhost", "127.0.0.1", "::1")

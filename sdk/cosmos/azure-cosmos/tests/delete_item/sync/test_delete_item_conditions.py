@@ -30,7 +30,7 @@ def container():
             client.delete_database(database.id)
 
 
-def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed_rust(container):
+def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed(container):
     """Deleting with an outdated etag and IfNotModified fails with 412 and keeps the item.
 
     The item is changed after its etag is captured, so the service rejects the optimistic-concurrency
@@ -49,7 +49,7 @@ def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed_rust(
     assert orders.read_item(item_id, partition_key="a")["bumped"] is True
 
 
-def test_delete_keeps_feed_options_condition_when_request_options_are_also_given_rust(container):
+def test_delete_keeps_feed_options_condition_when_request_options_are_also_given(container):
     """A condition in feed_options still applies when request_options is also given.
 
     The item changes after its etag is read, so both deletes fail with 412 and the item stays.
@@ -71,7 +71,7 @@ def test_delete_keeps_feed_options_condition_when_request_options_are_also_given
     assert feed_options == {"accessCondition": {"type": "IfMatch", "condition": order["_etag"]}}
 
 
-def test_delete_with_current_etag_if_not_modified_succeeds_without_warning_rust(container):
+def test_delete_with_current_etag_if_not_modified_succeeds_without_warning(container):
     """Deleting with the current etag and IfNotModified removes the item and emits no DeprecationWarning.
 
     On delete, etag and match_condition are the meaningful concurrency primitive, not deprecated inputs.

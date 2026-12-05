@@ -37,11 +37,11 @@ async def create_item_with_excluded_locations_async(container, body, excluded_lo
 class TestExcludedLocationsAsync:
     @requires_account_regions
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
-    async def test_delete_item_async_rust(self, test_data, monkeypatch):
+    async def test_delete_item_async(self, test_data, monkeypatch):
         await self._delete(test_data, monkeypatch, check_region=True)
 
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
-    async def test_delete_item_result_with_excluded_locations_async_rust(self, test_data, monkeypatch):
+    async def test_delete_item_result_with_excluded_locations_async(self, test_data, monkeypatch):
         # Check the delete result independently of the serving region.
         await self._delete(test_data, monkeypatch, check_region=False)
 

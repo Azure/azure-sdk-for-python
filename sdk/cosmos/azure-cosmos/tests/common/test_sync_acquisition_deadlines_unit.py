@@ -62,7 +62,7 @@ def cold_client(monkeypatch):
     "operation", ["create_item", "read_item", "upsert_item", "replace_item", "patch_item", "delete_item"]
 )
 @pytest.mark.parametrize("client_default", [False, True], ids=["per-call", "client-default"])
-def test_sync_item_timeout_returns_before_client_setup_finishes_rust(cold_client, operation, client_default):
+def test_sync_item_timeout_returns_before_client_setup_finishes(cold_client, operation, client_default):
     """Each item operation raises a timeout while client setup is still running, with
     either a per-call or a client-wide time limit. No request is sent, and setup
     carries on, so the handle is ready afterwards.
@@ -104,7 +104,7 @@ def test_sync_item_timeout_returns_before_client_setup_finishes_rust(cold_client
     "path,expired",
     [(path, expired) for path in ("execute", "metadata", "page") for expired in (False, True)] + [("ranges", False)],
 )
-def test_sync_other_request_paths_limit_wait_for_client_setup_rust(cold_client, path, expired):
+def test_sync_other_request_paths_limit_wait_for_client_setup(cold_client, path, expired):
     """Database requests, container metadata, paged listing and feed ranges also stop
     waiting at their time limit without sending a request. When the time limit has
     already passed, setup is not started at all.
@@ -150,7 +150,7 @@ def test_sync_other_request_paths_limit_wait_for_client_setup_rust(cold_client, 
             case.finish.set()
 
 
-def test_sync_callers_share_client_setup_but_not_time_limits_rust(cold_client, monkeypatch):
+def test_sync_callers_share_client_setup_but_not_time_limits(cold_client, monkeypatch):
     """Two callers wait for the same setup. The one with the shorter time limit times
     out; the other keeps waiting and gets the handle. Setup runs only once.
     """
@@ -191,7 +191,7 @@ def test_sync_callers_share_client_setup_but_not_time_limits_rust(cold_client, m
     assert ensure() is case.handle
 
 
-def test_sync_request_gets_only_time_left_after_client_setup_rust(cold_client, monkeypatch):
+def test_sync_request_gets_only_time_left_after_client_setup(cold_client, monkeypatch):
     """Time spent on client setup is taken from the request's time limit: 0.25 seconds
     of setup leaves 0.75 seconds of the 1-second limit for the request.
     """
@@ -210,7 +210,7 @@ def test_sync_request_gets_only_time_left_after_client_setup_rust(cold_client, m
     case.module.acquire_driver_handle.assert_called_once()
 
 
-def test_sync_close_releases_late_client_handle_without_waiting_rust(cold_client):
+def test_sync_close_releases_late_client_handle_without_waiting(cold_client):
     """Closing the client while setup is still running returns at once. When setup
     later finishes, the new handle is released and waiting callers get a "closed"
     error. Closing again does not release it a second time.
@@ -238,7 +238,7 @@ def test_sync_close_releases_late_client_handle_without_waiting_rust(cold_client
 
 
 @pytest.mark.parametrize("error", [RuntimeError("setup failed"), TimeoutError("credential timeout")])
-def test_sync_setup_failure_is_raised_as_is_and_can_be_retried_rust(cold_client, error):
+def test_sync_setup_failure_is_raised_as_is_and_can_be_retried(cold_client, error):
     """If setup fails, the original error is raised unchanged, and the next request
     tries setup again.
     """
@@ -252,7 +252,7 @@ def test_sync_setup_failure_is_raised_as_is_and_can_be_retried_rust(cold_client,
     assert case.module.acquire_driver_handle.call_count == 2
 
 
-def test_sync_setup_thread_keeps_caller_context_rust(cold_client):
+def test_sync_setup_thread_keeps_caller_context(cold_client):
     """Client setup runs on another thread but sees the caller's context variables."""
     marker = contextvars.ContextVar("setup-test")
     marker.set("customer-call")
@@ -269,7 +269,7 @@ def test_sync_setup_thread_keeps_caller_context_rust(cold_client):
     assert observed[0][1] != caller
 
 
-def test_sync_close_keeps_inputs_of_setup_in_progress_rust(cold_client, monkeypatch):
+def test_sync_close_keeps_inputs_of_setup_in_progress(cold_client, monkeypatch):
     """Closing the client during setup clears the client's saved credential and
     runtime, but setup still uses the values it started with. The handle it gets is
     then released, and the credential is never asked for a token.
@@ -307,7 +307,7 @@ def test_sync_close_keeps_inputs_of_setup_in_progress_rust(cold_client, monkeypa
     credential.get_token.assert_not_called()
 
 
-def test_sync_late_setup_failure_can_be_retried_rust(cold_client, caplog):
+def test_sync_late_setup_failure_can_be_retried(cold_client, caplog):
     """A setup failure that happens after the caller timed out is logged at debug level
     without the error details, and the next request tries again.
     """
@@ -343,7 +343,7 @@ def test_sync_late_setup_failure_can_be_retried_rust(cold_client, caplog):
     assert case.module.acquire_driver_handle.call_count == 2
 
 
-def test_sync_setup_thread_start_failure_is_not_saved_rust(cold_client, monkeypatch):
+def test_sync_setup_thread_start_failure_is_not_saved(cold_client, monkeypatch):
     """If the setup thread cannot start, the error is raised, nothing is saved, and the
     next request tries again.
     """

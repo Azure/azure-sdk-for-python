@@ -40,7 +40,7 @@ class TestLatestSessionToken(unittest.TestCase):
     create_items_logical_pk = staticmethod(create_items_logical_pk)
     create_items_physical_pk = staticmethod(create_items_physical_pk)
 
-    def test_latest_session_token_hpk_rust(self):
+    def test_latest_session_token_hpk(self):
         container_ref = self.key_database.create_container(
             "test_updated_session_token_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),
@@ -59,7 +59,7 @@ class TestLatestSessionToken(unittest.TestCase):
         assert session_token == target_session_token
         self.key_database.delete_container(container.id)
 
-    def test_latest_session_token_logical_hpk_rust(self):
+    def test_latest_session_token_logical_hpk(self):
         container_ref = self.key_database.create_container(
             "test_updated_session_token_from_logical_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),

@@ -31,16 +31,16 @@ PACKAGE = Path(__file__).resolve().parents[2]
 # skipped; they are simply not run in CI.
 _RERANKER_GAP = "environment-gap: no semanticReranker CI job with a configured inference service"
 CI_SELECTION_GAPS = {
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_rust": _RERANKER_GAP,
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_json_documents_rust":
+    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker": _RERANKER_GAP,
+    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_json_documents":
         _RERANKER_GAP,
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_nested_json_documents_rust":
+    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_nested_json_documents":
         _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_rust":
+    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async":
         _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_json_documents_rust":
+    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_json_documents":
         _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_nested_json_documents_rust":
+    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_nested_json_documents":
         _RERANKER_GAP,
 }
 
@@ -162,7 +162,7 @@ def collect_ci_selection(report_path):
     return int(exit_code)
 
 
-def test_every_test_is_run_by_ci_or_listed_as_gap_rust(tmp_path):
+def test_every_test_is_run_by_ci_or_listed_as_gap(tmp_path):
     """Every test is run by a CI pipeline or listed as a gap.
 
     Gap entries for tests that now run or no longer exist must be removed. Each
@@ -198,7 +198,7 @@ def test_every_test_is_run_by_ci_or_listed_as_gap_rust(tmp_path):
         )
 
 
-def test_audit_checks_each_test_not_just_each_file_rust(pytester):
+def test_audit_checks_each_test_not_just_each_file(pytester):
     """A marker on a class applies to all its tests; a marker on one parameter
     applies to that case only.
 
@@ -238,7 +238,7 @@ def test_audit_checks_each_test_not_just_each_file_rust(pytester):
     assert audit.report["stale_gaps"] == []
 
 
-def test_audit_reports_outdated_gap_entries_rust(pytester):
+def test_audit_reports_outdated_gap_entries(pytester):
     """A gap entry is outdated if its test is now run by CI or no longer exists.
     Both kinds are reported."""
     offline_file = pytester.makepyfile(test_offline="def test_now_selected(): pass")
@@ -258,7 +258,7 @@ def test_audit_reports_outdated_gap_entries_rust(pytester):
     ("cosmosEmulator", 2),
     ("never_selected", 1),
 ])
-def test_each_emulator_test_is_in_exactly_one_emulator_job_rust(pytester, fault_expression, errors):
+def test_each_emulator_test_is_in_exactly_one_emulator_job(pytester, fault_expression, errors):
     """Each emulator test must be in exactly one emulator job.
 
     Network-fault (``cosmosToxiproxy``) and special-build (``cosmosRustProbes``)

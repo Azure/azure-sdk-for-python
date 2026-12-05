@@ -27,7 +27,7 @@ def container():
             client.delete_database(database.id)
 
 
-def test_patch_with_no_response_returns_empty_dict_and_applies_patch_rust(container):
+def test_patch_with_no_response_returns_empty_dict_and_applies_patch(container):
     """patch_item(no_response=True) returns an empty dict while the patch is still applied on the service."""
     _, orders = container
     item_id = uuid.uuid4().hex

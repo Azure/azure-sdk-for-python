@@ -20,8 +20,8 @@ from fault_injection._regional_routing import (
 
 
 @pytest.mark.parametrize("exit_code", [1, 2])
-def test_worker_failure_preserves_child_output_in_assertion_rust(monkeypatch, exit_code):
-    node_name = "test_swr_mrr_succeeds_rust[guard-rust]"
+def test_worker_failure_preserves_child_output_in_assertion(monkeypatch, exit_code):
+    node_name = "test_swr_mrr_succeeds[guard-rust]"
     request = SimpleNamespace(
         config=SimpleNamespace(getoption=lambda option: False),
         node=SimpleNamespace(path=Path(__file__).resolve(), name=node_name),
@@ -46,7 +46,7 @@ def test_worker_failure_preserves_child_output_in_assertion_rust(monkeypatch, ex
     "ERROR test_regional.py::test_routing - RuntimeError: container setup failed",
     "FAILED test_regional.py::test_routing - AssertionError: wrong destination",
 ])
-def test_worker_failure_summary_precedes_long_output_rust(monkeypatch, summary_line):
+def test_worker_failure_summary_precedes_long_output(monkeypatch, summary_line):
     request = SimpleNamespace(
         config=SimpleNamespace(getoption=lambda option: False),
         node=SimpleNamespace(path=Path(__file__).resolve(), name="test_worker"),
@@ -72,7 +72,7 @@ def test_worker_failure_summary_precedes_long_output_rust(monkeypatch, summary_l
     assert "-rfE" in command
 
 
-def test_worker_success_and_child_branch_remain_unchanged_rust(monkeypatch):
+def test_worker_success_and_child_branch_remain_unchanged(monkeypatch):
     run = Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
     monkeypatch.setattr(_regional_routing.subprocess, "run", run)
     request = SimpleNamespace(
@@ -89,7 +89,7 @@ def test_worker_success_and_child_branch_remain_unchanged_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("sdk_location", ["installed", "source"])
-def test_worker_preserves_parent_sdk_import_rust(tmp_path, monkeypatch, sdk_location):
+def test_worker_preserves_parent_sdk_import(tmp_path, monkeypatch, sdk_location):
     source = tmp_path / "source checkout"
     installed = tmp_path / "installed sdk"
     tests = source / "tests" / "fault_injection"
@@ -126,7 +126,7 @@ def test_worker_preserves_parent_sdk_import_rust(tmp_path, monkeypatch, sdk_loca
     ) is True
 
 
-def test_regional_cases_only_select_enabled_rust_scenarios_rust():
+def test_regional_cases_only_select_enabled_rust_scenarios():
     assert [(case.values, case.id) for case in REGIONAL_ROUTING_CASES] == [
         (("routing",), "routing-rust"),
         (("guard",), "guard-rust"),
@@ -140,19 +140,19 @@ def test_regional_cases_only_select_enabled_rust_scenarios_rust():
     "https://localhost.example/", "https://user:password@localhost:8081/",
     "https://localhost:8081/dbs", "https://localhost:8081/?x=1", "https://localhost:8081/#x",
 ])
-def test_f02_rejects_non_emulator_endpoint_before_provisioning_rust(endpoint):
+def test_f02_rejects_non_emulator_endpoint_before_provisioning(endpoint):
     with pytest.raises(ValueError, match="F02 requires"):
         emulator_endpoints(endpoint)
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
-def test_f02_uses_two_aliases_on_the_configured_emulator_port_rust(host):
+def test_f02_uses_two_aliases_on_the_configured_emulator_port(host):
     assert emulator_endpoints(f"https://{host}:8181/") == (
         "https://127.0.0.1:8181/", "https://localhost:8181/")
 
 
 @pytest.mark.parametrize("guard", [False, True])
-def test_topology_preserves_account_fields_without_mutating_the_source_rust(guard):
+def test_topology_preserves_account_fields_without_mutating_the_source(guard):
     original = {"id": "test", "consistencyPolicy": {"defaultConsistencyLevel": "Session"},
                 "thinClientReadableLocations": [{"name": "old"}]}
     before = copy.deepcopy(original)
@@ -168,7 +168,7 @@ def test_topology_preserves_account_fields_without_mutating_the_source_rust(guar
 
 
 @pytest.mark.parametrize("inject", [True, False])
-def test_rule_body_and_write_forbidden_contract_survive_preparation_rust(inject):
+def test_rule_body_and_write_forbidden_contract_survive_preparation(inject):
     configured = rules("guard", "orders", {"id": "account"}, inject)
     metadata, guard = _prepare_fault_injection_rules(configured)
     assert metadata.operation_type == "MetadataReadDatabaseAccount"
@@ -183,14 +183,14 @@ def test_rule_body_and_write_forbidden_contract_survive_preparation_rust(inject)
 
 
 @pytest.mark.parametrize("body", [None, "", {}, [], bytearray(b"{}"), True])
-def test_response_body_requires_immutable_bytes_rust(body):
+def test_response_body_requires_immutable_bytes(body):
     rule = rules("guard", "orders", {})[0]
     rule["response_body"] = body
     with pytest.raises(ValueError, match="response_body"):
         _prepare_fault_injection_rules([rule])
 
 
-def test_transport_error_cannot_carry_an_http_response_body_rust():
+def test_transport_error_cannot_carry_an_http_response_body():
     with pytest.raises(ValueError, match="response_body"):
         _prepare_fault_injection_rules([{
             "id": "bad", "operation_type": "ReadItem",
@@ -205,7 +205,7 @@ def test_transport_error_cannot_carry_an_http_response_body_rust():
     [{"endpoint": "https://127.0.0.1:8081/", "status": 403},
      {"endpoint": "https://localhost:8081/", "status": 200}],
 ])
-def test_final_success_cannot_hide_wrong_or_missing_attempt_evidence_rust(records):
+def test_final_success_cannot_hide_wrong_or_missing_attempt_evidence(records):
     with pytest.raises(AssertionError):
         assert_destination(records, "https://localhost:8081/", 200)
 
@@ -221,7 +221,7 @@ def payload():
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("operation", ["create_item", "upsert_item", "read_item"])
 @pytest.mark.parametrize("fails", [False, True])
-async def test_attempt_capture_excludes_independent_rust_verification_rust(
+async def test_attempt_capture_excludes_independent_rust_verification(
     monkeypatch, asynchronous, operation, fails,
 ):
     if asynchronous:
@@ -276,12 +276,12 @@ async def test_attempt_capture_excludes_independent_rust_verification_rust(
     {"activity_id": None}, {"request_count": 2}, {"retained_request_count": 0}, {"requests": []},
     {"requests": [{"pipeline": "metadata"}]},
 ])
-def test_missing_truncated_or_metadata_only_diagnostics_fail_rust(change):
+def test_missing_truncated_or_metadata_only_diagnostics_fail(change):
     with pytest.raises(AssertionError):
         native_records({**payload(), **change})
 
 
-def test_guard_requires_rejection_named_application_and_matching_destination_rust():
+def test_guard_requires_rejection_named_application_and_matching_destination():
     error = exceptions.CosmosHttpResponseError(503, message="guard", sub_status=20311)
     wire_status = exceptions.CosmosHttpResponseError(403, message="guard", sub_status=3)
     records = native_records(payload())
@@ -293,13 +293,13 @@ def test_guard_requires_rejection_named_application_and_matching_destination_rus
             assert_guard(error_value, records, "https://localhost:8081/", hits, name)
 
 
-def test_write_forbidden_reported_as_transport_error_is_rejected_rust():
+def test_write_forbidden_reported_as_transport_error_is_rejected():
     with pytest.raises(AssertionError, match="Guard did not reject"):
         assert_guard(ServiceResponseError("503/20311"), native_records(payload()),
                      "https://localhost:8081/", 1, "guard")
 
 
 @pytest.mark.parametrize("actual", [None, {}, {"id": "wrong"}, {"id": "order", "total": 0}])
-def test_correct_region_does_not_replace_customer_field_checks_rust(actual):
+def test_correct_region_does_not_replace_customer_field_checks(actual):
     with pytest.raises(AssertionError):
         assert_fields(actual, {"id": "order", "total": 125.5})

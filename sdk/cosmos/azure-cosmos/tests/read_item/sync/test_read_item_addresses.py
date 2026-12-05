@@ -46,7 +46,7 @@ def _target(expected, kind):
 
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
 @pytest.mark.parametrize("target_kind", ["id", "document", "self_only", "different_id", "non_string_id"])
-def test_read_by_name_or_saved_address_returns_stored_item_rust(saved_order, warm, target_kind):
+def test_read_by_name_or_saved_address_returns_stored_item(saved_order, warm, target_kind):
     """read_item returns the full stored body and etag whether given an id, a document or a saved _self.
 
     A target carrying _self is read from that address even when its id names another item or is not a

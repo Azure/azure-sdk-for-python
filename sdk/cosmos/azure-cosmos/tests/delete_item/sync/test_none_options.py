@@ -58,7 +58,7 @@ class TestNoneOptions(unittest.TestCase):
         )
         return item
 
-    def test_delete_item_none_options_rust(self):
+    def test_delete_item_none_options(self):
         """Verify delete_item accepts None for supported optional kwargs and removes the item.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority and throughput_bucket.

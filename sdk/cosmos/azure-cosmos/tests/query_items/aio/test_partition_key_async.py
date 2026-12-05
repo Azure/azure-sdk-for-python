@@ -160,7 +160,7 @@ class TestPartitionKeyAsync:
     @pytest.mark.parametrize("pk_field,pk_value", [
         (None, partition_key.NonePartitionKeyValue), ("pk", None), ("pk", partition_key.NullPartitionKeyValue),
     ])
-    async def test_partition_key_delete_async_rust(self, setup_async, version, pk_field, pk_value):
+    async def test_partition_key_delete_async(self, setup_async, version, pk_field, pk_value):
         name = "partition_key_tail_" + uuid.uuid4().hex
         await setup_async["key_db"].create_container(name, partition_key=PartitionKey(path="/pk", version=version))
         try:
@@ -171,7 +171,7 @@ class TestPartitionKeyAsync:
             await setup_async["key_db"].delete_container(name)
 
     @pytest.mark.parametrize("version", VERSIONS)
-    async def test_multi_partition_collection_read_document_with_no_pk_async_rust(self, setup_async, version) -> None:
+    async def test_multi_partition_collection_read_document_with_no_pk_async(self, setup_async, version) -> None:
         pk_val = partition_key.NonePartitionKeyValue
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
@@ -187,7 +187,7 @@ class TestPartitionKeyAsync:
 
 
     @pytest.mark.parametrize("version", VERSIONS)
-    async def test_with_null_pk_async_rust(self, setup_async, version) -> None:
+    async def test_with_null_pk_async(self, setup_async, version) -> None:
         pk_field = 'pk'
         pk_values = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.

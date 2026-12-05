@@ -52,7 +52,7 @@ PK = PartitionKey(path="/pk")
 @pytest.mark.parametrize("method", ["replace_container", "replace_container_async"])
 @pytest.mark.parametrize("include_attempts", [False, True])
 @pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
-def test_installed_module_replace_rejects_invalid_timeout_rust(method, include_attempts, timeout):
+def test_installed_module_replace_rejects_invalid_timeout(method, include_attempts, timeout):
     """The installed module's replace functions reject a timeout that is zero,
     negative, infinite, or NaN with ``ValueError``.
 
@@ -114,7 +114,7 @@ def _assert_no_request(case):
 
 @pytest.mark.parametrize("kind", ["name", "dict", "mapping", "proxy", "other_database_proxy"])
 @pytest.mark.parametrize("return_properties", [False, True])
-def test_target_forms_replace_container_in_own_database_rust(replace_case, kind, return_properties):
+def test_target_forms_replace_container_in_own_database(replace_case, kind, return_properties):
     """However the target container is given, the replacement goes to the caller's own
     database and sends the same request.
 
@@ -162,7 +162,7 @@ def test_target_forms_replace_container_in_own_database_rust(replace_case, kind,
     assert body == {"id": "c1", "partitionKey": PK, "defaultTtl": 3600}
 
 
-def test_all_replacement_fields_preserved_without_mutating_inputs_rust(replace_case):
+def test_all_replacement_fields_preserved_without_mutating_inputs(replace_case):
     """Every settable field reaches the request under its service name, and the
     customer's own dictionaries are not changed.
 
@@ -204,7 +204,7 @@ def test_all_replacement_fields_preserved_without_mutating_inputs_rust(replace_c
     (("c1", PK), {"container": "other"}), (("c1", PK), {"partition_key": PK}),
     (("c1", PK, {}), {}), (("c1", PK, {}, 60), {}),
 ])
-def test_invalid_arguments_fail_before_request_rust(replace_case, args, kwargs):
+def test_invalid_arguments_fail_before_request(replace_case, args, kwargs):
     """Calls that do not match the method's signature raise ``TypeError`` before any
     request is sent.
 
@@ -222,7 +222,7 @@ def test_invalid_arguments_fail_before_request_rust(replace_case, args, kwargs):
 
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics"])
 @pytest.mark.parametrize("value", [None, False, True])
-def test_retired_keywords_rejected_by_presence_rust(replace_case, option, value):
+def test_retired_keywords_rejected_by_presence(replace_case, option, value):
     """Retired options are rejected because they were passed, whatever their value.
 
     ``session_token`` and ``populate_query_metrics`` raise ``TypeError`` naming the
@@ -246,7 +246,7 @@ def test_retired_keywords_rejected_by_presence_rust(replace_case, option, value)
     {"request_options": {"timeout": 10}},
     {"feed_options": {"timeout": 10}},
 ])
-def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
+def test_unsupported_options_send_no_request(replace_case, kwargs):
     """Settings that the Rust driver does not support stop the replacement before any
     request is sent.
 
@@ -279,7 +279,7 @@ def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
     {"request_options": {"responsePayloadOnWriteDisabled": True}},
     {"feed_options": {"no_response": False}},
 ])
-def test_no_response_rejected_before_request_rust(replace_case, kwargs):
+def test_no_response_rejected_before_request(replace_case, kwargs):
     """``no_response`` raises ``TypeError`` for every value, because the service
     always returns the container's properties. Nothing is sent.
     """
@@ -296,7 +296,7 @@ def test_no_response_rejected_before_request_rust(replace_case, kwargs):
     {"feed_options": {"max_item_count": None}},
     {"request_options": {}, "feed_options": {"maxItemCount": 2}},
 ])
-def test_max_item_count_rejected_before_request_rust(replace_case, kwargs):
+def test_max_item_count_rejected_before_request(replace_case, kwargs):
     """``max_item_count`` raises ``TypeError`` for every value, because replacing a
     container returns no pages. Nothing is sent.
     """
@@ -308,7 +308,7 @@ def test_max_item_count_rejected_before_request_rust(replace_case, kwargs):
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
-def test_supported_timeouts_and_application_headers_rust(replace_case, timeout):
+def test_supported_timeouts_and_application_headers(replace_case, timeout):
     """A valid timeout and the customer's own headers reach the request unchanged,
     and no read is sent along the way.
 
@@ -329,7 +329,7 @@ def test_supported_timeouts_and_application_headers_rust(replace_case, timeout):
     ({"etag": '"v1"', "match_condition": MatchConditions.IfNotModified}, ("IfMatch", '"v1"')),
     ({"etag": "unused", "match_condition": MatchConditions.IfPresent}, ("IfMatch", "*")),
 ])
-def test_conditions_forwarded_without_ignored_warnings_rust(replace_case, kwargs, expected):
+def test_conditions_forwarded_without_ignored_warnings(replace_case, kwargs, expected):
     """A conditional replacement carries its match condition, with no warning raised.
 
     An etag with ``IfNotModified`` becomes an if-match condition. ``IfPresent``
@@ -360,7 +360,7 @@ def test_conditions_forwarded_without_ignored_warnings_rust(replace_case, kwargs
     {"etag": "unused", "match_condition": MatchConditions.IfMissing},
     {"if_none_match": '"v1"'},
 ])
-def test_if_none_match_is_rejected_before_sending_rust(replace_case, kwargs):
+def test_if_none_match_is_rejected_before_sending(replace_case, kwargs):
     """Replacing a container supports only If-Match, so If-None-Match fails before
     any request is sent.
     """
@@ -373,7 +373,7 @@ def test_if_none_match_is_rejected_before_sending_rust(replace_case, kwargs):
     ({"etag": "v1"}, ValueError), ({"match_condition": MatchConditions.IfNotModified}, ValueError),
     ({"match_condition": MatchConditions.IfModified}, ValueError), ({"match_condition": "invalid"}, TypeError),
 ])
-def test_invalid_conditions_send_no_request_rust(replace_case, kwargs, error):
+def test_invalid_conditions_send_no_request(replace_case, kwargs, error):
     """An incomplete or invalid match condition stops the replacement.
 
     An etag without a condition, and a condition that needs an etag but has none,
@@ -388,7 +388,7 @@ def test_invalid_conditions_send_no_request_rust(replace_case, kwargs, error):
 
 
 @pytest.mark.parametrize("kind", ["not-callable", "async", "async-behind-partial"])
-def test_invalid_hook_prevents_replacement_rust(replace_case, kind):
+def test_invalid_hook_prevents_replacement(replace_case, kind):
     """A hook that is not callable, or is async, stops the replacement before it is sent.
 
     An async function inside ``functools.partial`` is caught too, because calling
@@ -407,7 +407,7 @@ def test_invalid_hook_prevents_replacement_rust(replace_case, kind):
     _assert_no_request(replace_case)
 
 
-def test_sync_hook_behind_wraps_is_accepted_rust(replace_case):
+def test_sync_hook_behind_wraps_is_accepted(replace_case):
     """A synchronous hook made with ``functools.wraps`` is accepted and runs.
 
     The wrapper copies an async function's details but runs it to completion
@@ -429,7 +429,7 @@ def test_sync_hook_behind_wraps_is_accepted_rust(replace_case):
     assert calls == ["c1"]
 
 
-def test_hook_that_returns_a_coroutine_raises_after_the_replacement_rust(replace_case):
+def test_hook_that_returns_a_coroutine_raises_after_the_replacement(replace_case):
     """A wrapper that returns an async function's coroutine raises ``TypeError``.
 
     The wrapper looks synchronous, so the replacement is sent. The hook's work
@@ -454,7 +454,7 @@ def test_hook_that_returns_a_coroutine_raises_after_the_replacement_rust(replace
 
 
 @pytest.mark.parametrize("falsey", [False, True])
-def test_hooks_cannot_change_headers_body_or_cached_properties_rust(replace_case, falsey):
+def test_hooks_cannot_change_headers_body_or_cached_properties(replace_case, falsey):
     """A response hook cannot change the result, and runs whether or not it reports
     itself as false.
 
@@ -490,7 +490,7 @@ def test_hooks_cannot_change_headers_body_or_cached_properties_rust(replace_case
 
 
 @pytest.mark.parametrize("error", [ValueError("hook"), exceptions.CosmosResourceNotFoundError(status_code=404)])
-def test_hook_errors_do_not_repeat_replacement_rust(replace_case, error):
+def test_hook_errors_do_not_repeat_replacement(replace_case, error):
     """An error from the customer's hook never causes a second replacement.
 
     The same exception object reaches the caller, the hook ran once, and exactly one
@@ -510,7 +510,7 @@ def test_hook_errors_do_not_repeat_replacement_rust(replace_case, error):
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 412, 429, 500])
-def test_service_errors_keep_status_and_do_not_call_hook_rust(replace_case, status):
+def test_service_errors_keep_status_and_do_not_call_hook(replace_case, status):
     """Every failure status from the service reaches the caller unchanged, without
     running the hook or trying a second time.
 
@@ -540,7 +540,7 @@ def test_service_errors_keep_status_and_do_not_call_hook_rust(replace_case, stat
 @pytest.mark.parametrize(
     "error", [ValueError("send failure"), NotImplementedError("not supported"), asyncio.CancelledError()]
 )
-def test_sender_failures_and_cancellation_are_not_retried_rust(replace_case, error):
+def test_sender_failures_and_cancellation_are_not_retried(replace_case, error):
     """A failure from the request sender, including cancellation, reaches the caller
     unchanged and is not retried.
 
@@ -560,7 +560,7 @@ def test_sender_failures_and_cancellation_are_not_retried_rust(replace_case, err
     case.sender.execute.assert_called_once()
 
 
-def test_replace_operation_mapping_and_invalid_links_rust():
+def test_replace_operation_mapping_and_invalid_links():
     """Replace maps to the right function, rejects links that do not name a container,
     and does not change the caller's options.
 

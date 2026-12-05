@@ -59,7 +59,7 @@ from azure.cosmos.partition_key import _Empty, _Undefined, NonePartitionKeyValue
         (["tenant", _Undefined()], "components", ("tenant", None)),
     ],
 )
-def test_point_key_inputs_keep_their_meaning_rust(value, kind, values):
+def test_point_key_inputs_keep_their_meaning(value, kind, values):
     """Each accepted key input keeps its own meaning.
 
     A container with no partition key and an empty list are different requests, and
@@ -82,7 +82,7 @@ def test_point_key_inputs_keep_their_meaning_rust(value, kind, values):
         ({"partitionKey": ""}, BindingPartitionKey("components", ("",))),
     ],
 )
-def test_write_key_presence_not_truthiness_selects_extraction_rust(operation, options, expected):
+def test_write_key_presence_not_truthiness_selects_extraction(operation, options, expected):
     """Writes take the key from the item body only when no key is given.
 
     Falsy keys such as None, False, 0 and "" are real keys and are kept.
@@ -120,12 +120,12 @@ def test_write_key_presence_not_truthiness_selects_extraction_rust(operation, op
         ),
     ],
 )
-def test_feed_range_normalization_preserves_missing_components_rust(value, expected):
+def test_feed_range_normalization_preserves_missing_components(value, expected):
     """Feed range keys keep missing-path markers, including inside a list."""
     assert normalize_feed_range_partition_key(value) == expected
 
 
-def test_query_components_do_not_erase_undefined_rust():
+def test_query_components_do_not_erase_undefined():
     """Query keys keep "path is missing" apart from "value is None".
 
     Unlike point operations, a query keeps a missing-path marker inside a list,
@@ -137,7 +137,7 @@ def test_query_components_do_not_erase_undefined_rust():
     assert serialize_partition_key_for_continuation(key) == '["tenant",{},null]'
 
 
-def test_component_snapshots_and_identity_are_immutable_and_type_sensitive_rust():
+def test_component_snapshots_and_identity_are_immutable_and_type_sensitive():
     """The key copies the caller's list, cannot be changed, and keeps value types
     apart.
 
@@ -155,7 +155,7 @@ def test_component_snapshots_and_identity_are_immutable_and_type_sensitive_rust(
     assert normalize_partition_key(1) != normalize_partition_key(1.0)
 
 
-def test_scalar_subclasses_keep_their_underlying_values_rust():
+def test_scalar_subclasses_keep_their_underlying_values():
     """Subclasses of str, int and float are read for their real value.
 
     Each class here overrides __str__, __int__ or __float__ to return a wrong value.
@@ -193,7 +193,7 @@ def test_scalar_subclasses_keep_their_underlying_values_rust():
         ("\udc00\ud800", "\udc00\ud800"),
     ],
 )
-def test_unicode_keys_and_continuation_text_are_stable_rust(value, expected):
+def test_unicode_keys_and_continuation_text_are_stable(value, expected):
     """Unicode text gives one key however it arrived, and continuation text is
     unchanged.
 
@@ -218,7 +218,7 @@ def test_unicode_keys_and_continuation_text_are_stable_rust(value, expected):
 @pytest.mark.parametrize("key_shape", ["scalar", "hierarchical", "query"])
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.asyncio
-async def test_extension_accepts_unicode_key_from_value_and_old_header_rust(key_shape, async_mode):
+async def test_extension_accepts_unicode_key_from_value_and_old_header(key_shape, async_mode):
     """The compiled extension accepts a Unicode key built from the value or from old
     header text.
 
@@ -258,7 +258,7 @@ async def test_extension_accepts_unicode_key_from_value_and_old_header_rust(key_
                 await result
 
 
-def test_change_feed_does_not_turn_the_empty_sentinel_into_null_rust():
+def test_change_feed_does_not_turn_the_empty_sentinel_into_null():
     """A change feed on a container with no partition key keeps that meaning.
 
     It must not become a key of None, which would read a different set of changes.
@@ -285,7 +285,7 @@ def test_change_feed_does_not_turn_the_empty_sentinel_into_null_rust():
         [Ellipsis],
     ],
 )
-def test_invalid_public_components_fail_explicitly_rust(value):
+def test_invalid_public_components_fail_explicitly(value):
     """Values that cannot be a partition key raise an error right away.
 
     This covers NaN, infinity, integers that are too large, more than three key
@@ -307,7 +307,7 @@ def test_invalid_public_components_fail_explicitly_rust(value):
         ("components", ({},)),
     ],
 )
-def test_invalid_private_shapes_are_rejected_rust(kind, values):
+def test_invalid_private_shapes_are_rejected(kind, values):
     """The key record cannot be built in a state that makes no sense.
 
     This covers an unknown kind, a values kind with no values, a list instead of a
@@ -322,7 +322,7 @@ def test_invalid_private_shapes_are_rejected_rust(kind, values):
     "value,expected",
     [("customer-17", "customer-17"), ("\ud83d\ude00", "\U0001f600")],
 )
-def test_read_preparation_does_not_encode_or_decode_partition_json_rust(
+def test_read_preparation_does_not_encode_or_decode_partition_json(
     monkeypatch, value, expected
 ):
     """Preparing a read never converts the key to or from JSON text.
@@ -346,7 +346,7 @@ def test_read_preparation_does_not_encode_or_decode_partition_json_rust(
     assert not hasattr(prepared, "partition_key_header")
 
 
-def test_customer_header_is_decoded_only_at_the_external_input_boundary_rust():
+def test_customer_header_is_decoded_only_at_the_external_input_boundary():
     """A partition key header set by the caller is read from JSON text.
 
     null, true and {} (missing path) are kept. An empty list means search every
@@ -359,7 +359,7 @@ def test_customer_header_is_decoded_only_at_the_external_input_boundary_rust():
 
 
 @pytest.mark.parametrize("resource", ["databases", "containers"])
-def test_unused_raw_headers_are_not_parsed_rust(resource):
+def test_unused_raw_headers_are_not_parsed(resource):
     """Listing databases or containers ignores an item partition key, even if it is invalid JSON."""
     from azure.cosmos._metadata_feed_requests import build_list_containers_page, build_list_databases_page
 
@@ -385,7 +385,7 @@ def test_unused_raw_headers_are_not_parsed_rust(resource):
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_extension_rejects_untyped_key_parts_before_sending_rust(method, async_mode):
+def test_extension_rejects_untyped_key_parts_before_sending(method, async_mode):
     """The compiled extension rejects a key part it does not recognize.
 
     The request is a stand-in whose key holds an empty dict. The extension must
@@ -409,7 +409,7 @@ def test_extension_rejects_untyped_key_parts_before_sending_rust(method, async_m
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_query_cursor_rejects_untyped_key_before_sending_rust(async_mode):
+def test_query_cursor_rejects_untyped_key_before_sending(async_mode):
     with local_cosmos_server() as server:
         subprocess.run(
             sdk_python_command(
@@ -450,7 +450,7 @@ def _check_cursor_key(endpoint, async_mode):
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_old_request_version_is_rejected_before_reading_key_text_rust(
+def test_old_request_version_is_rejected_before_reading_key_text(
     method, async_mode
 ):
     """A request with an older version number is rejected before its key text is read.
@@ -473,7 +473,7 @@ def test_old_request_version_is_rejected_before_reading_key_text_rust(
         )
 
 
-def test_prepared_records_require_typed_keys_rust():
+def test_prepared_records_require_typed_keys():
     """Prepared point and page requests refuse a partition key given as JSON text."""
     with pytest.raises(TypeError, match="BindingPartitionKey"):
         PreparedRequest("read_item", "dbs/d/colls/c", b"", '["tenant"]')
@@ -495,7 +495,7 @@ def test_prepared_records_require_typed_keys_rust():
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_feed_readers_check_client_handle_before_request_body_rust(
+def test_feed_readers_check_client_handle_before_request_body(
     op, payload, async_mode
 ):
     """Feed readers in the compiled extension check the client handle first.
@@ -526,7 +526,7 @@ def test_feed_readers_check_client_handle_before_request_body_rust(
         (None, "components"),
     ],
 )
-def test_feed_range_request_keeps_key_kind_rust(value, kind):
+def test_feed_range_request_keeps_key_kind(value, kind):
     """A feed range request keeps the kind of key the caller gave.
 
     A container with no partition key, an empty list and a real value stay apart. A

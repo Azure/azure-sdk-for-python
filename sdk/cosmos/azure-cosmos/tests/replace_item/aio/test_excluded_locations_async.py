@@ -108,7 +108,7 @@ async def setup_and_teardown_async():
 @pytest.mark.usefixtures("setup_and_teardown_async")
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
-    async def test_replace_item_result_with_excluded_locations_rust(self, test_data):
+    async def test_replace_item_result_with_excluded_locations(self, test_data):
         result = await self._replace_item(test_data)
         assert result["id"] == ITEM_ID
 

@@ -43,7 +43,7 @@ def database_id():
                 pass
 
 
-def test_create_existing_container_raises_conflict_rust(database_id):
+def test_create_existing_container_raises_conflict(database_id):
     """Creating a container whose id is already taken raises CosmosResourceExistsError with status 409."""
     taken_id = "already_taken_" + uuid.uuid4().hex[:8]
     with _create_client() as client:

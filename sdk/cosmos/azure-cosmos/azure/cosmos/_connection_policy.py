@@ -74,6 +74,13 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
             "Use retry_throttle_total and throttle_retry_wait_threshold_seconds "
             "to configure throttle (429) retries."
         )
+    # Earlier clients accepted this but did not call it for operations.
+    if "response_hook" in kwargs:
+        raise TypeError(
+            "response_hook is not supported on CosmosClient; omit this keyword. "
+            "To receive response headers, pass response_hook to each operation, "
+            "for example read_item(..., response_hook=hook)."
+        )
     for keyword in ("retry_status", "retry_on_status_codes"):
         if keyword in kwargs:
             raise TypeError(

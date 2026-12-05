@@ -36,7 +36,7 @@ PARTITION_KEY_ITEMS = {
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize("test_data", CREATE_ITEM_TEST_DATA)
-    async def test_create_item_rust(self, test_data, monkeypatch):
+    async def test_create_item(self, test_data, monkeypatch):
         client_exclusions, request_exclusions, expected_region = test_data
         capture = CreateRoutingCapture(monkeypatch, asynchronous=True)
         async with clients.create_data_client_async(

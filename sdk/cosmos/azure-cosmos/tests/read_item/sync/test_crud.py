@@ -31,7 +31,7 @@ class TestCRUDOperations(unittest.TestCase):
         key_database.create_container("orders", partition_key=PartitionKey(path="/pk"))
         self.container = self.client.get_database_client(key_database.id).get_container_client("orders")
 
-    def test_get_resource_with_dictionary_and_object_rust(self):
+    def test_get_resource_with_dictionary_and_object(self):
         created_container = self.container
         created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
 

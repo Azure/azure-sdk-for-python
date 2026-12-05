@@ -38,11 +38,11 @@ def create_item_with_excluded_locations(container, body, excluded_locations):
 class TestExcludedLocations:
     @requires_account_regions
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
-    def test_delete_item_rust(self, test_data, monkeypatch):
+    def test_delete_item(self, test_data, monkeypatch):
         self._delete(test_data, monkeypatch, check_region=True)
 
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
-    def test_delete_item_result_with_excluded_locations_rust(self, test_data, monkeypatch):
+    def test_delete_item_result_with_excluded_locations(self, test_data, monkeypatch):
         # Check the delete result independently of the serving region.
         self._delete(test_data, monkeypatch, check_region=False)
 

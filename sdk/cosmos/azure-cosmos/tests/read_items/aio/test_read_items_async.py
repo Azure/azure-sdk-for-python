@@ -68,14 +68,14 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             await container.create_item({'id': doc_id, 'data': i})
         return items_to_read, item_ids
 
-    async def test_read_items_single_item_async_rust(self):
+    async def test_read_items_single_item_async(self):
         """One (id, pk) pair in the batch -> read_items returns exactly that one item."""
         items_to_read, item_ids = await self._create_records_for_read_items(self.container, 1)
         read_items = await self.container.read_items(items=items_to_read)
         self.assertEqual(len(read_items), 1)
         self.assertEqual(read_items[0]['id'], item_ids[0])
 
-    async def test_read_items_with_missing_items_async_rust(self):
+    async def test_read_items_with_missing_items_async(self):
         """A batch mixing real and non-existent ids -> only the real items come back; missing ids are omitted, not errors."""
         items_to_read, _ = await self._create_records_for_read_items(self.container, 3, "existing_item")
         items_to_read.append(("non_existent_item1" + str(uuid.uuid4()), "non_existent_pk1"))
@@ -86,7 +86,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         expected_ids = {item_tuple[0] for item_tuple in items_to_read if "existing" in item_tuple[0]}
         self.assertSetEqual(returned_ids, expected_ids)
 
-    async def test_read_items_different_partition_key_async_rust(self):
+    async def test_read_items_different_partition_key_async(self):
         """Partition key on its own path (/pk, not /id) -> read_items still finds every requested item."""
         container_id = 'read_items_pk_container_' + str(uuid.uuid4())
         await self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
@@ -107,7 +107,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_id)
 
-    async def test_read_items_fails_with_incomplete_hierarchical_pk_async_rust(self):
+    async def test_read_items_fails_with_incomplete_hierarchical_pk_async(self):
         """A hierarchical partition key with too few components makes read_items raise ValueError."""
         container_id = 'read_items_hpk_incomplete_container_' + str(uuid.uuid4())
         await self.key_database.create_container(
@@ -131,7 +131,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_id)
 
-    async def test_read_items_hierarchical_partition_key_async_rust(self):
+    async def test_read_items_hierarchical_partition_key_async(self):
         """Two-level (tenantId, userId) partition key -> read_items returns every requested item."""
         container_id = 'read_hpk_container_' + str(uuid.uuid4())
         await self.key_database.create_container(
@@ -156,7 +156,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_id)
 
-    async def test_read_items_with_no_results_preserve_headers_async_rust(self):
+    async def test_read_items_with_no_results_preserve_headers_async(self):
         """All ids non-existent -> an empty result, but the aggregated x-ms-request-charge header is still present and non-zero."""
         items_to_read = [
             ("non_existent_item_1_" + str(uuid.uuid4()), "non_existent_pk_1"),
@@ -168,7 +168,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
-    async def test_headers_being_returned_on_success_async_rust(self):
+    async def test_headers_being_returned_on_success_async(self):
         """Success exposes only the total request charge."""
         items_to_read, item_ids = await self._create_records_for_read_items(self.container, 5)
         read_items = await self.container.read_items(items=items_to_read)
@@ -178,7 +178,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
-    async def test_read_items_order_using_zip_comparison_async_rust(self):
+    async def test_read_items_order_using_zip_comparison_async(self):
         """The returned items come back in the same order as the input (id, pk) list."""
         container_id = 'read_order_zip_container_' + str(uuid.uuid4())
         await self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
@@ -199,7 +199,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_id)
 
-    async def test_read_items_large_count_async_rust(self):
+    async def test_read_items_large_count_async(self):
         """Tests read_items with a large number of items."""
         items_to_read, item_ids = await self._create_records_for_read_items(self.container, 3100)
 
@@ -209,7 +209,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         read_ids = {item['id'] for item in read_items}
         self.assertSetEqual(read_ids, set(item_ids))
 
-    async def test_read_items_preserves_input_order_async_rust(self):
+    async def test_read_items_preserves_input_order_async(self):
         """Tests that read_items preserves the original order of input items."""
         # control-plane container creation
         container_ref = await self.key_database.create_container(
@@ -269,7 +269,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             # Clean up
             await self.key_database.delete_container(container_ref.id)  # control-plane
 
-    async def test_read_after_container_recreation_async_rust(self):
+    async def test_read_after_container_recreation_async(self):
         """Tests read_items after a container is deleted and recreated with a different configuration."""
         container_id = self._container_id
         initial_items_to_read, initial_item_ids = await self._create_records_for_read_items(self.container, 3,

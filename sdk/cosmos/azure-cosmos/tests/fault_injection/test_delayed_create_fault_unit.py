@@ -16,7 +16,7 @@ from config import diagnostics
 
 
 @pytest.mark.parametrize("inject", [True, False])
-def test_rule_preserves_exact_delay_probability_and_unlimited_failures_rust(inject):
+def test_rule_preserves_exact_delay_probability_and_unlimited_failures(inject):
     rule = create_rule("named-rule", "owned-container", inject)
     prepared, = _prepare_fault_injection_rules([rule])
     assert prepared.id == "named-rule"
@@ -30,32 +30,32 @@ def test_rule_preserves_exact_delay_probability_and_unlimited_failures_rust(inje
 
 
 @pytest.mark.parametrize("elapsed", [0, 9.99, 10.0, float("nan"), float("inf")])
-def test_failure_rejects_missing_or_invalid_delay_rust(elapsed):
+def test_failure_rejects_missing_or_invalid_delay(elapsed):
     with pytest.raises(AssertionError, match="delay"):
         assert_failure(exceptions.CosmosHttpResponseError(502), elapsed, 1)
 
 
 @pytest.mark.parametrize("error", [None, RuntimeError("wrong type"), exceptions.CosmosHttpResponseError(503)])
-def test_failure_rejects_success_or_wrong_error_rust(error):
+def test_failure_rejects_success_or_wrong_error(error):
     with pytest.raises(AssertionError):
         assert_failure(error, 10.1, 1)
 
 
 @pytest.mark.parametrize("hits", [0, -1])
-def test_failure_rejects_unapplied_fault_rust(hits):
+def test_failure_rejects_unapplied_fault(hits):
     with pytest.raises(AssertionError, match="did not apply"):
         assert_failure(exceptions.CosmosHttpResponseError(502), 10.1, hits)
 
 
 @pytest.mark.parametrize("hits", [1, 3])
-def test_failure_accepts_applied_delay_without_inventing_retry_count_rust(hits):
+def test_failure_accepts_applied_delay_without_inventing_retry_count(hits):
     assert_failure(exceptions.CosmosHttpResponseError(502), 10.1, hits)
 
 
 @pytest.mark.parametrize("target", ["returned", "stored"])
 @pytest.mark.parametrize("field", ["id", "pk", "name", "key"])
 @pytest.mark.parametrize("missing", [False, True])
-def test_control_detects_missing_or_changed_customer_fields_rust(target, field, missing):
+def test_control_detects_missing_or_changed_customer_fields(target, field, missing):
     item = {"id": "order", "pk": "customer", "name": "sample document", "key": "value"}
     responses = {"returned": dict(item), "stored": dict(item)}
     if missing:
@@ -66,7 +66,7 @@ def test_control_detects_missing_or_changed_customer_fields_rust(target, field, 
         assert_control(responses["returned"], responses["stored"], item, 0)
 
 
-def test_control_rejects_applied_fault_and_accepts_service_fields_rust():
+def test_control_rejects_applied_fault_and_accepts_service_fields():
     item = {"id": "order", "pk": "customer"}
     with pytest.raises(AssertionError, match="applied"):
         assert_control(item, item, item, 1)
@@ -74,18 +74,18 @@ def test_control_rejects_applied_fault_and_accepts_service_fields_rust():
 
 
 @pytest.mark.parametrize("binding_delta", [0, 2])
-def test_route_rejects_wrong_binding_count_rust(binding_delta):
+def test_route_rejects_wrong_binding_count(binding_delta):
     with pytest.raises(AssertionError):
         assert_route(7, 7 + binding_delta, "rust")
 
 
-def test_route_accepts_expected_binding_count_rust():
+def test_route_accepts_expected_binding_count():
     assert_route(7, 8, "rust")
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_hit_count_acquires_owned_handle_and_forwards_rule_id_rust(monkeypatch, asynchronous):
+async def test_hit_count_acquires_owned_handle_and_forwards_rule_id(monkeypatch, asynchronous):
     adapter_type = async_binding.AsyncBindingAdapter if asynchronous else sync_binding.BindingAdapter
     adapter = adapter_type("https://fault.example", master_key="key")
     acquire = (AsyncMock if asynchronous else Mock)(return_value="owned-handle")
@@ -110,7 +110,7 @@ async def test_hit_count_acquires_owned_handle_and_forwards_rule_id_rust(monkeyp
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", ["acquisition", "counter", "missing_binding", "closed"])
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_hit_count_does_not_hide_errors_rust(monkeypatch, failure, asynchronous):
+async def test_hit_count_does_not_hide_errors(monkeypatch, failure, asynchronous):
     adapter_type = async_binding.AsyncBindingAdapter if asynchronous else sync_binding.BindingAdapter
     adapter = adapter_type("https://fault.example", master_key="key")
     counter = Mock(return_value=0)
@@ -150,7 +150,7 @@ async def test_hit_count_does_not_hide_errors_rust(monkeypatch, failure, asynchr
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_hit_count_without_test_probes_fails_before_driver_acquisition_rust(monkeypatch, asynchronous):
+async def test_hit_count_without_test_probes_fails_before_driver_acquisition(monkeypatch, asynchronous):
     module = async_binding if asynchronous else sync_binding
     adapter_type = module.AsyncBindingAdapter if asynchronous else module.BindingAdapter
     adapter = adapter_type("https://fault.example", master_key="key")
@@ -190,7 +190,7 @@ def fake_setup(monkeypatch):
     return client, fixtures.owned_target.__wrapped__(request)
 
 
-def test_fixture_cleans_owned_database_after_assertion_failure_rust(fake_setup):
+def test_fixture_cleans_owned_database_after_assertion_failure(fake_setup):
     client, fixture = fake_setup
     database_id, _ = next(fixture)
     with pytest.raises(AssertionError, match="case failed"):
@@ -200,7 +200,7 @@ def test_fixture_cleans_owned_database_after_assertion_failure_rust(fake_setup):
     client.__exit__.assert_called_once()
 
 
-def test_fixture_does_not_delete_resource_when_create_conflicts_rust(fake_setup):
+def test_fixture_does_not_delete_resource_when_create_conflicts(fake_setup):
     client, fixture = fake_setup
     error = exceptions.CosmosResourceExistsError(409)
     fixtures.resources.create_owned_database.side_effect = error
@@ -216,7 +216,7 @@ def test_fixture_does_not_delete_resource_when_create_conflicts_rust(fake_setup)
 
 @pytest.mark.parametrize("conflicts", [1, 2])
 @pytest.mark.parametrize("test_fails", [False, True])
-def test_fixture_uses_fresh_names_after_conflicts_and_cleans_only_owned_database_rust(
+def test_fixture_uses_fresh_names_after_conflicts_and_cleans_only_owned_database(
     fake_setup, capsys, conflicts, test_fails,
 ):
     client, fixture = fake_setup
@@ -253,7 +253,7 @@ def test_fixture_uses_fresh_names_after_conflicts_and_cleans_only_owned_database
     assert "must-not-be-logged" not in output
 
 
-def test_fixture_does_not_retry_container_conflict_rust(fake_setup):
+def test_fixture_does_not_retry_container_conflict(fake_setup):
     client, fixture = fake_setup
     error = exceptions.CosmosResourceExistsError(409)
     fixtures.resources.create_owned_container.side_effect = error
@@ -267,7 +267,7 @@ def test_fixture_does_not_retry_container_conflict_rust(fake_setup):
     client.__exit__.assert_called_once()
 
 
-def test_fixture_surfaces_cleanup_failure_rust(fake_setup):
+def test_fixture_surfaces_cleanup_failure(fake_setup):
     client, fixture = fake_setup
     next(fixture)
     client.delete_database.side_effect = exceptions.CosmosHttpResponseError(500)
@@ -282,7 +282,7 @@ def test_fixture_surfaces_cleanup_failure_rust(fake_setup):
     exceptions.CosmosHttpResponseError(403),
     exceptions.CosmosHttpResponseError(500),
 ])
-def test_fixture_cleans_ambiguous_setup_failure_rust(fake_setup, error):
+def test_fixture_cleans_ambiguous_setup_failure(fake_setup, error):
     client, fixture = fake_setup
     fixtures.resources.create_owned_database.side_effect = error
     client.delete_database.side_effect = exceptions.CosmosResourceNotFoundError(404)
@@ -294,7 +294,7 @@ def test_fixture_cleans_ambiguous_setup_failure_rust(fake_setup, error):
     assert client.get_database_client.return_value.read.call_count == 2
 
 
-def test_fixture_does_not_hide_unexpected_disappearance_of_owned_database_rust(fake_setup):
+def test_fixture_does_not_hide_unexpected_disappearance_of_owned_database(fake_setup):
     client, fixture = fake_setup
     next(fixture)
     client.delete_database.side_effect = exceptions.CosmosResourceNotFoundError(404)

@@ -103,7 +103,7 @@ class TestAADInferenceServiceLazyInitAsync(unittest.IsolatedAsyncioTestCase):
         """Ensure the env var is always unset after each test to prevent leakage."""
         os.environ.pop("AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT", None)
 
-    async def test_aad_client_construction_without_inference_endpoint_rust(self):
+    async def test_aad_client_construction_without_inference_endpoint(self):
         """Constructing an async CosmosClient with AAD creds must not raise when
         AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT is unset."""
         os.environ.pop("AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT", None)
@@ -129,7 +129,7 @@ class TestAADInferenceServiceLazyInitAsync(unittest.IsolatedAsyncioTestCase):
         await container.delete_item(item=item['id'], partition_key='pk')
         await client.close()
 
-    async def test_aad_client_construction_with_inference_endpoint_rust(self):
+    async def test_aad_client_construction_with_inference_endpoint(self):
         """Constructing an async CosmosClient with AAD creds must also work when
         AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT IS set."""
         os.environ["AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT"] = "https://placeholder.example.com"

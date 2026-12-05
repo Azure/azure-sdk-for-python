@@ -53,7 +53,7 @@ class TestHeaders(unittest.TestCase):
         )
         cls.container = cls.client.get_database_client(cls._db_id).get_container_client(cls._container_id)
 
-    def test_container_read_item_throughput_bucket_rust(self):
+    def test_container_read_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
         created_document = self.container.create_item(
             body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}
@@ -69,7 +69,7 @@ class TestHeaders(unittest.TestCase):
         for call in operation.call_args_list:
             self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
-    def test_negative_max_integrated_cache_staleness_rust(self):
+    def test_negative_max_integrated_cache_staleness(self):
         """If the negative-staleness call raises, require a ValueError.
 
         The copied try/except has no assertion when the call returns normally.

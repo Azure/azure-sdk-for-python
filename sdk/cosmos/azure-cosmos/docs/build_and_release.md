@@ -353,7 +353,7 @@ before either builder is called.
 
 The build check compares only versions. The rest of the package information
 written in both `setup.py` and `pyproject.toml` is compared by a unit test,
-`test_pyproject_and_setup_py_metadata_match_rust` in
+`test_pyproject_and_setup_py_metadata_match` in
 `tests\common\test_build_configuration_unit.py`, which the pipeline's
 offline Python tests run (section 13). This covers the name, required Python version,
 dependencies, the `aio` extra, classifiers, description, license, authors,
@@ -1620,7 +1620,7 @@ The stub declares every export of a normal build: each operation and its
 three error classes, and the test diagnostics. It has no `__getattr__`
 catch-all, so a type checker reports any name the stub does not declare.
 
-The unit test `test_type_stub_matches_the_installed_rust_module_rust`
+The unit test `test_type_stub_matches_the_installed_rust_module`
 (`tests\common\test_naming_contracts_unit.py`) reads the stub that sits next
 to the installed extension and compares it with the real module. It fails if
 the extension has an export the stub does not declare, if the stub declares a

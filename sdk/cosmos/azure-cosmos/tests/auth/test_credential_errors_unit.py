@@ -48,7 +48,7 @@ class CustomTimeoutError(TimeoutError):
     ClientAuthenticationError, CustomAuthenticationError,
     ValueError, TimeoutError, CustomTimeoutError, RuntimeError,
 ])
-def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type):
+def test_credential_error_reaches_caller_unchanged(client_kind, error_type):
     """Both clients preserve the credential's exception, arguments and cause."""
     endpoint = "https://authentication-error.invalid"
     scope = f"{endpoint}/.default"
@@ -98,7 +98,7 @@ def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type)
 @pytest.mark.parametrize("operation", ["point", "metadata", "page"])
 @pytest.mark.parametrize("has_time_limit", [False, True])
 @pytest.mark.parametrize("credential_error", [False, True])
-def test_credential_timeout_is_not_reported_as_operation_timeout_rust(
+def test_credential_timeout_is_not_reported_as_operation_timeout(
     monkeypatch, async_mode, operation, has_time_limit, credential_error
 ):
     """A TimeoutError from the compiled extension becomes CosmosClientTimeoutError only

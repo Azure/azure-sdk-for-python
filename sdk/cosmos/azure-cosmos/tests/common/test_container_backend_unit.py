@@ -142,7 +142,7 @@ def container_create_validation_case(container_create_case, request):
 _COLLECTION = http_constants.ResourceType.Collection
 
 
-def test_container_tests_do_not_import_old_request_code_rust(monkeypatch):
+def test_container_tests_do_not_import_old_request_code(monkeypatch):
     """These tests and their helpers still load and run when the older request
     modules cannot be imported.
     """
@@ -192,7 +192,7 @@ def test_container_tests_do_not_import_old_request_code_rust(monkeypatch):
 @pytest.mark.parametrize("method", ["create_container", "create_container_if_not_exists"])
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics"])
 @pytest.mark.parametrize("value", [None, False, True, "unused"])
-def test_container_create_rejects_obsolete_keywords_rust(
+def test_container_create_rejects_obsolete_keywords(
     container_create_case, method, option, value
 ):
     """``create_container`` and ``create_container_if_not_exists`` reject
@@ -229,7 +229,7 @@ def test_container_create_rejects_obsolete_keywords_rust(
     ],
 )
 @pytest.mark.parametrize("value", [None, False, "unused"])
-def test_container_create_rejects_obsolete_options_in_option_dicts_rust(
+def test_container_create_rejects_obsolete_options_in_option_dicts(
     container_create_validation_case, option, key, source, other_source, value
 ):
     """The same options are rejected when given inside ``request_options`` or
@@ -272,7 +272,7 @@ def test_container_create_rejects_obsolete_options_in_option_dicts_rust(
         {"feed_options": {"no_response": False}},
     ],
 )
-def test_container_create_rejects_no_response_rust(container_create_validation_case, kwargs):
+def test_container_create_rejects_no_response(container_create_validation_case, kwargs):
     """``no_response`` raises ``TypeError`` for every value, because the service
     always returns the container's properties.
 
@@ -305,7 +305,7 @@ def test_container_create_rejects_no_response_rust(container_create_validation_c
         {"request_options": {}, "feed_options": {"maxItemCount": 2}},
     ],
 )
-def test_container_create_rejects_max_item_count_rust(container_create_validation_case, kwargs):
+def test_container_create_rejects_max_item_count(container_create_validation_case, kwargs):
     """``max_item_count`` raises ``TypeError`` for every value, because creating a
     container returns no pages.
 
@@ -328,7 +328,7 @@ def test_container_create_rejects_max_item_count_rust(container_create_validatio
 
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_container_create_rejects_non_callable_hook_before_sending_rust(
+def test_container_create_rejects_non_callable_hook_before_sending(
     container_create_validation_case, hook
 ):
     """A ``response_hook`` that is not a function, such as ``False``, ``0``, a
@@ -357,7 +357,7 @@ def test_container_create_rejects_non_callable_hook_before_sending_rust(
         "async-generator",
     ],
 )
-def test_container_create_rejects_async_hook_before_sending_rust(
+def test_container_create_rejects_async_hook_before_sending(
     container_create_validation_case, kind
 ):
     """An async response hook raises ``TypeError`` before any request is sent.
@@ -409,7 +409,7 @@ def test_container_create_rejects_async_hook_before_sending_rust(
         {"response_hook": False},
     ],
 )
-def test_container_create_validates_arguments_before_source_container_lookup_rust(
+def test_container_create_validates_arguments_before_source_container_lookup(
     container_create_case, invalid_kwargs
 ):
     """When creating a global secondary index, bad arguments are rejected before
@@ -435,7 +435,7 @@ def test_container_create_validates_arguments_before_source_container_lookup_rus
 
 
 @pytest.mark.parametrize("extra_args", [(None,), (None, None), (None, None, False), (None, None, None, 400)])
-def test_container_create_optional_settings_are_keyword_only_rust(container_create_case, extra_args):
+def test_container_create_optional_settings_are_keyword_only(container_create_case, extra_args):
     """Only the container name and partition key may be passed by position.
 
     One to four extra positional values raise ``TypeError``. Older SDK versions
@@ -450,7 +450,7 @@ def test_container_create_optional_settings_are_keyword_only_rust(container_crea
 
 
 @pytest.mark.parametrize("method", ["create_container", "create_container_if_not_exists"])
-def test_container_create_methods_accept_any_arguments_at_runtime_rust(container_create_case, method):
+def test_container_create_methods_accept_any_arguments_at_runtime(container_create_case, method):
     """Both create methods are declared as ``(*args, **kwargs)`` and check the
     arguments themselves.
 
@@ -464,7 +464,7 @@ def test_container_create_methods_accept_any_arguments_at_runtime_rust(container
 
 
 @pytest.mark.parametrize("proxy_type", [DatabaseProxy, AsyncDatabaseProxy])
-def test_container_get_or_create_typed_signatures_match_runtime_rules_rust(proxy_type):
+def test_container_get_or_create_typed_signatures_match_runtime_rules(proxy_type):
     """The two ``@overload`` signatures of ``create_container_if_not_exists`` match
     what the method accepts at runtime.
 
@@ -519,7 +519,7 @@ def test_container_get_or_create_typed_signatures_match_runtime_rules_rust(proxy
         (("c1", None, {}), {}, "Unexpected positional parameters"),
     ],
 )
-def test_container_create_invalid_arguments_fail_before_sending_rust(
+def test_container_create_invalid_arguments_fail_before_sending(
     container_create_case, method, args, kwargs, message
 ):
     """Calls with missing, repeated or extra arguments raise ``TypeError`` before
@@ -545,7 +545,7 @@ def test_container_create_invalid_arguments_fail_before_sending_rust(
 
 
 @pytest.mark.parametrize("positional_count", [0, 1, 2])
-def test_container_create_argument_parsing_returns_name_and_partition_key_rust(positional_count):
+def test_container_create_argument_parsing_returns_name_and_partition_key(positional_count):
     """``parse_container_create_args`` returns the container name and partition key
     and removes them from the keyword arguments.
 
@@ -562,7 +562,7 @@ def test_container_create_argument_parsing_returns_name_and_partition_key_rust(p
     assert kwargs == {"default_ttl": 60}
 
 
-def test_container_create_argument_parsing_leaves_arguments_unchanged_on_error_rust():
+def test_container_create_argument_parsing_leaves_arguments_unchanged_on_error():
     """When ``partition_key`` is missing, parsing raises ``TypeError`` and leaves the
     keyword arguments unchanged, because the SDK checks all arguments before
     removing any.
@@ -577,7 +577,7 @@ def test_container_create_argument_parsing_leaves_arguments_unchanged_on_error_r
 
 @pytest.mark.parametrize("return_properties", [False, True])
 @pytest.mark.parametrize("positional_count", [0, 1, 2])
-def test_container_create_returns_same_result_however_arguments_are_passed_rust(
+def test_container_create_returns_same_result_however_arguments_are_passed(
     container_create_case, return_properties, positional_count
 ):
     """A create returns the same result whether the name and partition key are
@@ -609,7 +609,7 @@ def test_container_create_returns_same_result_however_arguments_are_passed_rust(
 
 
 @pytest.mark.parametrize("partition_key", [None, PartitionKey(path="/pk"), PartitionKey(path=["/tenant", "/user"])])
-def test_container_create_sends_every_setting_in_request_body_rust(container_create_case, partition_key):
+def test_container_create_sends_every_setting_in_request_body(container_create_case, partition_key):
     """All nine container settings reach the request body under their service
     names.
 
@@ -692,7 +692,7 @@ def empty_body_create_case(container_create_case, monkeypatch):
 
 @pytest.mark.parametrize("return_properties", [False, True])
 @pytest.mark.parametrize("timeout_source", ["unset", "call", "client"])
-def test_empty_body_create_reads_container_only_when_properties_requested_rust(
+def test_empty_body_create_reads_container_only_when_properties_requested(
     empty_body_create_case, return_properties, timeout_source
 ):
     """With ``return_properties=False`` only the create is sent. With
@@ -747,7 +747,7 @@ def test_empty_body_create_reads_container_only_when_properties_requested_rust(
 
 @pytest.mark.parametrize("option_source", ["kwargs", "request_options", "feed_options"])
 @pytest.mark.parametrize("autoscale", [False, True])
-def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
+def test_empty_body_create_follow_up_read_keeps_read_settings(
     empty_body_create_case, option_source, autoscale
 ):
     """The follow-up read keeps the read settings from the create call: excluded
@@ -816,7 +816,7 @@ def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
 
 
 @pytest.mark.parametrize("header_source", ["initial_headers", "request_options"])
-def test_empty_body_create_follow_up_read_keeps_only_custom_headers_rust(
+def test_empty_body_create_follow_up_read_keeps_only_custom_headers(
     empty_body_create_case, header_source
 ):
     """Throughput headers given in ``initial_headers`` or ``request_options`` are
@@ -851,7 +851,7 @@ def test_empty_body_create_follow_up_read_keeps_only_custom_headers_rust(
 
 
 @pytest.mark.parametrize("failure", ["not_found", "cancelled", "expired_before_read", "expired_during_read"])
-def test_empty_body_create_read_failure_does_not_resend_create_rust(empty_body_create_case, failure):
+def test_empty_body_create_read_failure_does_not_resend_create(empty_body_create_case, failure):
     """If the follow-up read fails, the error reaches the caller and the create is
     not sent again.
 
@@ -890,7 +890,7 @@ def test_empty_body_create_read_failure_does_not_resend_create_rust(empty_body_c
 
 
 @pytest.mark.parametrize("return_properties", [False, True])
-def test_container_create_raises_when_response_body_has_no_id_rust(empty_body_create_case, return_properties):
+def test_container_create_raises_when_response_body_has_no_id(empty_body_create_case, return_properties):
     """If the create response has a body without an ``id``, the call raises
     ``KeyError`` instead of falling back to the requested name.
 
@@ -904,7 +904,7 @@ def test_container_create_raises_when_response_body_has_no_id_rust(empty_body_cr
 
 
 @pytest.mark.parametrize("return_properties", [False, True])
-def test_container_create_treats_304_response_as_error_rust(empty_body_create_case, return_properties):
+def test_container_create_treats_304_response_as_error(empty_body_create_case, return_properties):
     """A 304 (not modified) response to a create raises ``CosmosHttpResponseError``
     with status 304.
 
@@ -922,7 +922,7 @@ def test_container_create_treats_304_response_as_error_rust(empty_body_create_ca
 
 @pytest.mark.parametrize("timeout", [None, 1, 3.5, 10])
 @pytest.mark.parametrize("autoscale", [False, True])
-def test_container_create_sends_throughput_headers_and_timeout_rust(container_create_case, timeout, autoscale):
+def test_container_create_sends_throughput_headers_and_timeout(container_create_case, timeout, autoscale):
     """A create sends the throughput, custom headers, throughput bucket and timeout.
 
     A fixed throughput goes in ``x-ms-offer-throughput``, and an autoscale maximum
@@ -981,7 +981,7 @@ def container_create_gsi_case(container_create_case, monkeypatch):
     "timeout_source", ["call", "client", "override", "inherited", "unset"]
 )
 @pytest.mark.parametrize("method", ["create_container", "replace_container"])
-def test_container_gsi_shares_deadline_rust(
+def test_container_gsi_shares_deadline(
     container_create_gsi_case, timeout_source, method
 ):
     """The source lookup and the container write share one deadline.
@@ -1036,7 +1036,7 @@ def test_container_gsi_shares_deadline_rust(
 
 @pytest.mark.parametrize("already_expired", [False, True])
 @pytest.mark.parametrize("method", ["create_container", "replace_container"])
-def test_container_gsi_expired_deadline_prevents_write_rust(
+def test_container_gsi_expired_deadline_prevents_write(
     container_create_gsi_case, already_expired, method
 ):
     """If the deadline passes, the call raises ``CosmosClientTimeoutError``, the
@@ -1070,7 +1070,7 @@ def test_container_gsi_expired_deadline_prevents_write_rust(
 
 
 @pytest.mark.parametrize("timeout", [0.5, float("nan")])
-def test_container_create_gsi_invalid_timeout_prevents_lookup_rust(
+def test_container_create_gsi_invalid_timeout_prevents_lookup(
     container_create_gsi_case, timeout
 ):
     """An invalid ``timeout`` raises ``ValueError`` before the source container
@@ -1105,7 +1105,7 @@ def test_container_create_gsi_invalid_timeout_prevents_lookup_rust(
         {"request_options": {"timeout": 10}},
     ],
 )
-def test_container_create_gsi_rejects_options_before_lookup_rust(container_create_gsi_case, kwargs, source_missing):
+def test_container_create_gsi_rejects_options_before_lookup(container_create_gsi_case, kwargs, source_missing):
     """Options the SDK cannot send raise ``TypeError`` before the source container
     lookup, whether or not the source container exists.
 
@@ -1136,7 +1136,7 @@ def test_container_create_gsi_rejects_options_before_lookup_rust(container_creat
 
 
 @pytest.mark.parametrize("option_source", ["request_options", "feed_options"])
-def test_container_create_gsi_keeps_options_after_lookup_rust(container_create_gsi_case, option_source):
+def test_container_create_gsi_keeps_options_after_lookup(container_create_gsi_case, option_source):
     """Options given on the call are still sent on the create after the lookup.
 
     These are the custom header from ``request_options`` or ``feed_options``, the
@@ -1188,7 +1188,7 @@ def test_container_create_gsi_keeps_options_after_lookup_rust(container_create_g
         {"request_options": {Constants.ContainerRID: "unexpected"}},
     ],
 )
-def test_container_create_rejects_unsupported_options_before_sending_rust(container_create_case, kwargs):
+def test_container_create_rejects_unsupported_options_before_sending(container_create_case, kwargs):
     """Options the SDK cannot send raise an error, and nothing is sent.
 
     A bad ``timeout`` raises an error before anything is sent. ``False``, ``True``
@@ -1218,7 +1218,7 @@ def test_container_create_rejects_unsupported_options_before_sending_rust(contai
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "X-MS-VERSION"])
-def test_container_create_passes_on_standard_initial_headers_rust(container_create_case, header):
+def test_container_create_passes_on_standard_initial_headers(container_create_case, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the create request instead of being
     rejected.
@@ -1233,7 +1233,7 @@ def test_container_create_passes_on_standard_initial_headers_rust(container_crea
 
 @pytest.mark.parametrize("operation", ["create_container", "read_container"])
 @pytest.mark.parametrize("failure", ["missing_module", "missing_export", "null_export", "non_callable_export"])
-def test_container_create_reports_broken_compiled_module_before_connection_setup_rust(
+def test_container_create_reports_broken_compiled_module_before_connection_setup(
     container_create_case, monkeypatch, operation, failure,
 ):
     """A create fails with a clear error when the compiled module is missing or
@@ -1287,7 +1287,7 @@ def test_container_create_reports_broken_compiled_module_before_connection_setup
             asyncio.run(closed)
 
 
-def test_container_create_calls_falsy_hook_with_its_own_headers_copy_rust(
+def test_container_create_calls_falsy_hook_with_its_own_headers_copy(
     container_create_case,
 ):
     """A response hook is called even when the hook object is falsy, meaning
@@ -1325,7 +1325,7 @@ def test_container_create_calls_falsy_hook_with_its_own_headers_copy_rust(
 
 @pytest.mark.parametrize("outcome", ["create", "existing", "missing"])
 @pytest.mark.parametrize("return_properties", [False, True])
-def test_container_create_hook_cannot_change_result_or_cached_partition_key_rust(
+def test_container_create_hook_cannot_change_result_or_cached_partition_key(
     container_create_case,
     outcome,
     return_properties,
@@ -1395,7 +1395,7 @@ def test_container_create_hook_cannot_change_result_or_cached_partition_key_rust
     assert case.sender.execute.call_count == (2 if outcome == "missing" else 1)
 
 
-def test_container_create_without_condition_sends_no_match_headers_rust(container_create_case):
+def test_container_create_without_condition_sends_no_match_headers(container_create_case):
     """A create without a condition sends neither ``If-Match`` nor ``If-None-Match``,
     and raises no warning."""
     case = container_create_case
@@ -1423,7 +1423,7 @@ def test_container_create_without_condition_sends_no_match_headers_rust(containe
         ({"initial_headers": {"If-Match": '"old"'}}, "If-Match"),
     ],
 )
-def test_container_create_rejects_conditions_before_sending_rust(
+def test_container_create_rejects_conditions_before_sending(
     container_create_case, kwargs, kind
 ):
     """Creating a container does not support conditions, so any ``If-Match`` or
@@ -1446,7 +1446,7 @@ def test_container_create_rejects_conditions_before_sending_rust(
         {"etag": "v1", "match_condition": "invalid"},
     ],
 )
-def test_container_create_rejects_incomplete_conditions_before_sending_rust(
+def test_container_create_rejects_incomplete_conditions_before_sending(
     container_create_case, kwargs
 ):
     """An incomplete or invalid condition is still a condition, so it raises
@@ -1461,7 +1461,7 @@ def test_container_create_rejects_incomplete_conditions_before_sending_rust(
 
 @pytest.mark.parametrize("failure_source", ["hook", "sender"])
 @pytest.mark.parametrize("error_type", [ValueError, NotImplementedError, ServiceRequestError, asyncio.CancelledError])
-def test_container_create_errors_are_raised_unchanged_and_not_retried_rust(
+def test_container_create_errors_are_raised_unchanged_and_not_retried(
     container_create_case, failure_source, error_type
 ):
     """An error from the response hook or from the fake sender reaches the caller as
@@ -1484,7 +1484,7 @@ def test_container_create_errors_are_raised_unchanged_and_not_retried_rust(
 
 
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 412, 429, 500])
-def test_container_create_service_errors_keep_status_and_are_not_retried_rust(container_create_case, status):
+def test_container_create_service_errors_keep_status_and_are_not_retried(container_create_case, status):
     """An error status from the service raises ``CosmosHttpResponseError`` with that
     status, and the fake sender is called only once.
 
@@ -1510,7 +1510,7 @@ def test_container_create_service_errors_keep_status_and_are_not_retried_rust(co
     case.connection.CreateContainer.assert_not_called()
 
 
-def test_container_get_or_create_creates_container_when_read_returns_404_rust(container_create_case):
+def test_container_get_or_create_creates_container_when_read_returns_404(container_create_case):
     """When the read returns 404, get-or-create creates the container.
 
     The fake sender is called twice, and the second call is the create.
@@ -1540,7 +1540,7 @@ def test_container_get_or_create_creates_container_when_read_returns_404_rust(co
 
 @pytest.mark.parametrize("return_properties", [False, True])
 @pytest.mark.parametrize("positional_count", [0, 1, 2])
-def test_container_get_or_create_returns_same_result_and_keeps_existing_settings_rust(
+def test_container_get_or_create_returns_same_result_and_keeps_existing_settings(
     container_get_or_create_case, return_properties, positional_count
 ):
     """Get-or-create returns the same result however the arguments are passed, and
@@ -1604,7 +1604,7 @@ def test_container_get_or_create_returns_same_result_and_keeps_existing_settings
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 @pytest.mark.parametrize("override", ["absent", "none", "empty", "value"])
-def test_container_get_or_create_sends_headers_from_option_dicts_rust(
+def test_container_get_or_create_sends_headers_from_option_dicts(
     container_get_or_create_case, monkeypatch, source, override
 ):
     """Headers given as ``initialHeaders`` inside ``request_options`` or
@@ -1673,7 +1673,7 @@ def test_container_get_or_create_sends_headers_from_option_dicts_rust(
         },
     ],
 )
-def test_container_get_or_create_rejects_retry_write_before_read_rust(
+def test_container_get_or_create_rejects_retry_write_before_read(
     container_get_or_create_case, kwargs
 ):
     """Any explicit ``retry_write`` value raises ``TypeError`` before the
@@ -1706,7 +1706,7 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
     hook.assert_not_called()
 
 
-def test_container_get_or_create_omits_retry_write_by_default_rust(container_get_or_create_case):
+def test_container_get_or_create_omits_retry_write_by_default(container_get_or_create_case):
     """No retry setting is sent on the read or the optional create."""
     case = container_get_or_create_case
     assert _call_get_or_create(case).id == "c1"
@@ -1728,7 +1728,7 @@ def test_container_get_or_create_omits_retry_write_by_default_rust(container_get
     {"populate_quota_info": True}, {"populate_partition_key_range_statistics": False},
     {"request_options": {Constants.ContainerRID: "rid1"}},
 ])
-def test_container_get_or_create_checks_create_options_before_read_rust(container_get_or_create_case, kwargs):
+def test_container_get_or_create_checks_create_options_before_read(container_get_or_create_case, kwargs):
     """Options the SDK cannot send raise an error before the read, even when only
     the create would fail on them.
 
@@ -1769,7 +1769,7 @@ def test_container_get_or_create_checks_create_options_before_read_rust(containe
         ({"if_none_match": "*"}, "If-None-Match"),
     ],
 )
-def test_container_get_or_create_rejects_conditions_before_read_rust(
+def test_container_get_or_create_rejects_conditions_before_read(
     container_get_or_create_case, kwargs, kind
 ):
     """Get-or-create does not support conditions, so any condition, complete or
@@ -1799,7 +1799,7 @@ def test_container_get_or_create_rejects_conditions_before_read_rust(
         NotImplementedError("callback failure"),
     ],
 )
-def test_container_get_or_create_hook_errors_are_not_treated_as_not_found_rust(
+def test_container_get_or_create_hook_errors_are_not_treated_as_not_found(
     container_get_or_create_case, error
 ):
     """An error raised by the response hook is not treated as "container not found".
@@ -1822,7 +1822,7 @@ def test_container_get_or_create_hook_errors_are_not_treated_as_not_found_rust(
     case.connection.CreateContainer.assert_not_called()
 
 
-def test_container_get_or_create_calls_falsy_hook_with_its_own_headers_copy_rust(container_get_or_create_case):
+def test_container_get_or_create_calls_falsy_hook_with_its_own_headers_copy(container_get_or_create_case):
     """A response hook that evaluates as false is still called, and it cannot
     change the result.
 
@@ -1852,7 +1852,7 @@ def test_container_get_or_create_calls_falsy_hook_with_its_own_headers_copy_rust
 
 @pytest.mark.parametrize("return_properties", [False, True])
 @pytest.mark.parametrize("read_status", [200, 403, 404, 409])
-def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
+def test_container_get_or_create_reads_again_once_after_create_conflict(
     container_create_case,
     return_properties,
     read_status,
@@ -1950,7 +1950,7 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
         pytest.param(True, 500, id="create-500"),
     ],
 )
-def test_container_get_or_create_raises_failures_without_retry_rust(
+def test_container_get_or_create_raises_failures_without_retry(
     container_create_case, missing, status
 ):
     """A failed read or create raises an error with the service's status code, and
@@ -1998,7 +1998,7 @@ def test_container_get_or_create_raises_failures_without_retry_rust(
     case.connection.CreateContainer.assert_not_called()
 
 
-def test_concurrent_container_get_or_create_calls_all_return_the_container_rust(container_create_case):
+def test_concurrent_container_get_or_create_calls_all_return_the_container(container_create_case):
     """Eight get-or-create calls for the same container, run at the same time,
     all return that container.
 
@@ -2095,7 +2095,7 @@ def test_concurrent_container_get_or_create_calls_all_return_the_container_rust(
 
 
 @pytest.mark.parametrize("error", [ValueError("binding"), NotImplementedError("binding"), asyncio.CancelledError()])
-def test_container_get_or_create_unexpected_errors_are_raised_unchanged_rust(container_get_or_create_case, error):
+def test_container_get_or_create_unexpected_errors_are_raised_unchanged(container_get_or_create_case, error):
     """An unexpected error while sending a request reaches the caller unchanged,
     and the call is not retried.
 
@@ -2122,7 +2122,7 @@ def test_container_get_or_create_unexpected_errors_are_raised_unchanged_rust(con
 @pytest.mark.parametrize(
     "header_source", ["initial_headers", "request_options", "feed_options"]
 )
-def test_container_get_or_create_handles_empty_body_create_rust(
+def test_container_get_or_create_handles_empty_body_create(
     container_create_case,
     header_source,
 ):
@@ -2172,7 +2172,7 @@ def test_container_get_or_create_handles_empty_body_create_rust(
     assert hook.call_args.args[1] == {}
 
 
-def test_container_get_or_create_read_preparation_does_not_change_caller_options_rust():
+def test_container_get_or_create_read_preparation_does_not_change_caller_options():
     """Preparing the read does not change the arguments the caller passed.
 
     The same arguments are used again for the create that may follow, so they must
@@ -2202,13 +2202,13 @@ def test_container_get_or_create_read_preparation_does_not_change_caller_options
 # --- single and paged operations ---------------------------------------
 
 
-def test_create_container_is_a_single_response_operation_rust():
+def test_create_container_is_a_single_response_operation():
     """One create, one reply: it is sent through ``execute``, not the paged path."""
     assert OP_TO_BINDING_FUNCTION_NAME[OP_CREATE_CONTAINER] == "create_container"
     assert OP_CREATE_CONTAINER not in STATELESS_PAGE_BINDING_FUNCTION_NAMES
 
 
-def test_container_feeds_are_paged_operations_rust():
+def test_container_feeds_are_paged_operations():
     """Both feeds are sent through ``execute_pages``, never the single-reply path."""
     assert STATELESS_PAGE_BINDING_FUNCTION_NAMES[OP_LIST_CONTAINERS] == "list_containers"
     assert STATELESS_PAGE_BINDING_FUNCTION_NAMES[OP_QUERY_CONTAINERS] == "query_containers"
@@ -2222,7 +2222,7 @@ def test_container_feeds_are_paged_operations_rust():
 @pytest.mark.parametrize("suffix", ["", "_async"])
 @pytest.mark.parametrize("timeout_seconds", [None, 0.125, 1.0])
 @pytest.mark.parametrize("include_attempts", [False, True])
-def test_compiled_container_functions_reject_a_string_handle_rust(operation, suffix, timeout_seconds, include_attempts):
+def test_compiled_container_functions_reject_a_string_handle(operation, suffix, timeout_seconds, include_attempts):
     """The compiled read and create functions raise ``TypeError`` when given a
     string instead of a handle.
 
@@ -2247,7 +2247,7 @@ def test_compiled_container_functions_reject_a_string_handle_rust(operation, suf
 @pytest.mark.parametrize("operation", ["read_container", "create_container"])
 @pytest.mark.parametrize("suffix", ["", "_async"])
 @pytest.mark.parametrize("invalid_timeout", [0, -1, float("inf"), float("nan")])
-def test_compiled_container_functions_check_the_handle_before_the_timeout_rust(operation, suffix, invalid_timeout):
+def test_compiled_container_functions_check_the_handle_before_the_timeout(operation, suffix, invalid_timeout):
     """The handle is checked before the timeout.
 
     A string handle raises ``TypeError`` even when the timeout is also invalid
@@ -2266,7 +2266,7 @@ def test_compiled_container_functions_check_the_handle_before_the_timeout_rust(o
         )
 
 
-def test_create_container_request_names_the_database_and_carries_the_definition_rust():
+def test_create_container_request_names_the_database_and_carries_the_definition():
     """The create request carries the database name and the full container
     definition.
 
@@ -2298,7 +2298,7 @@ def test_create_container_request_names_the_database_and_carries_the_definition_
     assert settings_options(prepared)["timeout_seconds"] == 3.5
 
 
-def test_create_container_request_drops_the_session_token_rust():
+def test_create_container_request_drops_the_session_token():
     """The SDK does not send a session token with a container create, so a token
     passed in the options is dropped. Other options, such as throughput, are kept.
     """
@@ -2312,7 +2312,7 @@ def test_create_container_request_drops_the_session_token_rust():
     assert wire_headers(prepared)["x-ms-offer-throughput"] == '400'
 
 
-def test_create_container_request_rejects_a_link_with_no_database_rust():
+def test_create_container_request_rejects_a_link_with_no_database():
     """The link ``"dbs/"`` has no database name, so building the request raises
     ``ValueError``.
     """
@@ -2320,7 +2320,7 @@ def test_create_container_request_rejects_a_link_with_no_database_rust():
         build_create_container_prepared("dbs/", {"id": "c1"}, {})
 
 
-def test_create_container_request_ignores_initial_headers_set_to_none_rust():
+def test_create_container_request_ignores_initial_headers_set_to_none():
     """If the options contain ``initialHeaders=None``, the request is still built
     and no custom headers are sent.
     """
@@ -2334,7 +2334,7 @@ def test_create_container_request_ignores_initial_headers_set_to_none_rust():
     assert wire_headers(prepared)["x-ms-offer-throughput"] == '400'
 
 
-def test_list_containers_request_has_an_empty_body_rust():
+def test_list_containers_request_has_an_empty_body():
     """A list request has no query, so its body is empty and ``container_link`` is
     the database link.
 
@@ -2355,7 +2355,7 @@ def test_list_containers_request_has_an_empty_body_rust():
     assert request.container_link == "dbs/db1"
 
 
-def test_query_containers_request_sends_the_query_as_json_body_rust():
+def test_query_containers_request_sends_the_query_as_json_body():
     """The query is sent as JSON in the request body.
     """
     from azure.cosmos._backend.binding_adapter import build_binding_request_from_page
@@ -2375,14 +2375,14 @@ def test_query_containers_request_sends_the_query_as_json_body_rust():
 # --- create_container support checks -------------------------------------
 
 
-def test_create_container_is_supported_with_standard_options_rust():
+def test_create_container_is_supported_with_standard_options():
     """A create with only standard options, such as throughput and a timeout, is
     supported.
     """
     assert container_change_routing(OP_CREATE_CONTAINER, {"offerThroughput": 400}, {"timeout": 3.5}).supported
 
 
-def test_create_container_is_not_supported_with_an_intended_container_internal_id_rust():
+def test_create_container_is_not_supported_with_an_intended_container_internal_id():
     """A create is not supported when the options include an intended container
     internal id (``Constants.ContainerRID``).
 
@@ -2395,7 +2395,7 @@ def test_create_container_is_not_supported_with_an_intended_container_internal_i
 # --- create_container through the helper ---------------------------------
 
 
-def test_sync_create_container_helper_uses_the_sender_and_calls_the_hook_once_rust():
+def test_sync_create_container_helper_uses_the_sender_and_calls_the_hook_once():
     """The sync container helper sends the create through the fake sender, not the
     connection object.
 
@@ -2425,7 +2425,7 @@ def test_sync_create_container_helper_uses_the_sender_and_calls_the_hook_once_ru
     assert hook_calls[0][1] == {"id": "c1", "_rid": "rid1"}
 
 
-def test_async_create_container_helper_uses_the_sender_rust():
+def test_async_create_container_helper_uses_the_sender():
     """The async container helper builds the same create request as the sync
     helper and sends it through the fake sender.
 
@@ -2454,7 +2454,7 @@ def test_async_create_container_helper_uses_the_sender_rust():
 # --- feed request shape ---------------------------------------------------
 
 
-def test_list_containers_request_carries_the_database_link_rust():
+def test_list_containers_request_carries_the_database_link():
     """A list request carries the database link in ``container_link``, because the
     list covers one database.
 
@@ -2474,7 +2474,7 @@ def test_list_containers_request_carries_the_database_link_rust():
     assert prepared.query is None
 
 
-def test_query_containers_request_carries_the_query_and_the_database_link_rust():
+def test_query_containers_request_carries_the_query_and_the_database_link():
     """A query request carries the database link, the query text and its
     parameters.
     """
@@ -2495,7 +2495,7 @@ def test_query_containers_request_carries_the_query_and_the_database_link_rust()
     assert prepared.parameters == ({"name": "@id", "value": "c1"},)
 
 
-def test_container_list_request_keeps_custom_headers_rust():
+def test_container_list_request_keeps_custom_headers():
     """A custom header the caller sets on a list request is sent with the request.
     """
     path = base.GetPathFromLink("dbs/db1", _COLLECTION)
@@ -2527,13 +2527,13 @@ def _list_containers_supported(path="dbs/db1/colls", options=None, kwargs=None, 
     )
 
 
-def test_list_containers_is_supported_with_no_extra_options_rust():
+def test_list_containers_is_supported_with_no_extra_options():
     """A list request with no extra options is supported.
     """
     assert _list_containers_supported() is True
 
 
-def test_list_containers_is_not_supported_without_a_database_in_the_path_rust():
+def test_list_containers_is_not_supported_without_a_database_in_the_path():
     """A list request is not supported when the path has no database name
     (``dbs//colls``) or does not point to containers (``dbs/db1/docs``).
     """
@@ -2541,14 +2541,14 @@ def test_list_containers_is_not_supported_without_a_database_in_the_path_rust():
     assert _list_containers_supported(path="dbs/db1/docs") is False
 
 
-def test_list_containers_is_not_supported_for_another_resource_type_rust():
+def test_list_containers_is_not_supported_for_another_resource_type():
     """The container list check returns ``False`` for other resource types, such
     as databases. Those have their own checks.
     """
     assert _list_containers_supported(resource_type=http_constants.ResourceType.Database) is False
 
 
-def test_query_containers_is_supported_for_a_dict_query_rust():
+def test_query_containers_is_supported_for_a_dict_query():
     """A query passed as a dict, sent as ``application/query+json``, is supported.
     """
     assert is_query_containers_supported(
@@ -2561,7 +2561,7 @@ def test_query_containers_is_supported_for_a_dict_query_rust():
     ) is True
 
 
-def test_query_containers_is_not_supported_for_a_string_query_rust():
+def test_query_containers_is_not_supported_for_a_string_query():
     """A query passed as a plain string is not supported.
 
     The SDK sends a string query as ``text/plain``, while supported queries are
@@ -2577,7 +2577,7 @@ def test_query_containers_is_not_supported_for_a_string_query_rust():
     ) is False
 
 
-def test_query_containers_is_not_supported_for_a_query_plan_request_rust():
+def test_query_containers_is_not_supported_for_a_query_plan_request():
     """A query plan request is not supported for container queries.
     """
     assert is_query_containers_supported(
@@ -2603,7 +2603,7 @@ def _read_container_response() -> BackendResponse:
     )
 
 
-def test_read_container_request_carries_the_database_and_container_names_rust():
+def test_read_container_request_carries_the_database_and_container_names():
     """The container is read by name, so the request link contains both the
     database name and the container name.
     """
@@ -2613,7 +2613,7 @@ def test_read_container_request_carries_the_database_and_container_names_rust():
     assert prepared.container_link == "dbs/db1/colls/c1"
 
 
-def test_read_container_request_strips_slashes_from_the_link_rust():
+def test_read_container_request_strips_slashes_from_the_link():
     """Leading and trailing slashes are removed from the link.
     """
     prepared = build_read_container_prepared("/dbs/db1/colls/c1/", {})
@@ -2625,7 +2625,7 @@ def test_read_container_request_strips_slashes_from_the_link_rust():
     "link",
     ["dbs/db1", "dbs/db1/colls", "dbs/db1/colls/", "dbs//colls/c1", "colls/c1"],
 )
-def test_read_container_request_rejects_a_link_missing_a_name_rust(link):
+def test_read_container_request_rejects_a_link_missing_a_name(link):
     """A link without both a database name and a container name raises
     ``ValueError`` before any request is sent.
     """
@@ -2633,7 +2633,7 @@ def test_read_container_request_rejects_a_link_missing_a_name_rust(link):
         build_read_container_prepared(link, {})
 
 
-def test_read_container_request_drops_the_session_token_rust():
+def test_read_container_request_drops_the_session_token():
     """The SDK does not send a session token with a container read, so a token
     passed in the options is dropped.
     """
@@ -2645,7 +2645,7 @@ def test_read_container_request_drops_the_session_token_rust():
     assert "sessionToken" not in wire_headers(prepared)
 
 
-def test_read_container_is_supported_with_no_extra_options_rust():
+def test_read_container_is_supported_with_no_extra_options():
     """A read with no extra options is supported.
     """
     assert ContainerHelper._read_routing(None, {}, {}).supported
@@ -2655,14 +2655,14 @@ def test_read_container_is_supported_with_no_extra_options_rust():
     "option",
     ["populatePartitionKeyRangeStatistics", "populateQuotaInfo"],
 )
-def test_read_container_is_supported_when_statistics_are_requested_rust(option):
+def test_read_container_is_supported_when_statistics_are_requested(option):
     """A read that asks for partition key range statistics or quota information is
     supported.
     """
     assert ContainerHelper._read_routing(None, {option: True}, {}).supported
 
 
-def test_sync_read_container_helper_uses_the_sender_and_calls_the_hook_once_rust():
+def test_sync_read_container_helper_uses_the_sender_and_calls_the_hook_once():
     """The sync container helper sends the read through the fake sender, not the
     connection object.
 
@@ -2689,7 +2689,7 @@ def test_sync_read_container_helper_uses_the_sender_and_calls_the_hook_once_rust
     assert len(hook_calls) == 1
 
 
-def test_async_read_container_helper_uses_the_sender_rust():
+def test_async_read_container_helper_uses_the_sender():
     """The async container helper sends the read through the fake sender, not the
     connection object, and returns the container.
     """
@@ -2714,7 +2714,7 @@ def test_async_read_container_helper_uses_the_sender_rust():
 # --- asynchronous response hooks ------------------------------------------
 
 
-def test_async_create_container_helper_calls_the_hook_once_rust():
+def test_async_create_container_helper_calls_the_hook_once():
     """The async create calls the response hook once, with the response headers
     and a copy of the result.
     """
@@ -2740,7 +2740,7 @@ def test_async_create_container_helper_calls_the_hook_once_rust():
     connection.CreateContainer.assert_not_called()
 
 
-def test_async_read_container_helper_calls_the_hook_once_rust():
+def test_async_read_container_helper_calls_the_hook_once():
     """The async read calls the response hook once, with the response headers and
     a copy of the result.
     """

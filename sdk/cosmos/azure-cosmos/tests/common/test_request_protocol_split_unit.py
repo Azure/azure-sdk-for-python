@@ -41,7 +41,7 @@ from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("op", ["create_item", "read_item", "delete_item", "upsert_item", "replace_item", "patch_item"])
-def test_every_point_operation_has_only_headers_and_explicit_options_rust(async_mode, op):
+def test_every_point_operation_has_only_headers_and_explicit_options(async_mode, op):
     """Each single-item operation builds a request that holds only headers and named
     settings, and leaves the caller's options unchanged.
 
@@ -82,7 +82,7 @@ def test_every_point_operation_has_only_headers_and_explicit_options_rust(async_
 
 
 @pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item", "patch_item"])
-def test_write_builders_require_snapshots_and_normalized_options_rust(operation):
+def test_write_builders_require_snapshots_and_normalized_options(operation):
     """The request builders for write operations require an already-serialized body and
     already-prepared options, and do not accept the raw forms.
 
@@ -105,7 +105,7 @@ def test_write_builders_require_snapshots_and_normalized_options_rust(operation)
 
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
-def test_page_adapter_preserves_separate_options_without_a_deadline_rust(adapter):
+def test_page_adapter_preserves_separate_options_without_a_deadline(adapter):
     """Turning a page request into a send request moves the paging values into headers,
     copies the settings, and does not store a time limit.
 
@@ -135,7 +135,7 @@ def test_page_adapter_preserves_separate_options_without_a_deadline_rust(adapter
     assert not hasattr(page, "deadline")
 
 
-def test_unknown_options_do_not_become_headers_or_vanish_rust():
+def test_unknown_options_do_not_become_headers_or_vanish():
     """An option the SDK does not recognize raises an error naming it, instead of being
     sent as a header or dropped.
 
@@ -154,7 +154,7 @@ def test_unknown_options_do_not_become_headers_or_vanish_rust():
 @pytest.mark.parametrize("header_case", [str.lower, str.upper, str.title])
 @pytest.mark.parametrize("source_order", list(permutations(("initial", "access", "direct"))))
 @pytest.mark.parametrize("through_builder", [False, True])
-def test_access_condition_wins_over_condition_headers_in_any_order_rust(
+def test_access_condition_wins_over_condition_headers_in_any_order(
     condition_type, header, header_case, source_order, through_builder
 ):
     """A conditional header can be given three ways. The ``accessCondition`` option
@@ -207,7 +207,7 @@ def test_access_condition_wins_over_condition_headers_in_any_order_rust(
     "list_databases", "list_containers", "get_throughput", "replace_throughput",
 ])
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_installed_module_rejects_bad_timeout_for_every_operation_rust(monkeypatch, method, async_mode):
+def test_installed_module_rejects_bad_timeout_for_every_operation(monkeypatch, method, async_mode):
     """Every function in the installed module checks the named settings and rejects a
     bad one before doing any work.
 
@@ -237,7 +237,7 @@ def test_installed_module_rejects_bad_timeout_for_every_operation_rust(monkeypat
 
 
 @pytest.mark.parametrize("consumed", ["partitionKey", "disableAutomaticIdGeneration"])
-def test_options_used_before_request_are_not_request_settings_rust(monkeypatch, consumed):
+def test_options_used_before_request_are_not_request_settings(monkeypatch, consumed):
     """Options the SDK uses up before building the request are not accepted as request
     settings.
 
@@ -253,7 +253,7 @@ def test_options_used_before_request_are_not_request_settings_rust(monkeypatch, 
         RequestSettings(**{consumed: True})
 
 
-def test_installed_module_rejects_old_request_shape_rust(monkeypatch):
+def test_installed_module_rejects_old_request_shape(monkeypatch):
     """A request in the older shape raises an error instead of being partly understood.
 
     The older request object carried a version number and had no named settings. An
@@ -271,7 +271,7 @@ def test_installed_module_rejects_old_request_shape_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("runtime_kwargs", [{}, {"runtime": None}])
-def test_installed_module_client_handle_functions_and_arguments_rust(runtime_kwargs):
+def test_installed_module_client_handle_functions_and_arguments(runtime_kwargs):
     """The installed module has exactly one function to create a client handle and one
     to release it, each with a fixed argument list.
 

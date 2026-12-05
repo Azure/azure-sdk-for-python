@@ -17,7 +17,7 @@ from list_databases._throttling_timeout import delayed_throttling_rule, snapshot
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(unittest.TestCase):
     @pytest.mark.timeout(90)
-    def test_timeout_on_throttling_error_rust(self):
+    def test_timeout_on_throttling_error(self):
         rule = delayed_throttling_rule()
         with clients.create_data_client(
             read_consistency_strategy="Session",

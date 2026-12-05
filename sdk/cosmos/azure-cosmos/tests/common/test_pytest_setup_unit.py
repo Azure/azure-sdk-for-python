@@ -79,7 +79,7 @@ def _session(
         ),
     ],
 )
-def test_nonexecuting_runs_do_not_create_live_resources_rust(setup_module_under_test, monkeypatch, session):
+def test_nonexecuting_runs_do_not_create_live_resources(setup_module_under_test, monkeypatch, session):
     """Runs that do not run tests, or run only offline tests, must not touch an account.
 
     Listing tests without running them, a run that has already given up, a run that
@@ -108,7 +108,7 @@ def test_nonexecuting_runs_do_not_create_live_resources_rust(setup_module_under_
         customer_wheel_names=("test_customer_wheel.py",),
     ),
 ])
-def test_live_run_still_creates_shared_resources_rust(setup_module_under_test, monkeypatch, session):
+def test_live_run_still_creates_shared_resources(setup_module_under_test, monkeypatch, session):
     """A run that needs resources creates them in order, using one client.
 
     The order matters: the database is made before its containers.

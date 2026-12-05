@@ -33,7 +33,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
         cls.client.close()
         cls.data_client.close()
 
-    def test_session_token_compatibility_rust(self):
+    def test_session_token_compatibility(self):
         """This test expects database queries to ignore a session token instead of rejecting it."""
         # Verifying that behavior is unaffected across the board for using `session_token` on irrelevant methods
         # Database

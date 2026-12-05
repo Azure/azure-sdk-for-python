@@ -48,7 +48,7 @@ def capture_with_payload(monkeypatch, evidence):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.asyncio
-async def test_capture_calls_create_once_and_preserves_response_rust(monkeypatch, asynchronous):
+async def test_capture_calls_create_once_and_preserves_response(monkeypatch, asynchronous):
     """The capture wraps only the create function, calls it once with fault details
     turned on, and returns its response unchanged.
     """
@@ -75,7 +75,7 @@ async def test_capture_calls_create_once_and_preserves_response_rust(monkeypatch
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.asyncio
-async def test_create_failure_is_not_replayed_or_recorded_as_success_rust(monkeypatch, asynchronous):
+async def test_create_failure_is_not_replayed_or_recorded_as_success(monkeypatch, asynchronous):
     """If the create raises, the error reaches the caller, the call is not repeated
     and nothing is recorded.
     """
@@ -107,7 +107,7 @@ async def test_create_failure_is_not_replayed_or_recorded_as_success_rust(monkey
         {"requests": [{"pipeline": "metadata"}]},
     ],
 )
-def test_missing_or_incomplete_create_evidence_fails_rust(monkeypatch, change):
+def test_missing_or_incomplete_create_evidence_fails(monkeypatch, change):
     """The check fails when the recorded result is incomplete, has no data request,
     or the create did not succeed.
     """
@@ -126,7 +126,7 @@ def test_missing_or_incomplete_create_evidence_fails_rust(monkeypatch, change):
         {"status": 429},
     ],
 )
-def test_wrong_or_missing_attempt_destination_fails_rust(monkeypatch, change):
+def test_wrong_or_missing_attempt_destination_fails(monkeypatch, change):
     """The check fails when an attempt went to the wrong region, has no region or
     endpoint, or did not succeed.
     """
@@ -137,7 +137,7 @@ def test_wrong_or_missing_attempt_destination_fails_rust(monkeypatch, change):
         capture.assert_destination("dbs/db/colls/orders", "order", "West US")
 
 
-def test_metadata_cannot_mask_wrong_create_route_rust(monkeypatch):
+def test_metadata_cannot_mask_wrong_create_route(monkeypatch):
     """A container lookup in the right region doesn't hide a create sent to the wrong region."""
     evidence = payload()
     evidence["requests"].insert(0, {**evidence["requests"][0], "pipeline": "metadata"})
@@ -148,7 +148,7 @@ def test_metadata_cannot_mask_wrong_create_route_rust(monkeypatch):
         capture.assert_destination("dbs/db/colls/orders", "order", "West US")
 
 
-def test_success_does_not_hide_wrong_region_on_an_earlier_attempt_rust(monkeypatch):
+def test_success_does_not_hide_wrong_region_on_an_earlier_attempt(monkeypatch):
     """A wrong-region attempt is caught even when a later attempt succeeds in the right region."""
     evidence = payload()
     evidence["requests"].insert(0, {**evidence["requests"][0], "region": "eastus", "status": 429})
@@ -159,7 +159,7 @@ def test_success_does_not_hide_wrong_region_on_an_earlier_attempt_rust(monkeypat
 
 
 @pytest.mark.parametrize("container,item", [("dbs/other/colls/orders", "order"), ("dbs/db/colls/orders", "stale")])
-def test_other_operation_evidence_fails_rust(monkeypatch, container, item):
+def test_other_operation_evidence_fails(monkeypatch, container, item):
     """A record from a different container or item fails the check."""
     capture = capture_with_payload(monkeypatch, payload())
     with pytest.raises(AssertionError, match="another create"):
@@ -167,7 +167,7 @@ def test_other_operation_evidence_fails_rust(monkeypatch, container, item):
 
 
 @pytest.mark.parametrize("count", [0, 2])
-def test_missing_or_extra_create_calls_fail_rust(monkeypatch, count):
+def test_missing_or_extra_create_calls_fail(monkeypatch, count):
     """The check fails unless exactly one create was recorded."""
     capture = CreateRoutingCapture(monkeypatch)
     capture.calls = [("dbs/db/colls/orders", "order", payload())] * count
@@ -177,7 +177,7 @@ def test_missing_or_extra_create_calls_fail_rust(monkeypatch, count):
 
 @pytest.mark.parametrize("multi_write", [False, True])
 @pytest.mark.parametrize("test_data", CREATE_ITEM_TEST_DATA)
-def test_expected_destination_uses_account_write_capability_rust(test_data, multi_write):
+def test_expected_destination_uses_account_write_capability(test_data, multi_write):
     """For every routing case, a single-write account expects its one write region
     and a multi-write account expects the case's region. The account details are
     not changed.
@@ -192,7 +192,7 @@ def test_expected_destination_uses_account_write_capability_rust(test_data, mult
 
 
 @pytest.mark.parametrize("topology", [None, ([], [WRITE_LOCATION, READ_LOCATION]), ([WRITE_LOCATION], [])])
-def test_missing_account_topology_is_not_assumed_multi_write_rust(topology):
+def test_missing_account_topology_is_not_assumed_multi_write(topology):
     """The check fails, instead of guessing, when the account details are missing or
     have no write or read regions.
     """
@@ -204,10 +204,10 @@ def test_missing_account_topology_is_not_assumed_multi_write_rust(topology):
 @pytest.mark.parametrize("multi_write", [False, True])
 @pytest.mark.parametrize("test_data", CREATE_ITEM_TEST_DATA)
 @pytest.mark.asyncio
-async def test_live_matrix_keeps_overrides_capture_and_cleanup_rust(
+async def test_live_matrix_keeps_overrides_capture_and_cleanup(
     monkeypatch, test_data, multi_write, asynchronous
 ):
-    """Runs the live ``test_create_item_rust`` with fake clients for every routing
+    """Runs the live ``test_create_item`` with fake clients for every routing
     case. Checks that the client and request excluded regions are passed through,
     tracing is off, the client is closed and the case data is not changed.
     """
@@ -257,7 +257,7 @@ async def test_live_matrix_keeps_overrides_capture_and_cleanup_rust(
     monkeypatch.setattr(live.clients, factory_name, factory)
     before = deepcopy(test_data)
 
-    result = scenario.test_create_item_rust(test_data, monkeypatch)
+    result = scenario.test_create_item(test_data, monkeypatch)
     if asynchronous:
         await result
         client.__aexit__.assert_awaited_once()

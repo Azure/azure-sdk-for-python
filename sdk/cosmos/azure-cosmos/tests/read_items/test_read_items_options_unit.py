@@ -15,7 +15,7 @@ from ._helpers import make_proxy, page
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("strategy", [None, "Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
-async def test_consistency_and_routing_options_reach_typed_request_rust(asynchronous, strategy):
+async def test_consistency_and_routing_options_reach_typed_request(asynchronous, strategy):
     proxy, backend = make_proxy(asynchronous, [page([], more=True), page([])])
     options = {"sessionToken": "old", "initialHeaders": {"x-test": "yes"}}
     original = deepcopy(options)
@@ -48,7 +48,7 @@ async def test_consistency_and_routing_options_reach_typed_request_rust(asynchro
 @pytest.mark.parametrize("strategy,expected", [
     (None, None), (False, (False, None)), (True, (True, 500)), ({"threshold_ms": 25}, (True, 25)),
 ])
-async def test_read_many_retains_per_call_availability_strategy_rust(asynchronous, strategy, expected):
+async def test_read_many_retains_per_call_availability_strategy(asynchronous, strategy, expected):
     proxy, backend = make_proxy(asynchronous)
     result = proxy.read_items([("a", "p")], availability_strategy=strategy)
     if asynchronous:
@@ -60,7 +60,7 @@ async def test_read_many_retains_per_call_availability_strategy_rust(asynchronou
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("defaults", [None, ClientOperationDefaults(priority="Low", throughput_bucket=4)])
-async def test_omitted_options_and_client_defaults_rust(asynchronous, defaults):
+async def test_omitted_options_and_client_defaults(asynchronous, defaults):
     proxy, backend = make_proxy(asynchronous, defaults=defaults)
     result = proxy.read_items([("a", "p")])
     if asynchronous:
@@ -73,7 +73,7 @@ async def test_omitted_options_and_client_defaults_rust(asynchronous, defaults):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_result_and_hook_expose_only_total_charge_rust(asynchronous):
+async def test_result_and_hook_expose_only_total_charge(asynchronous):
     rows = [{"id": "b", "pk": "p"}, {"id": "a", "pk": "p"}]
     pages = [
         page(
@@ -97,7 +97,7 @@ async def test_result_and_hook_expose_only_total_charge_rust(asynchronous):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_absent_charge_is_not_invented_rust(asynchronous):
+async def test_absent_charge_is_not_invented(asynchronous):
     proxy, _ = make_proxy(asynchronous, [page([{"id": "a", "pk": "p"}], diagnostics="no charge")])
     result = proxy.read_items([("a", "p")])
     result = await result if asynchronous else result

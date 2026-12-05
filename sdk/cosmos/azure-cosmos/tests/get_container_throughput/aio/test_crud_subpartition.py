@@ -28,7 +28,7 @@ class TestCRUDOperationsSubPartitionAsync(unittest.IsolatedAsyncioTestCase):
             self.client, "throughput_hpk_" + uuid.uuid4().hex,
         ))
 
-    async def test_partitioned_collection_subpartition_async_rust(self):
+    async def test_partitioned_collection_subpartition_async(self):
         created_db = self.database
         collection_definition = {
             "id": "hierarchical",

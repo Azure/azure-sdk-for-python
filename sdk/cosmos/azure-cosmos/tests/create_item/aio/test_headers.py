@@ -71,7 +71,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         self.database = self.client.get_database_client(self._db_id)
         self.container = self.database.get_container_client(self._container_id)
 
-    async def test_container_create_item_throughput_bucket_async_rust(self):
+    async def test_container_create_item_throughput_bucket_async(self):
         rust_module = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(rust_module, "create_item_async", wraps=rust_module.create_item_async) as operation:
             created = await self.container.create_item(
@@ -83,22 +83,22 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prepared.op, "create_item")
         self.assertEqual(created["id"], prepared.item_id)
 
-    async def test_client_level_throughput_bucket_async_rust(self):
+    async def test_client_level_throughput_bucket_async(self):
         settings = await _create_settings(
             {"throughput_bucket": client_throughput_bucket_number}, self._db_id, self._container_id)
         self.assertEqual(settings.throughput_bucket, client_throughput_bucket_number)
 
-    async def test_request_precedence_throughput_bucket_async_rust(self):
+    async def test_request_precedence_throughput_bucket_async(self):
         settings = await _create_settings(
             {"throughput_bucket": client_throughput_bucket_number}, self._db_id, self._container_id,
             throughput_bucket=request_throughput_bucket_number)
         self.assertEqual(settings.throughput_bucket, request_throughput_bucket_number)
 
-    async def test_client_level_priority_async_rust(self):
+    async def test_client_level_priority_async(self):
         settings = await _create_settings({"priority": client_priority}, self._db_id, self._container_id)
         self.assertEqual(settings.priority, client_priority)
 
-    async def test_request_precedence_priority_async_rust(self):
+    async def test_request_precedence_priority_async(self):
         settings = await _create_settings(
             {"priority": client_priority}, self._db_id, self._container_id, priority=request_priority)
         self.assertEqual(settings.priority, request_priority)

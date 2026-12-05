@@ -20,11 +20,11 @@ COPY = ROOT / "tests" / "delete_item" / "sync" / "test_none_options.py"
     "scenario",
     ["deleted", "still_present", "post_503", "post_403", "missing_before", "wrong_before"],
 )
-def test_delete_requires_existing_item_then_not_found_rust(scenario):
+def test_delete_requires_existing_item_then_not_found(scenario):
     spec = importlib.util.spec_from_file_location("delete_outcome_test", COPY)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    method_name = "test_delete_item_none_options_rust"
+    method_name = "test_delete_item_none_options"
     case = module.TestNoneOptions(method_name)
     container = MagicMock()
     case.container = container

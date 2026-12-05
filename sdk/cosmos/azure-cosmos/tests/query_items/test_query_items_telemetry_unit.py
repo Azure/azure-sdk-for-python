@@ -101,7 +101,7 @@ def fetch_spans(recording):
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_page_tracing_settings_are_snapshotted_until_consumption_rust(querying, recording, enabled):
+def test_page_tracing_settings_are_snapshotted_until_consumption(querying, recording, enabled):
     h, f = querying, querying.feed
     settings.tracing_enabled = not enabled
     attributes = {"bank.component": "orders"}
@@ -127,7 +127,7 @@ def test_page_tracing_settings_are_snapshotted_until_consumption_rust(querying, 
 @pytest.mark.parametrize("mode", ["enabled", "disabled", "handler-only", "sampled-out", "no-handlers"])
 @pytest.mark.parametrize("resumable", [False, True])
 @pytest.mark.parametrize("timeout", [None, 10])
-def test_each_internal_fetch_owns_query_progress_and_final_hook_rust(
+def test_each_internal_fetch_owns_query_progress_and_final_hook(
     querying, recording, mode, resumable, timeout
 ):  # pylint: disable=too-many-statements
     h, f = querying, querying.feed
@@ -205,7 +205,7 @@ def test_each_internal_fetch_owns_query_progress_and_final_hook_rust(
 
 
 @pytest.mark.parametrize("token_prefix", ["c1.", ""])
-def test_replay_and_copied_query_inputs_keep_independent_diagnostics_rust(querying, recording, token_prefix):
+def test_replay_and_copied_query_inputs_keep_independent_diagnostics(querying, recording, token_prefix):
     h, f = querying, querying.feed
     f.token_prefix = token_prefix
     parameters = [{"name": "@id", "value": {"nested": ["private-order"]}}]
@@ -237,7 +237,7 @@ def test_replay_and_copied_query_inputs_keep_independent_diagnostics_rust(queryi
     ["service", "transport", "validation", "unsupported", "timeout", "parse", "hook", "hook-stop"],
 )
 @pytest.mark.parametrize("timeout", [None, 10])
-def test_query_failures_preserve_error_and_last_delivered_bookmark_rust(querying, recording, failure, timeout):
+def test_query_failures_preserve_error_and_last_delivered_bookmark(querying, recording, failure, timeout):
     h, f = querying, querying.feed
     hook = Mock()
     pages = f.proxy.query_items("SELECT * FROM c", timeout=timeout, response_hook=hook).by_page()
@@ -283,7 +283,7 @@ def test_query_failures_preserve_error_and_last_delivered_bookmark_rust(querying
 
 
 @pytest.mark.parametrize("detail", ["missing", "malformed", "partial", "reporting", "invalid-response"])
-def test_diagnostic_failures_do_not_change_query_outcomes_rust(querying, recording, monkeypatch, detail):
+def test_diagnostic_failures_do_not_change_query_outcomes(querying, recording, monkeypatch, detail):
     h, f = querying, querying.feed
     if detail == "missing":
         h.transform = lambda value: (value[0], None)
@@ -326,7 +326,7 @@ def test_diagnostic_failures_do_not_change_query_outcomes_rust(querying, recordi
     assert len(attempt_spans(recording)) == (2 if detail == "partial" else 0)
 
 
-def test_setup_retry_and_one_budget_across_empty_fetches_rust(querying, recording, monkeypatch):
+def test_setup_retry_and_one_budget_across_empty_fetches(querying, recording, monkeypatch):
     h, f = querying, querying.feed
     deadlines = []
     original = f.backend.execute_pages
@@ -352,7 +352,7 @@ def test_setup_retry_and_one_budget_across_empty_fetches_rust(querying, recordin
     assert len(fetch_spans(recording)) == 4
 
 
-def test_pinned_backend_and_partial_iteration_use_consumption_settings_rust(querying, recording):
+def test_pinned_backend_and_partial_iteration_use_consumption_settings(querying, recording):
     h, f = querying, querying.feed
     f.pages[0] = [{"id": "a"}, {"id": "b"}]
     settings.tracing_enabled = False
@@ -369,7 +369,7 @@ def test_pinned_backend_and_partial_iteration_use_consumption_settings_rust(quer
     assert not h.calls[-1][2] and len(fetch_spans(recording)) == 1
 
 
-def test_item_query_without_cursor_is_rejected_before_recording_attempts_rust(querying):
+def test_item_query_without_cursor_is_rejected_before_recording_attempts(querying):
     h, f = querying, querying.feed
     pages = f.proxy.query_items("SELECT * FROM c").by_page()
     f.next_page(pages)
@@ -389,7 +389,7 @@ def test_item_query_without_cursor_is_rejected_before_recording_attempts_rust(qu
     assert len(h.calls) == 1
 
 
-def test_disabled_query_recording_does_not_import_opentelemetry_rust(querying, monkeypatch):
+def test_disabled_query_recording_does_not_import_opentelemetry(querying, monkeypatch):
     h, f = querying, querying.feed
     settings.tracing_enabled = False
     f.proxy._client_context = replace(f.proxy._client_context, telemetry_handlers=())
@@ -405,7 +405,7 @@ def test_disabled_query_recording_does_not_import_opentelemetry_rust(querying, m
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_query_fetch_masks_outer_state_rust(querying, recording, enabled):
+def test_query_fetch_masks_outer_state(querying, recording, enabled):
     h, f = querying, querying.feed
     with telemetry._operation_scope(f.proxy, "outer", {}, "query_items"):
         outer = telemetry._OPERATION.get()
@@ -418,7 +418,7 @@ def test_query_fetch_masks_outer_state_rust(querying, recording, enabled):
 
 
 @pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
-def test_nested_query_hook_keeps_completion_state_separate_rust(querying, recording):
+def test_nested_query_hook_keeps_completion_state_separate(querying, recording):
     h, f = querying, querying.feed
     f.proxy._client_context = replace(
         f.proxy._client_context,
@@ -444,7 +444,7 @@ def test_nested_query_hook_keeps_completion_state_separate_rust(querying, record
 
 @pytest.mark.parametrize("query", [True], ids=["async"], indirect=True)
 @pytest.mark.parametrize("timeout", [None, 10])
-def test_cancellation_drains_query_fetch_and_preserves_bookmark_rust(querying, recording, timeout):
+def test_cancellation_drains_query_fetch_and_preserves_bookmark(querying, recording, timeout):
     h, f = querying, querying.feed
 
     async def run():

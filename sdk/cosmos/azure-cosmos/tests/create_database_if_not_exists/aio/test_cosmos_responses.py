@@ -28,7 +28,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         )
         self.addAsyncCleanup(self.client.close)
 
-    async def test_database_creation_header_contract_async_rust(self):
+    async def test_database_creation_header_contract_async(self):
         """Headers the SDK sets itself can be passed in ``initial_headers`` without breaking the call.
 
         This covers headers such as ``Authorization`` or ``User-Agent``. The SDK uses its own
@@ -83,14 +83,14 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                     except exceptions.CosmosResourceNotFoundError:
                         pass
 
-    async def test_create_database_if_not_exists_creation_race_returns_winner_async_rust(self):
+    async def test_create_database_if_not_exists_creation_race_returns_winner_async(self):
         """If another client creates the database between this call's read and its create, the call
         returns that database and does not change its throughput.
         """
         # Real creation conflict returns the winner without changing its throughput.
         await self._exercise_creation_race(delete_winner=False)
 
-    async def test_create_database_if_not_exists_creation_race_missing_winner_async_rust(self):
+    async def test_create_database_if_not_exists_creation_race_missing_winner_async(self):
         """If that database is deleted again before the follow-up read, the call raises the
         "not found" error from that read and does not try to create the database again.
         """
@@ -160,7 +160,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                     except exceptions.CosmosResourceNotFoundError:
                         pass
 
-    async def test_create_database_if_not_exists_rejects_trailing_slash_before_read_async_rust(self):
+    async def test_create_database_if_not_exists_rejects_trailing_slash_before_read_async(self):
         """An id ending in ``/`` is rejected with a ``ValueError`` before any request is sent.
 
         This holds whether or not the database exists. Reading it through
@@ -183,7 +183,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.client.delete_database(database_id)
 
-    async def test_create_database_if_not_exists_headers_async_rust(self):
+    async def test_create_database_if_not_exists_headers_async(self):
         """First call creates the database and returns its id with populated headers.
 
         This is the create branch: nothing exists yet. The returned properties
@@ -198,7 +198,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.client.delete_database(database_id)
 
-    async def test_create_database_if_not_exists_headers_negative_async_rust(self):
+    async def test_create_database_if_not_exists_headers_negative_async(self):
         """Calls against an existing database return that same database, with headers.
 
         Despite the name, nothing fails here. "Negative" means the create was

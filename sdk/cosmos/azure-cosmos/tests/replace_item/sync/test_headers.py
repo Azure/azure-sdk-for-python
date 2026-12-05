@@ -53,7 +53,7 @@ class TestHeaders(unittest.TestCase):
         cls.client.close()
         cls.key_client.close()
 
-    def test_container_replace_item_throughput_bucket_rust(self):
+    def test_container_replace_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module

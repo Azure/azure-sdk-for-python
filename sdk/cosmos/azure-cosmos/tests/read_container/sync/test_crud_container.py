@@ -47,7 +47,7 @@ class TestCRUDContainerOperations(SyncContainerReadCase):
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
-    def test_collection_crud_rust(self):
+    def test_collection_crud(self):
         """Reading a container returns its real settings, and reading a deleted one fails cleanly.
 
         The full legacy lifecycle test, kept here for the read half. After
@@ -99,7 +99,7 @@ class TestCRUDContainerOperations(SyncContainerReadCase):
                                            created_container.read)
 
 
-    def test_partitioned_collection_rust(self):
+    def test_partitioned_collection(self):
         """Reading a partitioned container returns its partition key, statistics and throughput.
 
         Creates a container with an explicit hash partition key on ``/id`` and

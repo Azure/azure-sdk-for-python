@@ -50,7 +50,7 @@ def database_id():
                 pass
 
 
-async def test_create_container_stores_explicit_partition_key_and_indexing_policy_async_rust(
+async def test_create_container_stores_explicit_partition_key_and_indexing_policy_async(
     database_id,
 ):
     """A container created with an explicit partition key and indexing policy keeps both."""
@@ -80,7 +80,7 @@ async def test_create_container_stores_explicit_partition_key_and_indexing_polic
     assert "/excluded/*" in [path["path"] for path in policy["excludedPaths"]]
 
 
-async def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook_async_rust(
+async def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook_async(
     database_id,
 ):
     """default_ttl and unique_key_policy are stored.

@@ -28,7 +28,7 @@ def close(client):
         asyncio.run(result)
 
 
-def test_connection_options_constructor_preserves_keyword_only_fields_rust():
+def test_connection_options_constructor_preserves_keyword_only_fields():
     """`ConnectionPoolOptions` takes only keyword arguments, in a fixed order, all
     defaulting to `None`. Unknown names are rejected, and the object cannot be
     changed after it is created.
@@ -76,7 +76,7 @@ def test_connection_options_constructor_preserves_keyword_only_fields_rust():
     ("connection_timeout", 10**1000, ValueError),
     ("data_http_request_timeout", 2**64, ValueError),
 ])
-def test_connection_options_validate_before_runtime_creation_rust(field, value, expected_error):
+def test_connection_options_validate_before_runtime_creation(field, value, expected_error):
     """Each connection setting checks its value when `ConnectionPoolOptions` is
     created. A wrong type raises `TypeError`, and a value out of range raises
     `ValueError`.
@@ -85,7 +85,7 @@ def test_connection_options_validate_before_runtime_creation_rust(field, value, 
         ConnectionPoolOptions(**{field: value})
 
 
-def test_options_and_runtime_are_immutable_rust():
+def test_options_and_runtime_are_immutable():
     """Options and runtimes cannot be changed after they are created. A runtime must be
     created with `CosmosRuntime.create()` and needs a `ConnectionPoolOptions`
     object.
@@ -102,7 +102,7 @@ def test_options_and_runtime_are_immutable_rust():
         CosmosRuntime.create(connection_pool={})
 
 
-def test_explicit_runtimes_initialize_immediately_and_remain_independent_rust():
+def test_explicit_runtimes_initialize_immediately_and_remain_independent():
     """Each `create()` call starts a new runtime with its own settings, even when the
     options are the same.
     """
@@ -119,7 +119,7 @@ def test_explicit_runtimes_initialize_immediately_and_remain_independent_rust():
 
 @pytest.mark.parametrize("is_async", [False, True])
 @pytest.mark.parametrize("data_timeout,metadata_timeout", [(120, 65), (0.1, 0.1), (65, 20)])
-def test_data_and_metadata_attempt_limits_are_independent_rust(is_async, data_timeout, metadata_timeout):
+def test_data_and_metadata_attempt_limits_are_independent(is_async, data_timeout, metadata_timeout):
     """The data request timeout and the metadata request timeout are kept separately,
     in both `create()` and `create_async()`.
     """
@@ -135,7 +135,7 @@ def test_data_and_metadata_attempt_limits_are_independent_rust(is_async, data_ti
     assert runtime._handle.timeouts == (2, data_timeout, metadata_timeout)
 
 
-def test_async_creation_returns_initialized_shareable_runtime_rust():
+def test_async_creation_returns_initialized_shareable_runtime():
     """`create_async()` returns a ready runtime. Two runtimes can be created at the
     same time, and a sync client can use a runtime created this way.
     """
@@ -191,7 +191,7 @@ def runtime_for_rejection():
     )
     for value in values
 ])
-def test_client_network_settings_are_rejected_rust(
+def test_client_network_settings_are_rejected(
     client_type, factory_path, from_connection_string, include_runtime,
     setting, value, runtime_for_rejection, monkeypatch,
 ):
@@ -217,7 +217,7 @@ def test_client_network_settings_are_rejected_rust(
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_request_timeout_error_explains_conversion_to_seconds_rust(client_type):
+def test_request_timeout_error_explains_conversion_to_seconds(client_type):
     """The error for `request_timeout` explains that it is in milliseconds and shows
     how to convert it to seconds for `ConnectionPoolOptions`.
     """
@@ -232,7 +232,7 @@ def test_request_timeout_error_explains_conversion_to_seconds_rust(client_type):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_connection_policy_timeout_is_also_rejected_rust(client_type):
+def test_connection_policy_timeout_is_also_rejected(client_type):
     """Changing `RequestTimeout` on a `ConnectionPolicy` is rejected too, so the
     timeout cannot be set that way instead.
     """
@@ -244,7 +244,7 @@ def test_connection_policy_timeout_is_also_rejected_rust(client_type):
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("timeout", [0.5, True, float("nan"), float("inf"), 2**64])
-def test_invalid_overall_client_timeouts_are_rejected_rust(client_type, timeout):
+def test_invalid_overall_client_timeouts_are_rejected(client_type, timeout):
     """The client `timeout` must be a finite number of seconds, at least 1 and below
     2**64. A boolean is the wrong type and raises `TypeError`. Other bad values
     raise `ValueError`.
@@ -255,7 +255,7 @@ def test_invalid_overall_client_timeouts_are_rejected_rust(client_type, timeout)
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_overall_timeout_does_not_require_custom_runtime_rust(client_type):
+def test_overall_timeout_does_not_require_custom_runtime(client_type):
     """Setting `timeout` on the client works without creating a runtime."""
     client = client_type("https://runtime.invalid", "key", timeout=30)
     try:
@@ -266,7 +266,7 @@ def test_overall_timeout_does_not_require_custom_runtime_rust(client_type):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_chosen_runtime_is_kept_alive_and_used_for_client_setup_rust(client_type, monkeypatch):
+def test_chosen_runtime_is_kept_alive_and_used_for_client_setup(client_type, monkeypatch):
     """Clients keep their runtime alive while they are open, and the runtime is used
     when the client handle is created.
 
@@ -298,7 +298,7 @@ def test_chosen_runtime_is_kept_alive_and_used_for_client_setup_rust(client_type
     assert retained() is None
 
 
-def test_runtime_initialization_failures_are_not_hidden_rust(monkeypatch):
+def test_runtime_initialization_failures_are_not_hidden(monkeypatch):
     """An error while starting a runtime with `create()` is raised to the caller."""
     def fail(_):
         raise RuntimeError("runtime initialization failed")
@@ -308,7 +308,7 @@ def test_runtime_initialization_failures_are_not_hidden_rust(monkeypatch):
         CosmosRuntime.create()
 
 
-def test_async_runtime_failure_and_cancellation_propagate_rust(monkeypatch):
+def test_async_runtime_failure_and_cancellation_propagate(monkeypatch):
     """With `create_async()`, a startup error or a cancellation is raised to the caller
     as the same object.
     """
@@ -327,7 +327,7 @@ def test_async_runtime_failure_and_cancellation_propagate_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_invalid_runtime_is_rejected_rust(client_type):
+def test_invalid_runtime_is_rejected(client_type):
     """`runtime=` must be a `CosmosRuntime`.
     """
     with pytest.raises(TypeError, match="CosmosRuntime"):
@@ -335,7 +335,7 @@ def test_invalid_runtime_is_rejected_rust(client_type):
 
 
 @pytest.mark.parametrize("credential_kind", ["account_key", "sync_token", "async_token"])
-def test_async_close_during_client_setup_keeps_chosen_runtime_rust(monkeypatch, credential_kind):
+def test_async_close_during_client_setup_keeps_chosen_runtime(monkeypatch, credential_kind):
     """If an async client is closed while its client handle is still being created,
     that setup still uses the chosen runtime and not the default one.
 

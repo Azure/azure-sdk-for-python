@@ -40,7 +40,7 @@ class TestReadItems(unittest.TestCase):
             cls.client.close()
             cls.key_client.close()
 
-    def test_read_items_multiple_physical_partitions_and_hook_rust(self):
+    def test_read_items_multiple_physical_partitions_and_hook(self):
         """Tests read_items on a container with multiple physical partitions and verifies response_hook."""
         container_id = 'multi_partition_container_' + str(uuid.uuid4())
         # Create a container with high throughput to force multiple physical partitions

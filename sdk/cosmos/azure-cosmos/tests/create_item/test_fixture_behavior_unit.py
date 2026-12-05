@@ -18,7 +18,7 @@ def test_none_options_closes_clients_and_deletes_owned_database(monkeypatch, asy
     module = aio if asynchronous else sync
     suffix = "_async" if asynchronous else ""
     cls = aio.TestNoneOptionsAsync if asynchronous else sync.TestNoneOptions
-    case = cls(f"test_container_create_item_none_options{suffix}_rust")
+    case = cls(f"test_container_create_item_none_options{suffix}")
     key, data, database = MagicMock(), MagicMock(), MagicMock()
     events = []
     method = AsyncMock if asynchronous else Mock
@@ -113,7 +113,7 @@ def test_create_fixtures_use_configured_data_auth(monkeypatch, mode, surface, en
         key_constructor = Mock(return_value=key_client)
         monkeypatch.setattr(module, "CosmosClient", key_constructor)
         cls = module.TestHeadersAsync if asynchronous else module.TestHeaders
-        method = "test_container_create_item_throughput_bucket" + ("_async" if asynchronous else "") + "_rust"
+        method = "test_container_create_item_throughput_bucket" + ("_async" if asynchronous else "")
 
         def verify(case):
             assert case.client is data_client
@@ -153,13 +153,13 @@ def test_create_fixtures_use_configured_data_auth(monkeypatch, mode, surface, en
             "monkeypatch": monkeypatch,
         }
         if entrypoint == "partition_keys":
-            function = module.test_partitioned_collection_partition_key_extraction_special_chars_rust
+            function = module.test_partitioned_collection_partition_key_extraction_special_chars
             args.update(case=module.CASES[0], client_suppressed=False, options={}, suppressed=False)
         elif entrypoint == "unicode":
-            function = module.test_unicode_characters_in_partition_key_rust
+            function = module.test_unicode_characters_in_partition_key
             args["body"] = {"id": "offline", "pk": "\u00e9"}
         else:
-            function = module.test_compact_utf8_large_cjk_item_stays_under_wire_limit_rust
+            function = module.test_compact_utf8_large_cjk_item_stays_under_wire_limit
         if asynchronous:
             asyncio.run(function(**args))
         else:
@@ -181,7 +181,7 @@ def test_aad_gap_skips_precede_fixture_setup(surface):
     import importlib
 
     module = importlib.import_module(f"create_item.{surface}.test_contracts")
-    for name in ("test_compact_utf8_item_write_with_aad_rust", "test_aad_credentials_rust"):
+    for name in ("test_compact_utf8_item_write_with_aad", "test_aad_credentials"):
         function = getattr(module, name)
         skips = [mark for mark in function.pytestmark if mark.name == "skip"]
         assert len(skips) == 1
@@ -194,7 +194,7 @@ def test_default_session_requires_session_before_provisioning(monkeypatch):
     from unittest.mock import MagicMock
     from create_item.sync.test_user_configs import TestUserConfigs
 
-    case = TestUserConfigs("test_default_account_consistency_rust")
+    case = TestUserConfigs("test_default_account_consistency")
     case.key_client = MagicMock()
     case.data_client = MagicMock()
     monkeypatch.setattr(
@@ -202,7 +202,7 @@ def test_default_session_requires_session_before_provisioning(monkeypatch):
         lambda endpoint, key: {"userConsistencyPolicy": {"defaultConsistencyLevel": "BoundedStaleness"}},
     )
     with pytest.raises(AssertionError, match="BoundedStaleness"):
-        case.test_default_account_consistency_rust()
+        case.test_default_account_consistency()
     case.key_client.create_database.assert_not_called()
     case.data_client.get_database_client.assert_not_called()
 
@@ -253,7 +253,7 @@ def test_async_suppression_observer_uses_last_write_session(monkeypatch):
     context.__aexit__ = AsyncMock(return_value=False)
     monkeypatch.setattr(contracts.clients, "create_data_client_async", MagicMock(return_value=context))
     monkeypatch.setattr(contracts, "observe_rust_create", MagicMock(return_value=create_spy))
-    asyncio.run(contracts.test_document_crud_response_payload_on_write_disabled_rust(
+    asyncio.run(contracts.test_document_crud_response_payload_on_write_disabled(
         SimpleNamespace(id="database"), lambda _partition_key: writer, client, monkeypatch,
     ))
     reader.query_items.assert_called_once_with(

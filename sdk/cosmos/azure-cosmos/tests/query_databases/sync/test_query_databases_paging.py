@@ -44,7 +44,7 @@ def database_ids():
         client.close()
 
 
-def test_continuation_token_replays_second_page_rust(database_ids):
+def test_continuation_token_replays_second_page(database_ids):
     """With one database per page, the token saved after page one fetches the same second page again."""
     assert len(database_ids) == 3
     client = _rust_client()

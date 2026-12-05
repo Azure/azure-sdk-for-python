@@ -50,7 +50,7 @@ class TestNoneOptions(unittest.TestCase):
         self.container.create_item(item)
         return item
 
-    def test_container_read_all_items_none_options_rust(self):
+    def test_container_read_all_items_none_options(self):
         """read_all_items accepts None for every optional argument.
 
         None means "not supplied". Customers commonly build one call site that

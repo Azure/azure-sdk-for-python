@@ -34,7 +34,7 @@ async def _replace(client, database, target, **kwargs):
 
 
 @pytest.mark.parametrize("target_kind", ["name", "mapping", "proxy"])
-async def test_replace_container_applies_settings_and_keeps_items_async_rust(owned_database, target_kind):
+async def test_replace_container_applies_settings_and_keeps_items_async(owned_database, target_kind):
     """Replacing by name, mapping or proxy applies default_ttl and the indexing policy and keeps existing items.
 
     default_ttl=None later clears the TTL. The hook runs once with diagnostics headers, and its edits reach

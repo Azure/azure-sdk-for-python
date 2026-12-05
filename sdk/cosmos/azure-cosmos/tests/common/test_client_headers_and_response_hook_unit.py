@@ -37,13 +37,11 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
     changed.
 
     A ``response_hook`` given to the call is called once, with the response
-    headers and the item. A ``response_hook`` given to the client is not called
-    for item reads. This is checked for a client created from a URL and key, and
-    from a connection string.
+    headers and the item. This is checked for a client created from a URL and
+    key, and from a connection string.
     """
     client_headers = {"X-Alpha-App": "orders", "x-alpha-run": "normal"}
-    constructor_hook = Mock()
-    client_options = {"headers": client_headers, "response_hook": constructor_hook}
+    client_options = {"headers": client_headers}
     if from_connection_string:
         client = client_module.CosmosClient.from_connection_string(
             "AccountEndpoint=https://headers.invalid;AccountKey=ZmFrZQ==;", **client_options
@@ -108,12 +106,28 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
     assert headers_received[1]["x-alpha-run"] == "normal"
     assert "x-call-only" not in headers_received[1]
     assert call_headers == {"X-ALPHA-RUN": "comparison", "x-call-only": "once", "x-call-number": 5}
-    constructor_hook.assert_not_called()
     call_hook.assert_called_once()
     hook_headers, hook_body = call_hook.call_args.args
     assert hook_headers["x-ms-request-charge"] == first_read.get_response_headers()["x-ms-request-charge"]
     assert hook_headers["x-ms-activity-id"] == first_read.get_response_headers()["x-ms-activity-id"]
     assert hook_body == first_read
+
+
+@pytest.mark.parametrize("hook", [Mock(), None])
+@pytest.mark.parametrize("from_connection_string", [False, True])
+def test_client_rejects_response_hook_and_points_to_per_call_hook(client_module, from_connection_string, hook):
+    """``response_hook`` is not a client setting. Passing it when creating the
+    client raises TypeError, even with None, and the message says to pass it to
+    each operation instead.
+    """
+    with pytest.raises(TypeError, match="response_hook is not supported on CosmosClient") as caught:
+        if from_connection_string:
+            client_module.CosmosClient.from_connection_string(
+                "AccountEndpoint=https://headers.invalid;AccountKey=ZmFrZQ==;", response_hook=hook
+            )
+        else:
+            client_module.CosmosClient("https://headers.invalid", "ZmFrZQ==", response_hook=hook)
+    assert "pass response_hook to each operation" in str(caught.value)
 
 
 @pytest.mark.parametrize("name", [5, None, b"x-customer"])

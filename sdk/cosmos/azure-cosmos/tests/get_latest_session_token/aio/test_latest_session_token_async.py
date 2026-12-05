@@ -41,7 +41,7 @@ class TestLatestSessionTokenAsync(unittest.IsolatedAsyncioTestCase):
     create_items_logical_pk_async = staticmethod(create_items_logical_pk_async)
     create_items_physical_pk_async = staticmethod(create_items_physical_pk_async)
 
-    async def test_latest_session_token_hpk_rust(self):
+    async def test_latest_session_token_hpk(self):
         container_ref = await self.key_database.create_container(
             "test_updated_session_token_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),
@@ -60,7 +60,7 @@ class TestLatestSessionTokenAsync(unittest.IsolatedAsyncioTestCase):
         assert session_token == target_session_token
         await self.key_database.delete_container(container.id)
 
-    async def test_latest_session_token_logical_hpk_rust(self):
+    async def test_latest_session_token_logical_hpk(self):
         container_ref = await self.key_database.create_container(
             "test_updated_session_token_from_logical_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),

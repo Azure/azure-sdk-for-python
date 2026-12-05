@@ -96,7 +96,7 @@ class _NoRustRoutingInContainerBase:
         """Return the source of the container module the subclass points at."""
         return _read_source(self.module)
 
-    def test_module_source_has_no_forbidden_backend_inspection_or_rust_naming_rust(self):
+    def test_module_source_has_no_forbidden_backend_inspection_or_rust_naming(self):
         """Prove container modules contain no direct implementation checks."""
         source = self._source()
         hits = [needle for needle in _FORBIDDEN_SUBSTRINGS if needle in source]
@@ -109,7 +109,7 @@ class _NoRustRoutingInContainerBase:
             "container methods.".format(self.module.__name__, hits),
         )
 
-    def test_throughput_and_feed_range_methods_do_not_reference_backend_attribute_rust(self):
+    def test_throughput_and_feed_range_methods_do_not_reference_backend_attribute(self):
         """Each of the five public methods, read individually by source, never
         reads ``self._response_state._backend`` (however spelled)."""
         source = self._source()
@@ -126,7 +126,7 @@ class _NoRustRoutingInContainerBase:
             ),
         )
 
-    def test_throughput_and_feed_range_methods_do_not_name_rust(self):
+    def test_throughput_and_feed_range_methods_do_not_name(self):
         """Reject Rust routing identifiers, not explanatory docstrings or the
         shared input validator, which never executes an alternative backend."""
         source = self._source()

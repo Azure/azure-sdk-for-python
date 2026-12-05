@@ -42,7 +42,7 @@ def setup_and_teardown():
 class TestFeedRangeMultiPartition:
     """Queries scoped to a feed range."""
 
-    def test_full_partition_key_query_pagination_resume_and_count_is_index_only_rust(self):
+    def test_full_partition_key_query_pagination_resume_and_count_is_index_only(self):
         """Full hierarchical partition-key query resumes and remains index-only.
 
         This uses a dedicated MultiHash container and a full key value so the

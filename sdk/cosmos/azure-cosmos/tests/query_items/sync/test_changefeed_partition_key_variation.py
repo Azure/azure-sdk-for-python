@@ -132,7 +132,7 @@ class TestChangeFeedPKVariation(unittest.TestCase):
                 f"while regular query returned {len(regular_query_items)} items."
             )
 
-    def test_hash_v1_partition_key_rust(self):
+    def test_hash_v1_partition_key(self):
         """Test changefeed with Hash V1 partition key."""
         container_id = f"container_test_hash_V1_{uuid.uuid4()}"
         container = self.create_container(container_id, "/pk", version=1)
@@ -141,7 +141,7 @@ class TestChangeFeedPKVariation(unittest.TestCase):
         self.validate_changefeed(container)
         self.key_db.delete_container(container_id)
 
-    def test_hash_v2_partition_key_rust(self):
+    def test_hash_v2_partition_key(self):
         """Test changefeed with Hash V2 partition key."""
         container_id = f"container_test_hash_V2_{uuid.uuid4()}"
         container = self.create_container(container_id, "/pk", version=2)
@@ -150,7 +150,7 @@ class TestChangeFeedPKVariation(unittest.TestCase):
         self.validate_changefeed(container)
         self.key_db.delete_container(container_id)
 
-    def test_hpk_partition_key_rust(self):
+    def test_hpk_partition_key(self):
         """Test changefeed with hierarchical partition key."""
         container_id = f"container_test_hpk_{uuid.uuid4()}"
         container = self.create_container(container_id, ["/pk1", "/pk2"])
@@ -159,7 +159,7 @@ class TestChangeFeedPKVariation(unittest.TestCase):
         self.validate_changefeed_hpk(container)
         self.key_db.delete_container(container_id)
 
-    def test_multiple_physical_partitions_rust(self):
+    def test_multiple_physical_partitions(self):
         """Test change feed with a container having multiple physical partitions."""
         # Test for Hash V1 partition key
         container_id_v1 = f"container_test_multiple_partitions_hash_v1_{uuid.uuid4()}"

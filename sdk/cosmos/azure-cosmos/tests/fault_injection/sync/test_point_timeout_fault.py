@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize("inject", [True, False], ids=["delayed-read", "no-injection"])
-def test_point_read_operation_timeout_rust(owned_target, monkeypatch, inject):
+def test_point_read_operation_timeout(owned_target, monkeypatch, inject):
     database_id, observer = owned_target
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "order-17", "state": "confirmed"}
@@ -77,7 +77,7 @@ def test_point_read_operation_timeout_rust(owned_target, monkeypatch, inject):
 
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize("inject", [True, False], ids=["delayed-read", "no-injection"])
-def test_database_read_operation_timeout_rust(owned_target, monkeypatch, inject):
+def test_database_read_operation_timeout(owned_target, monkeypatch, inject):
     database_id, _ = owned_target
     rule_id = "database-read-timeout-" + uuid.uuid4().hex
     with CosmosClient(

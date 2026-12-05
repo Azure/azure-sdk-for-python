@@ -40,7 +40,7 @@ class TestQuery(unittest.TestCase):
         cls.addClassCleanup(cls.client.close)
         cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 
-    def test_full_pk_continuation_emits_service_token_by_default_rust(self):
+    def test_full_pk_continuation_emits_service_token_by_default(self):
         # A full-partition-key query must still hand back the legacy (opaque) continuation
         # token, not the new feed-range token: decode_composite_checkpoint returns None only for the legacy
         # form. Without this, changing the default token format could break customers who
@@ -61,7 +61,7 @@ class TestQuery(unittest.TestCase):
         self.assertIsNotNone(token)
         self.assertIsNone(decode_composite_checkpoint(token))
 
-    def test_full_pk_service_token_replay_resumes_same_page_rust(self):
+    def test_full_pk_service_token_replay_resumes_same_page(self):
         # Replaying that legacy continuation token must resume on the same next page. Without
         # this, a regression in legacy-token replay would drop or repeat results for customers
         # who page through query results.
@@ -86,7 +86,7 @@ class TestQuery(unittest.TestCase):
         replay_second_page = list(replay_pager.next())[0]
         self.assertEqual(second_page['id'], replay_second_page['id'])
 
-    def test_query_positional_args_rust(self):
+    def test_query_positional_args(self):
         container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
         partition_key_value1 = "pk1"
         partition_key_value2 = "pk2"

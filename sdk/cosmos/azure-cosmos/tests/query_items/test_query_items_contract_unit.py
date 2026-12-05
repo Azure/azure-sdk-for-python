@@ -56,7 +56,7 @@ from azure.cosmos._routing.routing_range import Range
 
 
 @pytest.mark.parametrize("source", ["driver", "Aggregate", "NonValueAggregate"])
-def test_unsupported_aggregate_wording_preserves_error_details_rust(query, monkeypatch, source):
+def test_unsupported_aggregate_wording_preserves_error_details(query, monkeypatch, source):
     summary = "This aggregate query is not supported by this SDK for the requested query scope."
     method = (
         query.compiled_module.fetch_page_with_cursor_async
@@ -116,7 +116,7 @@ def test_unsupported_aggregate_wording_preserves_error_details_rust(query, monke
         "400/20113: internal error: streaming ORDER BY path selected with no queryInfo present",
     ],
 )
-def test_other_driver_query_errors_keep_their_wording_rust(query, monkeypatch, message):
+def test_other_driver_query_errors_keep_their_wording(query, monkeypatch, message):
     class NativeUnsupportedQueryError(RuntimeError):
         """Represent a non-aggregate driver error."""
 
@@ -134,7 +134,7 @@ def test_other_driver_query_errors_keep_their_wording_rust(query, monkeypatch, m
 
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_retains_cache_staleness_rust(query, value, expected, source):
+def test_query_retains_cache_staleness(query, value, expected, source):
     kwargs = (
         {"max_integrated_cache_staleness_in_ms": value}
         if source == "keyword" else {source: {"maxIntegratedCacheStaleness": value}}
@@ -144,7 +144,7 @@ def test_query_retains_cache_staleness_rust(query, value, expected, source):
     assert all(prepared.settings.item.max_staleness_ms == expected for prepared, _, _ in query.calls)
 
 
-def test_query_strategy_is_scoped_to_its_own_pager_rust(query):
+def test_query_strategy_is_scoped_to_its_own_pager(query):
     pager = query.proxy.query_items("SELECT * FROM c", read_consistency_strategy="LatestCommitted")
     query.collect(pager)
     assert len(query.calls) > 1
@@ -155,7 +155,7 @@ def test_query_strategy_is_scoped_to_its_own_pager_rust(query):
 
 
 @pytest.mark.parametrize("value", [None, "1", "50000", "0"])
-def test_vector_buffer_allowance_is_snapshotted_per_query_not_page_size_rust(query, monkeypatch, value):
+def test_vector_buffer_allowance_is_snapshotted_per_query_not_page_size(query, monkeypatch, value):
     if value is None:
         monkeypatch.delenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, raising=False)
     else:
@@ -176,7 +176,7 @@ def test_vector_buffer_allowance_is_snapshotted_per_query_not_page_size_rust(que
 
 
 @pytest.mark.parametrize("value", ["", "abc", "1.5", "-1", str(2**64)])
-def test_invalid_vector_buffer_allowance_is_deferred_to_query_planning_rust(query, monkeypatch, value):
+def test_invalid_vector_buffer_allowance_is_deferred_to_query_planning(query, monkeypatch, value):
     monkeypatch.setenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, value)
     pager = query.proxy.query_items("SELECT TOP 10 * FROM c")
     assert not query.calls
@@ -190,7 +190,7 @@ def test_invalid_vector_buffer_allowance_is_deferred_to_query_planning_rust(quer
 @pytest.mark.parametrize(
     "value", [None, "", "0", "12", "-1", "invalid", "50_000", str(2**100)]
 )
-def test_hybrid_limit_is_snapshotted_separately_from_vector_limit_rust(
+def test_hybrid_limit_is_snapshotted_separately_from_vector_limit(
     query, monkeypatch, value
 ):
     if value is None:
@@ -224,7 +224,7 @@ def test_hybrid_limit_is_snapshotted_separately_from_vector_limit_rust(
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 @pytest.mark.parametrize("override", [False, True])
-def test_query_option_precedence_rust(query, source, override):
+def test_query_option_precedence(query, source, override):
     nested = {
         "populateQueryMetrics": True, "populateIndexMetrics": True, "populateQueryAdvice": True,
         "enableScanInQuery": True, "responseContinuationTokenLimitInKb": 2, "fullTextScoreScope": "Global",
@@ -245,7 +245,7 @@ def test_query_option_precedence_rust(query, source, override):
         assert settings.full_text_score_scope == ("Local" if override else "Global")
 
 
-def test_query_rejects_async_response_hook_before_iteration_rust(query):
+def test_query_rejects_async_response_hook_before_iteration(query):
     async def hook(headers, rows):
         pass
 
@@ -256,7 +256,7 @@ def test_query_rejects_async_response_hook_before_iteration_rust(query):
 
 @pytest.mark.parametrize("scope", [None, "Local", "Global"])
 @pytest.mark.parametrize("nested", [False, True])
-def test_full_text_scope_reaches_retained_query_settings_rust(query, scope, nested):
+def test_full_text_scope_reaches_retained_query_settings(query, scope, nested):
     options = {"request_options": {"fullTextScoreScope": scope}} if nested else {"full_text_score_scope": scope}
     pager = query.proxy.query_items(
         "SELECT TOP 10 c.id FROM c ORDER BY RANK FullTextScore(c.text, 'late')",
@@ -286,7 +286,7 @@ def test_full_text_scope_reaches_retained_query_settings_rust(query, scope, nest
     (["tenant-1", "West US", "customer-501"], "01" * 48, "01" * 47 + "02"),
     ("customer-501", "00" * 16, "00" * 15 + "01"),
 ])
-def test_query_accepts_sdk_point_range_without_mutating_it_rust(query, key, epk, expected_max, sql, parameters, rows):
+def test_query_accepts_sdk_point_range_without_mutating_it(query, key, epk, expected_max, sql, parameters, rows):
     """Prove Python composition and binding inputs, not native query execution."""
     expected_range = FeedRangeInternalEpk(Range(epk, epk, True, True)).get_normalized_range()
     assert (expected_range.min, expected_range.max) == (epk, expected_max)
@@ -337,7 +337,7 @@ def test_query_accepts_sdk_point_range_without_mutating_it_rust(query, key, epk,
     ({"min": "GG", "max": "GG", "isMaxInclusive": True}, ValueError),
     ({"min": "AA  ", "max": "AA  ", "isMaxInclusive": True}, ValueError),
 ])
-def test_invalid_feed_ranges_fail_consistently_without_dispatch_rust(query, interval, error):
+def test_invalid_feed_ranges_fail_consistently_without_dispatch(query, interval, error):
     """Point support must not accept empty, overflowing, or unsupported ranges.
 
     A ``Range`` that is not a dictionary, a range bound that is not a string, or
@@ -358,7 +358,7 @@ def test_invalid_feed_ranges_fail_consistently_without_dispatch_rust(query, inte
     assert not query.connection.mock_calls
 
 
-def test_deployed_udf_call_remains_an_ordinary_item_query_rust(query):
+def test_deployed_udf_call_remains_an_ordinary_item_query(query):
     sql = "SELECT c.id, udf.reviewBand(c.total) AS reviewBand FROM c"
     query.pages = [[{"id": "order-42", "reviewBand": "standard"}], None]
     assert query.collect(query.proxy.query_items(sql, partition_key="customer-17")) == [
@@ -496,7 +496,7 @@ def query(request, monkeypatch):
 
 
 @pytest.mark.parametrize("status", [429, 503])
-def test_initial_setup_service_error_can_retry_same_page_iterator_rust(query, status):
+def test_initial_setup_service_error_can_retry_same_page_iterator(query, status):
     hooks = []
     pages = query.proxy.query_items(
         "SELECT * FROM c", response_hook=lambda headers, body: hooks.append(body)
@@ -515,7 +515,7 @@ def test_initial_setup_service_error_can_retry_same_page_iterator_rust(query, st
     assert len(hooks) == 1
 
 
-def test_first_execution_service_error_still_invalidates_rust(query):
+def test_first_execution_service_error_still_invalidates(query):
     query.status = 503
     pages = query.proxy.query_items("SELECT * FROM c").by_page()
     with pytest.raises(CosmosHttpResponseError):
@@ -526,7 +526,7 @@ def test_first_execution_service_error_still_invalidates_rust(query):
     assert len(query.calls) == 1
 
 
-def test_setup_failure_preserves_input_query_bookmark_rust(query):
+def test_setup_failure_preserves_input_query_bookmark(query):
     pager = query.proxy.query_items("SELECT * FROM c")
     original = pager.by_page()
     query.next_page(original)
@@ -545,7 +545,7 @@ def test_setup_failure_preserves_input_query_bookmark_rust(query):
     assert pages.continuation_token != bookmark
 
 
-def test_cursor_is_lazy_per_iterator_and_released_at_completion_rust(query):
+def test_cursor_is_lazy_per_iterator_and_released_at_completion(query):
     """Each page iterator allocates its own cursor on first use and frees it at the end.
 
     Two page iterators are taken from one pager. Before anything is iterated
@@ -584,7 +584,7 @@ def test_cursor_is_lazy_per_iterator_and_released_at_completion_rust(query):
 
 
 @pytest.mark.parametrize("interval", [None, ("00", "FF")])
-def test_typed_scope_is_prepared_without_creating_a_cursor_rust(query, interval):
+def test_typed_scope_is_prepared_without_creating_a_cursor(query, interval):
     """Scope preparation stays lazy and does not add a token envelope."""
     kwargs = (
         {}
@@ -597,7 +597,7 @@ def test_typed_scope_is_prepared_without_creating_a_cursor_rust(query, interval)
     query.compiled_module._ItemFeedCursor.assert_not_called()
 
 
-def test_complete_iteration_returns_scalars_through_one_cursor_rust(query):
+def test_complete_iteration_returns_scalars_through_one_cursor(query):
     """A full enumeration returns scalars untouched and uses only the query cursor.
 
     Nothing is fetched until iteration starts. Draining the pager then returns
@@ -626,7 +626,7 @@ def test_complete_iteration_returns_scalars_through_one_cursor_rust(query):
 
 
 @pytest.mark.parametrize("token_prefix", ["c1.", "service-"])
-def test_continuations_pass_through_and_resume_independently_rust(query, token_prefix):
+def test_continuations_pass_through_and_resume_independently(query, token_prefix):
     """Service and driver tokens resume independently without Python wrapping."""
     query.token_prefix = token_prefix
     pages = query.proxy.query_items("SELECT * FROM c").by_page()
@@ -644,7 +644,7 @@ def test_continuations_pass_through_and_resume_independently_rust(query, token_p
     assert wire_headers(query.calls[1][0])["x-ms-continuation"] == bookmark
 
 
-def test_nonresumable_queries_enumerate_but_bookmark_access_raises_rust(query):
+def test_nonresumable_queries_enumerate_but_bookmark_access_raises(query):
     """A query that cannot be resumed still enumerates fully; only the token is refused.
 
     Queries like ``DISTINCT`` hold state the service cannot hand back in a
@@ -680,7 +680,7 @@ def test_nonresumable_queries_enumerate_but_bookmark_access_raises_rust(query):
         (["tenant", NonePartitionKeyValue], '["tenant",{}]'),
     ],
 )
-def test_partition_scope_normalization_rust(query, key, expected):
+def test_partition_scope_normalization(query, key, expected):
     """Partition keys retain their typed meaning separately from the query body.
 
     Covers no key at all, a plain string, ``False`` and ``0`` (which must not
@@ -724,7 +724,7 @@ def test_partition_scope_normalization_rust(query, key, expected):
 @pytest.mark.parametrize(
     "token_prefix", ["service-", "service-" + "x" * 2048], ids=["short", "oversized"]
 )
-def test_continuation_size_limit_is_forwarded_without_changing_the_token_rust(
+def test_continuation_size_limit_is_forwarded_without_changing_the_token(
     query, limit, scope, token_prefix
 ):
     query.token_prefix = token_prefix
@@ -759,7 +759,7 @@ def test_continuation_size_limit_is_forwarded_without_changing_the_token_rust(
     ],
     ids=["omitted", "empty", "nested-values"],
 )
-def test_query_body_is_serialized_once_and_reused_without_freezing_page_settings_rust(
+def test_query_body_is_serialized_once_and_reused_without_freezing_page_settings(
     query, monkeypatch, parameters
 ):
     """Cache only the immutable SQL body; continuation and timeout remain per-page."""
@@ -806,7 +806,7 @@ def test_query_body_is_serialized_once_and_reused_without_freezing_page_settings
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_binding_query_preserves_service_body_scope_and_requires_typed_handle_rust(async_mode):
+def test_binding_query_preserves_service_body_scope_and_requires_typed_handle(async_mode):
     """Exercise the installed binding without acquiring a driver or sending a request."""
     from dataclasses import replace
 
@@ -834,7 +834,7 @@ def test_binding_query_preserves_service_body_scope_and_requires_typed_handle_ru
         replace(prepared, query_body=bytearray(body))
 
 
-def test_query_body_scope_options_and_client_defaults_are_preserved_rust(query):
+def test_query_body_scope_options_and_client_defaults_are_preserved(query):
     """A fully loaded query is snapshotted at the call and every option lands in the right place.
 
     The parameters list, feed range and headers are all mutated *after* the
@@ -917,7 +917,7 @@ def test_query_body_scope_options_and_client_defaults_are_preserved_rust(query):
         ({"continuation": "cf1.feed"}, ValueError),
     ],
 )
-def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
+def test_invalid_or_unsupported_arguments_fail_without_dispatch(
     query, kwargs, error
 ):
     """Bad or unsupported arguments fail at the call, before anything is sent.
@@ -972,7 +972,7 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
         ["max_itm_count"],
     ),
 ])
-def test_rejected_query_keywords_name_options_without_dispatch_rust(query, kwargs, error, names):
+def test_rejected_query_keywords_name_options_without_dispatch(query, kwargs, error, names):
     """Distinguish a typo from an unavailable feature without exposing option values."""
     with pytest.raises(error) as caught:
         query.proxy.query_items("SELECT * FROM c", **kwargs)
@@ -985,7 +985,7 @@ def test_rejected_query_keywords_name_options_without_dispatch_rust(query, kwarg
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
-def test_standard_initial_headers_are_passed_on_rust(query, header):
+def test_standard_initial_headers_are_passed_on(query, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the query instead of being rejected.
     """
@@ -1002,7 +1002,7 @@ def test_standard_initial_headers_are_passed_on_rust(query, header):
         ({"initial_headers": {"x-ms-max-item-count": "1"}, "max_item_count": 3}, 3),
     ],
 )
-def test_raw_page_size_header_becomes_typed_page_size_rust(query, kwargs, expected):
+def test_raw_page_size_header_becomes_typed_page_size(query, kwargs, expected):
     """A raw ``x-ms-max-item-count`` header sets the page size, as in earlier SDK versions.
 
     The page size travels as the typed setting, so the driver sees one value.
@@ -1018,7 +1018,7 @@ def test_raw_page_size_header_becomes_typed_page_size_rust(query, kwargs, expect
 
 
 @pytest.mark.parametrize("count", ["", "two", "2.5", "0", "-2", "4294967296"])
-def test_invalid_raw_page_size_header_fails_without_dispatch_rust(query, count):
+def test_invalid_raw_page_size_header_fails_without_dispatch(query, count):
     with pytest.raises(ValueError, match="x-ms-max-item-count"):
         query.proxy.query_items("SELECT * FROM c", initial_headers={"x-ms-max-item-count": count})
     assert not query.calls
@@ -1027,7 +1027,7 @@ def test_invalid_raw_page_size_header_fails_without_dispatch_rust(query, count):
 @pytest.mark.parametrize("key", [[], ()])
 @pytest.mark.parametrize("cross", [None, False, True])
 @pytest.mark.parametrize("nested", [False, True])
-def test_empty_partition_key_error_contract_rust(query, key, cross, nested):
+def test_empty_partition_key_error_contract(query, key, cross, nested):
     from azure.cosmos.exceptions import CosmosHttpResponseError
 
     options = (
@@ -1057,7 +1057,7 @@ def test_empty_partition_key_error_contract_rust(query, key, cross, nested):
 
 
 @pytest.mark.parametrize("key", ["customer-501", [], [None]])
-def test_exclusive_scope_error_contract_rust(query, key):
+def test_exclusive_scope_error_contract(query, key):
     with pytest.raises(ValueError) as caught:
         query.proxy.query_items(
             "SELECT * FROM c",
@@ -1071,7 +1071,7 @@ def test_exclusive_scope_error_contract_rust(query, key):
     query.connection.QueryItems.assert_not_called()
 
 
-def test_empty_pages_share_deadline_and_preserve_hook_accounting_rust(query):
+def test_empty_pages_share_deadline_and_preserve_hook_accounting(query):
     """An empty page consumes budget and charge, and the hook cannot corrupt what follows.
 
     The first page is empty, so it is skipped internally -- but it still cost
@@ -1111,7 +1111,7 @@ def test_empty_pages_share_deadline_and_preserve_hook_accounting_rust(query):
 
 @pytest.mark.parametrize("resumable", [False, True])
 @pytest.mark.parametrize("rows", [[[], [], None], [[], [7, None, ["value"]], [], None]])
-def test_each_exposed_query_response_notifies_hook_without_terminal_callback_rust(query, resumable, rows):
+def test_each_exposed_query_response_notifies_hook_without_terminal_callback(query, resumable, rows):
     query.pages = rows
     query.resumable = resumable
     calls = []
@@ -1128,7 +1128,7 @@ def test_each_exposed_query_response_notifies_hook_without_terminal_callback_rus
 
 @pytest.mark.parametrize("failure_call", [2, 3])
 @pytest.mark.parametrize("error_type", [ValueError, StopIteration, StopAsyncIteration])
-def test_empty_response_hook_failure_preserves_delivered_bookmark_rust(query, failure_call, error_type):
+def test_empty_response_hook_failure_preserves_delivered_bookmark(query, failure_call, error_type):
     query.pages = [[{"id": "previous"}], [], [{"id": "next"}], None]
     calls = []
 
@@ -1152,7 +1152,7 @@ def test_empty_response_hook_failure_preserves_delivered_bookmark_rust(query, fa
     query.connection.QueryItems.assert_not_called()
 
 
-def test_errors_do_not_replay_and_keep_last_delivered_bookmark_rust(query):
+def test_errors_do_not_replay_and_keep_last_delivered_bookmark(query):
     """After a failed page the token still points at the last page actually delivered.
 
     One page succeeds, then the next fetch raises. The token is unchanged from
@@ -1176,7 +1176,7 @@ def test_errors_do_not_replay_and_keep_last_delivered_bookmark_rust(query):
     query.connection.QueryItems.assert_not_called()
 
 
-def test_timeout_and_service_error_surface_rust(query):
+def test_timeout_and_service_error_surface(query):
     """Timeouts and service errors reach the caller as themselves.
 
     A page slower than the timeout raises ``CosmosClientTimeoutError``. A page
@@ -1196,7 +1196,7 @@ def test_timeout_and_service_error_surface_rust(query):
     assert error.value.status_code == 429
 
 
-def test_hook_failure_does_not_advance_public_bookmark_rust(query):
+def test_hook_failure_does_not_advance_public_bookmark(query):
     """A hook that raises on the first page leaves the pager with no token at all.
 
     The hook fails before any page has been delivered, so there is nothing to
@@ -1219,7 +1219,7 @@ def test_hook_failure_does_not_advance_public_bookmark_rust(query):
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_rejects_negative_cache_staleness_rust(query, source):
+def test_query_rejects_negative_cache_staleness(query, source):
     kwargs = (
         {"max_integrated_cache_staleness_in_ms": -1}
         if source == "keyword" else {source: {"maxIntegratedCacheStaleness": -1}}
@@ -1231,7 +1231,7 @@ def test_query_rejects_negative_cache_staleness_rust(query, source):
 
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_query_validates_effective_cache_staleness_rust(query, source):
+def test_query_validates_effective_cache_staleness(query, source):
     query.collect(query.proxy.query_items(
         "SELECT * FROM c",
         max_integrated_cache_staleness_in_ms=1000,
@@ -1267,7 +1267,7 @@ def test_query_validates_effective_cache_staleness_rust(query, source):
         pytest.param({"enable_cross_partition_query": False}, False, id="false"),
     ],
 )
-def test_rust_query_cross_partition_defaults_rust(query, scope, query_options, expected):
+def test_rust_query_cross_partition_defaults(query, scope, query_options, expected):
     query.collect(query.proxy.query_items("SELECT * FROM c", **scope, **query_options))
     assert query.calls
     assert all(prepared.query_scope.allow_cross_partition is expected for prepared, _, _ in query.calls)
@@ -1279,7 +1279,7 @@ def test_rust_query_cross_partition_defaults_rust(query, scope, query_options, e
     (None, None, "a", False),
     ("b", True, "b", True),
 ])
-def test_query_scope_option_precedence_rust(query, mapping, key, cross, expected_key, expected_cross):
+def test_query_scope_option_precedence(query, mapping, key, cross, expected_key, expected_cross):
     pager = query.proxy.query_items(
         "SELECT * FROM c",
         partition_key=key,
@@ -1292,7 +1292,7 @@ def test_query_scope_option_precedence_rust(query, mapping, key, cross, expected
     assert prepared.query_scope.allow_cross_partition is expected_cross
 
 
-def test_reused_query_hook_is_cleared_before_iteration_rust(query):
+def test_reused_query_hook_is_cleared_before_iteration(query):
     class Collector(list):
         def __call__(self, headers, body):
             self.extend(body["Documents"])
@@ -1309,7 +1309,7 @@ def test_reused_query_hook_is_cleared_before_iteration_rust(query):
     assert hook == ["second"]
 
 
-def test_query_requires_client_context_rust(query, monkeypatch):
+def test_query_requires_client_context(query, monkeypatch):
     query.proxy._client_context = None
     read_properties = MagicMock(side_effect=AssertionError("query_items must not read container properties"))
     monkeypatch.setattr(query.proxy, "_get_properties_with_options", read_properties)
@@ -1321,7 +1321,7 @@ def test_query_requires_client_context_rust(query, monkeypatch):
     query.compiled_module._ItemFeedCursor.assert_not_called()
 
 
-def test_query_advice_and_index_headers_are_decoded_before_hooks_rust(query, monkeypatch):
+def test_query_advice_and_index_headers_are_decoded_before_hooks(query, monkeypatch):
     """Index and query advice headers are decoded before anyone sees them.
 
     Both arrive from the service in an encoded form. By the time the response
@@ -1370,7 +1370,7 @@ def test_query_advice_and_index_headers_are_decoded_before_hooks_rust(query, mon
     )
 
 
-def test_query_page_headers_survive_another_operation_rust(query):
+def test_query_page_headers_survive_another_operation(query):
     state = query.proxy._client_context.response_state
 
     pager = query.proxy.query_items("SELECT * FROM c")
@@ -1379,7 +1379,7 @@ def test_query_page_headers_survive_another_operation_rust(query):
     assert pager.get_response_headers()["x-custom"] == "preserved"
 
 
-def test_driver_initialization_consumes_public_page_budget_rust(query, monkeypatch):
+def test_driver_initialization_consumes_public_page_budget(query, monkeypatch):
     """Starting the driver counts against the first page's timeout.
 
     Start-up takes 2 seconds against a 1 second budget, so the call times out
@@ -1407,7 +1407,7 @@ def test_driver_initialization_consumes_public_page_budget_rust(query, monkeypat
     assert not query.calls
 
 
-def test_async_query_cancellation_invalidates_cursor_without_replay_rust(query):
+def test_async_query_cancellation_invalidates_cursor_without_replay(query):
     """Concurrent use is refused, and cancelling a page leaves the pager unusable.
 
     While one page fetch is in flight, asking the same iterator for another
@@ -1453,7 +1453,7 @@ def test_async_query_cancellation_invalidates_cursor_without_replay_rust(query):
 
 @pytest.mark.parametrize("query", [True], ids=["async"], indirect=True)
 @pytest.mark.parametrize("after_empty_page", [False, True])
-def test_cancelled_second_query_page_preserves_resume_boundary_rust(query, after_empty_page):
+def test_cancelled_second_query_page_preserves_resume_boundary(query, after_empty_page):
     """Keep delivered progress even when an empty response advances the pending fetch."""
     query.pages = [[{"id": "alpha-bank-item"}], [], [{"id": "alpha-bank-item-2"}], None]
 
@@ -1506,7 +1506,7 @@ def test_cancelled_second_query_page_preserves_resume_boundary_rust(query, after
     query.connection.QueryItems.assert_not_called()
 
 
-def test_service_error_carries_last_delivered_public_bookmark_rust(query):
+def test_service_error_carries_last_delivered_public_bookmark(query):
     """A service error carries the token for the last page that was delivered.
 
     After one good page the service returns 429. The raised error carries the
@@ -1526,7 +1526,7 @@ def test_service_error_carries_last_delivered_public_bookmark_rust(query):
     assert pages.continuation_token == bookmark
 
 
-def test_enabled_request_hedging_uses_client_threshold_rust(query, monkeypatch):
+def test_enabled_request_hedging_uses_client_threshold(query, monkeypatch):
     """Turning on the availability strategy picks up the client's hedging threshold.
 
     ``availability_strategy=True`` is a request to hedge, not a full
@@ -1548,7 +1548,7 @@ def test_enabled_request_hedging_uses_client_threshold_rust(query, monkeypatch):
     assert settings_options(query.calls[0][0])["availabilityStrategy"] == "enabled:250"
 
 
-def test_invalid_header_name_and_non_document_envelope_fail_explicitly_rust(query):
+def test_invalid_header_name_and_non_document_envelope_fail_explicitly(query):
     """A non-string header name and a malformed response envelope both fail with a clear message.
 
     A header name that is not a string is rejected at the call. Header names

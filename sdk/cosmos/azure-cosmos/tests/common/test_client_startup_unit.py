@@ -54,7 +54,7 @@ def module(request, monkeypatch):
 
 
 @pytest.mark.parametrize("from_string", [False, True], ids=["direct", "connection_string"])
-def test_unknown_constructor_keyword_rust(module, from_string):
+def test_unknown_constructor_keyword(module, from_string):
     with pytest.raises(TypeError, match=r"CosmosClient\(\) got an unexpected keyword argument 'preferred_locatons'"):
         if from_string:
             module.CosmosClient.from_connection_string(
@@ -64,7 +64,7 @@ def test_unknown_constructor_keyword_rust(module, from_string):
             module.CosmosClient("https://localhost:8081", "dGVzdA==", preferred_locatons=None)
 
 
-def test_refused_connection_before_first_operation_rust(module):
+def test_refused_connection_before_first_operation(module):
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
     # Reserve the port without listening so no other process can accept this connection.
     with socket.socket() as sock:
@@ -94,7 +94,7 @@ def close_adapter(adapter):
         asyncio.run(result)
 
 
-def test_async_client_startup_does_not_import_aiohttp_rust():
+def test_async_client_startup_does_not_import_aiohttp():
     """Rust client construction, entry and exit do not load an async Python HTTP transport."""
     script = """
 import asyncio
@@ -117,7 +117,7 @@ asyncio.run(run())
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_sync_and_async_adapter_factories_pass_every_option_through_rust(monkeypatch, async_mode):
+def test_sync_and_async_adapter_factories_pass_every_option_through(monkeypatch, async_mode):
     """The adapter factory is the function the client calls to create its
     adapter. The sync and async factories take the same options, and each
     passes every option unchanged to the shared code that builds the adapter."""
@@ -152,7 +152,7 @@ def test_sync_and_async_adapter_factories_pass_every_option_through_rust(monkeyp
 @pytest.mark.parametrize(
     "failing_step", [None, "settings", "adapter"], ids=["none-fail", "settings-fail", "adapter-fail"]
 )
-def test_adapter_factory_passes_credential_through_untouched_rust(monkeypatch, async_mode, failing_step):
+def test_adapter_factory_passes_credential_through_untouched(monkeypatch, async_mode, failing_step):
     """The adapter factory hands the customer's credential to the adapter as-is.
     It does not ask the credential for a token, close it, or create the token
     helper. This holds when every step succeeds, and when preparing settings or
@@ -205,7 +205,7 @@ def test_adapter_factory_passes_credential_through_untouched_rust(monkeypatch, a
 
 @pytest.mark.parametrize("value", [-1, True, 1.5, "3", 2**32])
 @pytest.mark.parametrize("in_connection_policy", [False, True], ids=["direct", "in-connection-policy"])
-def test_invalid_retry_count_rejected_before_client_is_built_rust(module, value, in_connection_policy):
+def test_invalid_retry_count_rejected_before_client_is_built(module, value, in_connection_policy):
     """A retry count must be a whole number from 0 to 2**32 - 1.
 
     Five bad values are rejected: negative, True, a fraction, text, and a
@@ -234,7 +234,7 @@ def test_invalid_retry_count_rejected_before_client_is_built_rust(module, value,
     ([123], TypeError), ([None], TypeError), ([True], TypeError), ([" "], ValueError),
     ({"West US": 1}, TypeError), (False, TypeError),
 ])
-def test_invalid_region_list_rejected_before_client_is_built_rust(module, option_name, value, error):
+def test_invalid_region_list_rejected_before_client_is_built(module, option_name, value, error):
     """``preferred_locations`` and ``excluded_locations`` must be lists of
     non-blank region names.
 
@@ -249,7 +249,7 @@ def test_invalid_region_list_rejected_before_client_is_built_rust(module, option
 
 
 @pytest.mark.parametrize("value", [-1, True, "30", float("nan"), float("inf"), 2**64 - 1, 2**64])
-def test_invalid_throttle_retry_wait_rejected_rust(value):
+def test_invalid_throttle_retry_wait_rejected(value):
     """``throttle_retry_wait_threshold_seconds`` is the most total time the
     client waits across all retries of a throttled (HTTP 429) request.
 
@@ -264,7 +264,7 @@ def test_invalid_throttle_retry_wait_rejected_rust(value):
 
 
 @pytest.mark.parametrize("failing_step", ["compact-writes-option", "credential", "connection-policy", "inference"])
-def test_client_construction_failure_closes_adapter_without_opening_handle_rust(module, monkeypatch, failing_step):
+def test_client_construction_failure_closes_adapter_without_opening_handle(module, monkeypatch, failing_step):
     """If building the client fails after its adapter is created, the adapter is
     closed. No handle is opened or released, because the adapter never connected.
 
@@ -313,7 +313,7 @@ def test_client_construction_failure_closes_adapter_without_opening_handle_rust(
 
 
 @pytest.mark.parametrize("client_module", [sync_client, async_client], ids=["sync", "async"])
-def test_construction_error_reaches_caller_when_adapter_cleanup_also_fails_rust(client_module, monkeypatch, caplog):
+def test_construction_error_reaches_caller_when_adapter_cleanup_also_fails(client_module, monkeypatch, caplog):
     """If building the client fails and cleaning up the adapter afterwards also
     fails, the caller still gets the original error. The cleanup error is logged
     as a warning."""
@@ -347,7 +347,7 @@ def test_construction_error_reaches_caller_when_adapter_cleanup_also_fails_rust(
     fake_module.release_driver_handle.assert_not_called()
 
 
-def test_closing_adapter_does_not_recheck_settings_rust(monkeypatch):
+def test_closing_adapter_does_not_recheck_settings(monkeypatch):
     """Each new adapter asks the compiled module to check its settings once, when
     the adapter is created. Closing an adapter does not run that check again, so
     closing can't fail because of it."""
@@ -369,7 +369,7 @@ def test_closing_adapter_does_not_recheck_settings_rust(monkeypatch):
     check_settings.assert_not_called()
 
 
-def test_close_while_connecting_releases_handle_when_it_arrives_rust(monkeypatch):
+def test_close_while_connecting_releases_handle_when_it_arrives(monkeypatch):
     """If the client is closed while it is still connecting, the handle is
     released as soon as it arrives and is never used. The waiting caller gets a
     'closed during initialization' error."""
@@ -405,7 +405,7 @@ def test_close_while_connecting_releases_handle_when_it_arrives_rust(monkeypatch
     fake_module.release_driver_handle.assert_called_once_with("test-handle")
 
 
-def test_new_adapter_still_checks_settings_after_failed_connect_rust(monkeypatch):
+def test_new_adapter_still_checks_settings_after_failed_connect(monkeypatch):
     """After a client fails to connect and is closed, each new adapter still asks
     the compiled module to check its settings, and an error from that check
     reaches the caller."""
@@ -451,7 +451,7 @@ class FakeAsyncCredential:
         return AccessToken("test-token", 9999999999)
 
 
-def test_failed_client_does_not_close_token_helper_shared_with_another_client_rust(monkeypatch):
+def test_failed_client_does_not_close_token_helper_shared_with_another_client(monkeypatch):
     """Clients that use the same async credential share one token helper. If a
     second client fails while it is being built, the first client's token helper
     stays open and still works. It closes only when the first client closes, and
@@ -505,7 +505,7 @@ def test_failed_client_does_not_close_token_helper_shared_with_another_client_ru
 
 @pytest.mark.parametrize("cancelled", [False, True])
 @pytest.mark.parametrize("close_fails", [False, True])
-def test_async_startup_failure_closes_adapter_rust(monkeypatch, caplog, cancelled, close_fails):
+def test_async_startup_failure_closes_adapter(monkeypatch, caplog, cancelled, close_fails):
     """Failed or cancelled initialization closes the adapter without masking the original error."""
     startup_error = asyncio.CancelledError() if cancelled else RuntimeError("connect failed")
     close_error = RuntimeError("adapter close failed")
@@ -557,7 +557,7 @@ def async_client_setup(monkeypatch):
     asyncio.run(client.close())
 
 
-def test_async_with_waits_for_connect_and_reads_reuse_the_handle_rust(async_client_setup):
+def test_async_with_waits_for_connect_and_reads_reuse_the_handle(async_client_setup):
     """Entering ``async with`` waits until the client has connected and has a handle.
 
     A second connect started meanwhile waits for the same handle instead of
@@ -606,7 +606,7 @@ def test_async_with_waits_for_connect_and_reads_reuse_the_handle_rust(async_clie
     setup.fake_module.release_driver_handle.assert_called_once_with("startup-handle")
 
 
-def test_async_connect_failure_stops_async_with_and_cleans_up_rust(async_client_setup):
+def test_async_connect_failure_stops_async_with_and_cleans_up(async_client_setup):
     """If connecting fails, the caller gets the error, the code inside
     ``async with`` never runs, and the client cleans up.
 
@@ -628,7 +628,7 @@ def test_async_connect_failure_stops_async_with_and_cleans_up_rust(async_client_
     setup.fake_module.release_driver_handle.assert_not_called()
 
 
-def test_cancelled_async_with_releases_handle_that_arrives_later_rust(async_client_setup):
+def test_cancelled_async_with_releases_handle_that_arrives_later(async_client_setup):
     """If ``async with`` is cancelled while the client is connecting, the client
     closes straight away.
 
@@ -687,7 +687,7 @@ def test_cancelled_async_with_releases_handle_that_arrives_later_rust(async_clie
     setup.fake_module.read_item_async.assert_not_called()
 
 
-def test_client_priority_defaults_are_captured_rust(module):
+def test_client_priority_defaults_are_captured(module):
     """Priority and throughput bucket set on the client become the defaults for
     its item requests.
 
@@ -703,7 +703,7 @@ def test_client_priority_defaults_are_captured_rust(module):
     close_adapter(client._adapter)
 
 
-def test_priority_in_any_capitalization_is_sent_as_high_or_low_rust(module, monkeypatch):
+def test_priority_in_any_capitalization_is_sent_as_high_or_low(module, monkeypatch):
     """Priority is accepted in any capitalization and sent as "High" or "Low".
 
     A client default of "LOW" is sent as "Low", and a per-call "hIgH" as "High",
@@ -744,7 +744,7 @@ def test_priority_in_any_capitalization_is_sent_as_high_or_low_rust(module, monk
     (5, TypeError, "priority must be a string or None."),
 ])
 @pytest.mark.parametrize("from_connection_string", [False, True])
-def test_client_rejects_bad_priority_at_construction_rust(
+def test_client_rejects_bad_priority_at_construction(
     module, monkeypatch, priority, error, message, from_connection_string
 ):
     """A bad client priority fails when the client is created, with the same
@@ -762,7 +762,7 @@ def test_client_rejects_bad_priority_at_construction_rust(
             module.CosmosClient("https://account.invalid", "ZmFrZQ==", priority=priority)
 
 
-def test_client_empty_priority_means_not_set_rust(module):
+def test_client_empty_priority_means_not_set(module):
     """An empty client priority is accepted and adds no priority to requests, as in v4."""
     client = module.CosmosClient("https://account.invalid", "ZmFrZQ==", priority="")
     options = {}
@@ -772,7 +772,7 @@ def test_client_empty_priority_means_not_set_rust(module):
 
 
 @pytest.mark.parametrize("module", [sync_client, async_client], ids=["sync", "async"])
-def test_client_database_and_container_share_one_adapter_rust(module):
+def test_client_database_and_container_share_one_adapter(module):
     """Database and container clients share their parent's adapter and response state."""
     client = module.CosmosClient(
         "https://account.invalid", "ZmFrZQ=="
@@ -791,7 +791,7 @@ def test_client_database_and_container_share_one_adapter_rust(module):
         close_adapter(client._adapter)
 
 
-def test_checking_client_settings_does_not_build_default_runtime_rust():
+def test_checking_client_settings_does_not_build_default_runtime():
     """A runtime (``CosmosRuntime``) holds the connection settings that clients share.
 
     If the customer does not pass one, the SDK builds a default runtime when a

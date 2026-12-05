@@ -28,7 +28,7 @@ def container():
             client.delete_database(database.id)
 
 
-def test_read_existing_id_with_wrong_partition_key_raises_not_found_rust(container):
+def test_read_existing_id_with_wrong_partition_key_raises_not_found(container):
     """Reading an existing id with the wrong partition key raises CosmosResourceNotFoundError with status 404."""
     client, orders = container
     item_id = uuid.uuid4().hex

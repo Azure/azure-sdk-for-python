@@ -61,7 +61,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         )
         return item
 
-    async def test_replace_item_none_options_async_rust(self):
+    async def test_replace_item_none_options_async(self):
         """Verify the async replace_item accepts None for supported optional kwargs and returns the replaced item.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and

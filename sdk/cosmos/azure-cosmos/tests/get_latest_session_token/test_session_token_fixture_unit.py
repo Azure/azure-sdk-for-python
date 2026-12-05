@@ -15,7 +15,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("mode", ["collection", "units"])
-def test_retained_suite_collects_and_runs_units_without_original_sources_rust(mode, request):
+def test_retained_suite_collects_and_runs_units_without_original_sources(mode, request):
     """Block original imports AND dynamic reads, without touching shared files."""
     script = r'''
 import os
@@ -48,7 +48,7 @@ class Counts:
             assert len(session.items) == 25, len(session.items)
             skipped = [item.originalname for item in session.items if item.get_closest_marker("skip")]
             assert sorted(skipped) == [
-                "test_change_feed_resumes_after_split_async_rust", "test_change_feed_resumes_after_split_rust",
+                "test_change_feed_resumes_after_split", "test_change_feed_resumes_after_split_async",
             ], skipped
             print("OWNERSHIP: 25 cases; legacy reads/imports blocked")
 

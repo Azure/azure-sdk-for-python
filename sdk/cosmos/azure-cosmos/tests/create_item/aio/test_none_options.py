@@ -40,7 +40,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         self.database = self.client.get_database_client(self._db_id)
         self.container = self.database.get_container_client(self._container_id)
 
-    async def test_container_create_item_none_options_async_rust(self):
+    async def test_container_create_item_none_options_async(self):
         # Trigger settings are left out: create_item refuses them, even when
         # they are None.
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 1}

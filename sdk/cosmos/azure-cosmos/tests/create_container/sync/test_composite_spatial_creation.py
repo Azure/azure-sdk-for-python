@@ -11,7 +11,7 @@ from create_container._setup import SyncCreationCase
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperations(SyncCreationCase):
 
-    def test_create_indexing_policy_with_composite_and_spatial_indexes_rust(self):
+    def test_create_indexing_policy_with_composite_and_spatial_indexes(self):
         db = self.databaseForTest
         indexing_policy = {
             "spatialIndexes": [

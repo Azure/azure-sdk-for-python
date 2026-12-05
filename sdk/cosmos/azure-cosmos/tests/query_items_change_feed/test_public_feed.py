@@ -60,7 +60,7 @@ async def poll(container, **kwargs):
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_feed_range_sample_resumes_after_empty_page_rust(containers, asynchronous, monkeypatch, capsys):
+async def test_feed_range_sample_resumes_after_empty_page(containers, asynchronous, monkeypatch, capsys):
     # The shipped feed-range sample resumes with the page bookmark, not the service ETag.
     sample = load_change_feed_sample(asynchronous, monkeypatch, "feed_range_management")
     _, create = containers
@@ -76,7 +76,7 @@ async def test_feed_range_sample_resumes_after_empty_page_rust(containers, async
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_query_items_change_feed_none_options_rust(containers, asynchronous):
+async def test_query_items_change_feed_none_options(containers, asynchronous):
     _, create = containers
     container = create()
     for key in (None, "other"):
@@ -90,7 +90,7 @@ async def test_query_items_change_feed_none_options_rust(containers, asynchronou
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_partition_key_version_1_properties_rust(containers, asynchronous):
+async def test_partition_key_version_1_properties(containers, asynchronous):
     _, create = containers
     container = create(PartitionKey(path="/pk", version=1))
     properties = await result(container.read())
@@ -109,7 +109,7 @@ async def test_partition_key_version_1_properties_rust(containers, asynchronous)
 @pytest.mark.cosmosLong
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_container_recreate_change_feed_rust(containers, asynchronous):
+async def test_container_recreate_change_feed(containers, asynchronous):
     db, create = containers
     reader = create()
     await result(reader.create_item({"id": "old", "pk": "a"}))
@@ -127,7 +127,7 @@ async def test_container_recreate_change_feed_rust(containers, asynchronous):
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
-async def test_query_change_feed_all_versions_and_deletes_rust(containers, asynchronous):
+async def test_query_change_feed_all_versions_and_deletes(containers, asynchronous):
     _, create = containers
     container = create(**({"change_feed_policy": {"retentionDuration": 10}} if TestSettings.is_emulator else {}))
     mode = "AllVersionsAndDeletes"
@@ -165,7 +165,7 @@ async def test_query_change_feed_all_versions_and_deletes_rust(containers, async
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
-async def test_query_change_feed_all_versions_and_deletes_errors_rust(containers, asynchronous):
+async def test_query_change_feed_all_versions_and_deletes_errors(containers, asynchronous):
     _, create = containers
     container = create()
     for options in ({"mode": "invalid"}, {"start_time": 1.2}, {"start_time": "invalid"},
@@ -208,7 +208,7 @@ async def test_query_change_feed_all_versions_and_deletes_errors_rust(containers
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
 @pytest.mark.skip(reason="driver-gap: a whole-container poll cannot cover multiple physical partitions.")
-async def test_query_change_feed_with_multi_partition_rust(containers, asynchronous):
+async def test_query_change_feed_with_multi_partition(containers, asynchronous):
     _, create = containers
     container = create(offer_throughput=11000)
     for i in range(4):
@@ -222,7 +222,7 @@ async def test_query_change_feed_with_multi_partition_rust(containers, asynchron
 @pytest.mark.cosmosAADQuery
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_query_change_feed_with_pk_rust(containers, asynchronous):
+async def test_query_change_feed_with_pk(containers, asynchronous):
     _, create = containers
     container = create(offer_throughput=TestSettings.THROUGHPUT_FOR_2_PARTITIONS)
     rows, start = await poll(container, partition_key="pk", start_time="Beginning")
@@ -245,7 +245,7 @@ async def test_query_change_feed_with_pk_rust(containers, asynchronous):
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_pkrange_in_change_feed_rust(containers, asynchronous):
+async def test_pkrange_in_change_feed(containers, asynchronous):
     _, create = containers
     container = create()
     for key in ("first", "other"):
@@ -260,7 +260,7 @@ async def test_pkrange_in_change_feed_rust(containers, asynchronous):
 @pytest.mark.cosmosAADQuery
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_change_feed_read_timeout_replacement_rust(containers, asynchronous):
+async def test_change_feed_read_timeout_replacement(containers, asynchronous):
     _, create = containers
     container = create()
     with pytest.raises(TypeError, match="read_timeout"):
@@ -276,7 +276,7 @@ async def test_change_feed_read_timeout_replacement_rust(containers, asynchronou
 @pytest.mark.asyncio
 @pytest.mark.parametrize("test_data", read_item_test_data())
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_query_items_change_feed_excluded_locations_rust(regional_container, test_data, asynchronous):
+async def test_query_items_change_feed_excluded_locations(regional_container, test_data, asynchronous):
     preferred, client_excluded, per_call, expected = test_data
     client = (create_data_client_async if asynchronous else create_data_client)(
         preferred_locations=preferred, excluded_locations=client_excluded

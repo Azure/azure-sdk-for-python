@@ -115,7 +115,7 @@ def _close_test_adapters(monkeypatch):
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_unclosed_adapters_release_before_binding_mock_is_restored_rust(monkeypatch, async_mode):
+def test_unclosed_adapters_release_before_binding_mock_is_restored(monkeypatch, async_mode):
     """Retained adapters must not release stale handles into a later test's mock."""
     module = importlib.import_module(
         "azure.cosmos.aio._backend.binding_adapter" if async_mode else "azure.cosmos._backend.binding_adapter"
@@ -141,7 +141,7 @@ def test_unclosed_adapters_release_before_binding_mock_is_restored_rust(monkeypa
 
 
 @pytest.mark.parametrize("factory", [make_adapter, make_async_adapter])
-def test_client_headers_are_copied_and_call_headers_win_rust(factory):
+def test_client_headers_are_copied_and_call_headers_win(factory):
     """Headers given to the client are copied when the client is created, so changing
     the original dict later has no effect. A header given on a call replaces the client
     header with the same name (names are not case-sensitive), for that call only. The
@@ -177,13 +177,13 @@ def test_client_headers_are_copied_and_call_headers_win_rust(factory):
 
 
 @pytest.mark.parametrize("headers", [[], "", {"x-app": 1}, {1: "value"}])
-def test_client_headers_reject_invalid_mappings_rust(headers):
+def test_client_headers_reject_invalid_mappings(headers):
     """Client headers must be a dict of string names to string values. Anything else raises TypeError."""
     with pytest.raises(TypeError):
         build_client_config(headers=headers)
 
 
-def test_client_header_values_are_hidden_when_printed_rust():
+def test_client_header_values_are_hidden_when_printed():
     """Header values are not shown when the client settings are printed, because they
     may hold private data. An empty header dict adds no settings.
     """
@@ -194,7 +194,7 @@ def test_client_header_values_are_hidden_when_printed_rust():
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("paged", [False, True], ids=["point", "page"])
-def test_client_headers_reach_single_and_paged_requests_rust(monkeypatch, asynchronous, paged):
+def test_client_headers_reach_single_and_paged_requests(monkeypatch, asynchronous, paged):
     """For sync and async clients, and for single and paged requests, the request sent
     has the client headers merged with the call headers. A later call without headers
     sends only the client headers.
@@ -263,7 +263,7 @@ def test_client_headers_reach_single_and_paged_requests_rust(monkeypatch, asynch
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("scope", ["client_default", "per_call", "override"])
-def test_read_item_sends_client_and_call_headers_rust(monkeypatch, asynchronous, scope):
+def test_read_item_sends_client_and_call_headers(monkeypatch, asynchronous, scope):
     """Calls the public read_item with no network. Checks which x-application value is
     sent: the client's when only the client sets it, and the call's when the call sets
     it, whether or not the client also does.
@@ -327,7 +327,7 @@ def test_read_item_sends_client_and_call_headers_rust(monkeypatch, asynchronous,
         }
     ),
 )
-def test_compiled_functions_take_driver_handle_first_rust(method):
+def test_compiled_functions_take_driver_handle_first(method):
     """Every compiled-module function the SDK calls takes the handle as its first
     argument, named driver_handle.
 
@@ -346,7 +346,7 @@ def test_compiled_functions_take_driver_handle_first_rust(method):
     assert "_handle" not in signature.parameters
 
 
-def test_release_driver_handle_rejects_a_plain_string_rust():
+def test_release_driver_handle_rejects_a_plain_string():
     """release_driver_handle accepts only a real handle. A string raises TypeError, and
     the old keyword name handle is not accepted.
     """
@@ -357,7 +357,7 @@ def test_release_driver_handle_rejects_a_plain_string_rust():
         compiled_module.release_driver_handle(handle="unregistered-test-driver")
 
 
-def test_query_plan_library_folder_is_set_when_present_rust(tmp_path, monkeypatch):
+def test_query_plan_library_folder_is_set_when_present(tmp_path, monkeypatch):
     """When the .libs folder exists next to the compiled module,
     AZURE_COSMOS_QUERYPLANINTEROP_DIR is set to it. This checks only the variable, not
     loading the library.
@@ -376,7 +376,7 @@ def test_query_plan_library_folder_is_set_when_present_rust(tmp_path, monkeypatc
     )
 
 
-def test_query_plan_library_folder_is_not_set_when_missing_rust(tmp_path, monkeypatch):
+def test_query_plan_library_folder_is_not_set_when_missing(tmp_path, monkeypatch):
     """When the .libs folder does not exist, AZURE_COSMOS_QUERYPLANINTEROP_DIR is not set."""
     compiled_module = MagicMock()
     compiled_module.__file__ = str(tmp_path / "azure" / "cosmos" / "_rust.pyd")
@@ -387,7 +387,7 @@ def test_query_plan_library_folder_is_not_set_when_missing_rust(tmp_path, monkey
     assert "AZURE_COSMOS_QUERYPLANINTEROP_DIR" not in os.environ
 
 
-def test_query_plan_library_folder_keeps_customer_value_rust(
+def test_query_plan_library_folder_keeps_customer_value(
     tmp_path, monkeypatch
 ):
     """If the customer already set AZURE_COSMOS_QUERYPLANINTEROP_DIR, the SDK keeps that value."""
@@ -411,7 +411,7 @@ def test_query_plan_library_folder_keeps_customer_value_rust(
     "resolver",
     [driver_transport_error_type, driver_unsupported_query_error_type],
 )
-def test_error_types_match_nothing_without_compiled_module_rust(resolver):
+def test_error_types_match_nothing_without_compiled_module(resolver):
     """Without the compiled module, looking up its error classes returns an empty tuple,
     so an except clause that uses it catches nothing.
     """
@@ -425,7 +425,7 @@ def test_error_types_match_nothing_without_compiled_module_rust(resolver):
         (driver_unsupported_query_error_type, "_UnsupportedQueryFeatureError"),
     ],
 )
-def test_error_types_require_current_compiled_module_rust(resolver, error_name):
+def test_error_types_require_current_compiled_module(resolver, error_name):
     """If the compiled module is from an older build and is missing an error class, the
     lookup raises RuntimeError asking for a rebuild. Without this, errors from the
     compiled module would not be turned into the SDK's Python errors.
@@ -441,7 +441,7 @@ def test_error_types_require_current_compiled_module_rust(resolver, error_name):
         "azure.cosmos.aio._backend.binding_adapter",
     ],
 )
-def test_import_does_not_set_query_plan_library_folder_rust(module_name, tmp_path):
+def test_import_does_not_set_query_plan_library_folder(module_name, tmp_path):
     """Importing the SDK does not set AZURE_COSMOS_QUERYPLANINTEROP_DIR. It is set only
     when a client starts. Runs in a new Python process with a fake compiled module.
     """
@@ -488,7 +488,7 @@ def test_import_does_not_set_query_plan_library_folder_rust(module_name, tmp_pat
 
 
 @pytest.mark.parametrize("adapter_type", [BindingAdapter, AsyncBindingAdapter])
-def test_client_start_sets_query_plan_library_folder_first_rust(
+def test_client_start_sets_query_plan_library_folder_first(
     adapter_type, tmp_path, monkeypatch
 ):
     """AZURE_COSMOS_QUERYPLANINTEROP_DIR is not set when the client is created. It is set
@@ -517,7 +517,7 @@ def test_client_start_sets_query_plan_library_folder_first_rust(
 @pytest.mark.parametrize("adapter_type", [BindingAdapter, AsyncBindingAdapter])
 @pytest.mark.parametrize("explicit_runtime", [False, True])
 @pytest.mark.parametrize("status", [401, 403, 404, 429])
-def test_client_start_service_error_keeps_details_rust(adapter_type, explicit_runtime, status):
+def test_client_start_service_error_keeps_details(adapter_type, explicit_runtime, status):
     """If the service returns an error (401, 403, 404 or 429) while the client starts,
     the caller gets CosmosHttpResponseError, or CosmosResourceNotFoundError for 404. The
     error keeps the status, sub-status, headers, diagnostics and message, with the
@@ -563,7 +563,7 @@ def test_client_start_service_error_keeps_details_rust(adapter_type, explicit_ru
 
 @pytest.mark.parametrize("adapter_type", [BindingAdapter, AsyncBindingAdapter])
 @pytest.mark.parametrize("transport_failure", [False, True])
-def test_client_start_error_without_response_rust(adapter_type, transport_failure):
+def test_client_start_error_without_response(adapter_type, transport_failure):
     """If the client gets no response from the service while starting, the caller gets
     ServiceResponseError with the original error as its cause. Any other error reaches
     the caller unchanged. No handle is kept.
@@ -596,7 +596,7 @@ def test_client_start_error_without_response_rust(adapter_type, transport_failur
         adapter.abort_construction()
 
 
-def test_query_plan_library_folder_keeps_value_set_meanwhile_rust(tmp_path, monkeypatch):
+def test_query_plan_library_folder_keeps_value_set_meanwhile(tmp_path, monkeypatch):
     """If other code sets AZURE_COSMOS_QUERYPLANINTEROP_DIR while the SDK is looking for
     the folder, the SDK keeps that value.
     """
@@ -705,7 +705,7 @@ _IMPORT_LINE_CACHE = _collect_import_lines()
         (AsyncContainerProxy, "is_feed_range_subset"),
     ],
 )
-def test_public_throughput_and_feed_range_methods_do_not_select_backends_rust(
+def test_public_throughput_and_feed_range_methods_do_not_select_backends(
     proxy_type, method_name
 ):
     """Public methods delegate to family helpers instead of selecting an engine."""
@@ -723,7 +723,7 @@ def test_public_throughput_and_feed_range_methods_do_not_select_backends_rust(
 
 
 @pytest.mark.parametrize("guarded_name,allowed_files", list(_ALLOWED.items()))
-def test_only_allowed_files_import_guarded_names_rust(guarded_name, allowed_files):
+def test_only_allowed_files_import_guarded_names(guarded_name, allowed_files):
     """Only the files listed in _ALLOWED may import the compiled module or the
     adapter classes. This keeps every call into the compiled module in one place.
     """
@@ -794,7 +794,7 @@ def test_public_client_ignores_backend_environment(monkeypatch, module, connecti
 
 
 @pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
-def test_partition_delete_sends_full_key_and_reports_acceptance_rust(module, monkeypatch):
+def test_partition_delete_sends_full_key_and_reports_acceptance(module, monkeypatch):
     client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
     try:
         container = client.get_database_client("sales").get_container_client("orders")
@@ -832,7 +832,7 @@ def test_partition_delete_sends_full_key_and_reports_acceptance_rust(module, mon
     ({"request_options": {"timeout": 8, "excludedLocations": ["East US"]},
       "timeout": 4, "excluded_locations": []}, 4, ()),
 ])
-def test_cold_partition_delete_shares_deadline_and_regions_rust(module, kwargs, timeout, regions, monkeypatch):
+def test_cold_partition_delete_shares_deadline_and_regions(module, kwargs, timeout, regions, monkeypatch):
     client = module.CosmosClient("https://default.invalid", "ZmFrZQ==", timeout=30)
     try:
         container = client.get_database_client("sales").get_container_client("orders")
@@ -861,7 +861,7 @@ def test_cold_partition_delete_shares_deadline_and_regions_rust(module, kwargs, 
 
 
 @pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
-def test_cold_partition_delete_stops_after_metadata_exhausts_timeout_rust(module, monkeypatch):
+def test_cold_partition_delete_stops_after_metadata_exhausts_timeout(module, monkeypatch):
     from azure.cosmos import _operation_deadline
     from azure.cosmos.exceptions import CosmosClientTimeoutError
 
@@ -891,7 +891,7 @@ def test_cold_partition_delete_stops_after_metadata_exhausts_timeout_rust(module
 
 
 @pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
-def test_partition_delete_rejects_match_conditions_before_sending_rust(module, monkeypatch):
+def test_partition_delete_rejects_match_conditions_before_sending(module, monkeypatch):
     from azure.core import MatchConditions
 
     client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
@@ -937,7 +937,7 @@ def test_partition_delete_rejects_match_conditions_before_sending_rust(module, m
     ({"initial_headers": {"X-MS-DocumentDB-Pre-Trigger-Include": "audit"}}, "(?i)pre-trigger"),
     ({"transport": object()}, "transport"),
 ])
-def test_partition_delete_rejects_options_before_metadata_rust(module, kwargs, option, monkeypatch):
+def test_partition_delete_rejects_options_before_metadata(module, kwargs, option, monkeypatch):
     from azure.cosmos.partition_key import NonePartitionKeyValue
 
     client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
@@ -959,7 +959,7 @@ def test_partition_delete_rejects_options_before_metadata_rust(module, kwargs, o
 
 @pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
 @pytest.mark.parametrize("missing_module", [False, True])
-def test_partition_delete_requires_native_export_rust(module, missing_module, monkeypatch):
+def test_partition_delete_requires_native_export(module, missing_module, monkeypatch):
     client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
     try:
         container = client.get_database_client("sales").get_container_client("orders")
@@ -977,7 +977,7 @@ def test_partition_delete_requires_native_export_rust(module, missing_module, mo
             asyncio.run(closed)
 
 
-def test_client_without_credential_raises_rust():
+def test_client_without_credential_raises():
     """Creating a client with no credential raises TypeError."""
     with pytest.raises(TypeError, match="master-key credential"):
         make_adapter(url="https://x.documents.azure.com", credential=None)
@@ -992,14 +992,14 @@ def test_client_without_credential_raises_rust():
 # error. These tests use a fake compiled module, so they need no real account.
 # The async adapter works the same way.
 
-def test_execute_without_request_raises_rust():
+def test_execute_without_request_raises():
     """Calling execute with no request raises TypeError."""
     adapter = BindingAdapter(endpoint="https://x.documents.azure.com", master_key="k")
     with pytest.raises(TypeError, match="PreparedRequest"):
         adapter.execute(prepared=None)
 
 
-def test_execute_calls_compiled_module_and_wraps_reply_rust(monkeypatch):
+def test_execute_calls_compiled_module_and_wraps_reply(monkeypatch):
     """execute opens a handle, calls the matching function in the compiled
     module, and returns its status and body."""
     fake_module = MagicMock()
@@ -1025,7 +1025,7 @@ def test_execute_calls_compiled_module_and_wraps_reply_rust(monkeypatch):
     assert response.body == b'{"id":"x"}'
 
 
-def test_container_metadata_comes_from_compiled_module_rust(monkeypatch):
+def test_container_metadata_comes_from_compiled_module(monkeypatch):
     """The adapter reads container details (resource id, partition key paths
     and kind) from the compiled module."""
     fake_module = MagicMock()
@@ -1046,7 +1046,7 @@ def test_container_metadata_comes_from_compiled_module_rust(monkeypatch):
     assert response.partition_key_kind == "Hash"
 
 
-def test_container_metadata_raises_when_function_missing_rust(monkeypatch):
+def test_container_metadata_raises_when_function_missing(monkeypatch):
     """If the compiled module has no get_container_metadata function, the
     adapter reports an incompatible installation."""
     class OlderCompiledModule:
@@ -1066,7 +1066,7 @@ def test_container_metadata_raises_when_function_missing_rust(monkeypatch):
     assert type(caught.value) is RuntimeError
 
 
-def test_query_items_sends_query_to_compiled_module_rust(monkeypatch):
+def test_query_items_sends_query_to_compiled_module(monkeypatch):
     """Fetch an item query page with its cursor and return the continuation."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -1098,7 +1098,7 @@ def test_query_items_sends_query_to_compiled_module_rust(monkeypatch):
     assert pages[0].body == b'{"Documents":[{"id":"x"}]}'
 
 
-def test_paged_operations_are_not_single_response_operations_rust():
+def test_paged_operations_are_not_single_response_operations():
     """Operations that return pages are only sent through execute_pages, never
     through execute.
 
@@ -1128,7 +1128,7 @@ def test_paged_operations_are_not_single_response_operations_rust():
     }
 
 
-def test_unsupported_query_raises_unsupported_query_error_rust(monkeypatch):
+def test_unsupported_query_raises_unsupported_query_error(monkeypatch):
     """When the compiled module says a query feature is not supported, the
     adapter raises UnsupportedQueryError."""
     class _UnsupportedQueryFeatureError(RuntimeError):
@@ -1160,7 +1160,7 @@ def test_unsupported_query_raises_unsupported_query_error_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("op", [OP_QUERY_ITEMS, OP_READ_ITEMS, OP_READ_ALL_ITEMS])
-def test_item_feed_without_cursor_is_rejected_rust(monkeypatch, op):
+def test_item_feed_without_cursor_is_rejected(monkeypatch, op):
     """Item feeds must use a cursor.
 
     Without one, the adapter raises PagePreflightError and calls nothing in the
@@ -1184,7 +1184,7 @@ def test_item_feed_without_cursor_is_rejected_rust(monkeypatch, op):
     fake_module.acquire_driver_handle.assert_not_called()
 
 
-def test_get_throughput_calls_compiled_module_rust(monkeypatch):
+def test_get_throughput_calls_compiled_module(monkeypatch):
     """A get_throughput request reaches get_throughput in the compiled module,
     and the reply comes back unchanged."""
     fake_module = MagicMock()
@@ -1212,7 +1212,7 @@ def test_get_throughput_calls_compiled_module_rust(monkeypatch):
     assert b'"Offers"' in response.body
 
 
-def test_read_feed_ranges_calls_compiled_module_rust(monkeypatch):
+def test_read_feed_ranges_calls_compiled_module(monkeypatch):
     """A read_feed_ranges request reaches read_feed_ranges in the compiled
     module, and the reply comes back unchanged."""
     fake_module = MagicMock()
@@ -1240,7 +1240,7 @@ def test_read_feed_ranges_calls_compiled_module_rust(monkeypatch):
     assert b"PartitionKeyRanges" in response.body
 
 
-def test_feed_range_from_partition_key_calls_compiled_module_rust(monkeypatch):
+def test_feed_range_from_partition_key_calls_compiled_module(monkeypatch):
     """A feed_range_from_partition_key request reaches the function of the same
     name in the compiled module, and the reply comes back unchanged."""
     fake_module = MagicMock()
@@ -1269,7 +1269,7 @@ def test_feed_range_from_partition_key_calls_compiled_module_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("body", [b'{"id":"x"}', b""])
-def test_reply_with_diagnostics_is_accepted_rust(monkeypatch, body):
+def test_reply_with_diagnostics_is_accepted(monkeypatch, body):
     """The compiled module may add a diagnostics string to its reply. The
     adapter keeps it on the response, with or without a body."""
     fake_module = MagicMock()
@@ -1300,7 +1300,7 @@ def test_reply_with_diagnostics_is_accepted_rust(monkeypatch, body):
     assert response.diagnostics == "activity=abc duration=8ms requests=1 charge=1RU status=201"
 
 
-def test_service_error_reply_is_returned_as_response_rust(monkeypatch):
+def test_service_error_reply_is_returned_as_response(monkeypatch):
     """A failed request (like a 409) comes back as a normal response with its
     status, sub-status, headers, and body -- not as an error."""
     fake_module = MagicMock()
@@ -1335,7 +1335,7 @@ def test_service_error_reply_is_returned_as_response_rust(monkeypatch):
     assert response.body == b'{"code":"Conflict","message":"already exists"}'
 
 
-def test_request_log_names_operation_and_hides_handle_rust(monkeypatch, caplog):
+def test_request_log_names_operation_and_hides_handle(monkeypatch, caplog):
     """Each request writes a debug log line with the operation name. The handle
     never appears in the log, because it is built from the account key.
     """
@@ -1363,7 +1363,7 @@ def test_request_log_names_operation_and_hides_handle_rust(monkeypatch, caplog):
     assert all("handle-secret-fp" not in message for message in messages)
 
 
-def test_async_request_log_names_operation_and_hides_handle_rust(monkeypatch, caplog):
+def test_async_request_log_names_operation_and_hides_handle(monkeypatch, caplog):
     """The async adapter writes the same debug log line and also hides the handle."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-secret-fp"
@@ -1392,7 +1392,7 @@ def test_async_request_log_names_operation_and_hides_handle_rust(monkeypatch, ca
     assert all("handle-secret-fp" not in message for message in messages)
 
 
-def test_other_compiled_module_error_is_raised_unchanged_rust(monkeypatch):
+def test_other_compiled_module_error_is_raised_unchanged(monkeypatch):
     """Any other error from the compiled module (here a RuntimeError) is raised unchanged."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -1412,7 +1412,7 @@ def test_other_compiled_module_error_is_raised_unchanged_rust(monkeypatch):
         adapter.execute(prepared)
 
 
-def test_missing_compiled_module_raises_import_error_rust(monkeypatch):
+def test_missing_compiled_module_raises_import_error(monkeypatch):
     """If the compiled module is not installed, execute raises ImportError right
     away with a clear message."""
     monkeypatch.setattr("azure.cosmos._backend.binding_adapter._rust_module", None)
@@ -1428,7 +1428,7 @@ def test_missing_compiled_module_raises_import_error_rust(monkeypatch):
         adapter.execute(prepared)
 
 
-def test_async_execute_without_request_raises_rust():
+def test_async_execute_without_request_raises():
     """Calling the async execute with no request raises TypeError."""
     async def _run():
         adapter = AsyncBindingAdapter(endpoint="https://x.documents.azure.com", master_key="k")
@@ -1437,7 +1437,7 @@ def test_async_execute_without_request_raises_rust():
     asyncio.run(_run())
 
 
-def test_async_execute_calls_compiled_module_and_wraps_reply_rust(monkeypatch):
+def test_async_execute_calls_compiled_module_and_wraps_reply(monkeypatch):
     """The async execute opens a handle, waits for the async function in the
     compiled module, and returns its status and body."""
     fake_module = MagicMock()
@@ -1462,7 +1462,7 @@ def test_async_execute_calls_compiled_module_and_wraps_reply_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_async_container_metadata_comes_from_compiled_module_rust(monkeypatch):
+def test_async_container_metadata_comes_from_compiled_module(monkeypatch):
     """The async adapter reads container details from the compiled module."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -1488,7 +1488,7 @@ def test_async_container_metadata_comes_from_compiled_module_rust(monkeypatch):
     )
 
 
-def test_async_container_metadata_raises_when_function_missing_rust(monkeypatch):
+def test_async_container_metadata_raises_when_function_missing(monkeypatch):
     """If the compiled module has no get_container_metadata_async function, the
     async adapter reports an incompatible installation."""
     class OlderCompiledModule:
@@ -1514,7 +1514,7 @@ def test_async_container_metadata_raises_when_function_missing_rust(monkeypatch)
 
 
 # The async versions of the tests above.
-def test_async_query_items_sends_query_to_compiled_module_rust(monkeypatch):
+def test_async_query_items_sends_query_to_compiled_module(monkeypatch):
     """Fetch an async item query page with its cursor and return the continuation."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -1546,7 +1546,7 @@ def test_async_query_items_sends_query_to_compiled_module_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("op", [OP_QUERY_ITEMS, OP_READ_ITEMS, OP_READ_ALL_ITEMS])
-def test_async_item_feed_without_cursor_is_rejected_rust(monkeypatch, op):
+def test_async_item_feed_without_cursor_is_rejected(monkeypatch, op):
     """The async adapter rejects cursor-less item feeds before calling the binding."""
     fake_module = MagicMock()
     setattr(fake_module, f"{op}_async", AsyncMock())
@@ -1570,7 +1570,7 @@ def test_async_item_feed_without_cursor_is_rejected_rust(monkeypatch, op):
     fake_module.acquire_driver_handle.assert_not_called()
 
 
-def test_async_unsupported_query_raises_unsupported_query_error_rust(monkeypatch):
+def test_async_unsupported_query_raises_unsupported_query_error(monkeypatch):
     """When the compiled module says a query feature is not supported, the async
     adapter raises UnsupportedQueryError."""
     class _UnsupportedQueryFeatureError(RuntimeError):
@@ -1605,7 +1605,7 @@ def test_async_unsupported_query_raises_unsupported_query_error_rust(monkeypatch
     asyncio.run(_run())
 
 
-def test_async_get_throughput_calls_compiled_module_rust(monkeypatch):
+def test_async_get_throughput_calls_compiled_module(monkeypatch):
     """A get_throughput request reaches get_throughput_async in the compiled
     module, and the reply comes back unchanged."""
     fake_module = MagicMock()
@@ -1632,7 +1632,7 @@ def test_async_get_throughput_calls_compiled_module_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_async_read_feed_ranges_calls_compiled_module_rust(monkeypatch):
+def test_async_read_feed_ranges_calls_compiled_module(monkeypatch):
     """A read_feed_ranges request reaches read_feed_ranges_async in the compiled
     module, and the reply comes back unchanged."""
     fake_module = MagicMock()
@@ -1664,7 +1664,7 @@ def test_async_read_feed_ranges_calls_compiled_module_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_async_feed_range_from_partition_key_calls_compiled_module_rust(monkeypatch):
+def test_async_feed_range_from_partition_key_calls_compiled_module(monkeypatch):
     """A feed_range_from_partition_key request reaches
     feed_range_from_partition_key_async in the compiled module, and the reply
     comes back unchanged."""
@@ -1697,7 +1697,7 @@ def test_async_feed_range_from_partition_key_calls_compiled_module_rust(monkeypa
     asyncio.run(_run())
 
 
-def test_async_reply_with_diagnostics_is_accepted_rust(monkeypatch):
+def test_async_reply_with_diagnostics_is_accepted(monkeypatch):
     """The async adapter keeps the diagnostics string from the compiled module's
     reply on the response."""
     fake_module = MagicMock()
@@ -1729,7 +1729,7 @@ def test_async_reply_with_diagnostics_is_accepted_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_async_service_error_reply_is_returned_as_response_rust(monkeypatch):
+def test_async_service_error_reply_is_returned_as_response(monkeypatch):
     """A failed request (like a 404) comes back from the async adapter as a
     normal response with its status, headers and body, not as an error."""
     fake_module = MagicMock()
@@ -1761,7 +1761,7 @@ def test_async_service_error_reply_is_returned_as_response_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_async_other_compiled_module_error_is_raised_unchanged_rust(monkeypatch):
+def test_async_other_compiled_module_error_is_raised_unchanged(monkeypatch):
     """The async version of the test above."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -1783,7 +1783,7 @@ def test_async_other_compiled_module_error_is_raised_unchanged_rust(monkeypatch)
     asyncio.run(_run())
 
 
-def test_async_missing_compiled_module_raises_import_error_rust(monkeypatch):
+def test_async_missing_compiled_module_raises_import_error(monkeypatch):
     """If the compiled module is not installed, the async execute raises
     ImportError right away with a clear message."""
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", None)
@@ -1802,7 +1802,7 @@ def test_async_missing_compiled_module_raises_import_error_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_async_concurrent_first_requests_open_one_handle_rust(monkeypatch):
+def test_async_concurrent_first_requests_open_one_handle(monkeypatch):
     """When 50 requests start at the same time on a new client, the handle is
     opened only once. All 50 wait for that one open and then run."""
     open_calls = []
@@ -1838,7 +1838,7 @@ def test_async_concurrent_first_requests_open_one_handle_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("close_during_creation", [False, True])
-def test_async_handle_open_leaves_threads_for_token_and_close_rust(monkeypatch, close_during_creation):
+def test_async_handle_open_leaves_threads_for_token_and_close(monkeypatch, close_during_creation):
     """Two clients for the same account open their handles on their own
     background threads. This leaves the shared thread pool free for the
     credential to get a token and for close to run, so neither waits forever."""
@@ -1949,7 +1949,7 @@ def test_async_handle_open_leaves_threads_for_token_and_close_rust(monkeypatch, 
     asyncio.run(run())
 
 
-def test_stuck_handle_open_does_not_block_process_exit_rust():
+def test_stuck_handle_open_does_not_block_process_exit():
     """If opening a handle never finishes, the program can still exit once its
     own work is done. The check runs in a separate Python process that must end
     within 5 seconds."""
@@ -1994,7 +1994,7 @@ def test_stuck_handle_open_does_not_block_process_exit_rust():
     assert "main finished" in stdout
 
 
-def test_slow_handle_open_does_not_delay_other_account_rust(monkeypatch):
+def test_slow_handle_open_does_not_delay_other_account(monkeypatch):
     """While 32 clients wait for a slow handle open on one account, a client for
     a different account still opens its handle right away."""
     from types import SimpleNamespace
@@ -2051,7 +2051,7 @@ def test_slow_handle_open_does_not_delay_other_account_rust(monkeypatch):
     asyncio.run(run())
 
 
-def test_async_handle_open_retries_after_thread_start_failure_rust(monkeypatch):
+def test_async_handle_open_retries_after_thread_start_failure(monkeypatch):
     """If the background thread fails to start, initialize raises the error. The
     next call to initialize starts a new thread and succeeds."""
     from types import SimpleNamespace
@@ -2091,7 +2091,7 @@ def test_async_handle_open_retries_after_thread_start_failure_rust(monkeypatch):
     fake_module.release_driver_handle.assert_called_once_with("handle-1")
 
 
-def test_async_handle_opens_after_event_loop_pool_shut_down_rust(monkeypatch):
+def test_async_handle_opens_after_event_loop_pool_shut_down(monkeypatch):
     """The async client can still open and release its handle after the event
     loop has shut down its shared thread pool, because the handle opens on its
     own thread."""
@@ -2116,7 +2116,7 @@ def test_async_handle_opens_after_event_loop_pool_shut_down_rust(monkeypatch):
     assert [call.args[0] for call in fake_module.release_driver_handle.call_args_list] == ["handle-1", "handle-2"]
 
 
-def test_async_handle_open_continues_after_first_caller_cancels_rust(monkeypatch):
+def test_async_handle_open_continues_after_first_caller_cancels(monkeypatch):
     """If the first caller cancels while the handle is opening, the open keeps
     going. A later call from a different event loop waits for that same open, so
     the handle is opened only once."""
@@ -2165,7 +2165,7 @@ def test_async_handle_open_continues_after_first_caller_cancels_rust(monkeypatch
     fake_module.release_driver_handle.assert_called_once_with("shared-handle")
 
 
-def test_async_handle_open_sees_caller_context_variables_rust(monkeypatch):
+def test_async_handle_open_sees_caller_context_variables(monkeypatch):
     """The handle opens on a different thread, but it still sees the caller's
     context variables (values set with contextvars.ContextVar, such as tracing ids)."""
     import contextvars
@@ -2198,7 +2198,7 @@ def test_async_handle_open_sees_caller_context_variables_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("error_type", [RuntimeError, TimeoutError, asyncio.CancelledError])
-def test_async_handle_open_retries_after_failure_rust(monkeypatch, error_type):
+def test_async_handle_open_retries_after_failure(monkeypatch, error_type):
     """If opening the handle fails, the caller gets the original error with its
     cause. The next request tries to open the handle again instead of getting the
     same failure every time."""
@@ -2245,7 +2245,7 @@ def test_async_handle_open_retries_after_failure_rust(monkeypatch, error_type):
     assert len(attempts) == 2, f"the handle open should be tried again after a failure, attempts={len(attempts)}"
 
 
-def test_async_close_during_handle_open_releases_handle_later_rust(monkeypatch):
+def test_async_close_during_handle_open_releases_handle_later(monkeypatch):
     """Close does not wait for a slow handle open. When the open finishes, the
     background thread releases the handle, and the waiting request fails with
     "closed during initialization"."""
@@ -2309,7 +2309,7 @@ def test_async_close_during_handle_open_releases_handle_later_rust(monkeypatch):
     assert release_threads == open_threads
 
 
-def test_async_cancel_reaches_compiled_module_rust(monkeypatch):
+def test_async_cancel_reaches_compiled_module(monkeypatch):
     """Cancelling execute also cancels the call into the compiled module, and the
     caller gets CancelledError."""
     fake_module = MagicMock()
@@ -2351,7 +2351,7 @@ def test_async_cancel_reaches_compiled_module_rust(monkeypatch):
     )
 
 
-def test_async_finalizer_releases_handle_on_background_thread_rust(monkeypatch):
+def test_async_finalizer_releases_handle_on_background_thread(monkeypatch):
     """When Python cleans up an async client that was not closed (__del__), the
     handle is released on a background thread, so the event loop keeps running
     while the release finishes. If that thread cannot start, the release runs on
@@ -2423,7 +2423,7 @@ def test_async_finalizer_releases_handle_on_background_thread_rust(monkeypatch):
     assert release_threads[0].daemon
 
 
-def test_create_item_reply_is_returned_as_dict_rust(monkeypatch):
+def test_create_item_reply_is_returned_as_dict(monkeypatch):
     """A successful create_item reply is returned as a dict, so the caller reads
     fields by key (like ``result["_etag"]``).
 
@@ -2474,7 +2474,7 @@ def test_create_item_reply_is_returned_as_dict_rust(monkeypatch):
     assert adapter.sent_request.op == "create_item"
 
 
-def test_request_and_response_cannot_be_changed_rust():
+def test_request_and_response_cannot_be_changed():
     """A PreparedRequest or BackendResponse cannot be changed after it is created."""
     request = PreparedRequest(
         op="create_item",
@@ -2492,7 +2492,7 @@ def test_request_and_response_cannot_be_changed_rust():
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_unsupported_operation_does_not_open_handle_rust(monkeypatch, async_mode):
+def test_unsupported_operation_does_not_open_handle(monkeypatch, async_mode):
     """An operation the adapter does not know raises NotImplementedError before
     any handle is opened."""
     module = "azure.cosmos.aio._backend.binding_adapter" if async_mode else "azure.cosmos._backend.binding_adapter"
@@ -2527,7 +2527,7 @@ def test_unsupported_operation_does_not_open_handle_rust(monkeypatch, async_mode
 
 @pytest.mark.parametrize("backend_type", [BindingAdapter, AsyncBindingAdapter])
 @pytest.mark.parametrize("reverse", [False, True])
-def test_clients_for_same_account_can_use_different_settings_rust(backend_type, reverse):
+def test_clients_for_same_account_can_use_different_settings(backend_type, reverse):
     """Two clients for the same account can be created with different settings,
     in either order. Each keeps its own settings, and neither opens a handle
     until it is used."""
@@ -2548,7 +2548,7 @@ def test_clients_for_same_account_can_use_different_settings_rust(backend_type, 
             client.abort_construction()
 
 
-def test_build_client_config_returns_none_when_nothing_to_carry_rust():
+def test_build_client_config_returns_none_when_nothing_to_carry():
     """With no settings, or an empty preferred_locations list, there is nothing
     to pass, so build_client_config returns None."""
     assert build_client_config(None) is None
@@ -2556,7 +2556,7 @@ def test_build_client_config_returns_none_when_nothing_to_carry_rust():
     assert build_client_config(()) is None
 
 
-def test_build_client_config_carries_preferred_locations_rust():
+def test_build_client_config_carries_preferred_locations():
     """A non-empty preferred_locations is captured, in order, as an immutable
     tuple on the config."""
     config = build_client_config(["West US", "East US"])
@@ -2564,14 +2564,14 @@ def test_build_client_config_carries_preferred_locations_rust():
     assert config.preferred_locations == ("West US", "East US")
 
 
-def test_client_config_cannot_be_changed_rust():
+def test_client_config_cannot_be_changed():
     """A PreparedClientConfig cannot be changed after it is created."""
     config = PreparedClientConfig(preferred_locations=("West US",))
     with pytest.raises(Exception):  # FrozenInstanceError
         setattr(config, "preferred_locations", ("East US",))
 
 
-def test_factory_passes_preferred_locations_to_adapter_rust():
+def test_factory_passes_preferred_locations_to_adapter():
     """make_adapter puts preferred_locations into the adapter's client config.
     With no locations, the config is None."""
     with_locations = make_adapter(
@@ -2591,7 +2591,7 @@ def test_factory_passes_preferred_locations_to_adapter_rust():
     assert without_locations._client_config is None
 
 
-def test_async_factory_passes_preferred_locations_to_adapter_rust():
+def test_async_factory_passes_preferred_locations_to_adapter():
     """The async factory carries preferred_locations the same way."""
     adapter = make_async_adapter(
         url="https://x.documents.azure.com",
@@ -2604,7 +2604,7 @@ def test_async_factory_passes_preferred_locations_to_adapter_rust():
     )
 
 
-def test_factory_passes_runtime_to_adapter_rust():
+def test_factory_passes_runtime_to_adapter():
     """make_adapter gives the adapter the runtime that was passed in. Connection
     settings such as timeouts stay on the runtime, so the client config stays None."""
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
@@ -2620,7 +2620,7 @@ def test_factory_passes_runtime_to_adapter_rust():
     adapter.close()
 
 
-def test_async_factory_passes_runtime_to_adapter_rust():
+def test_async_factory_passes_runtime_to_adapter():
     """make_async_adapter also gives the adapter the runtime that was passed in,
     and the client config stays None."""
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
@@ -2639,7 +2639,7 @@ def test_async_factory_passes_runtime_to_adapter_rust():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("log_level", [logging.INFO, logging.DEBUG])
-async def test_client_construction_logs_only_at_debug_rust(monkeypatch, caplog, asynchronous, log_level):
+async def test_client_construction_logs_only_at_debug(monkeypatch, caplog, asynchronous, log_level):
     """Creating a client writes one log line at DEBUG level, and nothing at INFO level."""
     module = async_cosmos_client_module if asynchronous else sync_cosmos_client_module
     with caplog.at_level(log_level, logger=module.__name__):
@@ -2668,7 +2668,7 @@ async def test_client_construction_logs_only_at_debug_rust(monkeypatch, caplog, 
             client._adapter.close()
 
 
-def test_client_without_settings_has_no_client_config_rust(monkeypatch):
+def test_client_without_settings_has_no_client_config(monkeypatch):
     """A client created with no extra settings has no client config (None)."""
     client = sync_cosmos_client_module.CosmosClient(
         "https://client-sync.documents.azure.com",
@@ -2679,7 +2679,7 @@ def test_client_without_settings_has_no_client_config_rust(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_async_client_keeps_runtime_passed_in_rust(monkeypatch):
+async def test_async_client_keeps_runtime_passed_in(monkeypatch):
     """An async client created with runtime= keeps that runtime, and its client
     config stays None."""
     runtime = await CosmosRuntime.create_async(connection_pool=ConnectionPoolOptions(
@@ -2694,7 +2694,7 @@ async def test_async_client_keeps_runtime_passed_in_rust(monkeypatch):
     await client._adapter.close()
 
 
-def test_client_config_is_sent_when_handle_opens_rust(monkeypatch):
+def test_client_config_is_sent_when_handle_opens(monkeypatch):
     """When the adapter opens the handle, it sends the client config to the
     compiled module along with the endpoint and key."""
     fake_module = MagicMock()
@@ -2714,7 +2714,7 @@ def test_client_config_is_sent_when_handle_opens_rust(monkeypatch):
     )
 
 
-def test_async_client_config_is_sent_when_handle_opens_rust(monkeypatch):
+def test_async_client_config_is_sent_when_handle_opens(monkeypatch):
     """The async adapter sends the client config the same way."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -2738,7 +2738,7 @@ def test_async_client_config_is_sent_when_handle_opens_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("first_proxy,initialize_second", [(None, False), (True, False), (True, True)])
-def test_each_client_sends_its_own_runtime_rust(monkeypatch, first_proxy, initialize_second):
+def test_each_client_sends_its_own_runtime(monkeypatch, first_proxy, initialize_second):
     """Two clients for the same account each send their own runtime (or None)
     when they open their handle, whichever client opens first."""
     fake_module = MagicMock()
@@ -2768,7 +2768,7 @@ def test_each_client_sends_its_own_runtime_rust(monkeypatch, first_proxy, initia
         second_client.close()
 
 
-def test_proxy_setting_in_client_config_is_rejected_rust(monkeypatch):
+def test_proxy_setting_in_client_config_is_rejected(monkeypatch):
     """proxy_allowed can only be set on a runtime. Putting it in the client
     config raises ValueError, and a client created afterwards still works."""
     fake_module = MagicMock()
@@ -2792,7 +2792,7 @@ def test_proxy_setting_in_client_config_is_rejected_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("first_proxy,initialize_second", [(None, False), (True, False), (True, True)])
-def test_async_each_client_sends_its_own_runtime_rust(monkeypatch, first_proxy, initialize_second):
+def test_async_each_client_sends_its_own_runtime(monkeypatch, first_proxy, initialize_second):
     """Two async clients for the same account each send their own runtime (or
     None), whichever client opens first."""
     fake_module = MagicMock()
@@ -2836,7 +2836,7 @@ def test_async_each_client_sends_its_own_runtime_rust(monkeypatch, first_proxy, 
 # with no settings still has no config (None).
 
 
-def test_build_client_config_carries_excluded_locations_rust():
+def test_build_client_config_carries_excluded_locations():
     """excluded_locations is stored as a tuple, the same way as preferred_locations."""
     config = build_client_config(None, excluded_locations=["Central US"])
     assert isinstance(config, PreparedClientConfig)
@@ -2844,12 +2844,12 @@ def test_build_client_config_carries_excluded_locations_rust():
     assert config.preferred_locations == ()
 
 
-def test_build_client_config_empty_excluded_locations_is_none_rust():
+def test_build_client_config_empty_excluded_locations_is_none():
     """An empty excluded_locations list on its own gives no config (None)."""
     assert build_client_config(None, excluded_locations=[]) is None
 
 
-def test_build_client_config_carries_throttling_retry_rust():
+def test_build_client_config_carries_throttling_retry():
     """Both throttle retry settings (the retry count and the maximum wait time)
     are stored when set."""
     config = build_client_config(
@@ -2861,7 +2861,7 @@ def test_build_client_config_carries_throttling_retry_rust():
     assert config.throttling_max_retry_wait_time_seconds == 30
 
 
-def test_build_client_config_partial_throttling_retry_leaves_other_none_rust():
+def test_build_client_config_partial_throttling_retry_leaves_other_none():
     """Setting only the retry count leaves the wait time as None, so the default
     wait time is used."""
     config = build_client_config(None, throttling_max_retry_count=3)
@@ -2869,13 +2869,13 @@ def test_build_client_config_partial_throttling_retry_leaves_other_none_rust():
     assert config.throttling_max_retry_wait_time_seconds is None
 
 
-def test_build_client_config_hedging_true_uses_default_threshold_rust():
+def test_build_client_config_hedging_true_uses_default_threshold():
     """availability_strategy=True carries the default threshold (500 ms)."""
     config = build_client_config(None, availability_strategy=True)
     assert config.hedging_threshold_ms == 500
 
 
-def test_build_client_config_hedging_dict_uses_threshold_ms_and_rejects_steps_rust():
+def test_build_client_config_hedging_dict_uses_threshold_ms_and_rejects_steps():
     """A dict sets the threshold from threshold_ms. threshold_steps_ms is not
     supported and raises TypeError."""
     config = build_client_config(None, availability_strategy={"threshold_ms": 20})
@@ -2886,12 +2886,12 @@ def test_build_client_config_hedging_dict_uses_threshold_ms_and_rejects_steps_ru
         )
 
 
-def test_build_client_config_hedging_false_carries_nothing_rust():
+def test_build_client_config_hedging_false_carries_nothing():
     """availability_strategy=False gives no config, so hedging stays off."""
     assert build_client_config(None, availability_strategy=False) is None
 
 
-def test_build_client_config_hedging_none_carries_nothing_rust():
+def test_build_client_config_hedging_none_carries_nothing():
     """availability_strategy=None gives no config, so hedging stays off (the default)."""
     assert build_client_config(None, availability_strategy=None) is None
 
@@ -2906,7 +2906,7 @@ def test_build_client_config_hedging_none_carries_nothing_rust():
     ({"availability_strategy": True}, 500),
     ({"availability_strategy": {"threshold_ms": 25}}, 25),
 ])
-def test_client_keeps_hedging_setting_rust(module, extra_options, options, threshold, monkeypatch):
+def test_client_keeps_hedging_setting(module, extra_options, options, threshold, monkeypatch):
     """Sync and async clients keep the hedging threshold they were given.
 
     Leaving availability_strategy out, or setting it to None or False, leaves the
@@ -2933,13 +2933,13 @@ def test_client_keeps_hedging_setting_rust(module, extra_options, options, thres
             asyncio.run(result)
 
 
-def test_build_client_config_hedging_invalid_threshold_raises_rust():
+def test_build_client_config_hedging_invalid_threshold_raises():
     """A threshold_ms of zero or less raises ValueError."""
     with pytest.raises(ValueError, match="threshold_ms must be positive"):
         build_client_config(None, availability_strategy={"threshold_ms": 0})
 
 
-def test_build_client_config_combines_all_settings_rust():
+def test_build_client_config_combines_all_settings():
     """All settings can be set together in one config."""
     config = build_client_config(
         ["West US"],
@@ -2965,33 +2965,33 @@ def test_build_client_config_combines_all_settings_rust():
 
 @pytest.mark.parametrize("make_config", [build_client_config, PreparedClientConfig])
 @pytest.mark.parametrize("name,value", [("connection_timeout_seconds", 2), ("proxy_allowed", False)])
-def test_client_config_rejects_network_settings_rust(make_config, name, value):
+def test_client_config_rejects_network_settings(make_config, name, value):
     """Network settings such as connection_timeout_seconds and proxy_allowed
     belong on the runtime. Passing them to the client config raises TypeError."""
     with pytest.raises(TypeError, match=name):
         make_config(**{name: value})
 
 
-def test_build_client_config_carries_user_agent_suffix_rust():
+def test_build_client_config_carries_user_agent_suffix():
     """The User-Agent suffix is stored in the config."""
     config = build_client_config(None, user_agent_suffix="checkout-westus2")
     assert isinstance(config, PreparedClientConfig)
     assert config.user_agent_suffix == "checkout-westus2"
 
 
-def test_build_client_config_only_user_agent_suffix_still_builds_config_rust():
+def test_build_client_config_only_user_agent_suffix_still_builds_config():
     """A suffix alone produces a config rather than None."""
     config = build_client_config(None, user_agent_suffix="order-service")
     assert config == PreparedClientConfig(user_agent_suffix="order-service")
 
 
-def test_build_client_config_empty_user_agent_suffix_is_none_rust():
+def test_build_client_config_empty_user_agent_suffix_is_none():
     """An empty or missing suffix gives no config (None)."""
     assert build_client_config(None, user_agent_suffix="") is None
     assert build_client_config(None, user_agent_suffix=None) is None
 
 
-def test_build_client_config_no_consistency_carries_nothing_rust():
+def test_build_client_config_no_consistency_carries_nothing():
     """Omitting the strategy leaves the driver's setting untouched."""
     assert build_client_config(None, read_consistency_strategy=None) is None
 
@@ -3006,7 +3006,7 @@ def test_build_client_config_no_consistency_carries_nothing_rust():
         (SimpleNamespace(connection_timeout_seconds=2), SimpleNamespace(connection_timeout_seconds=5)),
     ],
 )
-def test_adapter_rejects_network_settings_in_client_config_rust(first_config, second_config):
+def test_adapter_rejects_network_settings_in_client_config(first_config, second_config):
     """Creating an adapter with a network setting (proxy_allowed or
     connection_timeout_seconds) in its client config raises ValueError, even
     before any request. An adapter with no config is created normally."""
@@ -3021,7 +3021,7 @@ def test_adapter_rejects_network_settings_in_client_config_rust(first_config, se
                 BindingAdapter(endpoint, master_key="key", client_config=config)
 
 
-def test_adapter_requires_settings_check_in_compiled_module_rust(monkeypatch):
+def test_adapter_requires_settings_check_in_compiled_module(monkeypatch):
     """If the compiled module is too old to have _validate_runtime_configuration,
     creating an adapter raises RuntimeError that asks for a rebuild."""
     monkeypatch.delattr("azure.cosmos._rust._validate_runtime_configuration")
@@ -3030,7 +3030,7 @@ def test_adapter_requires_settings_check_in_compiled_module_rust(monkeypatch):
         BindingAdapter(endpoint, master_key="key")
 
 
-def test_settings_check_error_is_raised_unchanged_rust(monkeypatch):
+def test_settings_check_error_is_raised_unchanged(monkeypatch):
     """If the compiled module's settings check fails, creating the adapter raises
     that same error. The check is called once with the client config."""
     error = RuntimeError("cached runtime initialization failure")
@@ -3048,14 +3048,14 @@ def test_settings_check_error_is_raised_unchanged_rust(monkeypatch):
     ("ConsistentPrefix", ValueError), ("BoundedStaleness", ValueError), ("Strong", ValueError),
     ("eventual", ValueError), ("", ValueError), (False, TypeError), ([], TypeError),
 ])
-def test_build_client_config_rejects_invalid_read_consistency_strategy_rust(strategy, error):
+def test_build_client_config_rejects_invalid_read_consistency_strategy(strategy, error):
     with pytest.raises(error, match="read_consistency_strategy"):
         build_client_config(None, read_consistency_strategy=strategy)
 
 
 @pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
 @pytest.mark.parametrize("strategy", ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
-def test_clients_keep_read_consistency_strategy_rust(module, strategy):
+def test_clients_keep_read_consistency_strategy(module, strategy):
     """Client defaults go to the driver, never into default request headers."""
     client = module.CosmosClient(
         "https://consistency.documents.azure.com", "key", read_consistency_strategy=strategy,
@@ -3071,7 +3071,7 @@ def test_clients_keep_read_consistency_strategy_rust(module, strategy):
             asyncio.run(result)
 
 
-def test_factory_passes_all_settings_to_adapter_rust():
+def test_factory_passes_all_settings_to_adapter():
     """make_adapter puts every supported client setting into the adapter's
     client config."""
     adapter = make_adapter(
@@ -3095,7 +3095,7 @@ def test_factory_passes_all_settings_to_adapter_rust():
     )
 
 
-def test_async_factory_passes_all_settings_to_adapter_rust():
+def test_async_factory_passes_all_settings_to_adapter():
     """The async factory carries the same settings the same way."""
     adapter = make_async_adapter(
         url="https://x.documents.azure.com",
@@ -3116,7 +3116,7 @@ def test_async_factory_passes_all_settings_to_adapter_rust():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_client_has_no_get_database_account_rust(monkeypatch, asynchronous):
+async def test_client_has_no_get_database_account(monkeypatch, asynchronous):
     """CosmosClient has no get_database_account or _get_database_account method, and
     creating a client does not read the account."""
     module = async_cosmos_client_module if asynchronous else sync_cosmos_client_module
@@ -3189,17 +3189,17 @@ class _AsyncContextManagerCredential:
         return ("token-value", 9999999999)
 
 
-def test_resolve_credential_master_key_string_rust():
+def test_resolve_credential_master_key_string():
     """A plain string credential is read as an account key, with no token credential."""
     assert resolve_credential("the-key") == ("the-key", None)
 
 
-def test_resolve_credential_master_key_dict_rust():
+def test_resolve_credential_master_key_dict():
     """A ``{"masterKey": ...}`` dict is read as an account key, with no token credential."""
     assert resolve_credential({"masterKey": "the-key"}) == ("the-key", None)
 
 
-def test_resolve_credential_sync_token_credential_rust():
+def test_resolve_credential_sync_token_credential():
     """A sync token credential is returned as it is, with no account key."""
     credential = _SyncTokenCredential()
     master_key, token_credential = resolve_credential(credential)
@@ -3207,7 +3207,7 @@ def test_resolve_credential_sync_token_credential_rust():
     assert token_credential is credential
 
 
-def test_resolve_credential_async_token_credential_requires_async_client_rust():
+def test_resolve_credential_async_token_credential_requires_async_client():
     """An async credential raises TypeError for a sync client. An async client keeps
     it as it is."""
     credential = _AsyncTokenCredential()
@@ -3218,7 +3218,7 @@ def test_resolve_credential_async_token_credential_requires_async_client_rust():
     assert token_credential is credential
 
 
-def test_resolve_credential_async_get_token_info_only_credential_works_rust(credential_owner_loop):
+def test_resolve_credential_async_get_token_info_only_credential_works(credential_owner_loop):
     """A credential that only has an async get_token_info is accepted, and the token
     helper gets tokens from it."""
     credential = _AsyncTokenInfoCredential()
@@ -3235,7 +3235,7 @@ def test_resolve_credential_async_get_token_info_only_credential_works_rust(cred
         token_credential._close_cosmos_async_bridge()
 
 
-def test_resolve_credential_async_context_manager_credential_is_kept_rust():
+def test_resolve_credential_async_context_manager_credential_is_kept():
     """A credential used with ``async with`` is treated as async and kept as it is."""
     credential = _AsyncContextManagerCredential()
     master_key, token_credential = resolve_credential(credential, allow_async=True)
@@ -3243,7 +3243,7 @@ def test_resolve_credential_async_context_manager_credential_is_kept_rust():
     assert token_credential is credential
 
 
-def test_token_helper_close_can_be_called_twice_rust(credential_owner_loop):
+def test_token_helper_close_can_be_called_twice(credential_owner_loop):
     """Closing a token helper twice, or before it was used, does not raise."""
     helper = AsyncTokenCredentialBridge(_AsyncTokenCredential(), loop=credential_owner_loop)
     # Close before the helper is used.
@@ -3264,7 +3264,7 @@ class _SlowAsyncCredential:
         return ("token-value", 9999999999)
 
 
-def test_clients_with_same_credential_share_one_token_helper_rust(credential_owner_loop):
+def test_clients_with_same_credential_share_one_token_helper(credential_owner_loop):
     """Two clients with the same credential share one token helper. It closes only when
     the last client releases it, and the event loop keeps running. A later client gets
     a new helper."""
@@ -3299,7 +3299,7 @@ def test_clients_with_same_credential_share_one_token_helper_rust(credential_own
                 helper._close_cosmos_async_bridge()
 
 
-def test_different_credentials_get_different_token_helpers_rust(credential_owner_loop):
+def test_different_credentials_get_different_token_helpers(credential_owner_loop):
     """Two different credential objects get two different token helpers."""
     credential1 = _AsyncTokenCredential()
     credential2 = _AsyncTokenCredential()
@@ -3312,7 +3312,7 @@ def test_different_credentials_get_different_token_helpers_rust(credential_owner
         helper2._close_cosmos_async_bridge()
 
 
-def test_token_helper_close_during_requests_does_not_hang_rust(credential_owner_loop):
+def test_token_helper_close_during_requests_does_not_hang(credential_owner_loop):
     """Closing the token helper while 8 threads are asking for tokens does not hang.
     Each thread either stops normally or gets a RuntimeError or CancelledError."""
     credential = _SlowAsyncCredential()
@@ -3347,7 +3347,7 @@ def test_token_helper_close_during_requests_does_not_hang_rust(credential_owner_
     assert set(outcomes) <= {"stopped", "RuntimeError", "CancelledError"}
 
 
-def test_resolve_credential_resource_token_map_is_rejected_rust():
+def test_resolve_credential_resource_token_map_is_rejected():
     """A ``{resource-link: token}`` map (resource tokens) raises ValueError saying
     resource tokens are not supported and pointing to Microsoft Entra."""
     with pytest.raises(ValueError, match="resource-token") as error:
@@ -3356,14 +3356,14 @@ def test_resolve_credential_resource_token_map_is_rejected_rust():
     assert "Microsoft Entra" in str(error.value)
 
 
-def test_resolve_credential_permission_list_is_rejected_rust():
+def test_resolve_credential_permission_list_is_rejected():
     """A list of permissions (which carry resource tokens) raises the same ValueError."""
     with pytest.raises(ValueError, match="resource-token") as error:
         resolve_credential([{"id": "perm", "_token": "t", "resource": "dbs/x"}])
     assert "intentionally excluded" in str(error.value)
 
 
-def test_factory_passes_sync_token_credential_to_adapter_rust():
+def test_factory_passes_sync_token_credential_to_adapter():
     """make_adapter gives the adapter the sync token credential and no account key."""
     credential = _SyncTokenCredential()
     adapter = make_adapter(
@@ -3375,7 +3375,7 @@ def test_factory_passes_sync_token_credential_to_adapter_rust():
     assert adapter._token_credential is credential
 
 
-def test_async_factory_passes_sync_token_credential_to_adapter_rust():
+def test_async_factory_passes_sync_token_credential_to_adapter():
     """The async factory carries a sync token credential the same way."""
     credential = _SyncTokenCredential()
     adapter = make_async_adapter(
@@ -3387,7 +3387,7 @@ def test_async_factory_passes_sync_token_credential_to_adapter_rust():
     assert adapter._token_credential is credential
 
 
-def test_factory_rejects_async_token_credential_rust():
+def test_factory_rejects_async_token_credential():
     """make_adapter (used by the sync client) raises TypeError for an async credential."""
     credential = _AsyncTokenCredential()
     with pytest.raises(TypeError, match="Synchronous CosmosClient"):
@@ -3397,7 +3397,7 @@ def test_factory_rejects_async_token_credential_rust():
         )
 
 
-def test_async_factory_keeps_async_credential_rust():
+def test_async_factory_keeps_async_credential():
     """make_async_adapter keeps an async credential as it is, even when no event loop
     is running yet."""
     credential = _AsyncTokenCredential()
@@ -3410,7 +3410,7 @@ def test_async_factory_keeps_async_credential_rust():
     assert adapter._token_credential is credential
 
 
-def test_token_credential_is_sent_when_handle_opens_rust(monkeypatch):
+def test_token_credential_is_sent_when_handle_opens(monkeypatch):
     """With a token credential, the adapter opens the handle with the endpoint, no
     account key, no client config and the credential."""
     fake_module = MagicMock()
@@ -3429,7 +3429,7 @@ def test_token_credential_is_sent_when_handle_opens_rust(monkeypatch):
     )
 
 
-def test_async_token_credential_is_sent_when_handle_opens_rust(monkeypatch):
+def test_async_token_credential_is_sent_when_handle_opens(monkeypatch):
     """The async adapter sends the token credential the same way."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -3476,7 +3476,7 @@ def _new_async_adapter():
     return AsyncBindingAdapter(endpoint="https://x.documents.azure.com", master_key="k")
 
 
-def test_container_call_reaches_compiled_module_rust(monkeypatch):
+def test_container_call_reaches_compiled_module(monkeypatch):
     """create_item on a container sends the request to the compiled module."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
@@ -3492,7 +3492,7 @@ def test_container_call_reaches_compiled_module_rust(monkeypatch):
         container._client_context.adapter.close()
 
 
-def test_container_without_client_context_raises_rust():
+def test_container_without_client_context_raises():
     """A ContainerProxy built directly, without a CosmosClient, raises RuntimeError when it
     is used."""
     fake_connection = MagicMock(spec=[])  # a connection with no adapter
@@ -3501,8 +3501,8 @@ def test_container_without_client_context_raises_rust():
         container.create_item(body={"id": "x", "pk": "a"})
 
 
-def test_async_container_call_reaches_compiled_module_rust(monkeypatch):
-    """The async version of test_container_call_reaches_compiled_module_rust."""
+def test_async_container_call_reaches_compiled_module(monkeypatch):
+    """The async version of test_container_call_reaches_compiled_module."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.create_item_async = AsyncMock(return_value=(201, 0, {}, b"{}"))
@@ -3528,7 +3528,7 @@ def test_async_container_call_reaches_compiled_module_rust(monkeypatch):
 # read_feed_ranges and feed_range_from_partition_key, called on the container.
 # read_feed_ranges supports only the timeout option; any other option raises
 # NotImplementedError.
-def test_container_read_feed_ranges_sends_request_rust(monkeypatch):
+def test_container_read_feed_ranges_sends_request(monkeypatch):
     """read_feed_ranges(force_refresh=True) sends one request to the compiled module and
     does not look up ranges in the client connection."""
     fake_module = MagicMock()
@@ -3556,7 +3556,7 @@ def test_container_read_feed_ranges_sends_request_rust(monkeypatch):
         container._client_context.adapter.close()
 
 
-def test_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypatch):
+def test_container_read_feed_ranges_with_unsupported_option_raises(monkeypatch):
     """read_feed_ranges with an option other than timeout (here excluded_locations) raises
     NotImplementedError and sends no request."""
     fake_module = MagicMock()
@@ -3586,7 +3586,7 @@ def test_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypa
         container._client_context.adapter.close()
 
 
-def test_container_read_feed_ranges_reply_without_ranges_raises_rust(monkeypatch):
+def test_container_read_feed_ranges_reply_without_ranges_raises(monkeypatch):
     """A reply without a PartitionKeyRanges field raises ValueError instead of returning an
     empty list."""
     fake_module = MagicMock()
@@ -3602,8 +3602,8 @@ def test_container_read_feed_ranges_reply_without_ranges_raises_rust(monkeypatch
         container._client_context.adapter.close()
 
 
-def test_async_container_read_feed_ranges_sends_request_rust(monkeypatch):
-    """The async version of test_container_read_feed_ranges_sends_request_rust."""
+def test_async_container_read_feed_ranges_sends_request(monkeypatch):
+    """The async version of test_container_read_feed_ranges_sends_request."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.read_feed_ranges_async = AsyncMock(
@@ -3638,8 +3638,8 @@ def test_async_container_read_feed_ranges_sends_request_rust(monkeypatch):
         asyncio.run(fake_connection._adapter.close())
 
 
-def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypatch):
-    """The async version of test_container_read_feed_ranges_with_unsupported_option_raises_rust."""
+def test_async_container_read_feed_ranges_with_unsupported_option_raises(monkeypatch):
+    """The async version of test_container_read_feed_ranges_with_unsupported_option_raises."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.read_feed_ranges_async = AsyncMock(
@@ -3681,8 +3681,8 @@ def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(mo
         asyncio.run(fake_connection._adapter.close())
 
 
-def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monkeypatch):
-    """The async version of test_container_read_feed_ranges_reply_without_ranges_raises_rust."""
+def test_async_container_read_feed_ranges_reply_without_ranges_raises(monkeypatch):
+    """The async version of test_container_read_feed_ranges_reply_without_ranges_raises."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.read_feed_ranges_async = AsyncMock(return_value=(200, 0, {}, b'{"unexpected":[]}'))
@@ -3704,7 +3704,7 @@ def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monke
         asyncio.run(fake_connection._adapter.close())
 
 
-def test_container_feed_range_from_partition_key_sends_request_rust(monkeypatch):
+def test_container_feed_range_from_partition_key_sends_request(monkeypatch):
     """feed_range_from_partition_key sends the partition key to the compiled module and
     returns the range from its reply."""
     fake_module = MagicMock()
@@ -3735,7 +3735,7 @@ def test_container_feed_range_from_partition_key_sends_request_rust(monkeypatch)
         container._client_context.adapter.close()
 
 
-def test_container_feed_range_from_partition_key_reply_without_range_raises_rust(monkeypatch):
+def test_container_feed_range_from_partition_key_reply_without_range_raises(monkeypatch):
     """A reply without a Range field raises ValueError instead of returning a broken feed
     range."""
     fake_module = MagicMock()
@@ -3751,7 +3751,7 @@ def test_container_feed_range_from_partition_key_reply_without_range_raises_rust
         container._client_context.adapter.close()
 
 
-def test_container_feed_range_from_none_partition_key_value_rust(monkeypatch):
+def test_container_feed_range_from_none_partition_key_value(monkeypatch):
     """NonePartitionKeyValue (no partition key value) is sent as ``"[]"``, and the range
     from the reply is returned."""
     fake_module = MagicMock()
@@ -3783,7 +3783,7 @@ def test_container_feed_range_from_none_partition_key_value_rust(monkeypatch):
         container._client_context.adapter.close()
 
 
-def test_container_feed_range_from_empty_list_partition_key_rust(monkeypatch):
+def test_container_feed_range_from_empty_list_partition_key(monkeypatch):
     """An empty list ``[]`` as the partition key is sent as ``"[[]]"``, and the range from
     the reply is returned."""
     fake_module = MagicMock()
@@ -3817,8 +3817,8 @@ def test_container_feed_range_from_empty_list_partition_key_rust(monkeypatch):
         container._client_context.adapter.close()
 
 
-def test_async_container_feed_range_from_partition_key_sends_request_rust(monkeypatch):
-    """The async version of test_container_feed_range_from_partition_key_sends_request_rust."""
+def test_async_container_feed_range_from_partition_key_sends_request(monkeypatch):
+    """The async version of test_container_feed_range_from_partition_key_sends_request."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.feed_range_from_partition_key_async = AsyncMock(
@@ -3855,8 +3855,8 @@ def test_async_container_feed_range_from_partition_key_sends_request_rust(monkey
         asyncio.run(fake_connection._adapter.close())
 
 
-def test_async_container_feed_range_from_partition_key_reply_without_range_raises_rust(monkeypatch):
-    """The async version of test_container_feed_range_from_partition_key_reply_without_range_raises_rust."""
+def test_async_container_feed_range_from_partition_key_reply_without_range_raises(monkeypatch):
+    """The async version of test_container_feed_range_from_partition_key_reply_without_range_raises."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.feed_range_from_partition_key_async = AsyncMock(
@@ -3880,8 +3880,8 @@ def test_async_container_feed_range_from_partition_key_reply_without_range_raise
         asyncio.run(fake_connection._adapter.close())
 
 
-def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypatch):
-    """The async version of test_container_feed_range_from_none_partition_key_value_rust."""
+def test_async_container_feed_range_from_none_partition_key_value(monkeypatch):
+    """The async version of test_container_feed_range_from_none_partition_key_value."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.feed_range_from_partition_key_async = AsyncMock(
@@ -3919,8 +3919,8 @@ def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypat
         asyncio.run(fake_connection._adapter.close())
 
 
-def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypatch):
-    """The async version of test_container_feed_range_from_empty_list_partition_key_rust."""
+def test_async_container_feed_range_from_empty_list_partition_key(monkeypatch):
+    """The async version of test_container_feed_range_from_empty_list_partition_key."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "h"
     fake_module.feed_range_from_partition_key_async = AsyncMock(
@@ -3970,7 +3970,7 @@ def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypat
 
 
 @pytest.mark.parametrize("first_attempt_fails", [False, True], ids=["reuse", "retry-after-failure"])
-def test_concurrent_first_requests_open_one_handle_rust(monkeypatch, first_attempt_fails):
+def test_concurrent_first_requests_open_one_handle(monkeypatch, first_attempt_fails):
     """Two threads that need the handle at the same time share one open. If the open
     fails, both get the same error, and the next request opens the handle again."""
     first_started = threading.Event()
@@ -4050,7 +4050,7 @@ def test_concurrent_first_requests_open_one_handle_rust(monkeypatch, first_attem
     fake_module.release_driver_handle.assert_called_once_with("handle-1")
 
 
-def test_async_requests_from_two_event_loops_open_one_handle_rust(monkeypatch):
+def test_async_requests_from_two_event_loops_open_one_handle(monkeypatch):
     """Two threads, each running its own event loop, open the handle only once."""
     count_lock = threading.Lock()
     open_count = {"n": 0}
@@ -4087,7 +4087,7 @@ def test_async_requests_from_two_event_loops_open_one_handle_rust(monkeypatch):
     assert results == ["handle-1", "handle-1"]
 
 
-def test_async_close_twice_releases_handle_once_rust(monkeypatch):
+def test_async_close_twice_releases_handle_once(monkeypatch):
     """Calling close twice on the async adapter releases the handle only once."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
@@ -4110,7 +4110,7 @@ def test_async_close_twice_releases_handle_once_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("arg_name", ["preferred_locations", "excluded_locations"])
-def test_client_config_rejects_single_string_region_rust(arg_name):
+def test_client_config_rejects_single_string_region(arg_name):
     """A single string such as ``"West US"`` for preferred_locations or excluded_locations
     raises TypeError. Without this check, the string would be split into one region per
     letter."""
@@ -4119,13 +4119,13 @@ def test_client_config_rejects_single_string_region_rust(arg_name):
 
 
 @pytest.mark.parametrize("arg_name", ["preferred_locations", "excluded_locations"])
-def test_client_config_rejects_bytes_region_rust(arg_name):
+def test_client_config_rejects_bytes_region(arg_name):
     """Bytes such as ``b"West US"`` are rejected the same way."""
     with pytest.raises(TypeError, match=r"list of region names, such as \['West US'\], not a single string"):
         build_client_config(**{arg_name: b"West US"})
 
 
-def test_client_config_accepts_one_region_in_a_list_rust():
+def test_client_config_accepts_one_region_in_a_list():
     """A list with one region, such as ``["West US"]``, is accepted."""
     config = build_client_config(["West US"])
     assert config == PreparedClientConfig(preferred_locations=("West US",))
@@ -4142,7 +4142,7 @@ def test_client_config_accepts_one_region_in_a_list_rust():
         ("   ", ValueError, "'masterKey' entry to be a non-empty string"),
     ],
 )
-def test_resolve_credential_rejects_bad_master_key_in_dict_rust(bad_master_key, error, message):
+def test_resolve_credential_rejects_bad_master_key_in_dict(bad_master_key, error, message):
     """A ``{"masterKey": ...}`` dict whose key is not a string raises TypeError. A key
     that is an empty or blank string raises ValueError."""
     with pytest.raises(error, match=message):
@@ -4150,13 +4150,13 @@ def test_resolve_credential_rejects_bad_master_key_in_dict_rust(bad_master_key, 
 
 
 @pytest.mark.parametrize("blank_key", ["", "   ", "\n"])
-def test_resolve_credential_rejects_blank_account_key_rust(blank_key):
+def test_resolve_credential_rejects_blank_account_key(blank_key):
     """An empty or blank account key string raises ValueError."""
     with pytest.raises(ValueError, match=r"^The account key must be a non-empty string\.$"):
         resolve_credential(blank_key)
 
 
-def test_resolve_credential_generator_gets_general_error_rust():
+def test_resolve_credential_generator_gets_general_error():
     """An object that can be looped over but is not a list (here a generator) is not
     treated as a list of permissions. It gets the general "unsupported credential"
     TypeError."""
@@ -4196,7 +4196,7 @@ class _FakeDriverTransportError(RuntimeError):
     pass
 
 
-def test_network_failure_raises_service_response_error_rust(monkeypatch):
+def test_network_failure_raises_service_response_error(monkeypatch):
     """A network failure from the compiled module raises ServiceResponseError with the same
     message, and keeps the original error as its cause."""
     from azure.core.exceptions import ServiceResponseError
@@ -4226,7 +4226,7 @@ def test_network_failure_raises_service_response_error_rust(monkeypatch):
         adapter.close()
 
 
-def test_async_network_failure_raises_service_response_error_rust(monkeypatch):
+def test_async_network_failure_raises_service_response_error(monkeypatch):
     """The async version of the test above."""
     from azure.core.exceptions import ServiceResponseError
     import azure.cosmos.aio._backend.binding_adapter as async_adapter_module
@@ -4259,7 +4259,7 @@ def test_async_network_failure_raises_service_response_error_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-def test_network_failure_before_sending_raises_service_request_error_rust(monkeypatch, asynchronous):
+def test_network_failure_before_sending_raises_service_request_error(monkeypatch, asynchronous):
     """When the compiled module marks a network failure as not sent, the adapter raises
     ServiceRequestError, as v4 did when no region could be reached. The message and
     cause are kept. A ServiceRequestError is not a ServiceResponseError, so code that
@@ -4315,7 +4315,7 @@ def test_network_failure_before_sending_raises_service_request_error_rust(monkey
 
 
 @pytest.mark.parametrize("flag", [False, "yes", 1], ids=["false", "truthy-string", "truthy-int"])
-def test_only_an_exact_true_not_sent_flag_gives_service_request_error_rust(flag):
+def test_only_an_exact_true_not_sent_flag_gives_service_request_error(flag):
     """Only a not-sent mark of exactly True gives ServiceRequestError. Any other value, or
     no mark, keeps ServiceResponseError, because the request may have reached the service."""
     from azure.core.exceptions import ServiceResponseError
@@ -4327,7 +4327,7 @@ def test_only_an_exact_true_not_sent_flag_gives_service_request_error_rust(flag)
     assert type(transport_exception_from_binding(error)) is ServiceResponseError
 
 
-def test_list_databases_network_failure_raises_service_response_error_rust(monkeypatch):
+def test_list_databases_network_failure_raises_service_response_error(monkeypatch):
     """A network failure while listing databases raises ServiceResponseError."""
     from azure.core.exceptions import ServiceResponseError
     import azure.cosmos._backend.binding_adapter as adapter_module
@@ -4358,7 +4358,7 @@ def test_list_databases_network_failure_raises_service_response_error_rust(monke
         adapter.close()
 
 
-def test_async_list_databases_network_failure_raises_service_response_error_rust(monkeypatch):
+def test_async_list_databases_network_failure_raises_service_response_error(monkeypatch):
     """The async version of the test above."""
     from azure.core.exceptions import ServiceResponseError
     import azure.cosmos.aio._backend.binding_adapter as async_adapter_module
@@ -4412,7 +4412,7 @@ def _make_closed_adapter(monkeypatch, endpoint):
     return adapter, fake_module
 
 
-def test_closed_client_does_not_reopen_handle_rust(monkeypatch):
+def test_closed_client_does_not_reopen_handle(monkeypatch):
     """After close, the adapter raises RuntimeError instead of opening a new handle, so a
     closed client cannot keep sending requests."""
     adapter, fake_module = _make_closed_adapter(
@@ -4423,7 +4423,7 @@ def test_closed_client_does_not_reopen_handle_rust(monkeypatch):
     assert fake_module.acquire_driver_handle.call_count == 1
 
 
-def test_close_twice_releases_handle_once_rust(monkeypatch):
+def test_close_twice_releases_handle_once(monkeypatch):
     """Calling close twice releases the handle only once."""
     adapter, fake_module = _make_closed_adapter(
         monkeypatch, "https://double-close.documents.azure.com"
@@ -4449,7 +4449,7 @@ class _FakeAsyncCredential:
         ({"preferred_locations": "West US"}, TypeError),
     ],
 )
-def test_failed_async_client_creation_leaves_no_token_helper_rust(bad_kwargs, error):
+def test_failed_async_client_creation_leaves_no_token_helper(bad_kwargs, error):
     """When creating an async client fails because of a bad setting, no token helper is
     left behind for its credential."""
     from azure.cosmos._backend import _async_credential_bridge as token_helper_module

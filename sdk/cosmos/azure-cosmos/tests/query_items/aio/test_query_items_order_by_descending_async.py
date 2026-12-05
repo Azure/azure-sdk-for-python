@@ -36,7 +36,7 @@ def database_id():
                 pass
 
 
-async def test_query_order_by_descending_offset_limit_returns_second_largest_async_rust(database_id):
+async def test_query_order_by_descending_offset_limit_returns_second_largest_async(database_id):
     """ORDER BY amount DESC with OFFSET 1 LIMIT 1 returns exactly the second-largest row, order-1."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client("orders")

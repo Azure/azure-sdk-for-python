@@ -38,7 +38,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
                 {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
             )
 
-    async def test_second_client_reads_seeded_items_async_rust(self):
+    async def test_second_client_reads_seeded_items_async(self):
         """A second client can query items written by the first."""
         async with CosmosClient(self.host, self.master_key) as client2:
             container2 = client2.get_database_client(self.TEST_DATABASE_ID).get_container_client(
@@ -51,7 +51,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
                 results.append(item)
             self.assertTrue(len(results) > 0)
 
-    async def test_query_reflects_crud_results_async_rust(self):
+    async def test_query_reflects_crud_results_async(self):
         crud_id = f"async-crud-{uuid.uuid4()}"
 
         item = await self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})

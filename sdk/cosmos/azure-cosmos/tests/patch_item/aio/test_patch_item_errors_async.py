@@ -42,7 +42,7 @@ async def _seed(orders):
 
 
 @pytest.mark.asyncio
-async def test_eleven_operations_with_and_without_filter_async_rust(container):
+async def test_eleven_operations_with_and_without_filter_async(container):
     _, orders = container
     item = await _seed(orders)
     operations = [{"op": "set", "path": f"/field{i}", "value": i} for i in range(11)]
@@ -57,7 +57,7 @@ async def test_eleven_operations_with_and_without_filter_async_rust(container):
 
 
 @pytest.mark.asyncio
-async def test_patch_missing_id_raises_not_found_async_rust(container):
+async def test_patch_missing_id_raises_not_found_async(container):
     """Async patch of an id that was never created raises CosmosResourceNotFoundError with status 404."""
     _, orders = container
     with pytest.raises(CosmosResourceNotFoundError) as caught:
@@ -70,7 +70,7 @@ async def test_patch_missing_id_raises_not_found_async_rust(container):
 
 
 @pytest.mark.asyncio
-async def test_patch_with_stale_etag_raises_precondition_failed_async_rust(container):
+async def test_patch_with_stale_etag_raises_precondition_failed_async(container):
     """Async patch with an outdated etag and IfNotModified fails with 412 instead of overwriting a newer write."""
     _, orders = container
     created = await _seed(orders)
@@ -91,7 +91,7 @@ async def test_patch_with_stale_etag_raises_precondition_failed_async_rust(conta
 
 
 @pytest.mark.asyncio
-async def test_patch_incr_on_path_with_missing_parent_raises_bad_request_async_rust(container):
+async def test_patch_incr_on_path_with_missing_parent_raises_bad_request_async(container):
     """An async incr on a path whose parent does not exist fails with CosmosHttpResponseError status 400."""
     _, orders = container
     created = await _seed(orders)

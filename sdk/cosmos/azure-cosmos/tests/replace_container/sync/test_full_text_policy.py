@@ -15,7 +15,7 @@ class TestFullTextPolicy(SyncReplacementCase):
     def _create_key_client(self):
         return CosmosClient(self.host, self.key)
 
-    def test_replace_full_text_container_rust(self):
+    def test_replace_full_text_container(self):
         """Replace can both add a full text policy and change an existing one.
 
         Two rounds. First a container with no full text settings is replaced so
@@ -127,7 +127,7 @@ class TestFullTextPolicy(SyncReplacementCase):
     }
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    def test_supported_languages_in_full_text_policy_rust(self):
+    def test_supported_languages_in_full_text_policy(self):
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -160,7 +160,7 @@ class TestFullTextPolicy(SyncReplacementCase):
             self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    def test_default_language_fallback_rust(self):
+    def test_default_language_fallback(self):
         # Use centralized dictionaries
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -207,7 +207,7 @@ class TestFullTextPolicy(SyncReplacementCase):
             self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    def test_mismatched_default_and_path_languages_rust(self):
+    def test_mismatched_default_and_path_languages(self):
         # Create the initial container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -249,7 +249,7 @@ class TestFullTextPolicy(SyncReplacementCase):
             self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    def test_replace_full_text_policy_with_different_languages_rust(self):
+    def test_replace_full_text_policy_with_different_languages(self):
         # Create the initial container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -292,7 +292,7 @@ class TestFullTextPolicy(SyncReplacementCase):
             self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    def test_replace_full_text_policy_with_different_path_languages_rust(self):
+    def test_replace_full_text_policy_with_different_path_languages(self):
         # Create the initial container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -335,7 +335,7 @@ class TestFullTextPolicy(SyncReplacementCase):
             self.test_db.delete_container(container.id)
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
-    def test_unsupported_language_in_full_text_policy_rust(self):
+    def test_unsupported_language_in_full_text_policy(self):
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",

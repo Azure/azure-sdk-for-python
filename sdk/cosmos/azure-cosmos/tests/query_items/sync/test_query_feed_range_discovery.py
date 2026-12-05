@@ -66,7 +66,7 @@ def get_container(setup, container_id: str):
 @pytest.mark.cosmosAADSplit
 class TestQueryFeedRange:
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_feed_range_for_all_partitions_rust(self, setup, container_id):
+    def test_query_with_feed_range_for_all_partitions(self, setup, container_id):
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 
@@ -82,7 +82,7 @@ class TestQueryFeedRange:
         assert actual_pk_values == expected_pk_values
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    def test_query_with_feed_range_for_partition_key_rust(self, setup, container_id):
+    def test_query_with_feed_range_for_partition_key(self, setup, container_id):
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 

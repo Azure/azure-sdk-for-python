@@ -49,7 +49,7 @@ class TestAutoScale(unittest.TestCase):
         self._host_db_id = "legacy_replace_db_tp_" + uuid.uuid4().hex[:8]
         self.created_database = self._databases.enter_context(owned_database(self.key_client, self._host_db_id))
 
-    def test_autoscale_replace_throughput_rust(self):
+    def test_autoscale_replace_throughput(self):
         """Autoscale settings can be changed after creation, on a database and a container.
 
         Both start at a 5000 request unit ceiling and are moved to 7000 with a

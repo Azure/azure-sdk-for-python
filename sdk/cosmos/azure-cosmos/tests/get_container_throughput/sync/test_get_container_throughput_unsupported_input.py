@@ -12,7 +12,7 @@ from config.diagnostics import _binding_operation_count
 pytestmark = [pytest.mark.cosmosEmulator]
 
 
-def test_get_container_throughput_unsupported_input_raises_type_error_rust(monkeypatch):
+def test_get_container_throughput_unsupported_input_raises_type_error(monkeypatch):
     """availability_strategy raises TypeError before the read.
 
     Nothing reaches the Rust binding or container metadata.

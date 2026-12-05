@@ -43,7 +43,7 @@ def _next(case, pages):
     return _run(case, lambda: list(next(pages)), consume)
 
 
-def test_strategy_snapshot_reaches_every_metadata_page_rust(metadata_case):
+def test_strategy_snapshot_reaches_every_metadata_page(metadata_case):
     options = {"read_consistency_strategy": "LatestCommitted"}
     pages = metadata_case.listing(request_options=options).by_page()
     assert _next(metadata_case, pages) == [{"id": "c1"}]
@@ -54,7 +54,7 @@ def test_strategy_snapshot_reaches_every_metadata_page_rust(metadata_case):
     ]
 
 
-def test_hook_cannot_change_the_continuation_token_rust(metadata_case):
+def test_hook_cannot_change_the_continuation_token(metadata_case):
     """The hook sees the page's continuation token. Clearing the headers or changing
     the client's last response headers inside the hook does not change the token
     that the pager keeps.
@@ -73,7 +73,7 @@ def test_hook_cannot_change_the_continuation_token_rust(metadata_case):
     assert pages.continuation_token == "next"
 
 
-def test_final_empty_page_clears_continuation_token_rust(metadata_case):
+def test_final_empty_page_clears_continuation_token(metadata_case):
     """When the last page is empty and has no continuation token, the pager stops,
     clears its token, and still calls the hook for that page.
     """
@@ -90,7 +90,7 @@ def test_final_empty_page_clears_continuation_token_rust(metadata_case):
     assert len(case.requests) == 2
 
 
-def test_listing_inside_hook_keeps_outer_continuation_token_rust(metadata_case):
+def test_listing_inside_hook_keeps_outer_continuation_token(metadata_case):
     """A hook can run a full listing of its own. The outer pager still keeps its own
     continuation token.
     """
@@ -107,7 +107,7 @@ def test_listing_inside_hook_keeps_outer_continuation_token_rust(metadata_case):
     assert pages.continuation_token == "next"
 
 
-def test_pager_resumed_from_saved_token_does_not_change_other_pagers_rust(metadata_case):
+def test_pager_resumed_from_saved_token_does_not_change_other_pagers(metadata_case):
     """A pager resumed from a saved token and a pager started from the beginning move
     forward on their own without affecting each other.
     """
@@ -122,7 +122,7 @@ def test_pager_resumed_from_saved_token_does_not_change_other_pagers_rust(metada
     assert _next(case, original) == [{"id": "c2"}]
 
 
-def test_empty_page_with_unchanged_continuation_token_is_an_error_rust(metadata_case):
+def test_empty_page_with_unchanged_continuation_token_is_an_error(metadata_case):
     """An empty page that returns the same continuation token it was given raises an
     error after one request instead of looping forever. The pager then refuses
     further use without sending another request.
@@ -139,7 +139,7 @@ def test_empty_page_with_unchanged_continuation_token_is_an_error_rust(metadata_
 
 
 @pytest.mark.parametrize("hook_error", [StopIteration, StopAsyncIteration, ValueError])
-def test_hook_failure_keeps_continuation_token_and_stops_pager_rust(metadata_case, hook_error):
+def test_hook_failure_keeps_continuation_token_and_stops_pager(metadata_case, hook_error):
     """If the hook fails on the second page, the error reaches the caller and the
     continuation token stays at the last delivered page. A hook that raises
     `StopIteration` or `StopAsyncIteration` is reported as a `RuntimeError` so it
@@ -161,7 +161,7 @@ def test_hook_failure_keeps_continuation_token_and_stops_pager_rust(metadata_cas
 
 
 @pytest.mark.parametrize("status", [429, 503])
-def test_final_service_error_is_not_retried_again_rust(metadata_case, status):
+def test_final_service_error_is_not_retried_again(metadata_case, status):
     """Return the driver's final error without sending a second request."""
     case = metadata_case
     case.responses[""] = _page([], status=status)
@@ -171,7 +171,7 @@ def test_final_service_error_is_not_retried_again_rust(metadata_case, status):
     assert len(case.requests) == 1
 
 
-def test_query_projection_is_not_forced_to_resource_dictionaries_rust(metadata_case):
+def test_query_projection_is_not_forced_to_resource_dictionaries(metadata_case):
     """A container query can return plain values such as strings, numbers or nulls.
     They are returned as they are, not turned into dictionaries.
     """
@@ -183,7 +183,7 @@ def test_query_projection_is_not_forced_to_resource_dictionaries_rust(metadata_c
 
 
 @pytest.mark.asyncio
-async def test_async_cancellation_stops_page_work_and_stops_pager_rust(metadata_case):
+async def test_async_cancellation_stops_page_work_and_stops_pager(metadata_case):
     """Cancelling an async page fetch stops the work in progress. The pager clears its
     token and refuses further use.
     """

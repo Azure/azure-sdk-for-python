@@ -33,7 +33,7 @@ def readable_database_id():
 
 @pytest.mark.cosmosLong
 @pytest.mark.asyncio
-async def test_read_database_with_if_match_is_rejected_async_rust(readable_database_id):
+async def test_read_database_with_if_match_is_rejected_async(readable_database_id):
     """The service does not check If-Match on a database read, so the SDK rejects it instead of ignoring it."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(readable_database_id)

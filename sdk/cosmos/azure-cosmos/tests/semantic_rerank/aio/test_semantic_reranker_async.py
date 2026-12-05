@@ -48,7 +48,7 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
             await self.key_client.close()
             await self.client.close()
 
-    async def test_semantic_reranker_async_rust(self):
+    async def test_semantic_reranker_async(self):
         """Test async semantic reranking functionality."""
         documents = self._get_documents(document_type="string")
         results = await self.test_container.semantic_rerank(
@@ -64,7 +64,7 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
         assert len(results["Scores"]) == len(documents)
         assert results["Scores"][0]["document"] == "Paris is the capital of France."
 
-    async def test_semantic_reranker_async_json_documents_rust(self):
+    async def test_semantic_reranker_async_json_documents(self):
         documents = self._get_documents(document_type="json")
         results = await self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -83,7 +83,7 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
         returned_document = json.loads(results["Scores"][0]["document"])
         assert returned_document["text"] == "Paris is the capital of France."
 
-    async def test_semantic_reranker_async_nested_json_documents_rust(self):
+    async def test_semantic_reranker_async_nested_json_documents(self):
         documents = self._get_documents(document_type="nested_json")
         results = await self.test_container.semantic_rerank(
             context="What is the capital of France?",

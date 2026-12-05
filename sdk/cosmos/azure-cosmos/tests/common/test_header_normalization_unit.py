@@ -18,19 +18,19 @@ from azure.cosmos._backend._binding_conversions import normalize_response_header
 
 # --- Empty / None inputs -------------------------------------------------
 
-def test_returns_none_for_none_input_rust():
+def test_returns_none_for_none_input():
     """No headers gives None."""
     assert normalize_response_headers(None) is None
 
 
-def test_returns_none_for_empty_mapping_rust():
+def test_returns_none_for_empty_mapping():
     """An empty header mapping also gives None, the same as no headers."""
     assert normalize_response_headers({}) is None
 
 
 # --- Passthrough for unrelated headers ----------------------------------
 
-def test_unrelated_headers_flow_through_unchanged_rust():
+def test_unrelated_headers_flow_through_unchanged():
     """Ordinary headers keep their names and values, and nothing is added."""
     headers = {
         "etag": '"abc"',
@@ -45,7 +45,7 @@ def test_unrelated_headers_flow_through_unchanged_rust():
     assert len(result) == 3
 
 
-def test_result_is_case_insensitive_rust():
+def test_result_is_case_insensitive():
     """Headers can be read with any letter case."""
     headers = {"ETag": '"abc"'}
     result = normalize_response_headers(headers)
@@ -56,7 +56,7 @@ def test_result_is_case_insensitive_rust():
 
 # --- LSN headers: names pass through and no extra names are added -------
 
-def test_lsn_family_passes_through_without_inventing_aliases_rust():
+def test_lsn_family_passes_through_without_inventing_aliases():
     """LSN headers keep their names and values, and no extra LSN names such as x-ms-
     llsn or x-ms-item-llsn are added.
     """

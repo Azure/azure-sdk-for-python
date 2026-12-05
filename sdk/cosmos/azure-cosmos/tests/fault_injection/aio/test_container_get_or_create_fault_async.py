@@ -35,7 +35,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 @pytest.mark.parametrize(
     "return_properties", [False, True], ids=["proxy", "properties"]
 )
-async def test_container_get_or_create_fault_async_rust(
+async def test_container_get_or_create_fault_async(
     owned_target,
     monkeypatch,
     phase,

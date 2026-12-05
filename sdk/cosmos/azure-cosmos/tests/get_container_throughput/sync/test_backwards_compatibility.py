@@ -58,7 +58,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
         finally:
             self.client.close()
 
-    def test_offer_methods_rust(self):
+    def test_offer_methods(self):
         """``get_throughput`` returns an object that answers to both its old and new type names.
 
         The class was renamed from ``Offer`` to ``ThroughputProperties``, and

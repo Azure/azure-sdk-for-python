@@ -211,7 +211,7 @@ def test_async_data_client_serves_queries_and_lookups_and_always_closes(monkeypa
     """In async tests the data client handles queries and point reads, and it is always closed."""
     module = _module("aio")
     cls = getattr(module, _class_name("aio"))
-    case = cls("test_hybrid_search_queries_async_rust")
+    case = cls("test_hybrid_search_queries_async")
     case.database_id, case.TEST_CONTAINER_ID = "owned-db", "owned-container"
     query = _async_client()
     factory = MagicMock(return_value=query)
@@ -247,7 +247,7 @@ def test_hybrid_search_limit_restores_exact_prior_value_even_on_failure(monkeypa
     """The hybrid search item limit goes back to its earlier value after the test, even if the test fails."""
     module = _module(surface)
     cls = getattr(module, _class_name(surface))
-    method = "test_hybrid_search_env_variables" + ("_async" if surface == "aio" else "") + "_rust"
+    method = "test_hybrid_search_env_variables" + ("_async" if surface == "aio" else "")
     case = cls(method)
     if previous is None:
         monkeypatch.delenv(ENV_NAME, raising=False)

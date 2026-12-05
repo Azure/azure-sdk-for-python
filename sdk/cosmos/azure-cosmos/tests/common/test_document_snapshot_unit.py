@@ -98,7 +98,7 @@ def arguments(operation, body):
         "literal \\ud800 and \u00e9",
     ],
 )
-def test_encoding_matches_compact_json_reference_rust(operation, compact, text):
+def test_encoding_matches_compact_json_reference(operation, compact, text):
     """The encoded body matches the reference encoder byte for byte, in both encoding
     modes.
 
@@ -149,7 +149,7 @@ def test_encoding_matches_compact_json_reference_rust(operation, compact, text):
         ("\\ud800", b"\\\\ud800", b"\\\\ud800"),
     ],
 )
-def test_encoding_has_independent_golden_bytes_rust(text, escaped, compact):
+def test_encoding_has_independent_golden_bytes(text, escaped, compact):
     """The encoded bytes match fixed expected bytes, in both encoding modes.
 
     Fixed bytes catch a change even if the SDK and reference encoders change together.
@@ -164,7 +164,7 @@ def test_encoding_has_independent_golden_bytes_rust(text, escaped, compact):
 
 
 @pytest.mark.parametrize("operation", WRITES)
-def test_builders_only_reuse_snapshots_rust(operation, monkeypatch):
+def test_builders_only_reuse_snapshots(operation, monkeypatch):
     """After the bytes are taken, the caller's dictionary is gone and is never encoded again.
 
     First the raw body is checked to have been removed from the arguments entirely, in
@@ -206,7 +206,7 @@ def test_builders_only_reuse_snapshots_rust(operation, monkeypatch):
 
 @pytest.mark.parametrize("operation", WRITES)
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_snapshot_once_before_execute_and_async_yield_rust(
+def test_snapshot_once_before_execute_and_async_yield(
     operation, async_mode, monkeypatch
 ):
     """The body is encoded once, before the request is sent, even across a pause.
@@ -262,7 +262,7 @@ def test_snapshot_once_before_execute_and_async_yield_rust(
 
 
 @pytest.mark.parametrize("operation", WRITES)
-def test_writes_do_not_copy_body_rust(operation):
+def test_writes_do_not_copy_body(operation):
     """Nothing copies the item body.
 
     Copying was the obvious way to stop the caller changing a body in flight, and it
@@ -283,7 +283,7 @@ def test_writes_do_not_copy_body_rust(operation):
     assert len(sender.events) == 1
 
 
-def test_generated_id_is_resolved_once_without_mutating_a_mapping_rust(monkeypatch):
+def test_generated_id_is_resolved_once_without_mutating_a_mapping(monkeypatch):
     """A generated identifier is settled once, appears in the bytes, and leaves the caller's
     mapping untouched.
 
@@ -327,7 +327,7 @@ def test_generated_id_is_resolved_once_without_mutating_a_mapping_rust(monkeypat
 
 @pytest.mark.parametrize("operation", ("upsert_item", "replace_item"))
 @pytest.mark.parametrize("body_id", [None, "", False, "body-id"])
-def test_upsert_and_replace_do_not_generate_or_rewrite_ids_rust(
+def test_upsert_and_replace_do_not_generate_or_rewrite_ids(
     operation, body_id, monkeypatch
 ):
     """Upsert and replace do not generate an identifier or change the body.
@@ -354,7 +354,7 @@ def test_upsert_and_replace_do_not_generate_or_rewrite_ids_rust(
 
 
 @pytest.mark.parametrize("operation", ("upsert_item", "replace_item"))
-def test_upsert_and_replace_reject_numeric_ids_without_rewriting_rust(operation, monkeypatch):
+def test_upsert_and_replace_reject_numeric_ids_without_rewriting(operation, monkeypatch):
     """Reject a numeric ID rather than generating one or coercing it to a string."""
     forbidden = MagicMock(side_effect=AssertionError("ID generation was called"))
     monkeypatch.setattr("azure.cosmos._helpers._document.uuid.uuid4", forbidden)
@@ -367,7 +367,7 @@ def test_upsert_and_replace_reject_numeric_ids_without_rewriting_rust(operation,
 
 
 @pytest.mark.parametrize("operation", DOCUMENT_WRITES)
-def test_body_id_matches_the_encoded_dictionary_not_an_overridden_get_rust(operation):
+def test_body_id_matches_the_encoded_dictionary_not_an_overridden_get(operation):
     """The reported identifier comes from what was encoded, not from asking the body for it.
 
     The body here is a dictionary subclass that lies when asked for a named field but
@@ -389,7 +389,7 @@ def test_body_id_matches_the_encoded_dictionary_not_an_overridden_get_rust(opera
 @pytest.mark.parametrize("operation", DOCUMENT_WRITES)
 @pytest.mark.parametrize("compact", [False, True])
 @pytest.mark.parametrize("body_id", ["\u65e5\u672c", "\U0001f600", "\ud83d\ude00"])
-def test_unicode_body_id_matches_json_and_utf8_rust(operation, compact, body_id):
+def test_unicode_body_id_matches_json_and_utf8(operation, compact, body_id):
     """An identifier outside the Latin alphabet still matches its bytes and survives the
     trip into a header.
 
@@ -411,7 +411,7 @@ def test_unicode_body_id_matches_json_and_utf8_rust(operation, compact, body_id)
 
 @pytest.mark.parametrize("operation", WRITES)
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
-def test_nonfinite_policy_is_not_silently_unified_rust(operation, value):
+def test_nonfinite_policy_is_not_silently_unified(operation, value):
     """The four writes do not agree about numbers JSON cannot express, and that split is
     pinned here deliberately.
 
@@ -436,7 +436,7 @@ def test_nonfinite_policy_is_not_silently_unified_rust(operation, value):
 @pytest.mark.parametrize("operation", WRITES)
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("circular", [False, True])
-def test_invalid_json_fails_before_sending_rust(operation, async_mode, circular):
+def test_invalid_json_fails_before_sending(operation, async_mode, circular):
     """A body that cannot be encoded fails before anything is sent.
 
     Two ways to be unencodable: a body that contains itself, and a body holding an object
@@ -462,7 +462,7 @@ def test_invalid_json_fails_before_sending_rust(operation, async_mode, circular)
 @pytest.mark.parametrize(
     "body", [b'{"id":"body"}', bytearray(b'{"id":"body"}'), '{"id":"body"}']
 )
-def test_replacement_keeps_existing_preencoded_body_support_rust(body):
+def test_replacement_keeps_existing_preencoded_body_support(body):
     """A body that is already encoded is passed along untouched.
 
     Some callers hand over bytes they encoded themselves, as raw bytes, as a writable
@@ -498,7 +498,7 @@ WRONG_BODY_CASES = [
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("operation, body", WRONG_BODY_CASES)
-def test_wrong_body_type_raises_type_error_before_sending_rust(operation, body, async_mode):
+def test_wrong_body_type_raises_type_error_before_sending(operation, body, async_mode):
     """Each write rejects a body of the wrong type with ``TypeError`` before sending.
 
     Only replace accepts encoded JSON text, so text and bytes are wrong for create
@@ -516,7 +516,7 @@ def test_wrong_body_type_raises_type_error_before_sending_rust(operation, body, 
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("operation", DOCUMENT_WRITES)
-def test_public_write_with_list_body_raises_type_error_before_sending_rust(operation, async_mode):
+def test_public_write_with_list_body_raises_type_error_before_sending(operation, async_mode):
     """The container methods give the same error as the helper they call."""
     sender = AsyncFakeSender() if async_mode else FakeSender()
     proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(

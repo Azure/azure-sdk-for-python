@@ -15,7 +15,7 @@ from azure.cosmos._backend.request_settings import (
 from azure.cosmos._helpers._request_settings import OPTION_FIELDS
 
 
-def test_every_normalized_option_targets_a_declared_field_rust():
+def test_every_normalized_option_targets_a_declared_field():
     """Every request option maps to a field that exists in its settings group."""
     groups = {
         "": RequestSettings, "item": ItemSettings,
@@ -25,7 +25,7 @@ def test_every_normalized_option_targets_a_declared_field_rust():
         assert name in {field.name for field in fields(groups[group])}, option
 
 
-def test_extension_settings_layout_matches_both_ways_rust():
+def test_extension_settings_layout_matches_both_ways():
     """The installed compiled extension expects exactly the same settings groups and
     fields as the SDK, including priority, no_response and timeout_seconds.
     """
@@ -37,7 +37,7 @@ def test_extension_settings_layout_matches_both_ways_rust():
 
 
 @pytest.mark.parametrize("extra", [False, True])
-def test_a_one_sided_field_change_reports_incompatible_settings_rust(extra):
+def test_a_one_sided_field_change_reports_incompatible_settings(extra):
     """Adding or removing a field on only one side produces a package compatibility error."""
     schema = _request_settings_schema()
     schema["RequestSettings"] = (
@@ -50,7 +50,7 @@ def test_a_one_sided_field_change_reports_incompatible_settings_rust(extra):
     )
 
 
-def test_old_extensions_fail_explicitly_when_checked_rust():
+def test_old_extensions_fail_explicitly_when_checked():
     """Missing settings information produces the same error as mismatched settings."""
     assert binding_settings_contract_error(SimpleNamespace()) == (
         "The installed azure-cosmos package could not verify support for request settings. "

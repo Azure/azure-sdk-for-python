@@ -38,7 +38,7 @@ SQL = "SELECT * FROM c WHERE c.id != @excluded"
 PARAMETERS = [{"name": "@excluded", "value": "missing"}]
 
 
-def test_sync_async_parameter_contracts_match_rust():
+def test_sync_async_parameter_contracts_match():
     """The sync and async versions take exactly the same arguments.
 
     They are written as separate code, so one can easily gain an option the
@@ -57,7 +57,7 @@ def test_sync_async_parameter_contracts_match_rust():
 
 
 @pytest.mark.parametrize("form", ["string", "dictionary", "parameters"])
-def test_query_payload_and_lazy_resumable_pages_rust(listing_case, form):
+def test_query_payload_and_lazy_resumable_pages(listing_case, form):
     """All three ways of writing a query produce the same request, and the feed pages
     and resumes the same way.
 
@@ -126,7 +126,7 @@ def test_query_payload_and_lazy_resumable_pages_rust(listing_case, form):
 
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
 @pytest.mark.parametrize("mutation", ["entry", "sequence", "nested"])
-def test_query_parameter_changes_after_call_are_not_sent_rust(listing_case, form, mutation):
+def test_query_parameter_changes_after_call_are_not_sent(listing_case, form, mutation):
     """The parameters are copied when the method is called, as for query_databases.
 
     The parameters are passed separately or inside the query dictionary. Three kinds
@@ -159,7 +159,7 @@ def test_query_parameter_changes_after_call_are_not_sent_rust(listing_case, form
     assert [request.parameters for request in case.requests] == [tuple(original), tuple(original)]
 
 
-def test_query_dictionary_changes_after_call_are_not_sent_rust(listing_case):
+def test_query_dictionary_changes_after_call_are_not_sent(listing_case):
     """Replacing the query text and parameters in the query dictionary after the
     call changes nothing: every request sends what the call received.
     """
@@ -173,7 +173,7 @@ def test_query_dictionary_changes_after_call_are_not_sent_rust(listing_case):
     assert all(request.parameters == tuple(PARAMETERS) for request in case.requests)
 
 
-def test_parameter_broken_after_call_does_not_fail_iteration_rust(listing_case):
+def test_parameter_broken_after_call_does_not_fail_iteration(listing_case):
     """Parameters are checked once, when the method is called. Deleting a
     parameter's value afterwards does not fail the loop; the saved copy is sent.
     """
@@ -186,7 +186,7 @@ def test_parameter_broken_after_call_does_not_fail_iteration_rust(listing_case):
 
 @pytest.mark.parametrize("empty", ["first", "all", "neither"])
 @pytest.mark.parametrize("timeout", [None, 10])
-def test_page_hooks_are_lazy_independent_and_honor_false_callables_rust(listing_case, empty, timeout):
+def test_page_hooks_are_lazy_independent_and_honor_false_callables(listing_case, empty, timeout):
     """The hook runs once per page with that page's own headers, including for pages
     that matched nothing.
 
@@ -232,7 +232,7 @@ def test_page_hooks_are_lazy_independent_and_honor_false_callables_rust(listing_
     assert "x-local" not in case.connection.last_response_headers
 
 
-def test_terminal_empty_service_page_still_invokes_hook_rust(listing_case):
+def test_terminal_empty_service_page_still_invokes_hook(listing_case):
     """A final page that matched nothing is still reported.
 
     The feed is staged as three pages, the last of which is empty and ends the
@@ -256,7 +256,7 @@ def test_terminal_empty_service_page_still_invokes_hook_rust(listing_case):
     assert all(results is pager for _, results in hooks)
 
 
-def test_shared_hook_keeps_each_query_iterator_rust(listing_case):
+def test_shared_hook_keeps_each_query_iterator(listing_case):
     """One hook shared by two pagers receives the right pager for each page.
 
     The hook records the pager it receives. Pages from the first pager report the
@@ -288,7 +288,7 @@ def test_shared_hook_keeps_each_query_iterator_rust(listing_case):
     "content_type",
 ])
 @pytest.mark.parametrize("value", [None, False, True])
-def test_retired_options_rejected_before_requests_rust(listing_case, option, value):
+def test_retired_options_rejected_before_requests(listing_case, option, value):
     """Unsupported options raise TypeError naming the option when the pager is built,
     whatever their value.
 
@@ -314,7 +314,7 @@ def test_retired_options_rejected_before_requests_rust(listing_case, option, val
     {"request_options": {}, "feed_options": {"enableCrossPartitionQuery": False}},
     {"request_options": {"maxItemCount": 1}, "feed_options": {"enable_cross_partition_query": None}},
 ])
-def test_nested_cross_partition_option_rejected_at_construction_rust(listing_case, query, kwargs):
+def test_nested_cross_partition_option_rejected_at_construction(listing_case, query, kwargs):
     """`enable_cross_partition_query` is also rejected when it is inside
     `request_options` or `feed_options`.
 
@@ -335,7 +335,7 @@ def test_nested_cross_partition_option_rejected_at_construction_rust(listing_cas
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 @pytest.mark.parametrize("key", ["contentType", "content_type"])
 @pytest.mark.parametrize("value", [None, "application/json", "text/plain"])
-def test_nested_content_type_rejected_at_construction_rust(listing_case, source, key, value):
+def test_nested_content_type_rejected_at_construction(listing_case, source, key, value):
     """`content_type` is rejected inside `request_options` and `feed_options` too,
     in both spellings, as for query_databases. The customer's dictionary is not
     changed and no request is sent.
@@ -349,7 +349,7 @@ def test_nested_content_type_rejected_at_construction_rust(listing_case, source,
 
 
 @pytest.mark.parametrize("args", [(), (SQL, []), (SQL, [], 1), (SQL, [], 1, False)])
-def test_query_required_and_only_positional_argument_rust(listing_case, args):
+def test_query_required_and_only_positional_argument(listing_case, args):
     """The query is required, and it is the only argument that may be positional.
 
     No arguments at all is refused, and so are one, two, and three extra
@@ -366,7 +366,7 @@ def test_query_required_and_only_positional_argument_rust(listing_case, args):
 
 @pytest.mark.parametrize("query", [SQL, None])
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
-def test_supported_timeout_headers_and_explicit_none_query_rust(listing_case, query, timeout):
+def test_supported_timeout_headers_and_explicit_none_query(listing_case, query, timeout):
     """A timeout and the customer's header reach every page request, and passing None
     as the query lists all containers.
 
@@ -403,7 +403,7 @@ def test_supported_timeout_headers_and_explicit_none_query_rust(listing_case, qu
 @pytest.mark.parametrize("kwargs", [
     {"connection_timeout": 10}, {"unknown_option": None},
 ])
-def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
+def test_unsupported_options_send_no_request(listing_case, kwargs):
     """Options that the current request path does not support raise TypeError without
     sending a request.
 
@@ -430,7 +430,7 @@ def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
     ({"query": SQL, "parameters": PARAMETERS}, {"parameters": PARAMETERS}, ValueError),
     ({"query": SQL, "unexpected": True}, {}, ValueError),
 ])
-def test_invalid_queries_preserve_errors_at_construction_rust(listing_case, query, kwargs, error):
+def test_invalid_queries_preserve_errors_at_construction(listing_case, query, kwargs, error):
     """Malformed queries are rejected when the pager is built, and no request is sent.
 
     A query that is not a string raises TypeError: a list, a boolean, and query
@@ -463,7 +463,7 @@ def test_invalid_queries_preserve_errors_at_construction_rust(listing_case, quer
     ({"request_options": {"maxItemCount": 1}, "feed_options": {"availabilityStrategy": False}},
      "availability_strategy"),
 ])
-def test_container_feed_excluded_nested_options_fail_at_construction_rust(listing_case, operation, kwargs, option):
+def test_container_feed_excluded_nested_options_fail_at_construction(listing_case, operation, kwargs, option):
     """Unsupported options are also rejected when they are inside `request_options` or
     `feed_options`, for both listing and querying containers.
 
@@ -494,7 +494,7 @@ def test_container_feed_excluded_nested_options_fail_at_construction_rust(listin
     ("timeout", -1), ("timeout", float("nan")), ("timeout", float("inf")),
     ("timeout", "10"), ("timeout", 2**64 - 1), ("timeout", 10**400),
 ])
-def test_container_feed_invalid_settings_fail_at_construction_rust(listing_case, operation, source, name, value):
+def test_container_feed_invalid_settings_fail_at_construction(listing_case, operation, source, name, value):
     """Invalid `max_item_count` and `timeout` values raise an error when the pager is
     built, for both listing and querying containers.
 
@@ -520,7 +520,7 @@ def test_container_feed_invalid_settings_fail_at_construction_rust(listing_case,
 
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_container_feed_invalid_hook_fails_at_construction_rust(listing_case, operation, hook):
+def test_container_feed_invalid_hook_fails_at_construction(listing_case, operation, hook):
     """A response hook that is not callable raises TypeError when the pager is built,
     and no request is sent.
 
@@ -537,7 +537,7 @@ def test_container_feed_invalid_hook_fails_at_construction_rust(listing_case, op
 @pytest.mark.parametrize(
     "kind", ["function", "method", "partial", "callable", "partial-callable", "async-generator"],
 )
-def test_container_feed_async_hook_fails_at_construction_rust(listing_case, operation, kind):
+def test_container_feed_async_hook_fails_at_construction(listing_case, operation, kind):
     """An async response hook raises TypeError when the pager is built, for both
     listing and querying containers, on both the sync and async clients.
 
@@ -579,7 +579,7 @@ def test_container_feed_async_hook_fails_at_construction_rust(listing_case, oper
 
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "raw_option", "default"])
-def test_container_feed_invalid_header_page_size_fails_at_construction_rust(listing_case, operation, source):
+def test_container_feed_invalid_header_page_size_fails_at_construction(listing_case, operation, source):
     """A page-size header of "0" raises ValueError when the pager is built.
 
     The header is placed in five ways: in `initial_headers`, as `initialHeaders`
@@ -609,7 +609,7 @@ def test_container_feed_invalid_header_page_size_fails_at_construction_rust(list
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
 @pytest.mark.parametrize("count", [-1, 1, 2**31 - 1])
 @pytest.mark.parametrize("typed", [False, True])
-def test_container_feed_page_size_precedence_and_snapshot_rust(listing_case, operation, count, typed):
+def test_container_feed_page_size_precedence_and_snapshot(listing_case, operation, count, typed):
     """The page size follows a fixed order of precedence and is read once, when the
     pager is built.
 
@@ -649,7 +649,7 @@ def test_container_feed_page_size_precedence_and_snapshot_rust(listing_case, ope
     exceptions.CosmosHttpResponseError(status_code=429),
     exceptions.CosmosHttpResponseError(status_code=500),
 ])
-def test_hook_error_propagates_without_repeating_page_rust(listing_case, error):
+def test_hook_error_propagates_without_repeating_page(listing_case, error):
     """An error raised by the customer's hook stops the walk without fetching the page
     again.
 
@@ -668,7 +668,7 @@ def test_hook_error_propagates_without_repeating_page_rust(listing_case, error):
 
 
 @pytest.mark.parametrize("status", [403, 404, 429, 500])
-def test_service_error_does_not_call_success_hook_rust(listing_case, status):
+def test_service_error_does_not_call_success_hook(listing_case, status):
     """A failed page keeps its status and does not run the success hook.
 
     Four statuses are covered, each reaching the caller with its status code
@@ -690,7 +690,7 @@ def test_service_error_does_not_call_success_hook_rust(listing_case, status):
 @pytest.mark.parametrize("error", [
     PagePreflightError("unsupported"), ValueError("send failure"), asyncio.CancelledError(),
 ])
-def test_sender_failures_are_not_retried_rust(listing_case, error):
+def test_sender_failures_are_not_retried(listing_case, error):
     """An error from the request sender, including cancellation, ends the walk after
     one request.
 
@@ -708,7 +708,7 @@ def test_sender_failures_are_not_retried_rust(listing_case, error):
     assert len(listing_case.requests) == 1
 
 
-def test_timeout_restarts_between_public_pages_rust(listing_case, monkeypatch):
+def test_timeout_restarts_between_public_pages(listing_case, monkeypatch):
     """The timeout covers fetching one page, not the whole walk.
 
     The clock moves forward ten seconds before the first page and ten more before
@@ -735,7 +735,7 @@ def test_timeout_restarts_between_public_pages_rust(listing_case, monkeypatch):
     assert len(_run(case, sync_call, async_call)) == 2
 
 
-def test_empty_page_does_not_reset_current_page_timeout_rust(listing_case, monkeypatch):
+def test_empty_page_does_not_reset_current_page_timeout(listing_case, monkeypatch):
     """Time spent skipping pages that matched nothing counts against the page the
     caller is waiting for.
 

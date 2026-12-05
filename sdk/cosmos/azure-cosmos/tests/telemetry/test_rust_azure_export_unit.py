@@ -47,7 +47,7 @@ def recorded_spans(request):
     provider.shutdown()
 
 
-def test_export_boundary_preserves_identity_but_removes_sensitive_fields_rust(spans):
+def test_export_boundary_preserves_identity_but_removes_sensitive_fields(spans):
     originals, trace_id = spans
     delegate = Mock()
     delegate.export.return_value = SpanExportResult.SUCCESS
@@ -79,7 +79,7 @@ def test_export_boundary_preserves_identity_but_removes_sensitive_fields_rust(sp
     delegate.shutdown.assert_called_once()
 
 
-def test_export_accepts_span_without_attributes_rust(spans):
+def test_export_accepts_span_without_attributes(spans):
     originals, trace_id = spans
     checkout = next(span for span in originals if span.name == "checkout")
     span = ReadableSpan(name="checkout", context=checkout.context, attributes=None)
@@ -95,7 +95,7 @@ def test_export_accepts_span_without_attributes_rust(spans):
     exporter.verify(1)
 
 
-def test_unselected_trace_never_reaches_azure_rust(spans):
+def test_unselected_trace_never_reaches_azure(spans):
     delegate = Mock()
     exporter = proof.MeasuredTraceExporter(delegate)
     assert exporter.export(spans[0]) == SpanExportResult.SUCCESS
@@ -105,7 +105,7 @@ def test_unselected_trace_never_reaches_azure_rust(spans):
 
 
 @pytest.mark.parametrize("raises", [False, True])
-def test_export_failure_cannot_be_mistaken_for_success_rust(spans, caplog, raises):
+def test_export_failure_cannot_be_mistaken_for_success(spans, caplog, raises):
     delegate = Mock()
     if raises:
         delegate.export.side_effect = ValueError("PRIVATE-CONNECTION-STRING")
@@ -120,7 +120,7 @@ def test_export_failure_cannot_be_mistaken_for_success_rust(spans, caplog, raise
     assert "PRIVATE" not in caplog.text
 
 
-def test_local_default_does_not_require_azure_configuration_rust(monkeypatch):
+def test_local_default_does_not_require_azure_configuration(monkeypatch):
     monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
     provider, local, azure = proof.configure_recording()
     try:
@@ -134,7 +134,7 @@ def test_local_default_does_not_require_azure_configuration_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
-def test_missing_azure_configuration_fails_before_database_work_rust(monkeypatch, value):
+def test_missing_azure_configuration_fails_before_database_work(monkeypatch, value):
     if value is None:
         monkeypatch.delenv("APPLICATIONINSIGHTS_CONNECTION_STRING", raising=False)
     else:
@@ -143,7 +143,7 @@ def test_missing_azure_configuration_fails_before_database_work_rust(monkeypatch
         proof.configure_recording(True)
 
 
-def test_invalid_azure_configuration_does_not_expose_value_rust(monkeypatch):
+def test_invalid_azure_configuration_does_not_expose_value(monkeypatch):
     pytest.importorskip("azure.monitor.opentelemetry.exporter")
     monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "PRIVATE-INVALID-CONNECTION-STRING")
     for name in (
@@ -159,7 +159,7 @@ def test_invalid_azure_configuration_does_not_expose_value_rust(monkeypatch):
     assert error.value.__suppress_context__
 
 
-def test_real_azure_conversion_and_batch_flush_without_network_rust(monkeypatch, spans):
+def test_real_azure_conversion_and_batch_flush_without_network(monkeypatch, spans):
     azure = pytest.importorskip("azure.monitor.opentelemetry.exporter")
     from azure.monitor.opentelemetry.exporter.export._base import ExportResult
     from azure.monitor.opentelemetry.exporter import _utils

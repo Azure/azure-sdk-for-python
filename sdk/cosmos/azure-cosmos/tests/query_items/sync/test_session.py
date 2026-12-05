@@ -11,7 +11,7 @@ from config.clients import create_data_client, create_setup_client
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
-def test_session_token_with_space_in_container_name_rust():
+def test_session_token_with_space_in_container_name():
     with create_setup_client() as setup, create_data_client() as client:
         db = setup.create_database("query_items_session_" + uuid.uuid4().hex)
         try:

@@ -73,7 +73,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         await self.key_database_for_test.delete_container(cid)
 
-    async def test_document_crud_async_rust(self):
+    async def test_document_crud_async(self):
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -216,7 +216,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                                      replaced_document['id'],
                                                      replaced_document['id'])
 
-    async def test_geospatial_index_async_rust(self):
+    async def test_geospatial_index_async(self):
         db = self.database_for_test
         # partial policy specified
         collection = await self._create_container_for_test(
@@ -265,7 +265,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(collection.id)
 
-    async def test_timeout_for_paged_request_async_rust(self):
+    async def test_timeout_for_paged_request_async(self):
         """Waiting between public pages must not consume the next page's timeout."""
         container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         for item_id in ("first", "second"):
@@ -281,7 +281,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         second = [item async for item in await pages.__anext__()]
         self.assertEqual([item["id"] for item in second], ["second"])
 
-    async def test_priority_level_async_rust(self):
+    async def test_priority_level_async(self):
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

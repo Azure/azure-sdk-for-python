@@ -54,7 +54,7 @@ class TestHeaders(unittest.TestCase):
         cls.client.close()
         cls.key_client.close()
 
-    def test_correlated_activity_id_rust(self):
+    def test_correlated_activity_id(self):
         query = 'SELECT * from c ORDER BY c._ts'
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(binding, "fetch_page_with_cursor", wraps=binding.fetch_page_with_cursor) as fetch:
@@ -64,7 +64,7 @@ class TestHeaders(unittest.TestCase):
         self.assertEqual(len(ids), 1)
         self.assertIsNotNone(uuid.UUID(ids.pop()))
 
-    def test_container_query_items_throughput_bucket_rust(self):
+    def test_container_query_items_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}

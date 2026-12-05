@@ -40,7 +40,7 @@ def deterministic_observations():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestSessionTokenHelpers:
-    def test_get_session_token_update_rust(self, setup):
+    def test_get_session_token_update(self, setup):
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         session_token = "0:1#54#3=50"
@@ -50,7 +50,7 @@ class TestSessionTokenHelpers:
         session_token = setup[COLLECTION].get_latest_session_token(feed_ranges_and_session_tokens, feed_range)
         assert session_token == "0:1#54#3=52"
 
-    def test_many_session_tokens_update_same_range_rust(self, setup):
+    def test_many_session_tokens_update_same_range(self, setup):
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         feed_ranges_and_session_tokens = []
@@ -63,7 +63,7 @@ class TestSessionTokenHelpers:
                                                                                      feed_range)
         assert updated_session_token == session_token
 
-    def test_many_session_tokens_update_rust(self, setup):
+    def test_many_session_tokens_update(self, setup):
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         feed_ranges_and_session_tokens = []
@@ -87,7 +87,7 @@ class TestSessionTokenHelpers:
         assert updated_session_token == session_token
 
     @pytest.mark.parametrize("split_ranges, target_feed_range, expected_session_token", create_split_ranges())
-    def test_simulated_splits_merges_rust(self, setup, split_ranges, target_feed_range, expected_session_token):
+    def test_simulated_splits_merges(self, setup, split_ranges, target_feed_range, expected_session_token):
         actual_split_ranges = []
         for feed_range, session_token in split_ranges:
             actual_split_ranges.append((FeedRangeInternalEpk(Range(feed_range[0], feed_range[1],
@@ -97,7 +97,7 @@ class TestSessionTokenHelpers:
         updated_session_token = setup[COLLECTION].get_latest_session_token(actual_split_ranges, target_feed_range)
         assert updated_session_token == expected_session_token
 
-    def test_invalid_feed_range_rust(self, setup):
+    def test_invalid_feed_range(self, setup):
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         session_token = "0:1#54#3=50"

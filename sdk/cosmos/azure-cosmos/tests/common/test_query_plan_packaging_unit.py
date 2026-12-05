@@ -61,7 +61,7 @@ with pytest.MonkeyPatch.context() as _backend_imports:
     ],
     ids=["query-plan-only", "configuration-only", "query-plan-first", "configuration-first"],
 )
-def test_build_helpers_import_without_retaining_checkout_path_rust(tmp_path, module_names):
+def test_build_helpers_import_without_retaining_checkout_path(tmp_path, module_names):
     """Each build test file can be loaded first, on its own or together with the other,
     without relying on PYTHONPATH.
 
@@ -138,7 +138,7 @@ def _configure_test_paths(monkeypatch, tmp_path):
     return libs_directory, lock_file, manifest_file
 
 
-def test_query_plan_files_are_staged_and_cleaned_rust(monkeypatch, tmp_path):
+def test_query_plan_files_are_staged_and_cleaned(monkeypatch, tmp_path):
     """The build copies only library files and removes them afterwards.
 
     The source folder can hold other files next to the libraries. Copying those
@@ -168,7 +168,7 @@ def test_query_plan_files_are_staged_and_cleaned_rust(monkeypatch, tmp_path):
     assert "AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES" not in os.environ
 
 
-def test_preexisting_package_files_are_preserved_rust(monkeypatch, tmp_path):
+def test_preexisting_package_files_are_preserved(monkeypatch, tmp_path):
     """If ``.libs`` already contains a file, staging fails without deleting it.
 
     The build cannot tell whether that file was left by an earlier build or was put
@@ -188,7 +188,7 @@ def test_preexisting_package_files_are_preserved_rust(monkeypatch, tmp_path):
     assert lock_file.exists()
 
 
-def test_stale_lock_file_does_not_block_staging_rust(monkeypatch, tmp_path):
+def test_stale_lock_file_does_not_block_staging(monkeypatch, tmp_path):
     """A lock file left behind by an earlier build does not block a later build.
 
     The lock is held by the operating system, not by the file existing, so a build
@@ -205,7 +205,7 @@ def test_stale_lock_file_does_not_block_staging_rust(monkeypatch, tmp_path):
     assert lock_file.read_text(encoding="ascii") == "another process"
 
 
-def test_staging_lock_serializes_parallel_builds_rust(monkeypatch, tmp_path):
+def test_staging_lock_serializes_parallel_builds(monkeypatch, tmp_path):
     """A second build waits until the first build releases the lock.
 
     Two builds in the same checkout copy into the same folder. Without the lock, one
@@ -244,7 +244,7 @@ def test_staging_lock_serializes_parallel_builds_rust(monkeypatch, tmp_path):
     assert lock_file.exists()
 
 
-def test_failed_copy_removes_partly_copied_files_rust(monkeypatch, tmp_path):
+def test_failed_copy_removes_partly_copied_files(monkeypatch, tmp_path):
     """A failed copy removes the partly copied file and reports the copy error.
 
     A partly copied library has the right name but will not load, so a wheel that
@@ -269,7 +269,7 @@ def test_failed_copy_removes_partly_copied_files_rust(monkeypatch, tmp_path):
     assert lock_file.exists()
 
 
-def test_abandoned_staging_is_recovered_without_deleting_unrelated_files_rust(
+def test_abandoned_staging_is_recovered_without_deleting_unrelated_files(
     monkeypatch, tmp_path
 ):
     """After a build crashes, the next build removes only the files that the crashed
@@ -301,7 +301,7 @@ def test_abandoned_staging_is_recovered_without_deleting_unrelated_files_rust(
     assert not libs_directory.exists()
 
 
-def test_abandoned_staging_preserves_unowned_files_rust(monkeypatch, tmp_path):
+def test_abandoned_staging_preserves_unowned_files(monkeypatch, tmp_path):
     """If the folder holds a file that is not in the crashed build's manifest, the next
     build fails instead of deleting it.
 
@@ -332,7 +332,7 @@ def test_abandoned_staging_preserves_unowned_files_rust(monkeypatch, tmp_path):
     assert unowned_file.read_bytes() == b"keep"
 
 
-def test_editable_build_skips_query_plan_staging_rust(monkeypatch, tmp_path):
+def test_editable_build_skips_query_plan_staging(monkeypatch, tmp_path):
     """Editable installs (``pip install -e``) do not copy QueryPlanInterop files.
 
     There is no wheel to publish, so the builder hides the QueryPlanInterop
@@ -367,7 +367,7 @@ def test_editable_build_skips_query_plan_staging_rust(monkeypatch, tmp_path):
         ("azure_cosmos-4.17.2-cp310-abi3-macosx_11_0_arm64.whl", "_rust.abi3.so"),
     ],
 )
-def test_final_wheel_contains_compiled_extension_rust(
+def test_final_wheel_contains_compiled_extension(
     monkeypatch, tmp_path, wheel_name, extension_name
 ):
     """A wheel build succeeds when the finished wheel contains the compiled extension
@@ -416,7 +416,7 @@ def test_final_wheel_contains_compiled_extension_rust(
         ("azure_cosmos-4.17.2-py3-none-any.whl", {"azure/cosmos/_rust.pyd": b"extension"}),
     ],
 )
-def test_final_wheel_rejects_missing_or_invalid_compiled_extension_rust(
+def test_final_wheel_rejects_missing_or_invalid_compiled_extension(
     monkeypatch, tmp_path, wheel_name, entries
 ):
     """A wheel build fails unless the finished wheel is platform-specific and contains
@@ -465,7 +465,7 @@ def _write_sdist(path, **license_options):
 
 
 @pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
-def test_wheel_without_license_file_fails_rust(monkeypatch, tmp_path, license_options):
+def test_wheel_without_license_file_fails(monkeypatch, tmp_path, license_options):
     """A wheel build fails unless the wheel contains LICENSE and its metadata names it.
 
     A wheel built from a source archive that lacks LICENSE has neither, so the check
@@ -485,7 +485,7 @@ def test_wheel_without_license_file_fails_rust(monkeypatch, tmp_path, license_op
         build_backend.build_wheel(str(tmp_path))
 
 
-def test_source_archive_with_license_file_builds_rust(monkeypatch, tmp_path):
+def test_source_archive_with_license_file_builds(monkeypatch, tmp_path):
     """A source archive build succeeds when the archive contains LICENSE and its
     metadata names it."""
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
@@ -497,7 +497,7 @@ def test_source_archive_with_license_file_builds_rust(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
-def test_source_archive_without_license_file_fails_rust(monkeypatch, tmp_path, license_options):
+def test_source_archive_without_license_file_fails(monkeypatch, tmp_path, license_options):
     """A source archive build fails if LICENSE is missing from the archive or from its
     metadata."""
     sdist_name = "azure_cosmos-4.17.2.tar.gz"

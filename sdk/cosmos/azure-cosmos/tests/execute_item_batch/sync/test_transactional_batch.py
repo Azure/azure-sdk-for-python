@@ -70,7 +70,7 @@ class TestTransactionalBatch(unittest.TestCase):
             self.key_database.delete_container(container_id)
             self._owned_containers.remove(container_id)
 
-    def test_invalid_batch_sizes_rust(self):
+    def test_invalid_batch_sizes(self):
         container = self._create_container_for_test("invalid_batch_size" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
 
@@ -109,7 +109,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_create_rust(self):
+    def test_batch_create(self):
         container = self._create_container_for_test("batch_create" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         batch = []
@@ -167,7 +167,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_read_rust(self):
+    def test_batch_read(self):
         container = self._create_container_for_test("batch_read" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         batch = []
@@ -197,7 +197,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_replace_rust(self):
+    def test_batch_replace(self):
         container = self._create_container_for_test("batch_replace" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         batch = [("create", ({"id": "new-item", "company": "Microsoft"},)),
@@ -241,7 +241,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_upsert_rust(self):
+    def test_batch_upsert(self):
         container = self._create_container_for_test("batch_upsert" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         item_id = str(uuid.uuid4())
@@ -255,7 +255,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_patch_rust(self):
+    def test_batch_patch(self):
         container = self._create_container_for_test("batch_patch" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         item_id = str(uuid.uuid4())
@@ -323,7 +323,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_delete_rust(self):
+    def test_batch_delete(self):
         container = self._create_container_for_test("batch_delete" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         create_batch = []
@@ -358,7 +358,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_lsn_rust(self):
+    def test_batch_lsn(self):
         container = self._create_container_for_test("batch_lsn" + str(uuid.uuid4()),
                                                     partition_key=PartitionKey(path="/company"))
         # create test items
@@ -383,7 +383,7 @@ class TestTransactionalBatch(unittest.TestCase):
 
         self._delete_container_for_test(container.id)
 
-    def test_batch_subpartition_rust(self):
+    def test_batch_subpartition(self):
         container = self._create_container_for_test(
             "batch_subpartition" + str(uuid.uuid4()),
             partition_key=PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"))

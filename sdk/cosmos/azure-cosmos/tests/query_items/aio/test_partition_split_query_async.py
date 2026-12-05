@@ -102,7 +102,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
         self.created_database = self.client.get_database_client(self.TEST_DATABASE_ID)
         self.container = self.created_database.get_container_client(self.TEST_CONTAINER_ID)
 
-    async def test_partition_split_query_async_rust(self):
+    async def test_partition_split_query_async(self):
         for i in range(100):
             body = get_test_item()
             await self.container.create_item(body=body)
@@ -133,7 +133,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(offer.offer_throughput > self.throughput)
                 return
 
-    async def test_single_range_splits_into_two_async_rust(self):
+    async def test_single_range_splits_into_two_async(self):
         #Insert data
         for i in range(50):
             item = {'id': f'item_{i}', 'pk': f'pk_{i % 2}', 'value': i}
@@ -159,7 +159,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert len(post_split_pk_ranges) == 2, \
             f"Expected 2 partitions after split, got {len(post_split_pk_ranges)}"
 
-    async def test_two_ranges_split_into_three_async_rust(self):
+    async def test_two_ranges_split_into_three_async(self):
         new_container_id = 'partial_split_test_' + str(uuid.uuid4())
         # Control-plane: create via key-auth key_database
         new_setup_container = await self.key_database.create_container(
@@ -198,7 +198,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(new_container_id)
 
-    async def test_split_changes_only_target_container_ranges_async_rust(self):
+    async def test_split_changes_only_target_container_ranges_async(self):
         container_a_id = 'container_a_async_' + str(uuid.uuid4())
         container_b_id = 'container_b_async_' + str(uuid.uuid4())
         # Control-plane: create via key-auth key_database

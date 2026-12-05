@@ -40,7 +40,7 @@ def _async_backend(response):
 class TestAsyncReplaceItem(unittest.TestCase):
     """The async replace returns the Rust backend's reply."""
 
-    def test_async_backend_reply_is_parsed_into_cosmos_dict_rust(self):
+    def test_async_backend_reply_is_parsed_into_cosmos_dict(self):
         """The helper parses the ``BackendResponse`` into a ``CosmosDict``."""
         response = BackendResponse(
             status_code=200,

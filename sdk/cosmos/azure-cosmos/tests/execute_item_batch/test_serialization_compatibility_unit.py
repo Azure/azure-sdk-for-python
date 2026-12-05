@@ -39,7 +39,7 @@ VECTORS = [
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("compact", [False, True])
 @pytest.mark.parametrize("operations,has_body", VECTORS)
-def test_original_batch_serialization_vectors_rust(
+def test_original_batch_serialization_vectors(
     asynchronous, compact, operations, has_body
 ):
     backend = AsyncBatchBackend() if asynchronous else BatchBackend()
@@ -70,7 +70,7 @@ def test_original_batch_serialization_vectors_rust(
         assert ("\\u65e5" in body.decode("utf-8")) is not (compact and has_body)
 
 
-def test_original_batch_wire_shape_rust():
+def test_original_batch_wire_shape():
     with_body = _format_batch_operations(WRITES)
     without_body = _format_batch_operations([READ, DELETE])
     for operation in with_body:

@@ -37,7 +37,7 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
         client._client_context = CosmosClientContext(client._adapter)
         return client
 
-    def test_delete_database_forwards_access_condition_rust(self):
+    def test_delete_database_forwards_access_condition(self):
         """A guarded delete must arrive at the helper carrying accessCondition."""
         client = self._client()
         captured = {}
@@ -65,14 +65,14 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
         self.assertNotIn("match_condition", captured["kwargs"])
         self.assertNotIn("session_token", captured["kwargs"])
 
-    def test_delete_database_rejects_etag_without_match_condition_rust(self):
+    def test_delete_database_rejects_etag_without_match_condition(self):
         """``etag`` alone is a caller error and must still raise."""
         client = self._client()
         with mock.patch.object(cosmos_client, "DatabaseHelper"):
             with self.assertRaises(ValueError):
                 client.delete_database("db-id", etag="etag-value")
 
-    def test_create_container_rejects_access_condition_before_sending_rust(self):
+    def test_create_container_rejects_access_condition_before_sending(self):
         """``DatabaseProxy.create_container`` does not support conditions, so it
         raises ``TypeError`` before anything is sent."""
         import azure.cosmos.database as database_module
@@ -95,7 +95,7 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
             helper.return_value.create_container.assert_not_called()
         connection._adapter.execute.assert_not_called()
 
-    def test_access_condition_becomes_a_request_setting_rust(self):
+    def test_access_condition_becomes_a_request_setting(self):
         """Each kind of etag condition becomes its own request setting.
 
         "IfMatch" becomes if_match (write only if the etag still matches) and "IfNoneMatch"
@@ -117,7 +117,7 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
             "etag-value",
         )
 
-    def test_access_condition_is_accepted_rust(self):
+    def test_access_condition_is_accepted(self):
         """An etag condition is a supported option, so delete_database and create_container
         accept it rather than raising an "unsupported" error."""
         options = {"accessCondition": {"type": "IfMatch", "condition": "etag-value"}}

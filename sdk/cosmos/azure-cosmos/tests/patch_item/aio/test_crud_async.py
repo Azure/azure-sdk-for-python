@@ -53,7 +53,7 @@ class _PatchSetup(unittest.IsolatedAsyncioTestCase):
 
 @pytest.mark.cosmosEmulator
 class TestNoneOptionsAsync(_PatchSetup):
-    async def test_patch_item_none_options_async_rust(self):
+    async def test_patch_item_none_options_async(self):
         orders = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         item = await orders.create_item({"id": "order", "pk": "customer"})
         for trigger in ("pre_trigger_include", "post_trigger_include"):
@@ -70,7 +70,7 @@ class TestNoneOptionsAsync(_PatchSetup):
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperationsAsync(_PatchSetup):
-    async def test_patch_operations_async_rust(self):
+    async def test_patch_operations_async(self):
 
         created_container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
@@ -138,7 +138,7 @@ class TestCRUDOperationsAsync(_PatchSetup):
                                                patch_operations=operations)
         assert caught.exception.status_code == StatusCodes.BAD_REQUEST
 
-    async def test_conditional_patching_async_rust(self):
+    async def test_conditional_patching_async(self):
 
         created_container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Create item to patch
@@ -207,7 +207,7 @@ class TestCRUDOperationsAsync(_PatchSetup):
 class TestPatchWithoutResponse(_PatchSetup):
     no_response_on_write = True
 
-    async def test_patch_operations_async_rust(self):
+    async def test_patch_operations_async(self):
 
         created_container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
@@ -277,7 +277,7 @@ class TestPatchWithoutResponse(_PatchSetup):
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == StatusCodes.BAD_REQUEST
 
-    async def test_conditional_patching_async_rust(self):
+    async def test_conditional_patching_async(self):
 
         created_container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Create item to patch

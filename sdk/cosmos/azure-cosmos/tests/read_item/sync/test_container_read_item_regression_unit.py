@@ -60,7 +60,7 @@ class TestContainerReadItemBackendRouting(unittest.TestCase):
     """When a Rust backend is set, it handles the read and the existing
     client is not used."""
 
-    def test_read_routes_to_backend_with_item_id_rust(self):
+    def test_read_routes_to_backend_with_item_id(self):
         """A read goes to the Rust backend with the item id, and the
         existing client is not called; the backend's result is returned."""
         cc = MagicMock()

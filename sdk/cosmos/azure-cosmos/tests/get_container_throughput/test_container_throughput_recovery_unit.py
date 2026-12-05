@@ -90,7 +90,7 @@ def read(request):
     response(status=400, substatus=SubStatusCodes.COLLECTION_RID_MISMATCH),
     response(status=404, substatus=SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND),
 ])
-def test_recreated_container_rebuilds_query_once_rust(read, first):
+def test_recreated_container_rebuilds_query_once(read, first):
     read.responses = [first, response([OFFER])]
     hook = Mock()
     result = read.invoke(response_hook=hook)
@@ -108,7 +108,7 @@ def test_recreated_container_rebuilds_query_once_rust(read, first):
 
 
 @pytest.mark.parametrize("changed", [False, True])
-def test_missing_dedicated_offer_is_typed_and_bounded_rust(read, changed):
+def test_missing_dedicated_offer_is_typed_and_bounded(read, changed):
     if not changed:
         read.container.read.return_value = read.container._get_properties.return_value
     read.responses = [response(), response()]
@@ -123,7 +123,7 @@ def test_missing_dedicated_offer_is_typed_and_bounded_rust(read, changed):
     assert read.writes == []
 
 
-def test_failed_retry_does_not_return_partial_success_rust(read):
+def test_failed_retry_does_not_return_partial_success(read):
     read.responses = [response(), response(status=403)]
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
         read.invoke()
@@ -133,14 +133,14 @@ def test_failed_retry_does_not_return_partial_success_rust(read):
     read.container.read.assert_called_once()
 
 
-def test_no_refresh_on_access_error_rust(read):
+def test_no_refresh_on_access_error(read):
     read.responses = [response(status=403)]
     with pytest.raises(exceptions.CosmosHttpResponseError):
         read.invoke()
     read.container.read.assert_not_called()
 
 
-def test_refresh_failure_propagates_without_retry_rust(read):
+def test_refresh_failure_propagates_without_retry(read):
     error = exceptions.CosmosResourceNotFoundError(status_code=404, message="container deleted")
     read.responses = [response()]
     read.container.read.side_effect = error
@@ -150,7 +150,7 @@ def test_refresh_failure_propagates_without_retry_rust(read):
     assert len(read.requests) == 1
 
 
-def test_callback_error_is_not_a_recovery_signal_rust(read):
+def test_callback_error_is_not_a_recovery_signal(read):
     error = exceptions.CosmosResourceNotFoundError(
         status_code=404, sub_status=SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND,
     )
@@ -160,7 +160,7 @@ def test_callback_error_is_not_a_recovery_signal_rust(read):
     read.container.read.assert_not_called()
 
 
-def test_recovery_error_with_unchanged_container_is_not_replayed_rust(read):
+def test_recovery_error_with_unchanged_container_is_not_replayed(read):
     read.responses = [response(status=400, substatus=SubStatusCodes.COLLECTION_RID_MISMATCH)]
     read.container.read.return_value = read.container._get_properties.return_value
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
@@ -170,7 +170,7 @@ def test_recovery_error_with_unchanged_container_is_not_replayed_rust(read):
     assert len(read.requests) == 1
 
 
-def test_write_failure_is_never_a_recovery_signal_rust(read):
+def test_write_failure_is_never_a_recovery_signal(read):
     if not read.replacement:
         return
     read.write_response = response(status=400, substatus=SubStatusCodes.COLLECTION_RID_MISMATCH)

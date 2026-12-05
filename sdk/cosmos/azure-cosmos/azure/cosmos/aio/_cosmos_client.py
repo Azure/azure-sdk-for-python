@@ -185,6 +185,8 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         Use ``retry_throttle_total``.
     :keyword retry_options: Not supported. Passing it raises ``TypeError``, even with ``None``.
         Use ``retry_throttle_total`` and ``throttle_retry_wait_threshold_seconds``.
+    :keyword response_hook: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Pass ``response_hook`` to each operation instead.
     :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
         (HTTP 429). Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
     :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with

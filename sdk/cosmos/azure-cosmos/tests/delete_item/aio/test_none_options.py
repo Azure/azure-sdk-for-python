@@ -65,7 +65,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         )
         return item
 
-    async def test_delete_item_none_options_async_rust(self):
+    async def test_delete_item_none_options_async(self):
         """Verify the async delete_item accepts None for supported optional kwargs and removes the item.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority and throughput_bucket.

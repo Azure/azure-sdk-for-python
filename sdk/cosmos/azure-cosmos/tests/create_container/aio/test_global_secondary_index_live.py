@@ -25,7 +25,7 @@ class TestGlobalSecondaryIndexLiveAsync(AsyncCreationCase):
             os.environ["GSI_ACCOUNT_KEY"],
         )
 
-    async def test_create_gsi_container_async_rust(self):
+    async def test_create_gsi_container_async(self):
         """Create a global secondary index container from a GlobalSecondaryIndexDefinition
         and check the stored definition.
         """
@@ -56,7 +56,7 @@ class TestGlobalSecondaryIndexLiveAsync(AsyncCreationCase):
         await self.test_db.delete_container(gsi_container.id)
         await self.test_db.delete_container(source_container.id)
 
-    async def test_create_gsi_container_with_dict_async_rust(self):
+    async def test_create_gsi_container_with_dict_async(self):
         """Same check, but pass the definition as a plain dict."""
         source_container = await self.test_db.create_container(
             id="source-dict-" + str(uuid.uuid4())[:8],

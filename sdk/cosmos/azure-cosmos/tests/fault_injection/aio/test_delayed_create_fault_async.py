@@ -24,7 +24,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 @pytest.mark.asyncio
 @pytest.mark.timeout(180)
 @pytest.mark.parametrize("inject", [True, False], ids=["delayed-502-rust", "no-injection-rust"])
-async def test_throws_injected_error_async_rust(owned_target, inject):
+async def test_throws_injected_error_async(owned_target, inject):
     database_id, owned_container = owned_target
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "sample document", "key": "value"}

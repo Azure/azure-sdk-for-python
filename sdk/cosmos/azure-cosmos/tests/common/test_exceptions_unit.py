@@ -62,22 +62,22 @@ class TestStatusToExceptionMapping(unittest.TestCase):
     finer-grained discrimination.
     """
 
-    def test_409_maps_to_resource_exists_rust(self):
+    def test_409_maps_to_resource_exists(self):
         """409 → ``CosmosResourceExistsError`` (the duplicate-id contract customers ``except`` on)."""
         exc = map_backend_response_to_exception(_make_response(status_code=409))
         self.assertIsInstance(exc, CosmosResourceExistsError)
 
-    def test_404_maps_to_resource_not_found_rust(self):
+    def test_404_maps_to_resource_not_found(self):
         """404 → ``CosmosResourceNotFoundError``."""
         exc = map_backend_response_to_exception(_make_response(status_code=404))
         self.assertIsInstance(exc, CosmosResourceNotFoundError)
 
-    def test_412_maps_to_access_condition_failed_rust(self):
+    def test_412_maps_to_access_condition_failed(self):
         """412 → ``CosmosAccessConditionFailedError`` (etag / If-Match precondition)."""
         exc = map_backend_response_to_exception(_make_response(status_code=412))
         self.assertIsInstance(exc, CosmosAccessConditionFailedError)
 
-    def test_429_falls_back_to_base_class_rust(self):
+    def test_429_falls_back_to_base_class(self):
         """429 has no dedicated subclass today; it must be the base ``CosmosHttpResponseError``.
 
         If someone later adds a ``CosmosThrottlingError`` subclass,
@@ -90,7 +90,7 @@ class TestStatusToExceptionMapping(unittest.TestCase):
         self.assertNotIsInstance(exc, CosmosResourceExistsError)
         self.assertNotIsInstance(exc, CosmosResourceNotFoundError)
 
-    def test_500_falls_back_to_base_class_rust(self):
+    def test_500_falls_back_to_base_class(self):
         """500 (and any other unmapped status) → base ``CosmosHttpResponseError``."""
         exc = map_backend_response_to_exception(_make_response(status_code=500))
         self.assertIsInstance(exc, CosmosHttpResponseError)
@@ -105,7 +105,7 @@ class TestUnsupportedAggregateFormatting(unittest.TestCase):
     keeps the service's wording.
     """
 
-    def test_unrelated_service_errors_keep_their_wording_rust(self):
+    def test_unrelated_service_errors_keep_their_wording(self):
         """Errors that do not match all the conditions keep the service's message and
         body.
 
@@ -127,7 +127,7 @@ class TestUnsupportedAggregateFormatting(unittest.TestCase):
                 self.assertEqual(error.error.message, message)
                 self.assertEqual(error.response.body(), body)
 
-    def test_header_substatus_and_additional_feature_details_are_preserved_rust(self):
+    def test_header_substatus_and_additional_feature_details_are_preserved(self):
         """The aggregate rejection gets the SDK's explanation instead of the upgrade
         advice.
 
@@ -162,12 +162,12 @@ class TestExceptionMetadataIsCopiedAcross(unittest.TestCase):
     versions always filled them in.
     """
 
-    def test_status_code_is_propagated_rust(self):
+    def test_status_code_is_propagated(self):
         """``BackendResponse.status_code`` → ``exc.status_code``."""
         exc = map_backend_response_to_exception(_make_response(status_code=409))
         self.assertEqual(exc.status_code, 409)
 
-    def test_sub_status_from_typed_field_is_propagated_rust(self):
+    def test_sub_status_from_typed_field_is_propagated(self):
         """The reply's sub-status is used even when the headers do not include it.
 
         The reply can carry the sub-status as its own field rather than in the
@@ -178,7 +178,7 @@ class TestExceptionMetadataIsCopiedAcross(unittest.TestCase):
         )
         self.assertEqual(exc.sub_status, 3200)
 
-    def test_response_adapter_exposes_status_code_and_headers_rust(self):
+    def test_response_adapter_exposes_status_code_and_headers(self):
         """``e.response.status_code`` and ``e.response.headers`` mirror the underlying response."""
         exc = map_backend_response_to_exception(
             _make_response(status_code=409, headers={"x-ms-x": "1"})
@@ -186,21 +186,21 @@ class TestExceptionMetadataIsCopiedAcross(unittest.TestCase):
         self.assertEqual(exc.response.status_code, 409)
         self.assertEqual(exc.response.headers["x-ms-x"], "1")
 
-    def test_response_adapter_text_decodes_body_as_utf8_rust(self):
+    def test_response_adapter_text_decodes_body_as_utf8(self):
         """``e.response.text()`` returns the body decoded as UTF-8 (the documented surface)."""
         exc = map_backend_response_to_exception(
             _make_response(status_code=400, body=b'{"message":"bad"}')
         )
         self.assertEqual(exc.response.text(), '{"message":"bad"}')
 
-    def test_response_adapter_body_returns_raw_bytes_rust(self):
+    def test_response_adapter_body_returns_raw_bytes(self):
         """``e.response.body()`` returns the raw bytes, undecoded."""
         exc = map_backend_response_to_exception(
             _make_response(status_code=400, body=b"raw")
         )
         self.assertEqual(exc.response.body(), b"raw")
 
-    def test_message_is_used_in_exception_text_rust(self):
+    def test_message_is_used_in_exception_text(self):
         """A ``message=`` argument shows up in ``str(exc)`` (used by logs and tracebacks)."""
         exc = map_backend_response_to_exception(
             _make_response(status_code=409),
@@ -219,7 +219,7 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
     reply body as it was.
     """
 
-    def test_errors_list_body_keeps_413_code_and_response_rust(self):
+    def test_errors_list_body_keeps_413_code_and_response(self):
         """A 413 with only an ``Errors`` list gets the ``RequestEntityTooLarge`` code.
 
         The message starts with ``(RequestEntityTooLarge)``. The status, sub-status,
@@ -247,7 +247,7 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
         self.assertEqual(exc.headers, response.headers)
         self.assertEqual(response.body, body)
 
-    def test_all_errors_and_unicode_are_kept_rust(self):
+    def test_all_errors_and_unicode_are_kept(self):
         """Every message in the ``Errors`` list is kept, one per line, including non-
         ASCII text.
         """
@@ -259,7 +259,7 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
         self.assertEqual(exc.error.message, "\n".join(messages))
         self.assertEqual(exc.response.body(), body)
 
-    def test_explicit_service_codes_and_messages_are_preserved_rust(self):
+    def test_explicit_service_codes_and_messages_are_preserved(self):
         """A code and message sent by the service are kept rather than replaced.
 
         This holds whether they are at the top level of the body or inside an
@@ -290,7 +290,7 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
                 self.assertTrue(exc.message.startswith("(SpecificLimit)"))
                 self.assertEqual(exc.response.body(), body)
 
-    def test_errors_list_body_keeps_explicit_message_rust(self):
+    def test_errors_list_body_keeps_explicit_message(self):
         """When the body has both an ``Errors`` list and a ``message``, the ``message``
         is used.
         """
@@ -301,7 +301,7 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
         self.assertEqual(exc.error.code, "RequestEntityTooLarge")
         self.assertEqual(exc.error.message, "Server summary")
 
-    def test_other_statuses_do_not_acquire_413_code_rust(self):
+    def test_other_statuses_do_not_acquire_413_code(self):
         """The same ``Errors`` body on any status other than 413 does not get the
         ``RequestEntityTooLarge`` code.
         """
@@ -316,7 +316,7 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
                 self.assertIsNone(exc.error)
                 self.assertFalse(exc.message.startswith("(RequestEntityTooLarge)"))
 
-    def test_unrecognized_bodies_keep_existing_error_format_rust(self):
+    def test_unrecognized_bodies_keep_existing_error_format(self):
         """A 413 whose body is not a usable ``Errors`` list is formatted exactly as
         before.
 
@@ -356,7 +356,7 @@ class TestErrorMessageFromBody(unittest.TestCase):
     must never raise, because that would hide the real error.
     """
 
-    def test_json_body_with_message_field_keeps_whole_body_rust(self):
+    def test_json_body_with_message_field_keeps_whole_body(self):
         """The whole JSON body is returned, not just its ``message`` field, so it can
         still be parsed as JSON.
         """
@@ -365,7 +365,7 @@ class TestErrorMessageFromBody(unittest.TestCase):
         self.assertEqual(message, body.decode("utf-8"))
         self.assertEqual(json.loads(message)["code"], "BadRequest")
 
-    def test_exception_http_error_message_is_whole_body_rust(self):
+    def test_exception_http_error_message_is_whole_body(self):
         """The exception's ``http_error_message`` is the whole error body."""
         body = b'{"code":"NotFound","message":"Resource Not Found"}'
         exc = map_backend_response_to_exception(
@@ -374,11 +374,11 @@ class TestErrorMessageFromBody(unittest.TestCase):
         )
         self.assertEqual(exc.http_error_message, body.decode("utf-8"))
 
-    def test_empty_body_returns_empty_string_rust(self):
+    def test_empty_body_returns_empty_string(self):
         """An empty body gives an empty string."""
         self.assertEqual(error_message_from_body(b"", 400), "")
 
-    def test_invalid_utf8_body_uses_replacement_characters_rust(self):
+    def test_invalid_utf8_body_uses_replacement_characters(self):
         """A body that is not valid UTF-8 is decoded with replacement characters
         instead of raising.
         """
@@ -394,27 +394,27 @@ class TestIsSuccessStatus(unittest.TestCase):
     Cosmos operations don't use it as a normal-path response.
     """
 
-    def test_200_is_success_rust(self):
+    def test_200_is_success(self):
         """200 OK → success."""
         self.assertTrue(is_success_status(200))
 
-    def test_204_is_success_rust(self):
+    def test_204_is_success(self):
         """204 No Content → success."""
         self.assertTrue(is_success_status(204))
 
-    def test_299_is_success_rust(self):
+    def test_299_is_success(self):
         """The whole 2xx range is success, including the upper edge."""
         self.assertTrue(is_success_status(299))
 
-    def test_300_is_not_success_rust(self):
+    def test_300_is_not_success(self):
         """3xx is not treated as success."""
         self.assertFalse(is_success_status(300))
 
-    def test_404_is_not_success_rust(self):
+    def test_404_is_not_success(self):
         """404 Not Found → failure."""
         self.assertFalse(is_success_status(404))
 
-    def test_500_is_not_success_rust(self):
+    def test_500_is_not_success(self):
         """500 Internal Server Error → failure."""
         self.assertFalse(is_success_status(500))
 
@@ -428,18 +428,18 @@ class TestResponseAdapterDirectly(unittest.TestCase):
     it cannot hide the real Cosmos DB error inside the caller's error handler.
     """
 
-    def test_adapter_status_code_matches_inner_response_rust(self):
+    def test_adapter_status_code_matches_inner_response(self):
         """``adapter.status_code`` mirrors the inner ``BackendResponse.status_code``."""
         adapter = _ResponseAdapter(_make_response(status_code=200))
         self.assertEqual(adapter.status_code, 200)
 
-    def test_adapter_headers_default_to_empty_dict_when_none_rust(self):
+    def test_adapter_headers_default_to_empty_dict_when_none(self):
         """A response with no headers still exposes a usable headers mapping (no ``AttributeError``)."""
         empty = BackendResponse(status_code=409)
         adapter = _ResponseAdapter(empty)
         self.assertEqual(dict(adapter.headers), {})
 
-    def test_adapter_text_falls_back_on_invalid_utf8_bytes_rust(self):
+    def test_adapter_text_falls_back_on_invalid_utf8_bytes(self):
         """``text()`` on invalid UTF-8 bytes returns a string (replacement chars), never raises.
 
         If this method raised inside a customer's
@@ -454,13 +454,13 @@ class TestResponseAdapterDirectly(unittest.TestCase):
         # The decodable substring round-trips so the body isn't lost entirely.
         self.assertIn("not valid utf-8", text)
 
-    def test_adapter_text_falls_back_on_invalid_encoding_name_rust(self):
+    def test_adapter_text_falls_back_on_invalid_encoding_name(self):
         """An unknown ``encoding=`` name still returns a string instead of raising."""
         adapter = _ResponseAdapter(BackendResponse(status_code=500, body=b"hello"))
         text = adapter.text(encoding="not-a-real-encoding")
         self.assertIsInstance(text, str)
 
-    def test_adapter_text_returns_empty_string_when_body_is_empty_rust(self):
+    def test_adapter_text_returns_empty_string_when_body_is_empty(self):
         """Empty body → empty string from ``text()``."""
         adapter = _ResponseAdapter(BackendResponse(status_code=204))
         self.assertEqual(adapter.text(), "")

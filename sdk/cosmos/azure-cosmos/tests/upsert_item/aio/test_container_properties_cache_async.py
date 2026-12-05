@@ -63,7 +63,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         return stale
 
     @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
-    async def test_container_recreate_create_upsert_replace_item_async_rust(self):
+    async def test_container_recreate_create_upsert_replace_item_async(self):
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -121,7 +121,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         await self._delete_container_for_test_async(container_name)
 
     @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
-    async def test_container_recreate_create_upsert_replace_item_sub_partitioning_async_rust(self):
+    async def test_container_recreate_create_upsert_replace_item_sub_partitioning_async(self):
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())

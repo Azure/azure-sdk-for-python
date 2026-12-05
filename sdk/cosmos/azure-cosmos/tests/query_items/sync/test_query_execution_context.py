@@ -92,7 +92,7 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
             len(self.document_definitions),
             'create should increase the number of documents')
 
-    def test_simple_query_default_execution_context_rust(self):
+    def test_simple_query_default_execution_context(self):
 
         query = {
             'query': 'SELECT * FROM root r WHERE r.id != @id',

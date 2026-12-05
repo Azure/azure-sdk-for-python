@@ -14,7 +14,7 @@ class TestNoneOptionsAsync(AsyncContainerReadCase):
         await self.key_db.create_container("orders", PartitionKey(path="/pk"))
         self.container = self.data_db.get_container_client("orders")
 
-    async def test_container_read_none_options_async_rust(self):
+    async def test_container_read_none_options_async(self):
         result = await self.container.read(populate_partition_key_range_statistics=None, populate_quota_info=None,
                                           priority=None, initial_headers=None)
         assert result

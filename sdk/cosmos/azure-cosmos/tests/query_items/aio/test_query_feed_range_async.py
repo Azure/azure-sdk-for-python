@@ -71,7 +71,7 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_client.delete_database(self.database_id)
         print(f"Deleted owned async SUM database: {self.database_id}")
 
-    async def test_query_value_min_across_full_feed_range_returns_scalar_async_rust(self):
+    async def test_query_value_min_across_full_feed_range_returns_scalar_async(self):
         """MIN over a multi-partition feed_range should return one value (the smallest)."""
         container = self.container
         query = (
@@ -98,7 +98,7 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         )
         assert items[0] == 100
 
-    async def test_query_value_sum_across_full_feed_range_still_sums_async_rust(self):
+    async def test_query_value_sum_across_full_feed_range_still_sums_async(self):
         """SUM should still add per-partition totals together."""
         container = self.container
         query = (
@@ -126,7 +126,7 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         assert items[0] == 100 * len(PK_VALUES)
 
     @pytest.mark.asyncio(loop_scope="class")
-    async def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_async_rust(self):
+    async def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_async(self):
         """AVG scoped to a single-partition feed_range must still succeed."""
         container = self.container
         query = (
@@ -249,7 +249,7 @@ class TestQueryFeedRangeAsyncRust:
         return self.key_db.get_container_client(container_id)
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_both_feed_range_and_partition_key_async_rust(self, container_id):
+    async def test_query_with_both_feed_range_and_partition_key_async(self, container_id):
         container = self.get_container(container_id)
 
         expected_error_message = "'feed_range' and 'partition_key' are exclusive parameters, please only set one of them."
@@ -267,7 +267,7 @@ class TestQueryFeedRangeAsyncRust:
         assert str(e.value) == expected_error_message
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_feed_range_for_a_full_range_async_rust(self, container_id):
+    async def test_query_with_feed_range_for_a_full_range_async(self, container_id):
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -292,7 +292,7 @@ class TestQueryFeedRangeAsyncRust:
     @pytest.mark.skip(
         reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
-    async def test_query_with_avg_aggregate_across_full_feed_range_raises_async_rust(
+    async def test_query_with_avg_aggregate_across_full_feed_range_raises_async(
         self,
     ):
         """AVG over a feed_range spanning multiple partitions must raise."""
@@ -338,7 +338,7 @@ class TestQueryFeedRangeAsyncRust:
             )
         ] == [100]
 
-    async def test_query_value_numeric_field_across_full_feed_range_returns_list_async_rust(self):
+    async def test_query_value_numeric_field_across_full_feed_range_returns_list_async(self):
         """Numeric VALUE projections should return one row per document, not a sum."""
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -368,7 +368,7 @@ class TestQueryFeedRangeAsyncRust:
         )
         assert sum(items) == 100 * len(PK_VALUES)
 
-    async def test_query_value_boolean_expression_across_full_feed_range_returns_list_async_rust(self):
+    async def test_query_value_boolean_expression_across_full_feed_range_returns_list_async(self):
         """Boolean VALUE projections should return one boolean per document."""
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -397,7 +397,7 @@ class TestQueryFeedRangeAsyncRust:
             f"All seeded values are 100 > 0; expected every row to be True. Got {items}"
         )
 
-    async def test_query_value_max_across_full_feed_range_returns_scalar_async_rust(self):
+    async def test_query_value_max_across_full_feed_range_returns_scalar_async(self):
         """MAX over a multi-partition feed_range should return one value (the largest)."""
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -424,7 +424,7 @@ class TestQueryFeedRangeAsyncRust:
         )
         assert items[0] == 100
 
-    async def test_query_value_count_across_full_feed_range_still_counts_async_rust(self):
+    async def test_query_value_count_across_full_feed_range_still_counts_async(self):
         """COUNT should still return a single total across partitions."""
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
@@ -452,7 +452,7 @@ class TestQueryFeedRangeAsyncRust:
     @pytest.mark.skip(reason=(
         "environment-gap: requires two physical partition splits."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_feed_range_async_during_back_to_back_partition_splits_async_rust(self, container_id):
+    async def test_query_with_feed_range_async_during_back_to_back_partition_splits_async(self, container_id):
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -481,7 +481,7 @@ class TestQueryFeedRangeAsyncRust:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     @pytest.mark.cosmosSplit
-    async def test_query_with_feed_range_async_during_partition_split_combined_async_rust(self, container_id):
+    async def test_query_with_feed_range_async_during_partition_split_combined_async(self, container_id):
         container = self.get_container(container_id)
 
         # Differentiate behavior based on container type
@@ -585,7 +585,7 @@ class TestQueryFeedRangeAsyncRust:
         "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_feed_range_async_during_partition_split_async_rust(self, container_id):
+    async def test_query_with_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -608,7 +608,7 @@ class TestQueryFeedRangeAsyncRust:
         "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_order_by_and_feed_range_async_during_partition_split_async_rust(self, container_id):
+    async def test_query_with_order_by_and_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
         query = 'SELECT * FROM c ORDER BY c.id'
 
@@ -633,7 +633,7 @@ class TestQueryFeedRangeAsyncRust:
         "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_count_aggregate_and_feed_range_async_during_partition_split_async_rust(self, container_id):
+    async def test_query_with_count_aggregate_and_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
         # Get initial counts per feed range before split
         feed_ranges = [feed_range async for feed_range in container.read_feed_ranges()]
@@ -677,7 +677,7 @@ class TestQueryFeedRangeAsyncRust:
         "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
-    async def test_query_with_sum_aggregate_and_feed_range_async_during_partition_split_async_rust(self, container_id):
+    async def test_query_with_sum_aggregate_and_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
         # Get initial sums per feed range before split
         feed_ranges = [feed_range async for feed_range in container.read_feed_ranges()]
@@ -708,7 +708,7 @@ class TestQueryFeedRangeAsyncRust:
         assert post_split_total_sum == expected_total_sum
 
     @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, but the test expects the query to resume.')
-    async def test_query_with_static_continuation_async_rust(self):
+    async def test_query_with_static_continuation_async(self):
         # The legacy original passes without checking anything: its made-up token returns no pages.
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
@@ -727,7 +727,7 @@ class TestQueryFeedRangeAsyncRust:
                 items = [item async for item in page]
                 assert len(items) > 0
 
-    async def test_query_with_continuation_async_rust(self):
+    async def test_query_with_continuation_async(self):
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
 

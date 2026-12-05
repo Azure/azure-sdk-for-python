@@ -55,7 +55,7 @@ def round_time():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    def test_query_change_feed_with_start_time_rust(self, setup):
+    def test_query_change_feed_with_start_time(self, setup):
         # start_time must select only changes at or after that instant; a future time
         # returns nothing; a non-UTC time is normalized to UTC. Without it, timezone or
         # start-position bugs would slip through.

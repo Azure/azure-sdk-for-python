@@ -43,7 +43,7 @@ def target(client, database, container):
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("item_id", INVALID_IDS)
-def test_create_illegal_characters_rust(
+def test_create_illegal_characters(
     variant_database, make_variant_container, contract_client, monkeypatch, item_id
 ):
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/id")))
@@ -61,7 +61,7 @@ def test_create_illegal_characters_rust(
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("ttl", [0, None, -10])
-def test_invalid_document_ttl_rust(
+def test_invalid_document_ttl(
     variant_database, make_variant_container, contract_client, monkeypatch, ttl
 ):
     container = target(
@@ -98,7 +98,7 @@ def _round_trip_emoji_document(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("via_query,content", [param for param in EMOJI_CASES if param.id == "point-read"])
-def test_round_trip_emoji_document_through_full_sdk_stack_rust(
+def test_round_trip_emoji_document_through_full_sdk_stack(
     variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
 ):
     _round_trip_emoji_document(
@@ -110,7 +110,7 @@ def test_round_trip_emoji_document_through_full_sdk_stack_rust(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("via_query,content", [param for param in EMOJI_CASES if param.id == "query"])
-def test_round_trip_emoji_document_via_query_rust(
+def test_round_trip_emoji_document_via_query(
     variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
 ):
     _round_trip_emoji_document(
@@ -122,7 +122,7 @@ def test_round_trip_emoji_document_via_query_rust(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("contract_client", [{"enable_compact_utf8_item_writes": True}], indirect=True)
-def test_compact_utf8_create_rust(variant_database, make_variant_container, contract_client, monkeypatch):
+def test_compact_utf8_create(variant_database, make_variant_container, contract_client, monkeypatch):
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
     rust_create = observe_rust_create(monkeypatch, contract_client)
     body = {"id": uuid.uuid4().hex, "pk": "\u65e5\u672c", "content": COMPACT_CONTENT}
@@ -156,7 +156,7 @@ def _large_cjk_create(variant_database, make_variant_container, monkeypatch, com
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-def test_compact_utf8_large_cjk_item_stays_under_wire_limit_rust(
+def test_compact_utf8_large_cjk_item_stays_under_wire_limit(
     variant_database, make_variant_container, monkeypatch
 ):
     _large_cjk_create(variant_database, make_variant_container, monkeypatch, compact=True)
@@ -165,7 +165,7 @@ def test_compact_utf8_large_cjk_item_stays_under_wire_limit_rust(
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-def test_default_ascii_escaping_rejects_large_cjk_item_rust(
+def test_default_ascii_escaping_rejects_large_cjk_item(
     variant_database, make_variant_container, monkeypatch
 ):
     _large_cjk_create(variant_database, make_variant_container, monkeypatch, compact=False)
@@ -174,7 +174,7 @@ def test_default_ascii_escaping_rejects_large_cjk_item_rust(
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("no_response", [False, True])
-def test_create_response_headers_advance_lsn_rust(
+def test_create_response_headers_advance_lsn(
     variant_database, make_variant_container, contract_client, monkeypatch, no_response
 ):
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/company")))
@@ -218,7 +218,7 @@ def _document_crud_create_persistence(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.parametrize("contract_client", [{"no_response_on_write": False}], indirect=True)
-def test_document_crud_create_persistence_rust(
+def test_document_crud_create_persistence(
     variant_database, make_variant_container, contract_client, monkeypatch
 ):
     _document_crud_create_persistence(
@@ -229,7 +229,7 @@ def test_document_crud_create_persistence_rust(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("contract_client", [{"no_response_on_write": True}], indirect=True)
-def test_document_crud_response_payload_on_write_disabled_rust(
+def test_document_crud_response_payload_on_write_disabled(
     variant_database, make_variant_container, contract_client, monkeypatch
 ):
     _document_crud_create_persistence(
@@ -275,12 +275,12 @@ def _token_credential_create(variant_database, make_variant_container, monkeypat
 @pytest.mark.cosmosEmulator
 @pytest.mark.skip(reason="driver-gap: when tests share a container, cleanup that should use the account key "
                   "can use Azure AD and fail with 403. Re-enable once the credentials are kept separate.")
-def test_compact_utf8_item_write_with_aad_rust(variant_database, make_variant_container, monkeypatch):
+def test_compact_utf8_item_write_with_aad(variant_database, make_variant_container, monkeypatch):
     _token_credential_create(variant_database, make_variant_container, monkeypatch, compact=True)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.skip(reason="driver-gap: when tests share a container, cleanup that should use the account key "
                   "can use Azure AD and fail with 403. Re-enable once the credentials are kept separate.")
-def test_aad_credentials_rust(variant_database, make_variant_container, monkeypatch):
+def test_aad_credentials(variant_database, make_variant_container, monkeypatch):
     _token_credential_create(variant_database, make_variant_container, monkeypatch, compact=False, query=True)

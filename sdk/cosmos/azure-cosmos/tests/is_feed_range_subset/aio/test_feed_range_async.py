@@ -42,7 +42,7 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         await data.__aenter__()
         self.container = data.get_database_client(db.id).get_container_client(container.id)
 
-    async def test_feed_range_is_subset_from_pk_async_rust(self):
+    async def test_feed_range_is_subset_from_pk_async(self):
         """A range built from a partition key sits inside the full range.
 
         The full range covers everything from empty to ``FF``, so any single

@@ -57,7 +57,7 @@ def legacy_fault_data_database(legacy_fault_database):
         ("gone", 20, "item_for_gone", 410, "Gone error injected for testing"),
     ],
 )
-async def test_original_failure_and_retry_contracts_rust(
+async def test_original_failure_and_retry_contracts(
     legacy_fault_database,
     legacy_fault_data_database,
     record_property,
@@ -156,7 +156,7 @@ async def test_original_failure_and_retry_contracts_rust(
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_original_whole_call_timeout_rust(
+async def test_original_whole_call_timeout(
     legacy_fault_database, legacy_fault_data_database, record_property, asynchronous
 ):
     owned = legacy_fault_database.create_container(

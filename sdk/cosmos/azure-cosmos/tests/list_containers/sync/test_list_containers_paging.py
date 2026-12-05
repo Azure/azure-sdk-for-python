@@ -65,13 +65,13 @@ def client():
         rust_client.close()
 
 
-def test_empty_database_lists_no_containers_rust(client, empty_database_id):
+def test_empty_database_lists_no_containers(client, empty_database_id):
     """Listing the containers of a database that has none returns an empty list instead of raising."""
     database = client.get_database_client(empty_database_id)
     assert run_on_rust(client, lambda: _ids(database.list_containers())) == []
 
 
-def test_one_container_per_page_returns_every_container_rust(client, populated_database_id):
+def test_one_container_per_page_returns_every_container(client, populated_database_id):
     """With ``max_item_count=1`` each page holds exactly one container and the pages together hold all of them."""
     database = client.get_database_client(populated_database_id)
     page_headers = []
@@ -95,7 +95,7 @@ def test_one_container_per_page_returns_every_container_rust(client, populated_d
     assert _ids([item for page in pages for item in page]) == EXPECTED_IDS
 
 
-def test_resume_from_continuation_token_returns_remaining_containers_rust(client, populated_database_id):
+def test_resume_from_continuation_token_returns_remaining_containers(client, populated_database_id):
     """Resuming from the token after the first page returns exactly the containers not yet seen."""
     database = client.get_database_client(populated_database_id)
 

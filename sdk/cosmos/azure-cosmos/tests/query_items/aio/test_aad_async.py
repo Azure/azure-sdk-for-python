@@ -90,7 +90,7 @@ class TestAADAsync(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
 
     @_skip_scope_tests_on_non_emulator
-    async def test_aad_credentials_async_rust(self):
+    async def test_aad_credentials_async(self):
         print("Container info: " + str(await self.container.read()))
         await self.container.create_item(get_test_item(0))
         print("Point read result: " + str(await self.container.read_item(item='Item_0', partition_key='pk')))

@@ -51,7 +51,7 @@ def finish(value):
 
 
 @pytest.mark.parametrize("timeout", [None, 2.0])
-def test_create_prepares_once_even_without_a_timeout_rust(
+def test_create_prepares_once_even_without_a_timeout(
     point_create, monkeypatch, timeout
 ):
     """Create works out its deadline exactly once, with or without a timeout.
@@ -71,7 +71,7 @@ def test_create_prepares_once_even_without_a_timeout_rust(
 
 
 @pytest.mark.parametrize("helper_type", [ItemHelper, AsyncItemHelper])
-def test_create_helper_requires_the_deadline_by_name_rust(helper_type):
+def test_create_helper_requires_the_deadline_by_name(helper_type):
     """Every item helper requires the deadline as a named argument with no default.
 
     Both the sync and async helpers are covered. The deadline may be None, but it must be passed, and leaving it out raises
@@ -88,7 +88,7 @@ def test_create_helper_requires_the_deadline_by_name_rust(helper_type):
 
 
 @pytest.mark.parametrize("deadline", [None, 101.0])
-def test_create_uses_the_given_deadline_not_a_leftover_value_rust(deadline):
+def test_create_uses_the_given_deadline_not_a_leftover_value(deadline):
     """Create uses the deadline it is given, not an internal deadline value left in the
     arguments.
 
@@ -111,7 +111,7 @@ def test_create_uses_the_given_deadline_not_a_leftover_value_rust(deadline):
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_helper_does_not_repeat_public_create_preparation_rust(monkeypatch, async_mode):
+def test_helper_does_not_repeat_public_create_preparation(monkeypatch, async_mode):
     """The helper does not redo the preparation that the public create method already
     did.
 
@@ -137,7 +137,7 @@ def test_helper_does_not_repeat_public_create_preparation_rust(monkeypatch, asyn
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_helper_is_reused_until_settings_change_and_does_not_keep_container_alive_rust(async_mode, monkeypatch):
+def test_helper_is_reused_until_settings_change_and_does_not_keep_container_alive(async_mode, monkeypatch):
     """A container reuses one item helper until the client settings change, and the
     helper does not keep the container alive.
 
@@ -179,7 +179,7 @@ def test_helper_is_reused_until_settings_change_and_does_not_keep_container_aliv
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_cached_helper_keeps_concurrent_request_and_result_state_local_rust(async_mode):
+def test_cached_helper_keeps_concurrent_request_and_result_state_local(async_mode):
     """Two creates running at the same time through one shared helper keep their own
     bodies, results and headers.
 
@@ -262,7 +262,7 @@ def call_target(proxy, operation, item, **kwargs):
     for operation in ("read_item", "delete_item", "replace_item", "patch_item")
     for target_kind in ("id", "mapping", "address-only")
 ])
-def test_item_target_is_sent_as_given_and_mapping_fields_are_read_once_rust(
+def test_item_target_is_sent_as_given_and_mapping_fields_are_read_once(
     point_read, monkeypatch, operation, target_kind
 ):
     """No item link is built, and the fields of an item given as a mapping are read
@@ -329,7 +329,7 @@ def test_item_target_is_sent_as_given_and_mapping_fields_are_read_once_rust(
 @pytest.mark.parametrize(
     "operation", ["read_item", "delete_item", "replace_item", "patch_item"],
 )
-def test_mapping_validation_still_precedes_item_io_rust(
+def test_mapping_validation_still_precedes_item_io(
     point_read, operation
 ):
     """An item mapping that is missing a required field is rejected before anything is
@@ -342,7 +342,7 @@ def test_mapping_validation_still_precedes_item_io_rust(
     assert point_read.compiled_calls == 0
 
 
-def test_read_preparation_does_not_build_an_item_link_rust():
+def test_read_preparation_does_not_build_an_item_link():
     """Preparing a read does not build an item link from the container address.
 
     No `document_link` is created, and the `_item_self_link` value passed in is
@@ -365,7 +365,7 @@ def test_read_preparation_does_not_build_an_item_link_rust():
     "operation", ["read_item", "delete_item", "replace_item", "patch_item"]
 )
 @pytest.mark.parametrize("key", ["document_link", "_item_self_link"])
-def test_keyword_arguments_cannot_override_the_item_target_rust(point_read, operation, key):
+def test_keyword_arguments_cannot_override_the_item_target(point_read, operation, key):
     """An item address cannot be passed as an extra keyword argument to send a call to
     a different item.
 
@@ -385,7 +385,7 @@ def test_keyword_arguments_cannot_override_the_item_target_rust(point_read, oper
 
 @pytest.mark.parametrize("has_hook", [False, True])
 @pytest.mark.parametrize("empty", [False, True])
-def test_completion_copies_only_nonempty_hook_bodies_rust(monkeypatch, has_hook, empty):
+def test_completion_copies_only_nonempty_hook_bodies(monkeypatch, has_hook, empty):
     """The response hook gets its own copy of the result, and the copy is made only
     when the body is not empty.
 

@@ -18,7 +18,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(AsyncContainerCase):
             clients.create_data_client_async(no_response_on_write=True)
         )
 
-    async def test_get_resource_with_dictionary_and_object_async_rust(self):
+    async def test_get_resource_with_dictionary_and_object_async(self):
         created_container = self.database_for_test.get_container_client(self.container_id)
 
         created_item = await created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'}, no_response=False)

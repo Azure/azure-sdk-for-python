@@ -31,7 +31,7 @@ async def container():
 
 
 @pytest.mark.asyncio
-async def test_read_existing_id_with_wrong_partition_key_raises_not_found_async_rust(container):
+async def test_read_existing_id_with_wrong_partition_key_raises_not_found_async(container):
     """Async read of an existing id with the wrong partition key raises CosmosResourceNotFoundError (404)."""
     client, orders = container
     item_id = uuid.uuid4().hex

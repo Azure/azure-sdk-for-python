@@ -44,7 +44,7 @@ class _OwnedReadAllTests(unittest.IsolatedAsyncioTestCase):
 @pytest.mark.cosmosAADQuery
 class TestQueryResponseHeadersAsync(_OwnedReadAllTests):
 
-    async def test_read_all_items_response_headers_async_rust(self):
+    async def test_read_all_items_response_headers_async(self):
         """read_all_items pagers expose the same headers contract as queries."""
         cid = "test_headers_readall_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(

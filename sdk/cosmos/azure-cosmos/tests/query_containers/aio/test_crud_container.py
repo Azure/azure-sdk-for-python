@@ -60,7 +60,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosHttpResponseError as inst:
             assert inst.status_code == status_code
 
-    async def test_collection_crud_async_rust(self):
+    async def test_collection_crud_async(self):
         """Container creation updates listing counts and yields a nonempty id-filtered query.
 
         This full legacy lifecycle checks the listing count before and after
@@ -107,7 +107,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
                                                      created_container.read)
 
-    async def test_collection_crud_with_write_payload_disabled_async_rust(self):
+    async def test_collection_crud_with_write_payload_disabled_async(self):
         """Disabling write response bodies must not suppress queried container properties."""
         client = CosmosClient(HOST, KEY, no_response_on_write=True)
         self.addAsyncCleanup(client.close)
@@ -145,7 +145,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         created_container = created_db.get_container_client(created_collection.id)
         await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND, created_container.read)
 
-    async def test_collection_crud_subpartition_async_rust(self):
+    async def test_collection_crud_subpartition_async(self):
         """Query a hierarchical container without requiring an excluded creation header.
 
         A successful response need not include a generic header map. Retain the other

@@ -26,7 +26,7 @@ class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
             self.client, "container_autoscale_" + uuid.uuid4().hex,
         ))
 
-    async def test_autoscale_create_container_async_rust(self):
+    async def test_autoscale_create_container_async(self):
         container = await self.database.create_container(
             id="container_with_auto_scale_settings", partition_key=PartitionKey(path="/id"),
             offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=0),

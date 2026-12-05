@@ -47,7 +47,7 @@ class _CapturingAsyncSender(AsyncCosmosAdapter):
 class TestAsyncContainerReadItemRouting(unittest.IsolatedAsyncioTestCase):
     """The async read goes to the Rust backend, like the sync read."""
 
-    async def test_read_routes_to_backend_with_item_id_rust(self):
+    async def test_read_routes_to_backend_with_item_id(self):
         """A read goes to the Rust backend with the item id; the existing
         client is not called."""
         cc = MagicMock()

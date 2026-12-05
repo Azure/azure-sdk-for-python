@@ -113,7 +113,7 @@ class ForbiddenConnection:
 @pytest.mark.parametrize("kwargs,priority,bucket", [
     ({}, "Low", 3), ({"priority": "High", "throughput_bucket": 5}, "High", 5),
 ])
-def test_read_all_inherits_client_defaults_rust(feed, kwargs, priority, bucket):
+def test_read_all_inherits_client_defaults(feed, kwargs, priority, bucket):
     feed.proxy._client_context = CosmosClientContext(
         feed.backend, ClientOperationDefaults(priority="Low", throughput_bucket=3, operation_timeout_seconds=10)
     )
@@ -124,13 +124,13 @@ def test_read_all_inherits_client_defaults_rust(feed, kwargs, priority, bucket):
 
 
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
-def test_read_all_retains_cache_staleness_rust(feed, value, expected):
+def test_read_all_retains_cache_staleness(feed, value, expected):
     feed.collect(feed.proxy.read_all_items(max_integrated_cache_staleness_in_ms=value))
     assert feed.calls
     assert all(prepared.settings.item.max_staleness_ms == expected for prepared, _, _ in feed.calls)
 
 
-def test_complete_enumeration_is_lazy_and_connection_free_rust(feed):
+def test_complete_enumeration_is_lazy_and_connection_free(feed):
     feed.proxy._response_state = ForbiddenConnection()
     pager = feed.proxy.read_all_items(max_item_count=1, read_consistency_strategy="GlobalStrong")
     assert feed.calls == []
@@ -144,7 +144,7 @@ def test_complete_enumeration_is_lazy_and_connection_free_rust(feed):
     feed.compiled_module.read_all_items_async.assert_not_called()
 
 
-def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
+def test_first_page_fetch_starts_when_page_iterator_advances(feed):
     """Pager and page-iterator construction do not acquire a driver or fetch rows."""
     feed.proxy._response_state = ForbiddenConnection()
     pager = feed.proxy.read_all_items(max_item_count=2)
@@ -160,7 +160,7 @@ def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
     assert feed.calls[0][0].settings.query.max_item_count == 2
 
 
-def test_missing_context_never_consults_connection_rust(feed):
+def test_missing_context_never_consults_connection(feed):
     feed.proxy._response_state = ForbiddenConnection()
     feed.proxy._client_context = None
     with pytest.raises(RuntimeError, match="created from a CosmosClient"):
@@ -169,7 +169,7 @@ def test_missing_context_never_consults_connection_rust(feed):
 
 
 @pytest.mark.parametrize("status", [429, 503])
-def test_initial_setup_service_error_can_retry_same_iterator_rust(feed, status):
+def test_initial_setup_service_error_can_retry_same_iterator(feed, status):
     hook = MagicMock()
     pages = feed.proxy.read_all_items(response_hook=hook).by_page()
     feed.setup_status = status
@@ -185,7 +185,7 @@ def test_initial_setup_service_error_can_retry_same_iterator_rust(feed, status):
     hook.assert_called_once()
 
 
-def test_first_execution_service_error_invalidates_rust(feed):
+def test_first_execution_service_error_invalidates(feed):
     feed.status = 503
     pages = feed.proxy.read_all_items().by_page()
     with pytest.raises(CosmosHttpResponseError):
@@ -200,7 +200,7 @@ def test_first_execution_service_error_invalidates_rust(feed):
     ServiceResponseError("setup transport failure"),
     CosmosClientTimeoutError(), TimeoutError("setup timeout"),
 ])
-def test_setup_transport_retry_and_terminal_timeouts_rust(feed, error):
+def test_setup_transport_retry_and_terminal_timeouts(feed, error):
     pages = feed.proxy.read_all_items().by_page()
     fetch = (
         feed.compiled_module.fetch_page_with_cursor_async if feed.async_mode
@@ -223,7 +223,7 @@ def test_setup_transport_retry_and_terminal_timeouts_rust(feed, error):
         assert feed.calls == []
 
 
-def test_stale_cursor_contract_fails_before_fetch_rust(feed):
+def test_stale_cursor_contract_fails_before_fetch(feed):
     feed.compiled_module._ItemFeedCursor.side_effect = object
     pages = feed.proxy.read_all_items().by_page()
     with pytest.raises(RuntimeError) as error:
@@ -235,7 +235,7 @@ def test_stale_cursor_contract_fails_before_fetch_rust(feed):
     assert not feed.calls and pages.state.cursor is None
 
 
-def test_independent_live_pagers_ignore_connection_headers_rust(feed):
+def test_independent_live_pagers_ignore_connection_headers(feed):
     first = feed.proxy.read_all_items().by_page()
     assert feed.next_page(first)[0]["id"] == "a"
     feed.connection.last_response_headers = {"x-ms-continuation": "unrelated"}
@@ -248,7 +248,7 @@ def test_independent_live_pagers_ignore_connection_headers_rust(feed):
 
 @pytest.mark.parametrize("token", ["", "plain-token", "c1.driver", "c2.driver"])
 @pytest.mark.parametrize("location", ["by_page", "continuation", "request_options"])
-def test_all_continuations_are_rejected_without_fetch_rust(feed, token, location):
+def test_all_continuations_are_rejected_without_fetch(feed, token, location):
     with pytest.raises(ValueError, match="does not support continuation"):
         if location == "by_page":
             feed.proxy.read_all_items().by_page(continuation_token=token)
@@ -259,7 +259,7 @@ def test_all_continuations_are_rejected_without_fetch_rust(feed, token, location
     assert not feed.calls
 
 
-def test_bookmark_property_is_explicitly_unsupported_rust(feed):
+def test_bookmark_property_is_explicitly_unsupported(feed):
     pages = feed.proxy.read_all_items().by_page()
     with pytest.raises(ValueError, match="cannot be resumed"):
         _ = pages.continuation_token
@@ -297,7 +297,7 @@ def test_bookmark_property_is_explicitly_unsupported_rust(feed):
     ({"feed_options": {"continuation": "saved"}, "request_options": {}}, ValueError),
     ({"request_options": {"read_timeout": 25}}, TypeError),
 ])
-def test_invalid_or_unsupported_options_do_not_send_rust(feed, kwargs, error):
+def test_invalid_or_unsupported_options_do_not_send(feed, kwargs, error):
     with pytest.raises(error):
         feed.proxy.read_all_items(**kwargs)
     assert not feed.calls
@@ -310,7 +310,7 @@ def test_invalid_or_unsupported_options_do_not_send_rust(feed, kwargs, error):
     ({"request_options": {"populateIndexMetrics": True}}, "populate_index_metrics"),
     ({"request_options": {"custom_typo": None}}, "custom_typo"),
 ])
-def test_unsupported_read_all_option_names_are_public_rust(feed, kwargs, name):
+def test_unsupported_read_all_option_names_are_public(feed, kwargs, name):
     with pytest.raises(TypeError) as error:
         feed.proxy.read_all_items(**kwargs)
     assert str(error.value) == f"read_all_items does not support these options: '{name}'."
@@ -321,13 +321,13 @@ def test_unsupported_read_all_option_names_are_public_rust(feed, kwargs, name):
     {"feed_options": {"partitionKey": "a"}}, {"request_options": {"partitionKey": None}}, {"partition_key": "a"},
     {"feed_options": {"partitionKey": "a"}, "request_options": {}},
 ])
-def test_scoped_read_requires_query_rust(feed, kwargs):
+def test_scoped_read_requires_query(feed, kwargs):
     with pytest.raises(TypeError, match="use query_items with partition_key"):
         feed.proxy.read_all_items(**kwargs)
     feed.backend._ensure_driver_handle.assert_not_called()
 
 
-def test_async_hook_rejected_before_iteration_rust(feed):
+def test_async_hook_rejected_before_iteration(feed):
     hook = AsyncMock()
     with pytest.raises(TypeError, match="read_all_items response_hook must be synchronous"):
         feed.proxy.read_all_items(response_hook=hook)
@@ -335,7 +335,7 @@ def test_async_hook_rejected_before_iteration_rust(feed):
     assert not feed.calls
 
 
-def test_reused_hook_history_rust(feed):
+def test_reused_hook_history(feed):
     class Capture(list):
         def __call__(self, _headers, body):
             self.extend(row["id"] for row in body["Documents"])
@@ -350,7 +350,7 @@ def test_reused_hook_history_rust(feed):
 @pytest.mark.parametrize("operation", ["read_all_items", "query_items_change_feed"])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
-def test_availability_strategy_is_rejected_at_pager_construction_rust(feed, operation, source, value):
+def test_availability_strategy_is_rejected_at_pager_construction(feed, operation, source, value):
     """Reject explicit hedging, even when disabled, without constructing a cursor."""
     kwargs = (
         {"availability_strategy": value}
@@ -367,18 +367,18 @@ def test_availability_strategy_is_rejected_at_pager_construction_rust(feed, oper
     assert not feed.connection.mock_calls
 
 
-def test_positional_settings_rejected_rust(feed):
+def test_positional_settings_rejected(feed):
     with pytest.raises(TypeError):
         feed.proxy.read_all_items(1)
 
 
 @pytest.mark.parametrize("count", [None, -1, 1, 100, 2**32 - 1])
-def test_page_size_is_not_total_limit_rust(feed, count):
+def test_page_size_is_not_total_limit(feed, count):
     assert len(feed.collect(feed.proxy.read_all_items(max_item_count=count))) == 2
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
-def test_standard_initial_headers_are_passed_on_rust(feed, header):
+def test_standard_initial_headers_are_passed_on(feed, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the request instead of being rejected.
     """
@@ -388,7 +388,7 @@ def test_standard_initial_headers_are_passed_on_rust(feed, header):
     assert headers[header.lower()] == "custom"
 
 
-def test_snapshot_options_and_isolate_falsey_hook_rust(feed):
+def test_snapshot_options_and_isolate_falsey_hook(feed):
     options = {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
     calls = []
 
@@ -410,7 +410,7 @@ def test_snapshot_options_and_isolate_falsey_hook_rust(feed):
 
 
 @pytest.mark.parametrize("error", [TimeoutError("customer hook"), StopIteration("hook")])
-def test_hook_failure_is_not_replayed_or_silent_exhaustion_rust(feed, error):
+def test_hook_failure_is_not_replayed_or_silent_exhaustion(feed, error):
     hook = MagicMock(side_effect=error)
     pages = feed.proxy.read_all_items(response_hook=hook).by_page()
     with pytest.raises(RuntimeError if isinstance(error, StopIteration) else TimeoutError):
@@ -421,7 +421,7 @@ def test_hook_failure_is_not_replayed_or_silent_exhaustion_rust(feed, error):
     hook.assert_called_once()
 
 
-def test_per_public_page_budget_includes_internal_empty_pages_rust(feed):
+def test_per_public_page_budget_includes_internal_empty_pages(feed):
     feed.delay = 0.3
     pages = feed.proxy.read_all_items(timeout=1).by_page()
     feed.clock.now += 500
@@ -431,28 +431,28 @@ def test_per_public_page_budget_includes_internal_empty_pages_rust(feed):
     assert [timeout for _, _, timeout in feed.calls] == pytest.approx([1, 1, 0.7])
 
 
-def test_handle_initialization_is_in_page_budget_rust(feed):
+def test_handle_initialization_is_in_page_budget(feed):
     feed.init_delay = 1.1
     with pytest.raises(CosmosClientTimeoutError):
         feed.collect(feed.proxy.read_all_items(timeout=1))
     assert not feed.calls
 
 
-def test_empty_pages_cannot_restart_budget_rust(feed):
+def test_empty_pages_cannot_restart_budget(feed):
     feed.pages = [[], [{"id": "late"}]]
     feed.delay = 0.6
     with pytest.raises(CosmosClientTimeoutError):
         feed.collect(feed.proxy.read_all_items(timeout=1))
 
 
-def test_backend_is_pinned_at_iterator_creation_rust(feed):
+def test_backend_is_pinned_at_iterator_creation(feed):
     pager = feed.proxy.read_all_items()
     feed.proxy._client_context = CosmosClientContext(MagicMock())
     feed.connection._adapter = MagicMock()
     assert len(feed.collect(pager)) == 2
 
 
-def test_internal_page_charges_accumulate_without_continuation_rust(feed):
+def test_internal_page_charges_accumulate_without_continuation(feed):
     calls = []
     pager = feed.proxy.read_all_items(response_hook=lambda h, _: calls.append(h))
     pages = pager.by_page()
@@ -463,7 +463,7 @@ def test_internal_page_charges_accumulate_without_continuation_rust(feed):
     assert "x-ms-continuation" not in pager.get_response_headers()
 
 
-def test_empty_container_notifies_once_and_releases_cursor_rust(feed):
+def test_empty_container_notifies_once_and_releases_cursor(feed):
     feed.pages = [[], []]
     hook = MagicMock()
     pager = feed.proxy.read_all_items(response_hook=hook)
@@ -476,7 +476,7 @@ def test_empty_container_notifies_once_and_releases_cursor_rust(feed):
 
 
 @pytest.mark.parametrize("feed", [True], ids=["async"], indirect=True)
-def test_async_cancellation_drains_work_and_prevents_replay_rust(feed):
+def test_async_cancellation_drains_work_and_prevents_replay(feed):
     async def scenario():
         started, dropped = asyncio.Event(), asyncio.Event()
 
@@ -503,7 +503,7 @@ def test_async_cancellation_drains_work_and_prevents_replay_rust(feed):
     asyncio.run(scenario())
 
 
-def test_hook_preserves_envelope_and_cannot_mutate_rows_rust(feed):
+def test_hook_preserves_envelope_and_cannot_mutate_rows(feed):
     calls = []
     original = feed.compiled_module.fetch_page_with_cursor.side_effect
 

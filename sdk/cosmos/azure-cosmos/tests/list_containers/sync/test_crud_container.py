@@ -49,7 +49,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
             pass
 
     @pytest.mark.cosmosAADLong
-    def test_collection_listing_with_write_payload_disabled_rust(self):
+    def test_collection_listing_with_write_payload_disabled(self):
         """Disabling write payloads must not suppress listed container properties.
 
         Retain the original before/after listing assertion with its client setting.
@@ -73,7 +73,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         self.assertIn(collection_id, [collection["id"] for collection in collections])
 
     @pytest.mark.cosmosAADLong
-    def test_collection_listing_with_subpartitions_rust(self):
+    def test_collection_listing_with_subpartitions(self):
         """Retain the original listing count check for a three-level partition key."""
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())

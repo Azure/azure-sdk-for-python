@@ -15,7 +15,7 @@ from config.settings import TestSettings
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestSession:
-    def test_session_response_tokens_rust(self):
+    def test_session_response_tokens(self):
         with CosmosClient(TestSettings.host, TestSettings.masterKey) as setup, create_data_client() as client:
             db = setup.create_database("replace_item_session_" + uuid.uuid4().hex)
             try:

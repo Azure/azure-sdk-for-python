@@ -30,7 +30,7 @@ def database_id():
 
 @pytest.mark.parametrize("kind", ["manual", "autoscale"])
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
-async def test_get_container_throughput_returns_offer_fields_and_isolates_hook_async_rust(database_id, kind, warm):
+async def test_get_container_throughput_returns_offer_fields_and_isolates_hook_async(database_id, kind, warm):
     """Manual 400 or autoscale 5000 (0 increment) comes back exactly, charges RU, and the hook cannot alter it.
 
     The request options are not mutated, and the hook receives the result's own headers.

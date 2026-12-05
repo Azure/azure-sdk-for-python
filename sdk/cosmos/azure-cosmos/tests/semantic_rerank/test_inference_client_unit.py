@@ -38,7 +38,7 @@ def _resolve(result):
 
 
 @pytest.mark.parametrize("multi_record", [False, True])
-def test_inference_diagnostics_without_account_topology_rust(caplog, monkeypatch, multi_record):
+def test_inference_diagnostics_without_account_topology(caplog, monkeypatch, multi_record):
     policy = CosmosHttpLoggingPolicy(enable_diagnostics_logging=True)
     if multi_record:
         monkeypatch.setenv(policy.MULTI_RECORD_LOG, "1")
@@ -92,7 +92,7 @@ def setup(request, monkeypatch):
 
 
 @pytest.mark.parametrize("environment_agent", [None, "VSTS_pipeline_regression"], ids=["no-agent", "ci-agent"])
-def test_rerank_is_lazy_shared_and_independent_of_connection_rust(setup, monkeypatch, environment_agent):
+def test_rerank_is_lazy_shared_and_independent_of_connection(setup, monkeypatch, environment_agent):
     if environment_agent is None:
         monkeypatch.delenv("AZURE_HTTP_USER_AGENT", raising=False)
     else:
@@ -167,7 +167,7 @@ def test_rerank_is_lazy_shared_and_independent_of_connection_rust(setup, monkeyp
     setup.credential.get_token.assert_not_called()
 
 
-def test_failed_initialization_can_retry_without_connection_rust(setup, monkeypatch):
+def test_failed_initialization_can_retry_without_connection(setup, monkeypatch):
     setup.client._response_state = _ForbiddenConnection()
     container = setup.client.get_database_client("sales").get_container_client("documents")
     with pytest.raises(CosmosHttpResponseError, match="Failed to initialize inference service") as caught:
@@ -183,7 +183,7 @@ def test_failed_initialization_can_retry_without_connection_rust(setup, monkeypa
 
 
 @pytest.mark.parametrize("credential", ["ZmFrZQ==", {"masterKey": "ZmFrZQ=="}])
-def test_key_client_preserves_aad_error_without_initialization_rust(setup, credential):
+def test_key_client_preserves_aad_error_without_initialization(setup, credential):
     client = setup.module.CosmosClient("https://account.invalid", credential)
     try:
         client._response_state = _ForbiddenConnection()
@@ -195,21 +195,21 @@ def test_key_client_preserves_aad_error_without_initialization_rust(setup, crede
         _resolve(client._adapter.close())
 
 
-def test_service_requires_a_credential_rust(setup, monkeypatch):
+def test_service_requires_a_credential(setup, monkeypatch):
     monkeypatch.setenv(_ENDPOINT, "https://inference.invalid")
     settings = replace(setup.client._inference_client._settings, aad_credentials=None)
     with pytest.raises(ValueError, match="Semantic reranking requires AAD credentials"):
         setup.service_module._InferenceService(settings)
 
 
-def test_invalid_retry_policy_is_rejected_rust(setup, monkeypatch):
+def test_invalid_retry_policy_is_rejected(setup, monkeypatch):
     monkeypatch.setenv(_ENDPOINT, "https://inference.invalid")
     settings = replace(setup.client._inference_client._settings, retry_configuration=object())
     with pytest.raises(TypeError, match="Unsupported retry policy"):
         setup.service_module._InferenceService(settings)
 
 
-def test_concurrent_first_use_creates_one_service_rust():
+def test_concurrent_first_use_creates_one_service():
     settings = InferenceClientSettings(MagicMock(), 5, 3, "test-agent", False)
     entered = threading.Event()
     release = threading.Event()
@@ -237,7 +237,7 @@ def test_concurrent_first_use_creates_one_service_rust():
 
 
 @pytest.mark.parametrize("configuration", ["integer", "policy", "urllib3"])
-def test_retry_settings_preserved_rust(setup, monkeypatch, configuration):
+def test_retry_settings_preserved(setup, monkeypatch, configuration):
     monkeypatch.setenv(_ENDPOINT, "https://inference.invalid")
     retry_type = _ConnectionRetryPolicy if setup.asynchronous else ConnectionRetryPolicy
     if configuration == "integer":
@@ -279,7 +279,7 @@ def test_retry_settings_preserved_rust(setup, monkeypatch, configuration):
         _resolve(service._inference_pipeline_client.close())
 
 
-def test_retired_connection_getters_and_proxy_propagation_rust():
+def test_retired_connection_getters_and_proxy_propagation():
     for module in (cosmos_client, _cosmos_client, database, _database):
         tree = ast.parse(inspect.getsource(module))
         calls = [

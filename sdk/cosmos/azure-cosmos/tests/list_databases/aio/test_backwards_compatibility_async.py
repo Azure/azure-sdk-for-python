@@ -30,7 +30,7 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
             if error.status_code != 404:
                 raise
 
-    async def test_list_databases_session_token_compatibility_async_rust(self):
+    async def test_list_databases_session_token_compatibility_async(self):
         """Reject the removed listing option and still list this test's database."""
         database = await self.client.create_database(settings.unique_database_id("backcompat-list"))
         self.addAsyncCleanup(self._delete_test_database, database.id)

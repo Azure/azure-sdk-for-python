@@ -51,7 +51,7 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
     The helper turns the backend's response into the dict the caller expects.
     """
 
-    def test_backend_offered_a_well_formed_prepared_request_rust(self):
+    def test_backend_offered_a_well_formed_prepared_request(self):
         """The helper builds a request and offers it to the backend. This
         checks the request carries the right operation, container, and body.
         """
@@ -74,7 +74,7 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
         self.assertEqual(prepared.container_link, "dbs/db/colls/c")
         self.assertEqual(prepared.body_bytes, b'{"id":"x"}')
 
-    def test_real_backend_response_parsed_into_cosmos_dict_rust(self):
+    def test_real_backend_response_parsed_into_cosmos_dict(self):
         """A successful backend response is returned to the caller as a dict."""
         backend = _capturing_backend(BackendResponse(
             status_code=201,
@@ -98,7 +98,7 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
 class TestItemHelperSkipsContainerLookup(unittest.TestCase):
     """The helper doesn't look up the container before sending."""
 
-    def test_helper_does_not_look_up_container_rust(self):
+    def test_helper_does_not_look_up_container(self):
         """The helper never calls ``get_container_metadata`` and sets no partition key;
         azure.cosmos._rust handles both."""
         backend = _capturing_backend(BackendResponse(201, 0, {}, b'{"id":"x"}'))

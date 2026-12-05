@@ -44,7 +44,7 @@ class TestNoneOptions:
         pytest.param(False, marks=pytest.mark.cosmosEmulator, id="emulator"),
         pytest.param(True, marks=pytest.mark.cosmosGatewayV2, id="gateway-v2"),
     ])
-    def test_container_read_item_none_options_rust(self, container, require_gateway_v2):
+    def test_container_read_item_none_options(self, container, require_gateway_v2):
         """read_item accepts None for every optional argument.
 
         None means "not supplied". Customers commonly build one call site

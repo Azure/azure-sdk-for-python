@@ -20,7 +20,7 @@ pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.m
 @pytest.mark.timeout(45)
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status_code", [401, 429], ids=["unauthorized", "throttled-timeout"])
-async def test_query_fault_after_initialization_rust(monkeypatch, record_property, asynchronous, status_code):
+async def test_query_fault_after_initialization(monkeypatch, record_property, asynchronous, status_code):
     endpoint = TestSettings.host
     assert urlsplit(endpoint).hostname in ("localhost", "127.0.0.1", "::1")
     rule_id = "query-fault-" + uuid.uuid4().hex

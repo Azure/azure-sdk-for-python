@@ -93,7 +93,7 @@ def _assert_credential_error_preserved(raised, credential):
 @pytest.mark.parametrize("endpoint", _ENDPOINTS)
 @pytest.mark.parametrize("override", [None, "", _OVERRIDE_SCOPE])
 @pytest.mark.parametrize("fallback", [False, True])
-def test_sync_scope_override_is_read_when_client_is_created_rust(monkeypatch, endpoint, override, fallback):
+def test_sync_scope_override_is_read_when_client_is_created(monkeypatch, endpoint, override, fallback):
     """The sync client reads the scope override when it is created.
 
     Changing the setting later has no effect, and no token is requested until the
@@ -122,7 +122,7 @@ def test_sync_scope_override_is_read_when_client_is_created_rust(monkeypatch, en
 @pytest.mark.parametrize("override", [None, "", _OVERRIDE_SCOPE])
 @pytest.mark.parametrize("fallback", [False, True])
 @pytest.mark.parametrize("async_credential", [False, True])
-def test_async_scope_override_is_read_when_client_is_created_rust(
+def test_async_scope_override_is_read_when_client_is_created(
     monkeypatch, endpoint, override, fallback, async_credential
 ):
     """The async client follows the same scope rules as the sync client, with both sync
@@ -152,13 +152,13 @@ def test_async_scope_override_is_read_when_client_is_created_rust(
 
 
 @pytest.mark.parametrize("value", [False, 1, (), {}])
-def test_scope_override_requires_a_string_rust(value):
+def test_scope_override_requires_a_string(value):
     """A scope override that is not a string raises ``TypeError``."""
     with pytest.raises(TypeError):
         PreparedClientConfig(aad_scope_override=value)
 
 
-def test_account_key_client_ignores_scope_override_rust(monkeypatch):
+def test_account_key_client_ignores_scope_override(monkeypatch):
     """A client that uses an account key ignores the scope override, because it never
     asks for a token.
     """

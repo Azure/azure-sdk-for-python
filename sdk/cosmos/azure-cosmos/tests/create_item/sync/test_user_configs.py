@@ -35,7 +35,7 @@ class TestUserConfigs(unittest.TestCase):
         cls.data_client = clients.create_data_client()
         cls.addClassCleanup(cls.data_client.close)
 
-    def test_default_account_consistency_rust(self):
+    def test_default_account_consistency(self):
         """Check that the account's default consistency (Session) is used.
 
         Each create returns a new session token, and a read returns the latest one. A client

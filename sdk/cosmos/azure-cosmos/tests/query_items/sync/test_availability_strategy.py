@@ -407,7 +407,7 @@ class TestAvailabilityStrategy:
         ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50},
          {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50})
     ])
-    def test_availability_strategy_in_steady_state_rust(
+    def test_availability_strategy_in_steady_state(
             self,
             operation,
             client_availability_strategy,
@@ -448,7 +448,7 @@ class TestAvailabilityStrategy:
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
         ({'threshold_ms':700, 'threshold_steps_ms':50}, {'threshold_ms':150, 'threshold_steps_ms':50})
     ])
-    def test_client_availability_strategy_failover_rust(
+    def test_client_availability_strategy_failover(
             self,
             operation,
             client_availability_strategy,
@@ -499,7 +499,7 @@ class TestAvailabilityStrategy:
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
-    def test_non_transient_errors_from_failed_over_region_rust(self, operation, status_code: int, sub_status_code: Optional[int]):
+    def test_non_transient_errors_from_failed_over_region(self, operation, status_code: int, sub_status_code: Optional[int]):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
         failed_over_uri = regional_endpoint(self.host, self.REGION_2)
@@ -548,7 +548,7 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    def test_transient_error_from_failed_over_region_rust(self, operation):
+    def test_transient_error_from_failed_over_region(self, operation):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
          the result from first result will be used as the final result"""
 
@@ -600,7 +600,7 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    def test_request_level_disable_override_client_strategy_rust(self, operation):
+    def test_request_level_disable_override_client_strategy(self, operation):
         """Test that request-level disabled policy overrides client-level enabled policy"""
         # Setup client with enabled hedging policy
         client_strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
@@ -638,7 +638,7 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    def test_request_level_enable_override_client_disable_rust(self, operation):
+    def test_request_level_enable_override_client_disable(self, operation):
         """Test that request-level enabled policy overrides client-level disabled policy"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
         failed_over_uri = regional_endpoint(self.host, self.REGION_2)
@@ -676,7 +676,7 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    def test_no_cross_region_request_with_exclude_regions_rust(self, operation):
+    def test_no_cross_region_request_with_exclude_regions(self, operation):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
         failed_over_uri = regional_endpoint(self.host, self.REGION_2)
@@ -729,7 +729,7 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
 
-    def test_custom_thread_pool_executor_rust(self):
+    def test_custom_thread_pool_executor(self):
         """Test a customized thread pool executor can be configured on client"""
 
         uri_down = regional_endpoint(self.host, self.REGION_1)
@@ -769,7 +769,7 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    def test_default_availability_strategy_with_ppaf_enabled_rust(self, operation):
+    def test_default_availability_strategy_with_ppaf_enabled(self, operation):
         """Test availability strategy is enabled when ppaf is enabled, operations failover to second preferred location on errors"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
         failed_over_uri = regional_endpoint(self.host, self.REGION_2)

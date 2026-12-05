@@ -26,7 +26,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize("phase,fault,retry_limit,hit_limit,inject", DELETE_FAULT_CASES)
-def test_container_delete_fault_rust(
+def test_container_delete_fault(
     owned_target, phase, fault, retry_limit, hit_limit, inject
 ):
     database_id, setup_container = owned_target

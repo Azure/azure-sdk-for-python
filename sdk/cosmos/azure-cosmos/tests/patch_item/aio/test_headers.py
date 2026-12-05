@@ -39,7 +39,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         )
         self.container = self.client.get_database_client(self._db_id).get_container_client(self._container_id)
 
-    async def test_container_patch_item_throughput_bucket_async_rust(self):
+    async def test_container_patch_item_throughput_bucket_async(self):
         """Verify the operation prepares the requested throughput bucket."""
         pkValue = "patch_item_pk"
         # Create item to patch

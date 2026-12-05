@@ -116,7 +116,7 @@ def async_client_still_connecting(monkeypatch):
     "operation", ["create_item", "read_item", "upsert_item", "replace_item", "patch_item", "delete_item"]
 )
 @pytest.mark.parametrize("client_default", [False, True], ids=["per-call", "client-default"])
-def test_async_item_call_times_out_while_client_is_still_connecting_rust(
+def test_async_item_call_times_out_while_client_is_still_connecting(
     async_client_still_connecting, operation, client_default
 ):
     """An item call whose time limit runs out while the client is still
@@ -171,7 +171,7 @@ def test_async_item_call_times_out_while_client_is_still_connecting_rust(
 
 
 @pytest.mark.parametrize("outcome", ["reuse", "close", "failure"])
-def test_connect_that_finishes_after_a_timeout_is_handled_correctly_rust(async_client_still_connecting, outcome):
+def test_connect_that_finishes_after_a_timeout_is_handled_correctly(async_client_still_connecting, outcome):
     """A request times out while the client is still connecting, and the
     connect finishes afterwards. Three cases:
 
@@ -248,7 +248,7 @@ def test_connect_that_finishes_after_a_timeout_is_handled_correctly_rust(async_c
     asyncio.run(run())
 
 
-def test_async_connect_works_while_event_loop_thread_pool_is_busy_rust(async_client_still_connecting):
+def test_async_connect_works_while_event_loop_thread_pool_is_busy(async_client_still_connecting):
     """The event loop's default thread pool is kept busy for the whole test.
 
     The client can still connect, time out, close and release the handle that
@@ -302,7 +302,7 @@ def test_async_connect_works_while_event_loop_thread_pool_is_busy_rust(async_cli
 
 
 @pytest.mark.parametrize("cancel_first", [False, True], ids=["timeout", "cancellation"])
-def test_one_caller_giving_up_does_not_stop_the_shared_connect_rust(async_client_still_connecting, cancel_first):
+def test_one_caller_giving_up_does_not_stop_the_shared_connect(async_client_still_connecting, cancel_first):
     """Two requests wait for the same connect. If the first one times out or
     is cancelled, the connect keeps going, and the second request still
     completes using its handle."""
@@ -348,7 +348,7 @@ def test_one_caller_giving_up_does_not_stop_the_shared_connect_rust(async_client
 
 @pytest.mark.parametrize("request_kind", ["item", "container-details", "page"])
 @pytest.mark.parametrize("time_already_up", [False, True])
-def test_every_request_kind_counts_connect_time_against_its_time_limit_rust(
+def test_every_request_kind_counts_connect_time_against_its_time_limit(
     async_client_still_connecting, request_kind, time_already_up
 ):
     """Item requests, container-detail reads and page fetches all count time
@@ -407,7 +407,7 @@ def test_every_request_kind_counts_connect_time_against_its_time_limit_rust(
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("function_name", sorted(OP_TO_BINDING_FUNCTION_NAME.values()))
-def test_compiled_request_functions_accept_time_limit_and_attempt_details_rust(function_name, asynchronous):
+def test_compiled_request_functions_accept_time_limit_and_attempt_details(function_name, asynchronous):
     """Every request function in the compiled module, sync and async, accepts
     two keyword-only arguments from the adapter: ``timeout_seconds`` (the time
     left, default None) and ``include_attempts`` (also return details of each
@@ -498,7 +498,7 @@ def item_call(client_setup, request):
     ids=["zero", "negative", "subsecond", "true", "false", "nan", "infinity",
          "negative-infinity", "string", "upper-bound", "overflow"],
 )
-def test_invalid_item_time_limit_raises_value_error_before_connecting_rust(
+def test_invalid_item_time_limit_raises_value_error_before_connecting(
     item_call, timeout, nested,
 ):
     """An item time limit must be None, or a finite number of seconds that is
@@ -522,7 +522,7 @@ def test_invalid_item_time_limit_raises_value_error_before_connecting_rust(
 
 @pytest.mark.parametrize("nested", [False, True], ids=["keyword", "request-options"])
 @pytest.mark.parametrize("timeout", [None, 1, 1.5])
-def test_valid_item_time_limit_is_used_and_none_means_client_default_rust(item_call, timeout, nested):
+def test_valid_item_time_limit_is_used_and_none_means_client_default(item_call, timeout, nested):
     """A valid time limit on an item call is passed on as given. None means
     the client default (1 second here)."""
     options = {"request_options": {"timeout": timeout}} if nested else {"timeout": timeout}
@@ -532,7 +532,7 @@ def test_valid_item_time_limit_is_used_and_none_means_client_default_rust(item_c
     assert sent_request.settings.timeout_seconds == (1 if timeout is None else timeout)
 
 
-def test_timeout_keyword_wins_over_request_options_timeout_rust(item_call):
+def test_timeout_keyword_wins_over_request_options_timeout(item_call):
     """When ``timeout=`` is given, the timeout inside ``request_options`` is
     ignored, even if it is invalid."""
     item_call.call({"timeout": 1.5, "request_options": {"timeout": float("nan")}})
@@ -549,7 +549,7 @@ def clock(monkeypatch):
     return now
 
 
-def test_feed_range_subset_check_runs_locally_with_diagnostics_rust(client_setup, monkeypatch):
+def test_feed_range_subset_check_runs_locally_with_diagnostics(client_setup, monkeypatch):
     """Checking whether one feed range is inside another is worked out by the
     compiled module without calling the service.
 
@@ -598,7 +598,7 @@ def test_feed_range_subset_check_runs_locally_with_diagnostics_rust(client_setup
         ({"timeout": None, "request_options": {"timeout": 3}}, 1),
     ],
 )
-def test_call_time_limit_applies_to_that_call_only_rust(client_setup, clock, options, expected):
+def test_call_time_limit_applies_to_that_call_only(client_setup, clock, options, expected):
     """A time limit given on one call applies to that call only, and the next
     call goes back to the client default.
 
@@ -613,7 +613,7 @@ def test_call_time_limit_applies_to_that_call_only_rust(client_setup, clock, opt
     assert options == options_before
 
 
-def test_time_spent_connecting_counts_against_time_limit_rust(client_setup, clock):
+def test_time_spent_connecting_counts_against_time_limit(client_setup, clock):
     """Connecting takes 1.25 seconds, longer than the 1-second default, so the
     call times out before any request is sent."""
     def slow_connect(**_kwargs):
@@ -637,7 +637,7 @@ def _collect_feed_ranges(result, asynchronous):
 
 @pytest.mark.parametrize("options,expected", [({}, 1), ({"timeout": 5}, 5), ({"timeout": None}, 1)])
 @pytest.mark.parametrize("force_refresh", [False, True])
-def test_read_feed_ranges_time_limit_starts_when_reading_begins_rust(
+def test_read_feed_ranges_time_limit_starts_when_reading_begins(
     client_setup, clock, options, expected, force_refresh
 ):
     """``read_feed_ranges`` does nothing until its results are read, so the
@@ -673,7 +673,7 @@ def test_read_feed_ranges_time_limit_starts_when_reading_begins_rust(
     assert send_request.call_count == 2
 
 
-def test_read_feed_ranges_times_out_when_connecting_uses_all_the_time_rust(client_setup, clock):
+def test_read_feed_ranges_times_out_when_connecting_uses_all_the_time(client_setup, clock):
     """Connecting takes longer than the time limit. The limit does not start
     again after connecting, so reading feed ranges times out and no request is
     sent."""
@@ -690,7 +690,7 @@ def test_read_feed_ranges_times_out_when_connecting_uses_all_the_time_rust(clien
 
 
 @pytest.mark.parametrize("conflict", [False, True])
-def test_create_database_if_not_exists_shares_one_time_limit_rust(client_setup, clock, conflict):
+def test_create_database_if_not_exists_shares_one_time_limit(client_setup, clock, conflict):
     """``create_database_if_not_exists`` reads the database, creates it if it
     is missing, and reads again if another client created it first (409
     conflict). All steps share one time limit, so each step gets only the time
@@ -714,7 +714,7 @@ def test_create_database_if_not_exists_shares_one_time_limit_rust(client_setup, 
     assert steps == [("read", 1), ("create", 0.75)] + ([("read", 0.5)] if conflict else [])
 
 
-def test_create_database_if_not_exists_times_out_when_steps_use_all_the_time_rust(client_setup, clock):
+def test_create_database_if_not_exists_times_out_when_steps_use_all_the_time(client_setup, clock):
     """Each step takes 0.75 seconds. The read gets the full 1 second, and the
     create gets only the 0.25 seconds left.
 
@@ -736,7 +736,7 @@ def test_create_database_if_not_exists_times_out_when_steps_use_all_the_time_rus
     assert time_given == [1, 0.25]
 
 
-def test_time_out_in_compiled_module_raises_cosmos_client_timeout_error_rust(client_setup):
+def test_time_out_in_compiled_module_raises_cosmos_client_timeout_error(client_setup):
     """When the compiled module runs out of time it raises Python's ``TimeoutError``.
     The caller gets ``CosmosClientTimeoutError`` instead, with the original error
     as its cause.
@@ -754,7 +754,7 @@ def test_time_out_in_compiled_module_raises_cosmos_client_timeout_error_rust(cli
     [None, (429, 0), (429, 3200)],
     ids=["not-throttled", "throttled-no-substatus", "throttled-with-substatus"],
 )
-def test_time_out_while_throttled_keeps_the_429_as_the_cause_rust(client_setup, operation, status):
+def test_time_out_while_throttled_keeps_the_429_as_the_cause(client_setup, operation, status):
     """If the last request before the time ran out was throttled,
     ``CosmosClientTimeoutError.inner_exception`` is a ``CosmosHttpResponseError``
     with status 429 and the sub-status, if there was one. It has no headers, and
@@ -803,7 +803,7 @@ def test_time_out_while_throttled_keeps_the_429_as_the_cause_rust(client_setup, 
 
 
 @pytest.mark.parametrize("status", [(503, 0), (429, -1), (429, True), (429,), None])
-def test_invalid_throttle_status_on_time_out_is_reported_rust(status):
+def test_invalid_throttle_status_on_time_out_is_reported(status):
     """The throttle status attached to a time-out must be exactly
     ``(429, sub-status)``. Anything else means the compiled module sent back bad
     data, so the SDK raises ``BindingProtocolError`` instead of guessing.
@@ -814,7 +814,7 @@ def test_invalid_throttle_status_on_time_out_is_reported_rust(status):
         shared.operation_timeout_error(time_out)
 
 
-def test_timeout_error_from_response_hook_is_not_changed_rust(client_setup):
+def test_timeout_error_from_response_hook_is_not_changed(client_setup):
     """A ``TimeoutError`` raised by the customer's own response hook reaches the
     caller unchanged. It is not turned into ``CosmosClientTimeoutError``.
     """
@@ -827,7 +827,7 @@ def test_timeout_error_from_response_hook_is_not_changed_rust(client_setup):
     response_hook.assert_called_once()
 
 
-def test_container_details_read_uses_client_default_and_reports_time_out_rust(client_setup, clock):
+def test_container_details_read_uses_client_default_and_reports_time_out(client_setup, clock):
     """Reading container details uses the client default time limit (1 second here).
     If the compiled module times out, the caller gets ``CosmosClientTimeoutError``.
     """
@@ -840,7 +840,7 @@ def test_container_details_read_uses_client_default_and_reports_time_out_rust(cl
 
 
 @pytest.mark.parametrize("operation", ["create", "read", "upsert", "replace", "patch", "delete"])
-def test_item_operations_use_client_default_time_limit_rust(client_setup, clock, operation):
+def test_item_operations_use_client_default_time_limit(client_setup, clock, operation):
     """Create, read, upsert, replace, patch and delete use the client default time
     limit when the call does not give one.
     """
@@ -868,7 +868,7 @@ def test_item_operations_use_client_default_time_limit_rust(client_setup, clock,
     "options,expected",
     [({}, 1), ({"timeout": 3}, 3), ({"feed_options": {"timeout": 2}}, 2)],
 )
-def test_each_page_fetch_gets_the_full_time_limit_rust(client_setup, clock, options, expected):
+def test_each_page_fetch_gets_the_full_time_limit(client_setup, clock, options, expected):
     """Each page fetch gets the full time limit. Time the customer app spends between
     pages does not count. The limit comes from the client default, ``timeout=``
     or ``feed_options``, and the caller's options are not changed.
@@ -904,7 +904,7 @@ def test_each_page_fetch_gets_the_full_time_limit_rust(client_setup, clock, opti
     assert options == options_before
 
 
-def test_page_fetch_time_out_raises_cosmos_client_timeout_error_rust(client_setup):
+def test_page_fetch_time_out_raises_cosmos_client_timeout_error(client_setup):
     """When a page fetch runs out of time, the caller gets
     ``CosmosClientTimeoutError``, with the original error as its cause.
     """
@@ -922,7 +922,7 @@ def test_page_fetch_time_out_raises_cosmos_client_timeout_error_rust(client_setu
 
 @pytest.mark.parametrize("resource", ["database", "container"])
 @pytest.mark.parametrize("operation", ["get", "replace"])
-def test_throughput_calls_use_client_default_time_limit_rust(
+def test_throughput_calls_use_client_default_time_limit(
     client_setup, monkeypatch, resource, operation
 ):
     """``get_throughput`` and ``replace_throughput`` on a database or container use
@@ -953,7 +953,7 @@ def test_throughput_calls_use_client_default_time_limit_rust(
     assert client_setup.client._adapter._client_config.operation_timeout_seconds == 1
 
 
-def test_cancelled_async_call_raises_cancelled_error_not_time_out_rust(monkeypatch):
+def test_cancelled_async_call_raises_cancelled_error_not_time_out(monkeypatch):
     """Cancelling an async call raises ``asyncio.CancelledError``, not a time-out
     error, and the request in progress is stopped.
     """
@@ -984,7 +984,7 @@ def test_cancelled_async_call_raises_cancelled_error_not_time_out_rust(monkeypat
     asyncio.run(run())
 
 
-def test_async_time_limit_runs_out_while_connecting_rust(monkeypatch):
+def test_async_time_limit_runs_out_while_connecting(monkeypatch):
     """If the time limit runs out while the async client is still connecting, the
     call raises ``CosmosClientTimeoutError``. The wait for the connect is stopped,
     and no request is sent.

@@ -31,7 +31,7 @@ async def database():
 
 
 @pytest.mark.asyncio
-async def test_delete_missing_id_raises_not_found_async_rust(database):
+async def test_delete_missing_id_raises_not_found_async(database):
     """Async delete of an id that was never created raises CosmosResourceNotFoundError with status 404."""
     client, owned = database
     orders = await owned.create_container("orders", partition_key=PartitionKey(path="/pk"))
@@ -45,7 +45,7 @@ async def test_delete_missing_id_raises_not_found_async_rust(database):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("self_link_only", [False, True], ids=["item_dict", "self_link_only"])
-async def test_delete_through_stale_item_address_leaves_recreated_container_item_async_rust(
+async def test_delete_through_stale_item_address_leaves_recreated_container_item_async(
         database, self_link_only):
     """A stale item dict or bare _self from a deleted container cannot delete the recreated container's item.
 

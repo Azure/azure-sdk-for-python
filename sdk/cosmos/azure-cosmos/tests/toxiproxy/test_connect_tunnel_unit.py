@@ -42,7 +42,7 @@ def route():
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
 @pytest.mark.parametrize("fragmented", [False, True])
-def test_connect_forwards_only_tunnel_bytes_in_both_directions_rust(route, host, fragmented):
+def test_connect_forwards_only_tunnel_bytes_in_both_directions(route, host, fragmented):
     tunnel, upstream = route
     with socket.create_connection(("127.0.0.1", tunnel.port), timeout=2) as client:
         header = f"CONNECT {host}:8081 HTTP/1.1\r\nHost: {host}:8081\r\n\r\n".encode("ascii")
@@ -76,7 +76,7 @@ def test_connect_forwards_only_tunnel_bytes_in_both_directions_rust(route, host,
     (b"GET / HTTP/1.1\r\n\r\n", 400),
     (b"CONNECT localhost:8081 HTTP/1.1\r\nX: " + b"a" * 8192, 400),
 ])
-def test_connect_rejects_wrong_targets_and_protocol_without_forwarding_rust(route, connect_request, status):
+def test_connect_rejects_wrong_targets_and_protocol_without_forwarding(route, connect_request, status):
     tunnel, upstream = route
     with socket.create_connection(("127.0.0.1", tunnel.port), timeout=2) as client:
         client.sendall(connect_request)
@@ -87,7 +87,7 @@ def test_connect_rejects_wrong_targets_and_protocol_without_forwarding_rust(rout
     assert tunnel.snapshot()["1"]["connect_status"] == status
 
 
-def test_connect_reports_upstream_failure_without_direct_fallback_rust():
+def test_connect_reports_upstream_failure_without_direct_fallback():
     with socket.socket() as unavailable:
         unavailable.bind(("127.0.0.1", 0))
         # Reserved but not listening: connection must fail.
@@ -107,7 +107,7 @@ def test_connect_reports_upstream_failure_without_direct_fallback_rust():
             tunnel.close()
 
 
-def test_proxy_environment_clears_bypass_and_restores_inherited_settings_rust(monkeypatch, route):
+def test_proxy_environment_clears_bypass_and_restores_inherited_settings(monkeypatch, route):
     tunnel, _ = route
     monkeypatch.setenv("HTTPS_PROXY", "http://inherited.invalid:1234")
     monkeypatch.setenv("ALL_PROXY", "http://inherited.invalid:5678")

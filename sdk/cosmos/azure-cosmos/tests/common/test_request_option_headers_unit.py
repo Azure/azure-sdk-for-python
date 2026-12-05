@@ -93,7 +93,7 @@ _TRUTHY_CASES = [
     "option_key,option_value,header_name,header_value", _TRUTHY_CASES,
     ids=[f"{case[0]}-{index}" for index, case in enumerate(_TRUTHY_CASES)],
 )
-def test_set_option_produces_expected_header_rust(option_key, option_value, header_name, header_value):
+def test_set_option_produces_expected_header(option_key, option_value, header_name, header_value):
     """A set option produces exactly one header with the expected name and value.
 
     This catches a wrong header name (say ``x-ms-max-items`` instead of
@@ -143,7 +143,7 @@ _FALSY_CASES = [
     "option_key,option_value", _FALSY_CASES,
     ids=[f"{key}-{index}" for index, (key, _) in enumerate(_FALSY_CASES)],
 )
-def test_empty_option_sends_no_header_rust(option_key, option_value):
+def test_empty_option_sends_no_header(option_key, option_value):
     """An empty or false option sends no header."""
     assert _option_headers({option_key: option_value}) == {}
 
@@ -153,7 +153,7 @@ def test_empty_option_sends_no_header_rust(option_key, option_value):
     ids=[f"{key}-{index}" for index, (key, _) in enumerate(_FALSY_CASES)],
 )
 @pytest.mark.parametrize("raw_first", [True, False], ids=["raw-first", "named-first"])
-def test_false_option_beats_a_raw_header_for_the_same_setting_rust(option_key, option_value, raw_first):
+def test_false_option_beats_a_raw_header_for_the_same_setting(option_key, option_value, raw_first):
     """An option set to False turns its setting off. A raw header for the same
     setting, in initialHeaders or as an options key, cannot turn it back on,
     whichever comes first. Other empty values, such as 0 or "", and None count as
@@ -171,13 +171,13 @@ def test_false_option_beats_a_raw_header_for_the_same_setting_rust(option_key, o
         assert _option_headers({**raw, **unset} if raw_first else {**unset, **raw}) == {header: "1"}
 
 
-def test_no_options_send_no_headers_rust():
+def test_no_options_send_no_headers():
     """No options means no option headers."""
     assert _option_headers({}) == {}
 
 
 @pytest.mark.parametrize("mode", ["Strict", "Lossy"])
-def test_utf8_decoding_mode_sends_no_header_rust(mode):
+def test_utf8_decoding_mode_sends_no_header(mode):
     """The UTF-8 decoding mode controls how the client decodes the response, so it
     sends no header.
     """
@@ -193,13 +193,13 @@ def test_utf8_decoding_mode_sends_no_header_rust(mode):
     "condition_type,expected_header",
     [("IfMatch", "if-match"), ("IfNoneMatch", "if-none-match")],
 )
-def test_access_condition_becomes_conditional_header_rust(condition_type, expected_header):
+def test_access_condition_becomes_conditional_header(condition_type, expected_header):
     """``etag`` / ``match_condition`` become ``If-Match`` / ``If-None-Match``."""
     options = {"accessCondition": {"type": condition_type, "condition": "etag-1"}}
     assert _option_headers(options) == {expected_header: "etag-1"}
 
 
-def test_many_options_at_once_produce_every_header_rust():
+def test_many_options_at_once_produce_every_header():
     """A realistic multi-option call produces every expected header.
 
     Each option can pass on its own while the combination goes wrong, for
@@ -230,7 +230,7 @@ def test_many_options_at_once_produce_every_header_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_every_option_key_is_covered_or_explicitly_excluded_rust():
+def test_every_option_key_is_covered_or_explicitly_excluded():
     """A new option key must get a case here or a listed reason to skip it."""
     covered = {case[0] for case in _TRUTHY_CASES}
     uncovered = sorted(OPTION_FIELDS.keys() - covered - _STRUCTURALLY_EXCLUDED_KEYS)
@@ -242,7 +242,7 @@ def test_every_option_key_is_covered_or_explicitly_excluded_rust():
     )
 
 
-def test_excluded_keys_are_still_real_keys_rust():
+def test_excluded_keys_are_still_real_keys():
     """The exclusion list can't keep naming keys that no longer exist."""
     stale = sorted(_STRUCTURALLY_EXCLUDED_KEYS - (OPTION_FIELDS.keys() | {"initialHeaders"}))
     assert not stale, (
@@ -251,7 +251,7 @@ def test_excluded_keys_are_still_real_keys_rust():
     )
 
 
-def test_header_name_table_contains_required_entries_rust():
+def test_header_name_table_contains_required_entries():
     """The option-to-header table has the expected entries and none for the removed
     trigger options.
     """

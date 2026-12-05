@@ -13,7 +13,7 @@ from azure.cosmos.aio import CosmosClient, _cosmos_client
 
 @pytest.mark.cosmosEmulator
 class TestClientOptionWiring(unittest.IsolatedAsyncioTestCase):
-    def test_async_connection_string_forwards_option_rust(self):
+    def test_async_connection_string_forwards_option(self):
         """Async twin of the from_connection_string check."""
         with mock.patch.object(_cosmos_client.CosmosClient, "__init__", return_value=None) as init:
             _cosmos_client.CosmosClient.from_connection_string(
@@ -29,7 +29,7 @@ class TestClientOptionWiring(unittest.IsolatedAsyncioTestCase):
 class TestUserAgentOverwriteRegressionAsync(unittest.IsolatedAsyncioTestCase):
     connection_str = settings.TestSettings.connection_str
 
-    async def test_overwrite_via_from_connection_string_async_rust(self):
+    async def test_overwrite_via_from_connection_string_async(self):
         """accepted-vnext-change: User-Agent rejection.
 
         This verifies the intentional exclusion, not legacy header parity.

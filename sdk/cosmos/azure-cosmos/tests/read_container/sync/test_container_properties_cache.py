@@ -17,7 +17,7 @@ class TestContainerPropertiesCache(SyncContainerReadCase):
         super().setUp()
         self.databaseForTest = self.data_db
 
-    def test_container_properties_cache_rust(self):
+    def test_container_properties_cache(self):
         client = self.client
         database_name = self.configs.TEST_DATABASE_ID
         created_db = self.databaseForTest
@@ -40,7 +40,7 @@ class TestContainerPropertiesCache(SyncContainerReadCase):
         self.assertEqual(cached_properties.get("partitionKey"), fresh_container_read.get("partitionKey"))
         self._delete_container_for_test(container_name)
 
-    def test_not_modified_read_preserves_properties_cache_rust(self):
+    def test_not_modified_read_preserves_properties_cache(self):
         # Conditional reads preserve warm or absent container properties.
         container_name = "conditional-read-" + str(uuid.uuid4())
         self._create_container_for_test(id=container_name, partition_key=PartitionKey(path="/pk"))

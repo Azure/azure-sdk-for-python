@@ -59,7 +59,7 @@ def _credential_thread_count() -> int:
         "its own sign-in."
     )
 )
-def test_shared_async_credential_uses_one_wrapper_on_app_loop_rust():
+def test_shared_async_credential_uses_one_wrapper_on_app_loop():
     """Clients that share one credential share one wrapper on the caller's event loop,
     and no background thread is started.
     """
@@ -122,7 +122,7 @@ def test_shared_async_credential_uses_one_wrapper_on_app_loop_rust():
         "its own sign-in."
     )
 )
-def test_separate_async_credentials_get_separate_wrappers_rust():
+def test_separate_async_credentials_get_separate_wrappers():
     """Separate credentials get separate wrappers, and both use the caller's event
     loop.
     """

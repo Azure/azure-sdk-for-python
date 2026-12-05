@@ -41,7 +41,7 @@ from common.request_preparation import (
 # ---------------------------------------------------------------------------
 
 
-def test_baseline_returns_read_item_prepared_with_no_body_rust():
+def test_baseline_returns_read_item_prepared_with_no_body():
     """Baseline: the container link, the partition-key shape, and the
     item-id slot are all set, and a read carries no body."""
     prepared = prepare_read_item_request(
@@ -59,7 +59,7 @@ def test_baseline_returns_read_item_prepared_with_no_body_rust():
     assert prepared.item_id == "order-42"
 
 
-def test_baseline_preserves_container_resource_id_rust():
+def test_baseline_preserves_container_resource_id():
     """The prepared request's test header view contains the supplied resource id.
 
     No native HTTP request or service-side enforcement is exercised here.
@@ -79,7 +79,7 @@ def test_baseline_preserves_container_resource_id_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_cache_staleness_positive_emits_dedicated_gateway_header_rust():
+def test_cache_staleness_positive_emits_dedicated_gateway_header():
     """``max_integrated_cache_staleness_in_ms=5000`` becomes
     ``x-ms-dedicatedgateway-max-age: 5000``.
 
@@ -98,7 +98,7 @@ def test_cache_staleness_positive_emits_dedicated_gateway_header_rust():
     assert "maxIntegratedCacheStaleness" not in wire_headers(prepared)
 
 
-def test_cache_staleness_zero_is_silent_no_op_rust():
+def test_cache_staleness_zero_is_silent_no_op():
     """``max_integrated_cache_staleness_in_ms=0`` must emit no header.
 
     ``0`` sends nothing on the wire. A falsy value is dropped, and the
@@ -123,7 +123,7 @@ def test_cache_staleness_zero_is_silent_no_op_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_etag_if_modified_translates_to_if_none_match_rust():
+def test_etag_if_modified_translates_to_if_none_match():
     """``etag=<v>`` + ``IfModified`` (the cache-validation case) becomes
     ``If-None-Match: <v>``."""
     options = compose_item_options({
@@ -149,7 +149,7 @@ def test_etag_if_modified_translates_to_if_none_match_rust():
     assert "if-match" not in wire_headers(prepared)
 
 
-def test_etag_if_not_modified_translates_to_if_match_rust():
+def test_etag_if_not_modified_translates_to_if_match():
     """``etag=<v>`` + ``IfNotModified`` (a rare precondition on a read)
     becomes ``If-Match: <v>``."""
     options = compose_item_options({
@@ -169,7 +169,7 @@ def test_etag_if_not_modified_translates_to_if_match_rust():
     assert "if-none-match" not in wire_headers(prepared)
 
 
-def test_etag_without_match_condition_raises_value_error_up_front_rust():
+def test_etag_without_match_condition_raises_value_error_up_front():
     """``etag`` without ``match_condition`` is an application bug, and the
     SDK refuses to guess which one was meant. The error fires before any
     network round trip, so the customer's traceback points at their own
@@ -187,7 +187,7 @@ def test_etag_without_match_condition_raises_value_error_up_front_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_initial_headers_are_flattened_into_outer_headers_rust():
+def test_initial_headers_are_flattened_into_outer_headers():
     """A customer's ``initial_headers={'x-trace-id': 'abc'}`` is kept as a nested
     ``initialHeaders`` dict in ``PreparedRequest.headers`` so the binding forwards
     each entry verbatim -- including non-``x-ms-`` names it would otherwise drop."""
@@ -210,7 +210,7 @@ def test_initial_headers_are_flattened_into_outer_headers_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_post_trigger_include_is_rejected_rust():
+def test_post_trigger_include_is_rejected():
     with pytest.raises(TypeError, match="post_trigger_include"):
         prepare_read_item_request(
             container_link="dbs/d/colls/c",
@@ -221,7 +221,7 @@ def test_post_trigger_include_is_rejected_rust():
         )
 
 
-def test_priority_high_lands_as_option_key_rust():
+def test_priority_high_lands_as_option_key():
     """``priority="High"`` is set as the ``priorityLevel`` request header the
     driver reads.
 
@@ -238,7 +238,7 @@ def test_priority_high_lands_as_option_key_rust():
     assert wire_headers(prepared)["x-ms-cosmos-priority-level"] == "High"
 
 
-def test_throughput_bucket_lands_as_option_key_rust():
+def test_throughput_bucket_lands_as_option_key():
     """``throughput_bucket=1`` is set as the ``throughputBucket`` request header.
 
     Buckets let a customer cap how much of a container's throughput one class
@@ -258,7 +258,7 @@ def test_throughput_bucket_lands_as_option_key_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
+def test_timeout_kwarg_is_forwarded_under_sentinel_header():
     """``timeout=30`` is forwarded as ``__overall_timeout_seconds: 30``, an
     internal marker header that never reaches the wire: the binding reads it
     out and turns it into the driver's own timeout setting."""
@@ -277,7 +277,7 @@ def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
 # ---------------------------------------------------------------------------
 
 
-def test_merge_read_item_explicit_kwargs_omits_none_entries_rust():
+def test_merge_read_item_explicit_kwargs_omits_none_entries():
     """Only the explicit keyword arguments that aren't None land in the
     merged dict. None means "not supplied" and must not be set, otherwise
     the options build would write ``priorityLevel: None`` and so on, and the
@@ -298,7 +298,7 @@ def test_merge_read_item_explicit_kwargs_omits_none_entries_rust():
     assert kwargs == {"session_token": "0:1#42"}
 
 
-def test_merge_read_item_explicit_kwargs_includes_cache_staleness_when_positive_rust():
+def test_merge_read_item_explicit_kwargs_includes_cache_staleness_when_positive():
     """A positive ``max_integrated_cache_staleness_in_ms`` is kept in the merged
     kwargs (it is a real supplied value, unlike ``None``)."""
     kwargs: dict = {}
@@ -309,7 +309,7 @@ def test_merge_read_item_explicit_kwargs_includes_cache_staleness_when_positive_
     assert kwargs == {"max_integrated_cache_staleness_in_ms": 5000}
 
 
-def test_merge_read_item_explicit_kwargs_does_not_expose_retry_write_or_no_response_rust():
+def test_merge_read_item_explicit_kwargs_does_not_expose_retry_write_or_no_response():
     """A read has no response body to suppress (so ``no_response`` is
     meaningless) and is already idempotent (so ``retry_write`` is
     meaningless). The merge helper must not even accept those parameter

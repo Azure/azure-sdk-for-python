@@ -71,7 +71,7 @@ def _read(case, *args, **kwargs):
     return asyncio.run(result) if inspect.isawaitable(result) else result
 
 
-def test_recreated_container_metadata_shared_only_with_own_client_rust(read_case):
+def test_recreated_container_metadata_shared_only_with_own_client(read_case):
     case = read_case
     sibling = case.database.get_container_client(case.container.id)
     link = sibling.container_link
@@ -100,7 +100,7 @@ def test_recreated_container_metadata_shared_only_with_own_client_rust(read_case
     assert case.sender.execute.call_count == 2
 
 
-def test_concurrent_proxies_share_one_cold_metadata_read_rust(read_case, monkeypatch):
+def test_concurrent_proxies_share_one_cold_metadata_read(read_case, monkeypatch):
     case = read_case
     metadata = case.client_context.container_metadata
     proxies = [case.container, case.database.get_container_client(case.container.id)]
@@ -149,7 +149,7 @@ def _assert_no_request(case):
 
 
 @pytest.mark.parametrize("with_deadline", [False, True])
-def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(read_case, with_deadline):
+def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit(read_case, with_deadline):
     """Loading container properties for another operation accepts the SDK's internal
     start time in the options.
 
@@ -185,7 +185,7 @@ def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(
     assert "operationstarttime" not in {name.lower() for name in wire_headers(prepared)}
 
 
-def test_expired_metadata_preload_time_limit_sends_no_request_rust(read_case, recwarn):
+def test_expired_metadata_preload_time_limit_sends_no_request(read_case, recwarn):
     """If the operation's time limit has already passed, loading container properties
     raises a timeout error without sending a request or caching anything.
     """
@@ -203,7 +203,7 @@ def test_expired_metadata_preload_time_limit_sends_no_request_rust(read_case, re
     assert not any("was never awaited" in str(w.message) for w in recwarn)
 
 
-def test_sync_async_read_parameter_contracts_match_rust():
+def test_sync_async_read_parameter_contracts_match():
     """The sync and async container reads take exactly the same parameters, so a
     customer porting code between them does not find an option missing or
     renamed on one side.
@@ -212,7 +212,7 @@ def test_sync_async_read_parameter_contracts_match_rust():
 
 
 @pytest.mark.parametrize("args", [(None,), (None, True), (None, True, True)])
-def test_all_settings_require_keywords_rust(read_case, args):
+def test_all_settings_require_keywords(read_case, args):
     """Container read takes no positional arguments at all.
 
     One, two, and three positional values are each a ``TypeError``. Older code
@@ -230,7 +230,7 @@ def test_all_settings_require_keywords_rust(read_case, args):
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, False, True, "unused"])
-def test_obsolete_options_rejected_by_presence_rust(read_case, option, wire_option, source, value):
+def test_obsolete_options_rejected_by_presence(read_case, option, wire_option, source, value):
     """Retired options are rejected because they were passed at all, not because of
     what they were set to.
 
@@ -259,7 +259,7 @@ def test_obsolete_options_rejected_by_presence_rust(read_case, option, wire_opti
     {"request_options": {}, "feed_options": {"no_response": True}},
     {"request_options": {"maxItemCount": None}, "feed_options": {}},
 ])
-def test_page_and_write_reply_options_rejected_rust(read_case, kwargs):
+def test_page_and_write_reply_options_rejected(read_case, kwargs):
     """``no_response`` and ``max_item_count`` raise ``TypeError`` for every value, as
     a keyword or inside either options dictionary. The read returns one container's
     properties, so there is no page to size and no write reply to skip. The hook
@@ -276,7 +276,7 @@ def test_page_and_write_reply_options_rejected_rust(read_case, kwargs):
 
 @pytest.mark.parametrize("quota", [None, False, True])
 @pytest.mark.parametrize("statistics", [None, False, True])
-def test_quota_and_statistics_flags_reach_request_rust(read_case, quota, statistics):
+def test_quota_and_statistics_flags_reach_request(read_case, quota, statistics):
     """The quota and partition statistics flags reach the request as headers.
 
     When unset, they are left out of the request instead of being sent with a
@@ -315,7 +315,7 @@ def test_quota_and_statistics_flags_reach_request_rust(read_case, quota, statist
     ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, ("IfNoneMatch", '"v1"')),
     ({"etag": "unused", "match_condition": MatchConditions.IfMissing}, ("IfNoneMatch", "*")),
 ])
-def test_conditions_preserved_without_unused_etag_fallback_rust(read_case, kwargs, expected):
+def test_conditions_preserved_without_unused_etag_fallback(read_case, kwargs, expected):
     """Conditional reads carry the customer's match condition, with no warning.
 
     An etag with ``IfModified`` becomes an if-none-match condition. ``IfMissing``
@@ -338,7 +338,7 @@ def test_conditions_preserved_without_unused_etag_fallback_rust(read_case, kwarg
     {"etag": "unused", "match_condition": MatchConditions.IfPresent},
     {"if_match": '"v1"'},
 ])
-def test_if_match_is_rejected_before_sending_rust(read_case, kwargs):
+def test_if_match_is_rejected_before_sending(read_case, kwargs):
     """Reading a container supports only If-None-Match, so If-Match fails before
     any request is sent.
     """
@@ -353,7 +353,7 @@ def test_if_match_is_rejected_before_sending_rust(read_case, kwargs):
     ({"match_condition": MatchConditions.IfModified}, ValueError),
     ({"match_condition": "invalid"}, TypeError),
 ])
-def test_invalid_conditions_send_no_request_rust(read_case, kwargs, error):
+def test_invalid_conditions_send_no_request(read_case, kwargs, error):
     """An incomplete or invalid match condition stops the read.
 
     An etag without a condition, and a condition that needs an etag but has none,
@@ -367,7 +367,7 @@ def test_invalid_conditions_send_no_request_rust(read_case, kwargs, error):
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 1.25, 10])
-def test_supported_timeout_rust(read_case, timeout):
+def test_supported_timeout(read_case, timeout):
     """A valid timeout reaches the request exactly as given, in seconds.
 
     Whole numbers, fractions, and no timeout at all are covered. Rounding the value
@@ -380,7 +380,7 @@ def test_supported_timeout_rust(read_case, timeout):
 
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_read_preserves_options_after_rejecting_nested_timeout_rust(read_case, source):
+def test_read_preserves_options_after_rejecting_nested_timeout(read_case, source):
     options = {"timeout": 10}
     with pytest.raises(TypeError, match="pass timeout directly"):
         _read(read_case, **{source: options})
@@ -394,7 +394,7 @@ def test_read_preserves_options_after_rejecting_nested_timeout_rust(read_case, s
     {"connection_timeout": 2}, {"connection_timeout": None},
     {Constants.OperationStartTime: 123, "unsupported_option": True},
 ])
-def test_unsupported_settings_fail_before_request_rust(read_case, kwargs):
+def test_unsupported_settings_fail_before_request(read_case, kwargs):
     """Settings that the Rust driver does not support raise an error before any
     request is sent.
 
@@ -418,7 +418,7 @@ def test_unsupported_settings_fail_before_request_rust(read_case, kwargs):
     _assert_no_request(case)
 
 
-def test_standard_initial_headers_reach_request_rust(read_case):
+def test_standard_initial_headers_reach_request(read_case):
     """Standard headers such as ``User-Agent`` and ``x-ms-version`` in
     ``initial_headers`` are passed on with the read instead of being rejected.
     """
@@ -440,7 +440,7 @@ def test_standard_initial_headers_reach_request_rust(read_case):
     ("availability_strategy", {"threshold_steps_ms": 10}),
     ("retry_write", 0),
 ])
-def test_unsupported_transport_settings_raise_type_error_without_request_rust(read_case, source, option, value):
+def test_unsupported_transport_settings_raise_type_error_without_request(read_case, source, option, value):
     """Transport settings that the Rust driver does not support raise
     ``TypeError``, wherever they are passed.
 
@@ -465,14 +465,14 @@ def test_unsupported_transport_settings_raise_type_error_without_request_rust(re
     {"feed_options": {"consistencyLevel": "Session"}},
     {"initial_headers": {"x-ms-consistency-level": "Session"}},
 ])
-def test_read_rejects_removed_consistency_before_dispatch_rust(read_case, kwargs):
+def test_read_rejects_removed_consistency_before_dispatch(read_case, kwargs):
     with pytest.raises(TypeError, match="read_consistency_strategy"):
         _read(read_case, **kwargs)
     _assert_no_request(read_case)
 
 
 @pytest.mark.parametrize("status,body", [(200, b"{}"), (304, b"")])
-def test_empty_read_response_hook_preserves_not_modified_none_rust(read_case, status, body):
+def test_empty_read_response_hook_preserves_not_modified_none(read_case, status, body):
     """An empty read response returns an empty result, and the hook can tell a not-
     modified response apart.
 
@@ -506,7 +506,7 @@ def test_empty_read_response_hook_preserves_not_modified_none_rust(read_case, st
 
 
 @pytest.mark.parametrize("warm_cache", [False, True], ids=["cold-cache", "warm-cache"])
-def test_not_modified_read_preserves_metadata_cache_rust(read_case, warm_cache):
+def test_not_modified_read_preserves_metadata_cache(read_case, warm_cache):
     """A not-modified (304) read leaves the container properties cache as it was.
 
     This is checked with an empty cache and with a cache filled by an earlier read.
@@ -545,7 +545,7 @@ def test_not_modified_read_preserves_metadata_cache_rust(read_case, warm_cache):
 
 
 @pytest.mark.parametrize("response_hook", [False, 1, "not-callable"])
-def test_noncallable_response_hook_is_rejected_before_request_rust(read_case, response_hook):
+def test_noncallable_response_hook_is_rejected_before_request(read_case, response_hook):
     """A response hook that is not callable raises ``TypeError`` before any request is
     sent.
     """
@@ -555,7 +555,7 @@ def test_noncallable_response_hook_is_rejected_before_request_rust(read_case, re
 
 
 @pytest.mark.parametrize("hook_kind", ["function", "callable", "partial", "async-generator"])
-def test_async_response_hook_is_rejected_before_request_rust(read_case, hook_kind):
+def test_async_response_hook_is_rejected_before_request(read_case, hook_kind):
     """An async response hook raises ``TypeError`` before any request is sent.
 
     The hook must be a regular (sync) function. An async function, an object with an
@@ -583,7 +583,7 @@ def test_async_response_hook_is_rejected_before_request_rust(read_case, hook_kin
     _assert_no_request(read_case)
 
 
-def test_not_modified_hook_error_is_not_retried_or_cached_rust(read_case):
+def test_not_modified_hook_error_is_not_retried_or_cached(read_case):
     """An error raised by the hook for a not-modified (304) response reaches the caller
     unchanged.
 
@@ -609,7 +609,7 @@ def test_not_modified_hook_error_is_not_retried_or_cached_rust(read_case):
     case.client_context.container_metadata.set_properties.assert_not_called()
 
 
-def test_response_hook_cannot_mutate_results_or_cached_properties_rust(read_case):
+def test_response_hook_cannot_mutate_results_or_cached_properties(read_case):
     """A response hook cannot change the result or the cached properties, however
     deeply it edits.
 
@@ -644,7 +644,7 @@ def test_response_hook_cannot_mutate_results_or_cached_properties_rust(read_case
     assert cached["partitionKey"] == case.properties["partitionKey"]
 
 
-def test_false_valued_response_hook_is_called_once_rust(read_case):
+def test_false_valued_response_hook_is_called_once(read_case):
     """A hook object that reports itself as false still runs, once.
 
     It is callable, so it must be called; checking its truth value would skip it.
@@ -667,7 +667,7 @@ def test_false_valued_response_hook_is_called_once_rust(read_case):
 
 
 @pytest.mark.parametrize("error_type", [ValueError, NotImplementedError, exceptions.CosmosResourceNotFoundError])
-def test_response_hook_error_is_not_retried_or_cached_rust(read_case, error_type):
+def test_response_hook_error_is_not_retried_or_cached(read_case, error_type):
     """When the customer's hook raises, the read is not repeated and nothing is cached.
 
     The same exception object reaches the caller, and the request was sent once. The
@@ -688,7 +688,7 @@ def test_response_hook_error_is_not_retried_or_cached_rust(read_case, error_type
 
 
 @pytest.mark.parametrize("status", [403, 404, 412])
-def test_service_errors_have_no_success_response_hook_rust(read_case, status):
+def test_service_errors_have_no_success_response_hook(read_case, status):
     """A failed read raises an error with its status code and does not run the hook.
 
     Forbidden (403), not found (404), and precondition failed (412) are covered. The
@@ -708,7 +708,7 @@ def test_service_errors_have_no_success_response_hook_rust(read_case, status):
     case.client_context.container_metadata.set_properties.assert_not_called()
 
 
-def test_sender_failure_is_not_retried_rust(read_case):
+def test_sender_failure_is_not_retried(read_case):
     """If the request sender reports that it cannot carry out the read, the call fails
     instead of being retried another way.
 
@@ -723,7 +723,7 @@ def test_sender_failure_is_not_retried_rust(read_case):
 
 
 @pytest.mark.parametrize("delete_case", ["async"], indirect=True)
-def test_async_cancellation_is_not_retried_rust(read_case):
+def test_async_cancellation_is_not_retried(read_case):
     """A cancelled async read stays cancelled.
 
     Cancellation means the customer or their framework asked the work to stop.

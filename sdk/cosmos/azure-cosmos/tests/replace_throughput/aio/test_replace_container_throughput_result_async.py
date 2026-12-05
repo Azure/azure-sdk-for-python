@@ -29,7 +29,7 @@ def database_id():
 
 @pytest.mark.parametrize("autoscale", [False, True], ids=["manual", "autoscale"])
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
-async def test_replace_container_throughput_returns_and_persists_fields_async_rust(database_id, autoscale, warm):
+async def test_replace_container_throughput_returns_and_persists_fields_async(database_id, autoscale, warm):
     """Manual 500 or autoscale 6000 (0 increment) is returned and stored exactly.
 
     request_options is left unchanged, and the hook runs once with the result's headers without its edits leaking.

@@ -41,7 +41,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             pass
         cls.client1.close()
 
-    def test_crud_results_rust(self):
+    def test_crud_results(self):
         # Customer-visible CRUD assertions from the shared-cache test.
         self._exercise_crud()
 

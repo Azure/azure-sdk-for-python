@@ -68,7 +68,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         if expected_offer_type:
             assert expected_offer_type == offer.properties.get('offerType')
 
-    async def test_offer_read_and_query_async_rust(self):
+    async def test_offer_read_and_query_async(self):
         """Reading a container's offer returns a complete, correctly linked offer body.
 
         Checks the offer has an id, a resource id, a self link and a resource
@@ -86,7 +86,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         collection_properties = await collection.read()
         self.__validate_offer_response_body(expected_offer, collection_properties.get('_self'), None)
 
-    async def test_offer_replace_async_rust(self):
+    async def test_offer_replace_async(self):
         collection = self.container
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()

@@ -14,7 +14,7 @@ from read_container import _container_setup as setup
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("auth", ["key", "aad"])
-def test_read_fixture_uses_configured_rust_data_credential_rust(monkeypatch, asynchronous, auth):
+def test_read_fixture_uses_configured_rust_data_credential(monkeypatch, asynchronous, auth):
     credential = object()
     monkeypatch.setattr(clients.TestSettings, "host", "https://read-fixture.invalid")
     monkeypatch.setattr(clients.TestSettings, "masterKey", "unit-test-key")

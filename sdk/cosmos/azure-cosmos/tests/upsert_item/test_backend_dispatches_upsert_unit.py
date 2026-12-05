@@ -66,7 +66,7 @@ def public_upsert(request, monkeypatch):
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
     ({"patch_operations": []}, "patch_operations"),
 ])
-def test_unsupported_upsert_options_do_not_send_or_fall_back_rust(public_upsert, kwargs, option):
+def test_unsupported_upsert_options_do_not_send_or_fall_back(public_upsert, kwargs, option):
     call, send, legacy = public_upsert
     with pytest.raises(TypeError, match=option):
         call(**kwargs)
@@ -75,7 +75,7 @@ def test_unsupported_upsert_options_do_not_send_or_fall_back_rust(public_upsert,
 
 
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
-def test_standard_initial_headers_are_passed_on_rust(public_upsert, header):
+def test_standard_initial_headers_are_passed_on(public_upsert, header):
     """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
     ``initial_headers`` are passed on with the upsert instead of being rejected.
     """
@@ -89,7 +89,7 @@ def test_standard_initial_headers_are_passed_on_rust(public_upsert, header):
     legacy.assert_not_called()
 
 
-def test_failed_rust_upsert_is_not_replayed_through_legacy_rust(public_upsert):
+def test_failed_rust_upsert_is_not_replayed_through_legacy(public_upsert):
     call, send, legacy = public_upsert
     send.side_effect = TimeoutError("write outcome unknown")
     with pytest.raises(TimeoutError, match="write outcome unknown"):
@@ -109,7 +109,7 @@ def _upsert_prepared() -> PreparedRequest:
     )
 
 
-def test_sync_rust_backend_dispatches_upsert_to_binding_rust(monkeypatch):
+def test_sync_rust_backend_dispatches_upsert_to_binding(monkeypatch):
     """The sync backend calls the binding's ``upsert_item`` (not
     ``create_item``) for an upsert op and wraps the 4-tuple it returns.
     A 200 here models the replace half of insert-or-replace."""
@@ -129,7 +129,7 @@ def test_sync_rust_backend_dispatches_upsert_to_binding_rust(monkeypatch):
     assert resp.body == b'{"id":"order-42"}'
 
 
-def test_async_rust_backend_dispatches_upsert_to_binding_rust(monkeypatch):
+def test_async_rust_backend_dispatches_upsert_to_binding(monkeypatch):
     """Async sibling: the upsert op is awaited on the binding's async
     ``upsert_item_async`` function, never the sync ``upsert_item`` and never
     ``create_item_async``. A 201 here models the insert half."""
@@ -153,7 +153,7 @@ def test_async_rust_backend_dispatches_upsert_to_binding_rust(monkeypatch):
     asyncio.run(_run())
 
 
-def test_sync_rust_backend_upsert_raises_when_binding_not_built_rust(monkeypatch):
+def test_sync_rust_backend_upsert_raises_when_binding_not_built(monkeypatch):
     """Before ``maturin develop``, an upsert on the Rust backend raises
     the same clear ``ImportError`` every other op raises --
     upsert is no longer special-cased to silently defer to legacy."""

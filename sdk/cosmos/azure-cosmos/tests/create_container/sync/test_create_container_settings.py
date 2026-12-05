@@ -47,7 +47,7 @@ def database_id():
                 pass
 
 
-def test_create_container_stores_explicit_partition_key_and_indexing_policy_rust(
+def test_create_container_stores_explicit_partition_key_and_indexing_policy(
     database_id,
 ):
     """A container created with an explicit partition key and indexing policy keeps both."""
@@ -77,7 +77,7 @@ def test_create_container_stores_explicit_partition_key_and_indexing_policy_rust
     assert "/excluded/*" in [path["path"] for path in policy["excludedPaths"]]
 
 
-def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook_rust(
+def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook(
     database_id,
 ):
     """default_ttl and unique_key_policy are stored.

@@ -50,7 +50,7 @@ def client_and_proxy_type(request):
 
 @pytest.mark.parametrize("mapping_type", [dict, UserDict, MappingProxyType])
 @pytest.mark.parametrize("database_id", ["sales", 123, 0, False, 1.5, "00123"])
-def test_properties_id_is_converted_to_string_rust(client_and_proxy_type, database_id, mapping_type):
+def test_properties_id_is_converted_to_string(client_and_proxy_type, database_id, mapping_type):
     """When the database is given as properties, the client is named by the string form
     of its id, and the caller's properties are not changed.
 
@@ -75,7 +75,7 @@ def test_properties_id_is_converted_to_string_rust(client_and_proxy_type, databa
 
 
 @pytest.mark.parametrize("database_id", ["Sales", "00123"])
-def test_string_name_is_preserved_rust(client_and_proxy_type, database_id):
+def test_string_name_is_preserved(client_and_proxy_type, database_id):
     """A database name is used exactly as given, including letter case and leading
     zeros. Each call returns a separate client.
     """
@@ -93,7 +93,7 @@ def test_string_name_is_preserved_rust(client_and_proxy_type, database_id):
     assert client._response_state.mock_calls == []
 
 
-def test_existing_proxy_creates_new_proxy_on_calling_client_rust(client_and_proxy_type):
+def test_existing_proxy_creates_new_proxy_on_calling_client(client_and_proxy_type):
     """A database client from another connection gives a new client with the same name.
     It uses this client's connection and context and has no stored properties. The
     original keeps its own connection, context and properties.
@@ -123,7 +123,7 @@ def test_existing_proxy_creates_new_proxy_on_calling_client_rust(client_and_prox
     assert original_context.adapter.mock_calls == []
 
 
-def test_missing_id_still_raises_key_error_rust(client_and_proxy_type):
+def test_missing_id_still_raises_key_error(client_and_proxy_type):
     """Properties without an id raise KeyError, as in earlier SDK versions."""
     client, _ = client_and_proxy_type
 
@@ -140,7 +140,7 @@ def test_missing_id_still_raises_key_error_rust(client_and_proxy_type):
     ({"id": None}, "has 'id': None"),
     (UserDict(id=None), "has 'id': None"),
 ])
-def test_empty_or_none_id_raises_value_error_rust(client_and_proxy_type, database, message):
+def test_empty_or_none_id_raises_value_error(client_and_proxy_type, database, message):
     """An empty name, or properties whose id is None, raise ValueError at once.
     The mistake is reported here, not later as a 404 or a confusing error on the
     first request.
@@ -151,7 +151,7 @@ def test_empty_or_none_id_raises_value_error_rust(client_and_proxy_type, databas
         client.get_database_client(database)
 
 
-def test_database_client_with_empty_id_raises_value_error_rust(client_and_proxy_type):
+def test_database_client_with_empty_id_raises_value_error(client_and_proxy_type):
     """A database client whose id is empty is rejected the same way as an empty name."""
     client, proxy_type = client_and_proxy_type
     other = proxy_type(MagicMock(), "", _client_context=CosmosClientContext(MagicMock()))
@@ -161,7 +161,7 @@ def test_database_client_with_empty_id_raises_value_error_rust(client_and_proxy_
 
 
 @pytest.mark.parametrize("input_form", ["name", "properties", "proxy"])
-def test_calling_client_context_reaches_container_rust(client_and_proxy_type, input_form):
+def test_calling_client_context_reaches_container(client_and_proxy_type, input_form):
     """Whatever form the database is given in, a container reached through it uses this
     client's connection, context and inference client. Neither call needs to be
     awaited, even on the async client.
@@ -187,7 +187,7 @@ def test_calling_client_context_reaches_container_rust(client_and_proxy_type, in
 
 
 @pytest.mark.parametrize("database", [None, 123, []])
-def test_invalid_top_level_input_still_raises_type_error_rust(client_and_proxy_type, database):
+def test_invalid_top_level_input_still_raises_type_error(client_and_proxy_type, database):
     """None, a number or a list raise TypeError, as in earlier SDK versions."""
     client, _ = client_and_proxy_type
 
@@ -195,7 +195,7 @@ def test_invalid_top_level_input_still_raises_type_error_rust(client_and_proxy_t
         client.get_database_client(database)
 
 
-def test_opposite_proxy_family_is_not_accepted_rust(client_and_proxy_type):
+def test_opposite_proxy_family_is_not_accepted(client_and_proxy_type):
     """A database client of the other kind (async given to a sync client, or the
     reverse) raises TypeError, and the rejected client is not used.
     """
@@ -212,7 +212,7 @@ def test_opposite_proxy_family_is_not_accepted_rust(client_and_proxy_type):
     assert other_context.adapter.mock_calls == []
 
 
-def test_public_signature_describes_mapping_and_local_return_rust(client_and_proxy_type):
+def test_public_signature_describes_mapping_and_local_return(client_and_proxy_type):
     """The method takes one required database argument, by position or by name. Its
     type allows a name, a database client or any mapping of properties. It returns
     the matching database client type and is not async.
@@ -231,7 +231,7 @@ def test_public_signature_describes_mapping_and_local_return_rust(client_and_pro
 
 
 @pytest.mark.parametrize("database", [{"id": None}, UserDict(id=None)])
-def test_delete_database_rejects_none_id_rust(client_and_proxy_type, database):
+def test_delete_database_rejects_none_id(client_and_proxy_type, database):
     """Deleting a database given as properties whose id is None raises ValueError and
     sends nothing, instead of deleting a database named "None".
     """

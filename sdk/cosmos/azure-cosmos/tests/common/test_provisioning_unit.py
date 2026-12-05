@@ -28,7 +28,7 @@ def no_sleep(monkeypatch):
     return sleep
 
 
-def test_success_does_not_read_or_retry_rust():
+def test_success_does_not_read_or_retry():
     """When the create succeeds, the result is returned and no read is done."""
     resource = object()
     create = Mock(return_value=resource)
@@ -39,7 +39,7 @@ def test_success_does_not_read_or_retry_rust():
 
 
 @pytest.mark.parametrize("error_type", [ServiceRequestError, ServiceResponseError])
-def test_lost_response_recovers_without_repeating_create_rust(error_type, caplog, no_sleep):
+def test_lost_response_recovers_without_repeating_create(error_type, caplog, no_sleep):
     """If the create response is lost to a network error, the helper waits one second,
     reads the resource, and returns it without creating it again. Both steps are
     logged.
@@ -55,7 +55,7 @@ def test_lost_response_recovers_without_repeating_create_rust(error_type, caplog
     assert "recovered verified resource" in caplog.text
 
 
-def test_only_confirmed_absence_allows_create_retry_rust():
+def test_only_confirmed_absence_allows_create_retry():
     """The create is tried again only after a read confirms that the resource does not
     exist (404).
     """
@@ -67,7 +67,7 @@ def test_only_confirmed_absence_allows_create_retry_rust():
     read.assert_called_once_with()
 
 
-def test_read_network_failure_never_repeats_create_rust():
+def test_read_network_failure_never_repeats_create():
     """If the read after a lost create response also fails with a network error, the
     helper reads again. It does not repeat the create.
     """
@@ -79,7 +79,7 @@ def test_read_network_failure_never_repeats_create_rust():
     assert read.call_count == 2
 
 
-def test_repeated_read_failures_exhaust_budget_and_propagate_rust(no_sleep, caplog):
+def test_repeated_read_failures_exhaust_budget_and_propagate(no_sleep, caplog):
     """After three network failures in a row, the last error is raised and the failure
     is logged. The helper waits 1 and then 2 seconds between attempts.
     """
@@ -95,7 +95,7 @@ def test_repeated_read_failures_exhaust_budget_and_propagate_rust(no_sleep, capl
     assert "exhausted three attempts" in caplog.text
 
 
-def test_repeated_uncommitted_creates_are_bounded_rust():
+def test_repeated_uncommitted_creates_are_bounded():
     """If every create fails and every read finds nothing, the create is tried at most
     three times before the error is raised.
     """
@@ -114,7 +114,7 @@ def test_repeated_uncommitted_creates_are_bounded_rust():
     exceptions.CosmosHttpResponseError(status_code=403),
     ValueError("invalid setup"),
 ])
-def test_non_transport_create_failures_are_not_adopted_or_retried_rust(error):
+def test_non_transport_create_failures_are_not_adopted_or_retried(error):
     """Errors that are not network errors, such as 409 Conflict, 403 Forbidden or
     `ValueError`, are raised right away. No read and no retry is done, and an
     existing resource is never reused.
@@ -133,7 +133,7 @@ def test_non_transport_create_failures_are_not_adopted_or_retried_rust(error):
     1000,
     ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=2),
 ])
-def test_database_recovery_verifies_id_and_requested_throughput_rust(expected):
+def test_database_recovery_verifies_id_and_requested_throughput(expected):
     """When a database is recovered after a lost create response, its ID and throughput
     are checked against the request: none, fixed, or autoscale.
     """
@@ -156,7 +156,7 @@ def test_database_recovery_verifies_id_and_requested_throughput_rust(expected):
 
 
 @pytest.mark.parametrize("mismatch", ["id", "fixed", "mode", "missing", "unexpected", "autoscale"])
-def test_database_mismatch_is_not_treated_as_recoverable_absence_rust(mismatch):
+def test_database_mismatch_is_not_treated_as_recoverable_absence(mismatch):
     """A recovered database with a different ID or throughput setting fails the test
     with `AssertionError`. It is not treated as missing, so the create is not tried
     again.
@@ -188,7 +188,7 @@ def test_database_mismatch_is_not_treated_as_recoverable_absence_rust(mismatch):
 
 
 @pytest.mark.parametrize("mismatch", [None, "id", "paths", "kind", "version"])
-def test_container_recovery_verifies_requested_partition_definition_rust(mismatch):
+def test_container_recovery_verifies_requested_partition_definition(mismatch):
     """When a container is recovered, its ID and partition key definition (paths, kind
     and version) must match the request.
     """
@@ -212,7 +212,7 @@ def test_container_recovery_verifies_requested_partition_definition_rust(mismatc
 
 
 @pytest.mark.parametrize("actual_ttl", [10, 20, None])
-def test_container_recovery_verifies_requested_ttl_rust(actual_ttl):
+def test_container_recovery_verifies_requested_ttl(actual_ttl):
     """When a container is recovered and a default time to live was requested, the
     container must have the same value.
     """
@@ -233,7 +233,7 @@ def test_container_recovery_verifies_requested_ttl_rust(actual_ttl):
 
 
 @pytest.mark.parametrize("status", [None, 404, 403, 500])
-def test_variant_cleanup_reports_http_failure_without_swallowing_it_rust(monkeypatch, caplog, status):
+def test_variant_cleanup_reports_http_failure_without_swallowing_it(monkeypatch, caplog, status):
     """When a test container cannot be deleted during cleanup, the error is logged with
     the test name, container, status code and activity ID, and then raised again.
 

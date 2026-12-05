@@ -37,7 +37,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
     created_large_container: ContainerProxy
 
     def setUp(self):
-        if self._testMethodName == "test_vector_search_environment_variables_async_rust":
+        if self._testMethodName == "test_vector_search_environment_variables_async":
             name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
             previous = os.environ.get(name)
             if previous is None:
@@ -59,15 +59,15 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
             ("created_diskANN_dotproduct_container", "diskANN", "dotproduct", 128),
         )
         if self._testMethodName in (
-            "test_vector_query_pagination_async_rust",
-            "test_vector_query_partitioned_response_hook_async_rust",
-            "test_vector_query_cross_partition_response_hook_async_rust",
+            "test_vector_query_pagination_async",
+            "test_vector_query_partitioned_response_hook_async",
+            "test_vector_query_cross_partition_response_hook_async",
         ):
             self.profiles = self.profiles[:1]
         elif self._testMethodName in (
-            "test_wrong_vector_search_queries_async_rust",
-            "test_vector_search_environment_variables_async_rust",
-            "test_vector_query_large_data_async_rust",
+            "test_wrong_vector_search_queries_async",
+            "test_vector_search_environment_variables_async",
+            "test_vector_query_large_data_async",
         ):
             self.profiles = (("created_large_container", "quantizedFlat", "cosine", 2),)
         for attribute, index_type, distance_function, dimensions in self.profiles:
@@ -96,7 +96,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         self.sync_client.delete_database(self.database_id)
         print(f"\nDeleted owned async vector query database: {self.database_id}")
 
-    async def test_wrong_vector_search_queries_async_rust(self):
+    async def test_wrong_vector_search_queries_async(self):
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
@@ -121,7 +121,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
             assert ("One of the input values is invalid." in e.message
                     or "Specifying a sorting order (ASC or DESC) with VectorDistance function is not supported." in e.message)
 
-    async def test_vector_search_environment_variables_async_rust(self):
+    async def test_vector_search_environment_variables_async(self):
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
@@ -150,7 +150,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         reason="driver-gap: Rust rejects cross-partition DISTINCT combined with vector "
         "ORDER BY (400/20113 ClientUnsupportedQueryFeature). Re-enable when the driver supports it."
     )
-    async def test_vector_query_large_data_async_rust(self):
+    async def test_vector_query_large_data_async(self):
         # test different limit queries on a larger data set
         embedding_value = 0.0001
         for i in range(2000):
@@ -210,7 +210,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         result_list = [item async for item in query_iterable]
         assert len(result_list) == 500
 
-    async def test_ordering_distances_async_rust(self):
+    async def test_ordering_distances_async(self):
         # Besides ordering distances, we also verify that the query text properly replaces any set embedding policies
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
@@ -270,7 +270,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
             disk_ann_list = [item async for item in self.created_diskANN_dotproduct_container.query_items(query=vanilla_query)]
             verify_ordering(disk_ann_list, "dotproduct")
 
-    async def test_vector_query_pagination_async_rust(self):
+    async def test_vector_query_pagination_async(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -290,7 +290,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert len(all_fetched_res) == 8
         verify_ordering(all_fetched_res, "cosine")
 
-    async def test_vector_query_cross_partition_response_hook_async_rust(self):
+    async def test_vector_query_cross_partition_response_hook_async(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -305,7 +305,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert len(result_list) == 5
         assert response_hook.count == 2
 
-    async def test_vector_query_partitioned_response_hook_async_rust(self):
+    async def test_vector_query_partitioned_response_hook_async(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 

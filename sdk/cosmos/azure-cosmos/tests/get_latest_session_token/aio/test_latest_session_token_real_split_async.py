@@ -60,7 +60,7 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
     create_items_physical_pk_async = staticmethod(create_items_physical_pk_async)
 
     @pytest.mark.timeout(1500)
-    async def test_change_feed_session_token_and_read_items_after_split_async_rust(self):
+    async def test_change_feed_session_token_and_read_items_after_split_async(self):
         container_ref = await self.key_database.create_container(
             "test_grouped_partition_split_async_" + str(uuid.uuid4()), PartitionKey(path="/pk"), offer_throughput=400)
         self.addAsyncCleanup(self.key_database.delete_container, container_ref.id)
@@ -181,7 +181,7 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
 
     @pytest.mark.skip(reason="driver-gap: a resumed poll can stop before checking all split children.")
     @pytest.mark.timeout(1500)
-    async def test_change_feed_resumes_after_split_async_rust(self):
+    async def test_change_feed_resumes_after_split_async(self):
         setup = await self.key_database.create_container("resume", PartitionKey(path="/pk"), offer_throughput=400)
         container = self.database.get_container_client(setup.id)
         await container.create_item({"id": "doc1", "pk": "pk1"})

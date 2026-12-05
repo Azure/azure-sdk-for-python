@@ -15,7 +15,7 @@ from create_container._setup import AsyncCreationCase
 
 @pytest.mark.cosmosLong
 class TestConditionalCreationAsync(AsyncCreationCase):
-    async def test_if_missing_is_rejected_before_sending_async_rust(self):
+    async def test_if_missing_is_rejected_before_sending_async(self):
         container_id = "conditional_" + uuid.uuid4().hex
         hook_calls = []
         # A fresh client for the database, because the shared one also checks that every call reaches the service.

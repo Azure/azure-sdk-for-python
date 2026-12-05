@@ -57,7 +57,7 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         self._owned_database_ids.append(database_id)
         return database_id
 
-    async def test_etag_match_condition_compatibility_async_rust(self):
+    async def test_etag_match_condition_compatibility_async(self):
         await self.created_database.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
         container = self.data_database.get_container_client("orders")
         for etag, condition in ((str(uuid.uuid4()), MatchConditions.IfNotModified), (None, None)):

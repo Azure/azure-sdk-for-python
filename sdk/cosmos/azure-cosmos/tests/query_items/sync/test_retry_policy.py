@@ -57,14 +57,14 @@ class TestRetryPolicy(unittest.TestCase):
             pass
 
     @pytest.mark.skip(reason="driver-gap: query responses do not expose throttle retry totals.")
-    def test_resource_throttle_retry_policy_query_rust(self):
+    def test_resource_throttle_retry_policy_query(self):
         container = self._query_with_throttling()
         headers = container.last_response_headers
         self.assertEqual(int(headers[HttpHeaders.ThrottleRetryCount]), 5)
         self.assertGreaterEqual(int(headers[HttpHeaders.ThrottleRetryWaitTimeInMs]), 5 * self.retry_after_in_milliseconds)
 
     @pytest.mark.cosmosSdkFaultInjection
-    def test_query_surfaces_injected_throttle_rust(self):
+    def test_query_surfaces_injected_throttle(self):
         # A Rust query surfaces a persistent 429.
         self._query_with_throttling()
 

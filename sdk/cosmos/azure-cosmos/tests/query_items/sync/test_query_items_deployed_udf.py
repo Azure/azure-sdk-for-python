@@ -25,7 +25,7 @@ def database_id():
 
 
 @pytest.mark.parametrize("scope", ["partition", "cross-partition"])
-def test_query_items_evaluates_deployed_udf_in_projection_and_filter_rust(database_id, scope):
+def test_query_items_evaluates_deployed_udf_in_projection_and_filter(database_id, scope):
     """The UDF is evaluated in a SELECT projection and in a parameterized WHERE filter."""
     options = (
         {"partition_key": "customer-42"} if scope == "partition"

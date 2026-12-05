@@ -51,7 +51,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
     async def _delete_container_for_test_async(self, *args, **kwargs):
         return await self.key_databaseForTest.delete_container(*args, **kwargs)
 
-    async def test_container_recreate_delete_item_async_rust(self):
+    async def test_container_recreate_delete_item_async(self):
         container_name = str(uuid.uuid4())
         container_pk = "PK"
         container2_pk = "partkey"
@@ -93,7 +93,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert e.status_code == 404
         await self._delete_container_for_test_async(container_name)
 
-    async def test_container_recreate_delete_item_sub_partition_async_rust(self):
+    async def test_container_recreate_delete_item_sub_partition_async(self):
         container_name = str(uuid.uuid4())
         container_pk = ["/country", "/state"]
         container2_pk = ["/county", "/city"]

@@ -112,7 +112,7 @@ async def _round_trip_unicode(variant_database, make_variant_container, monkeypa
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-double-quoted", "hash-single-quoted", client_suppressed=(False,)))
-async def test_partitioned_collection_partition_key_extraction_special_chars_rust(
+async def test_partitioned_collection_partition_key_extraction_special_chars(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -124,7 +124,7 @@ async def test_partitioned_collection_partition_key_extraction_special_chars_rus
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-double-quoted", "hash-single-quoted", client_suppressed=(True,)))
-async def test_partitioned_collection_partition_key_extraction_special_chars_response_payload_on_write_disabled_rust(
+async def test_partitioned_collection_partition_key_extraction_special_chars_response_payload_on_write_disabled(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -137,7 +137,7 @@ async def test_partitioned_collection_partition_key_extraction_special_chars_res
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-nested", "hash-object-leaf", "hash-missing-descendant",
                                       client_suppressed=(False,)))
-async def test_partitioned_collection_partition_key_extraction_rust(
+async def test_partitioned_collection_partition_key_extraction(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -150,7 +150,7 @@ async def test_partitioned_collection_partition_key_extraction_rust(
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-nested", "hash-object-leaf", "hash-missing-descendant",
                                       client_suppressed=(True,)))
-async def test_partitioned_collection_partition_key_extraction_response_payload_on_write_disabled_rust(
+async def test_partitioned_collection_partition_key_extraction_response_payload_on_write_disabled(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -163,7 +163,7 @@ async def test_partitioned_collection_partition_key_extraction_response_payload_
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params(*SCALAR_CASES, client_suppressed=(False,)))
-async def test_partitioned_collection_partition_key_value_types_rust(
+async def test_partitioned_collection_partition_key_value_types(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -175,7 +175,7 @@ async def test_partitioned_collection_partition_key_value_types_rust(
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params(*SCALAR_CASES, client_suppressed=(True,)))
-async def test_partitioned_collection_partition_key_value_types_response_payload_on_write_disabled_rust(
+async def test_partitioned_collection_partition_key_value_types_response_payload_on_write_disabled(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -187,7 +187,7 @@ async def test_partitioned_collection_partition_key_value_types_response_payload
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hierarchical-double-quoted", "hierarchical-single-quoted"))
-async def test_partitioned_collection_partition_key_extraction_special_chars_subpartition_rust(
+async def test_partitioned_collection_partition_key_extraction_special_chars_subpartition(
     variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     await _create_partition_key_case(
@@ -198,7 +198,7 @@ async def test_partitioned_collection_partition_key_extraction_special_chars_sub
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("scenario", _hierarchical_scenarios("hierarchical-nested", "missing-nested-components"))
-async def test_partitioned_collection_partition_key_extraction_subpartition_rust(
+async def test_partitioned_collection_partition_key_extraction_subpartition(
     variant_database, make_variant_container, monkeypatch, scenario
 ):
     await scenario(variant_database, make_variant_container, monkeypatch)
@@ -207,7 +207,7 @@ async def test_partitioned_collection_partition_key_extraction_subpartition_rust
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("scenario", _hierarchical_scenarios("hierarchical-mixed-types", "missing-second-component"))
-async def test_partitioned_collection_document_crud_and_query_subpartition_rust(
+async def test_partitioned_collection_document_crud_and_query_subpartition(
     variant_database, make_variant_container, monkeypatch, scenario
 ):
     await scenario(variant_database, make_variant_container, monkeypatch)
@@ -217,7 +217,7 @@ async def test_partitioned_collection_document_crud_and_query_subpartition_rust(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("body", [param for param in ENCODING_CASES if param.id == "unicode-separators"])
-async def test_create_document_with_line_separator_para_seperator_next_line_unicodes_rust(
+async def test_create_document_with_line_separator_para_seperator_next_line_unicodes(
     variant_database, make_variant_container, monkeypatch, body
 ):
     await _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body)
@@ -227,7 +227,7 @@ async def test_create_document_with_line_separator_para_seperator_next_line_unic
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("body", [param for param in ENCODING_CASES if param.id == "unicode-partition-key"])
-async def test_unicode_characters_in_partition_key_rust(
+async def test_unicode_characters_in_partition_key(
     variant_database, make_variant_container, monkeypatch, body
 ):
     await _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body)

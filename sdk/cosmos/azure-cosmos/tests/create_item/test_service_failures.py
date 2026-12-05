@@ -113,7 +113,7 @@ async def assert_recovery(client, container, observer, body, fault, rust_create)
 
 
 @pytest.mark.parametrize("error_type", ["ConnectionError", "ResponseTimeout"])
-async def test_unsent_transport_failure_and_recovery_rust(
+async def test_unsent_transport_failure_and_recovery(
     asynchronous, fault_client, variant_database, observer, monkeypatch, error_type
 ):
     fault = rule(observer.id, error_type=error_type)
@@ -135,7 +135,7 @@ async def test_unsent_transport_failure_and_recovery_rust(
     await assert_recovery(client, container, observer, body, fault, rust_create)
 
 
-async def test_operation_deadline_before_service_and_recovery_rust(
+async def test_operation_deadline_before_service_and_recovery(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
     fault = rule(observer.id, status_code=502, delay_ms=2000)
@@ -154,7 +154,7 @@ async def test_operation_deadline_before_service_and_recovery_rust(
 
 
 @pytest.mark.parametrize("asynchronous", [True], ids=["async"])
-async def test_cancel_pending_create_and_recovery_rust(
+async def test_cancel_pending_create_and_recovery(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
     fault = rule(observer.id, status_code=502, delay_ms=2000)
@@ -181,7 +181,7 @@ async def test_cancel_pending_create_and_recovery_rust(
     await assert_recovery(client, container, observer, body, fault, rust_create)
 
 
-async def test_failed_container_lookup_blocks_create_and_recovers_rust(
+async def test_failed_container_lookup_blocks_create_and_recovers(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
     """If the first container lookup fails, the create is not sent.
@@ -214,7 +214,7 @@ async def test_failed_container_lookup_blocks_create_and_recovers_rust(
     await assert_recovery(client, container, observer, body, create_fault, rust_create)
 
 
-async def test_create_indexing_directives_read_back_rust(
+async def test_create_indexing_directives_read_back(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
     client = await fault_client([])

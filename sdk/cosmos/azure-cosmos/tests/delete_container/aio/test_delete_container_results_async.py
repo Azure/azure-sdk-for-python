@@ -63,7 +63,7 @@ def _fail_on_old_request_path(client):
 
 
 @pytest.mark.parametrize("target_kind", ["name", "mapping", "proxy"])
-async def test_delete_container_returns_none_and_repeat_delete_raises_not_found_async_rust(
+async def test_delete_container_returns_none_and_repeat_delete_raises_not_found_async(
     owned_database, target_kind
 ):
     """Deleting by name, by a dict with the id, or by a ContainerProxy returns None.
@@ -113,7 +113,7 @@ async def test_delete_container_returns_none_and_repeat_delete_raises_not_found_
 
 
 @pytest.mark.parametrize("used", [False, True], ids=["missing", "used"])
-async def test_delete_used_or_missing_container_async_rust(
+async def test_delete_used_or_missing_container_async(
     owned_database, used
 ):
     """If the client has already written an item to the container, deleting it returns None

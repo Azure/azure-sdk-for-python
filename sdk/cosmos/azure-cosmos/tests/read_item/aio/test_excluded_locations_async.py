@@ -13,7 +13,7 @@ from read_item._routing import READ_ITEM_TEST_DATA, ReadRoutingCapture, resolve_
 class TestExcludedLocationsAsync:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("test_data", READ_ITEM_TEST_DATA)
-    async def test_read_item_async_rust(self, test_data, routing_order, monkeypatch):
+    async def test_read_item_async(self, test_data, routing_order, monkeypatch):
         database_id, regions = routing_order
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = resolve_case(
             test_data, regions

@@ -17,7 +17,7 @@ from read_items.test_fault_recovery import (
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_read_all_throughput_bucket_on_every_fetch_rust(
+async def test_read_all_throughput_bucket_on_every_fetch(
     legacy_fault_database, monkeypatch, asynchronous
 ):
     owned = legacy_fault_database.create_container(

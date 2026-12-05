@@ -12,7 +12,7 @@ from read_container._container_setup import SyncContainerReadCase
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestCosmosResponses(SyncContainerReadCase):
-    def test_container_read_headers_rust(self):
+    def test_container_read_headers(self):
         container = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                        partition_key=PartitionKey(path="/company"))
         first_response = container.read()

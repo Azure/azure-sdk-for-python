@@ -66,7 +66,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         except exceptions.CosmosResourceNotFoundError:
             pass
 
-    async def test_document_upsert_async_rust(self):
+    async def test_document_upsert_async(self):
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.multi_partition_container_id)
@@ -149,7 +149,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         document_list = [document async for document in created_collection.read_all_items()]
         assert len(document_list) == before_create_documents_count
 
-    async def test_query_iterable_functionality_async_rust(self):
+    async def test_query_iterable_functionality_async(self):
 
         owned = await self.key_database_for_test.create_container("query-iterable-container-async",
                                                                   PartitionKey(path="/pk"))
@@ -205,7 +205,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         # Container delete and replace require preliminary metadata. On Rust this delete_container step first resolves container metadata (possible extra GET) before the DELETE; the step still executes.
         await self.key_database_for_test.delete_container(collection.id)
 
-    async def test_delete_all_items_by_partition_key_async_rust(self):
+    async def test_delete_all_items_by_partition_key_async(self):
         key_db = self.key_database_for_test
         data_db = self.database_for_test
 
@@ -256,7 +256,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
         await key_db.delete_container(created_collection.id)
 
-    async def test_priority_level_async_rust(self):
+    async def test_priority_level_async(self):
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

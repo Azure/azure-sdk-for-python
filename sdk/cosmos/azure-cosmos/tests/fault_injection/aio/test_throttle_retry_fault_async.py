@@ -32,7 +32,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize("retry_settings,retry_limit", THROTTLE_RETRY_CASES)
 @pytest.mark.parametrize("inject", [True, False], ids=["persistent-429", "no-injection"])
-async def test_point_read_throttle_retry_limit_async_rust(owned_target, retry_settings, retry_limit, inject):
+async def test_point_read_throttle_retry_limit_async(owned_target, retry_settings, retry_limit, inject):
     database_id, observer = owned_target
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "order-17", "state": "confirmed"}
@@ -89,7 +89,7 @@ async def test_point_read_throttle_retry_limit_async_rust(owned_target, retry_se
 @pytest.mark.asyncio
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize("retry_limit,hit_limit,inject", DATABASE_READ_THROTTLE_CASES)
-async def test_database_read_throttle_retry_async_rust(
+async def test_database_read_throttle_retry_async(
     owned_target, retry_limit, hit_limit, inject
 ):
     await _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject)
@@ -106,7 +106,7 @@ async def test_database_read_throttle_retry_async_rust(
     [(1, 1), (None, 2)],
     ids=["recovered-response", "terminal-error"],
 )
-async def test_database_read_retry_metadata_async_rust(
+async def test_database_read_retry_metadata_async(
     owned_target, hit_limit, expected_retries
 ):
     channels = await _run_database_read_throttle(owned_target, 2, hit_limit, True)

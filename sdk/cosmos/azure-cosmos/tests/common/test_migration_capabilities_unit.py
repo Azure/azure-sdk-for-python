@@ -105,7 +105,7 @@ def adapter(request):
     return state
 
 
-def test_every_operation_has_a_support_policy_rust():
+def test_every_operation_has_a_support_policy():
     """Every operation the SDK can send has an entry in the support policy table. So
     there is always a defined answer when a request for that operation cannot be
     run.
@@ -120,7 +120,7 @@ def test_every_operation_has_a_support_policy_rust():
 
 @pytest.mark.parametrize("op", sorted(CAPABILITIES))
 @pytest.mark.parametrize("paged", [False, True])
-def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, op, paged):
+def test_unsupported_request_is_refused_before_anything_is_built(adapter, op, paged):
     """For every operation, a request the SDK cannot run is refused before the request
     is built or sent, without using the old request path.
     """
@@ -161,7 +161,7 @@ def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, o
 
 
 @pytest.mark.parametrize("supported", [False, True])
-def test_operation_without_a_policy_is_refused_rust(adapter, supported):
+def test_operation_without_a_policy_is_refused(adapter, supported):
     """An operation with no entry in the policy table is refused, even when the request
     needs nothing unusual. This makes sure a new operation cannot be added without a
     policy.
@@ -171,7 +171,7 @@ def test_operation_without_a_policy_is_refused_rust(adapter, supported):
     adapter.build.assert_not_called()
 
 
-def test_multi_step_policy_does_not_cover_unrelated_operations_rust(adapter):
+def test_multi_step_policy_does_not_cover_unrelated_operations(adapter):
     """Some calls, such as `create_database_if_not_exists`, run several steps under one
     policy. That policy covers only its own steps, so an unrelated operation that
     names it is refused.
@@ -193,7 +193,7 @@ def test_multi_step_policy_does_not_cover_unrelated_operations_rust(adapter):
         asyncio.CancelledError,
     ],
 )
-def test_failures_are_not_retried_and_keep_the_original_error_rust(
+def test_failures_are_not_retried_and_keep_the_original_error(
     adapter, paged, phase, error_type
 ):
     """A failure while building the request, sending it, or reading the reply reaches
@@ -222,7 +222,7 @@ def test_failures_are_not_retried_and_keep_the_original_error_rust(
 @pytest.mark.parametrize(
     "op", sorted(STATELESS_PAGE_BINDING_FUNCTION_NAMES.keys() | RETAINED_PAGE_BINDING_FUNCTION_NAMES.keys())
 )
-def test_page_check_failure_is_raised_without_sending_rust(adapter, op):
+def test_page_check_failure_is_raised_without_sending(adapter, op):
     """If the page check fails for any paged operation, that same error reaches the
     caller. No request is sent and no response is processed.
     """
@@ -235,7 +235,7 @@ def test_page_check_failure_is_raised_without_sending_rust(adapter, op):
     adapter.process.assert_not_called()
 
 
-def test_request_built_for_a_different_operation_is_refused_rust(adapter):
+def test_request_built_for_a_different_operation_is_refused(adapter):
     """If the built request is for a different operation than the one requested, the
     SDK raises an internal error and sends nothing. Here a read was requested but
     the built request is a replace.
@@ -246,7 +246,7 @@ def test_request_built_for_a_different_operation_is_refused_rust(adapter):
     assert adapter.executed == 0
 
 
-def test_page_check_failure_on_resumed_page_is_raised_without_sending_rust(adapter):
+def test_page_check_failure_on_resumed_page_is_raised_without_sending(adapter):
     """A page resumed from a continuation token also fails without sending anything
     when the page check fails.
     """
@@ -259,7 +259,7 @@ def test_page_check_failure_on_resumed_page_is_raised_without_sending_rust(adapt
     assert adapter.executed == 0
 
 
-def test_unsupported_query_error_is_raised_unchanged_rust(adapter):
+def test_unsupported_query_error_is_raised_unchanged(adapter):
     """When the SDK cannot run a query, `UnsupportedQueryError` reaches the caller. The
     query is not sent through the old request path.
     """
@@ -268,7 +268,7 @@ def test_unsupported_query_error_is_raised_unchanged_rust(adapter):
         adapter.run("query_items", paged=True)
 
 
-def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
+def test_throughput_replacement_policy_applies_to_both_steps(monkeypatch):
     """Replacing throughput reads the current setting and then writes the new one. When
     the request cannot be run, both steps report the throughput replacement message,
     not the message for a single step.
@@ -287,7 +287,7 @@ def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
 
 
 
-def test_query_scope_is_checked_and_written_out_as_a_dictionary_rust():
+def test_query_scope_is_checked_and_written_out_as_a_dictionary():
     """A query covers the whole container by default, or one range given as a pair of
     boundary values. The scope is written out as a dictionary with the range as a
     list.
@@ -308,7 +308,7 @@ def test_query_scope_is_checked_and_written_out_as_a_dictionary_rust():
         QueryScope(["00", "FF"])
 
 
-def test_unused_batch_and_old_operation_types_are_absent_rust():
+def test_unused_batch_and_old_operation_types_are_absent():
     """Batch requests run through the same path as other single operations. So there
     are no separate batch types, batch routing table, or batch method on the
     adapters. A removed operation type from earlier SDK versions must not come back

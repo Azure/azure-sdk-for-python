@@ -17,7 +17,7 @@ class TestContainerPropertiesCache(AsyncContainerReadCase):
         await super().asyncSetUp()
         self.databaseForTest = self.data_db
 
-    async def test_container_properties_cache_async_rust(self):
+    async def test_container_properties_cache_async(self):
         client = self.client
         database_name = self.configs.TEST_DATABASE_ID
         created_db = self.databaseForTest
@@ -41,7 +41,7 @@ class TestContainerPropertiesCache(AsyncContainerReadCase):
         assert cached_properties.get("partitionKey") == fresh_container_read.get("partitionKey")
         await self._delete_container_for_test_async(container_name)
 
-    async def test_not_modified_read_preserves_properties_cache_async_rust(self):
+    async def test_not_modified_read_preserves_properties_cache_async(self):
         # Conditional reads preserve warm or absent container properties.
         container_name = "conditional-read-" + str(uuid.uuid4())
         await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(path="/pk"))

@@ -24,7 +24,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 
 @pytest.mark.timeout(180)
 @pytest.mark.parametrize("case", REGIONAL_ROUTING_CASES)
-def test_swr_mrr_succeeds_async_rust(request, regional_target, monkeypatch, case):
+def test_swr_mrr_succeeds_async(request, regional_target, monkeypatch, case):
     if isolate(request, regional_target):
         return
     database_id, observer = regional_target

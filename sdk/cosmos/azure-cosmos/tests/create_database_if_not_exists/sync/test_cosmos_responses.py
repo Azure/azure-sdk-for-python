@@ -27,7 +27,7 @@ class TestCosmosResponses(unittest.TestCase):
         )
         self.addCleanup(self.client.close)
 
-    def test_database_creation_header_contract_rust(self):
+    def test_database_creation_header_contract(self):
         """Headers the SDK sets itself can be passed in ``initial_headers`` without breaking the call.
 
         This covers headers such as ``Authorization`` or ``User-Agent``. The SDK uses its own
@@ -80,14 +80,14 @@ class TestCosmosResponses(unittest.TestCase):
                     except exceptions.CosmosResourceNotFoundError:
                         pass
 
-    def test_create_database_if_not_exists_creation_race_returns_winner_rust(self):
+    def test_create_database_if_not_exists_creation_race_returns_winner(self):
         """If another client creates the database between this call's read and its create, the call
         returns that database and does not change its throughput.
         """
         # Real creation conflict returns the winner without changing its throughput.
         self._exercise_creation_race(delete_winner=False)
 
-    def test_create_database_if_not_exists_creation_race_missing_winner_rust(self):
+    def test_create_database_if_not_exists_creation_race_missing_winner(self):
         """If that database is deleted again before the follow-up read, the call raises the
         "not found" error from that read and does not try to create the database again.
         """
@@ -155,7 +155,7 @@ class TestCosmosResponses(unittest.TestCase):
                 except exceptions.CosmosResourceNotFoundError:
                     pass
 
-    def test_create_database_if_not_exists_rejects_trailing_slash_before_read_rust(self):
+    def test_create_database_if_not_exists_rejects_trailing_slash_before_read(self):
         """An id ending in ``/`` is rejected with a ``ValueError`` before any request is sent.
 
         This holds whether or not the database exists. Reading it through
@@ -178,7 +178,7 @@ class TestCosmosResponses(unittest.TestCase):
         finally:
             self.client.delete_database(database_id)
 
-    def test_create_database_if_not_exists_headers_rust(self):
+    def test_create_database_if_not_exists_headers(self):
         """First call creates the database and returns its id with populated headers.
 
         This is the create branch: nothing exists yet. The returned properties
@@ -193,7 +193,7 @@ class TestCosmosResponses(unittest.TestCase):
         finally:
             self.client.delete_database(database_id)
 
-    def test_create_database_if_not_exists_headers_negative_rust(self):
+    def test_create_database_if_not_exists_headers_negative(self):
         """Calls against an existing database return that same database, with headers.
 
         Despite the name, nothing fails here. "Negative" means the create was

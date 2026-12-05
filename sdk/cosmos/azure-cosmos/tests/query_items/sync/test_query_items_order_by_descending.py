@@ -49,7 +49,7 @@ def _query(database_id, query):
         )))
 
 
-def test_query_order_by_descending_returns_partition_rows_largest_first_rust(database_id):
+def test_query_order_by_descending_returns_partition_rows_largest_first(database_id):
     """A parameterized ORDER BY amount DESC returns order-2 before order-1 and excludes other partitions."""
     rows = _query(
         database_id,
@@ -58,7 +58,7 @@ def test_query_order_by_descending_returns_partition_rows_largest_first_rust(dat
     assert rows == [{"id": "order-2"}, {"id": "order-1"}]
 
 
-def test_query_order_by_descending_offset_limit_returns_second_largest_rust(database_id):
+def test_query_order_by_descending_offset_limit_returns_second_largest(database_id):
     """ORDER BY amount DESC with OFFSET 1 LIMIT 1 returns exactly the second-largest row, order-1."""
     rows = _query(
         database_id,

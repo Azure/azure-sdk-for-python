@@ -68,7 +68,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         except exceptions.CosmosResourceNotFoundError:
             pass
 
-    def test_partitioned_collection_document_crud_and_query_rust(self):
+    def test_partitioned_collection_document_crud_and_query(self):
         created_db = self.key_databaseForTest
 
         owned = created_db.create_container("crud-query-container", partition_key=PartitionKey("/pk"))
@@ -174,7 +174,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(1, len(documentlist))
         created_db.delete_container(created_collection.id)
 
-    def test_document_crud_response_payload_enabled_via_override_rust(self):
+    def test_document_crud_response_payload_enabled_via_override(self):
         # create database
         created_db = self.key_databaseForTest
         # create collection
@@ -338,7 +338,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            replaced_document['id'],
                                            replaced_document['id'])    
 
-    def test_document_crud_rust(self):
+    def test_document_crud(self):
         # create database
         created_db = self.key_databaseForTest
         # create collection
@@ -507,7 +507,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            to_be_replaced_document['id'],
                                            to_be_replaced_document['id'])
 
-    def test_geospatial_index_rust(self):
+    def test_geospatial_index(self):
         db = self.key_databaseForTest
         # partial policy specified
         collection = db.create_container(
@@ -557,7 +557,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         db.delete_container(container=collection)
 
-    def test_priority_level_rust(self):
+    def test_priority_level(self):
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

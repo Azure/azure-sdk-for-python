@@ -37,7 +37,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
     async def _delete_container_for_test(self, container_id):
         await self.key_db.delete_container(container_id)
 
-    async def test_response_hook_parity_query_items_change_feed_async_rust(self):
+    async def test_response_hook_parity_query_items_change_feed_async(self):
         cid = "test_hookparity_cf_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
         try:
@@ -62,7 +62,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_response_hook_parity_point_ops_async_rust(self):
+    async def test_response_hook_parity_point_ops_async(self):
         cid = "test_hookparity_point_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
         try:
@@ -100,7 +100,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_response_hook_parity_query_databases_and_query_containers_async_rust(self):
+    async def test_response_hook_parity_query_databases_and_query_containers_async(self):
         second_database_id = "response_hooks_async_" + uuid.uuid4().hex
         await self.key_client.create_database(second_database_id)
         self.addAsyncCleanup(self.key_client.delete_database, second_database_id)
@@ -138,7 +138,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         assert len(captured_c) == 1, "query_containers hook must fire exactly once"
         assert isinstance(captured_c[0], Mapping)
 
-    async def test_response_hook_fires_at_least_once_for_every_paged_surface_async_rust(self):
+    async def test_response_hook_fires_at_least_once_for_every_paged_surface_async(self):
         cid = "test_hookfires_paged_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
         try:
@@ -166,7 +166,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_response_hook_parity_patch_item_async_rust(self):
+    async def test_response_hook_parity_patch_item_async(self):
         cid = "test_hookparity_patch_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
         try:
@@ -189,7 +189,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_response_hook_parity_execute_item_batch_async_rust(self):
+    async def test_response_hook_parity_execute_item_batch_async(self):
         cid = "test_hookparity_batch_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
         try:
@@ -213,7 +213,7 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._delete_container_for_test(cid)
 
-    async def test_query_response_headers_match_last_response_hook_invocation_async_rust(self):
+    async def test_query_response_headers_match_last_response_hook_invocation_async(self):
         """The headers returned after async iteration must match the headers
         handed to the last response_hook call."""
         cid = "test_headers_hookparity_async_" + str(uuid.uuid4())

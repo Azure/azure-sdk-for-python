@@ -37,7 +37,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
                 {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
             )
 
-    async def test_crud_results_rust(self):
+    async def test_crud_results(self):
         # Customer-visible CRUD assertions from the shared-cache test.
         await self._exercise_crud()
 

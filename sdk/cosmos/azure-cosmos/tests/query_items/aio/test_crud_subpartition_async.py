@@ -37,7 +37,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
         self.database_for_test = self.client.get_database_client(self._db_id)
 
-    async def test_delete_all_items_by_partition_key_subpartition_async_rust(self):
+    async def test_delete_all_items_by_partition_key_subpartition_async(self):
         created = await self.key_database.create_container(
             "hierarchical-" + uuid.uuid4().hex,
             PartitionKey(path=["/tenant", "/region", "/customer"], kind="MultiHash"),
@@ -53,7 +53,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
             await container.delete_all_items_by_partition_key(["T", "R", "one"])
         await assert_remaining_items_async(container.read_all_items, [survivor])
 
-    async def test_partitioned_collection_document_crud_and_query_subpartition_async_rust(self):
+    async def test_partitioned_collection_document_crud_and_query_subpartition_async(self):
         # Container create/delete uses key_database (control-plane).
         created_collection_ref = await self.key_database.create_container(
             id='test_partitioned_collection_partition_document_crud_and_query_MH ' + str(uuid.uuid4()),
@@ -172,7 +172,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         assert doc_mixed_types.get('zipcode') == created_mixed_type_doc.get('zipcode')
         await self.key_database.delete_container(created_collection_ref.id)
 
-    async def test_partitioned_collection_prefix_partition_query_subpartition_async_rust(self):
+    async def test_partitioned_collection_prefix_partition_query_subpartition_async(self):
         # Container create/delete uses key_database (control-plane).
         collection_id = 'test_partitioned_collection_partition_key_prefix_query_async ' + str(uuid.uuid4())
         created_collection_ref = await self.key_database.create_container(
@@ -318,7 +318,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
 
         await self.key_database.delete_container(created_collection_ref.id)
 
-    async def test_partitioned_collection_full_partition_key_pagination_resume_subpartition_async_rust(self):
+    async def test_partitioned_collection_full_partition_key_pagination_resume_subpartition_async(self):
         created_db = self.database_for_test
         collection_id = 'test_partitioned_collection_full_partition_key_resume_MH_async ' + str(uuid.uuid4())
         created_collection = await created_db.create_container(
@@ -369,7 +369,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
 
         await created_db.delete_container(created_collection.id)
 
-    async def test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition_async_rust(self):
+    async def test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition_async(self):
         created_db = self.database_for_test
         collection_id = 'test_partitioned_collection_prefix_partition_key_resume_MH_async ' + str(uuid.uuid4())
         created_collection = await created_db.create_container(
@@ -427,7 +427,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
 
         await created_db.delete_container(created_collection.id)
 
-    async def test_partitioned_collection_query_with_tuples_subpartition_async_rust(self):
+    async def test_partitioned_collection_query_with_tuples_subpartition_async(self):
         # Container create/delete uses key_database (control-plane).
         collection_id = 'test_partitioned_collection_query_with_tuples_MH ' + str(uuid.uuid4())
         created_collection_ref = await self.key_database.create_container(

@@ -18,7 +18,7 @@ from azure.cosmos._feed_range_requests import build_feed_range_subset_request
 pytestmark = pytest.mark.cosmosCustomerWheel
 
 
-def test_customer_wheel_has_no_test_probes_rust():
+def test_customer_wheel_has_no_test_probes():
     assert not hasattr(_rust, "_AsyncOperationProbe")
     assert not [name for name in dir(_rust) if name.startswith("_debug_")]
     for adapter_type in (BindingAdapter, AsyncBindingAdapter):
@@ -27,7 +27,7 @@ def test_customer_wheel_has_no_test_probes_rust():
 
 @pytest.mark.parametrize("operation", ["create_item", "create_item_async", "read_item", "read_item_async"])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_customer_wheel_omits_fault_diagnostics_keyword_rust(operation, enabled):
+def test_customer_wheel_omits_fault_diagnostics_keyword(operation, enabled):
     function = getattr(_rust, operation)
     assert "include_fault_diagnostics" not in inspect.signature(function).parameters
     with pytest.raises(TypeError, match="unexpected keyword argument 'include_fault_diagnostics'"):
@@ -36,14 +36,14 @@ def test_customer_wheel_omits_fault_diagnostics_keyword_rust(operation, enabled)
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("rules", [[], (), [{"id": "test", "operation_type": "ReadItem", "status_code": 503}]])
-def test_customer_wheel_rejects_fault_rules_even_with_test_switch_rust(monkeypatch, client_type, rules):
+def test_customer_wheel_rejects_fault_rules_even_with_test_switch(monkeypatch, client_type, rules):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     with pytest.raises(TypeError, match="--features test-probes"):
         client_type("https://127.0.0.1:1/", "a2V5", _fault_injection_rules=rules)
 
 
 @pytest.mark.parametrize("acquire", [False, True])
-def test_customer_wheel_rejects_fault_rules_at_native_boundary_rust(monkeypatch, acquire):
+def test_customer_wheel_rejects_fault_rules_at_native_boundary(monkeypatch, acquire):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     config = SimpleNamespace(fault_injection_rules=(object(),))
     with pytest.raises(ValueError, match="--features test-probes"):
@@ -54,7 +54,7 @@ def test_customer_wheel_rejects_fault_rules_at_native_boundary_rust(monkeypatch,
 
 
 @pytest.mark.parametrize("child_max,expected", [("60", True), ("C0", False)])
-def test_customer_wheel_executes_without_debug_counters_rust(child_max, expected):
+def test_customer_wheel_executes_without_debug_counters(child_max, expected):
     prepared = build_feed_range_subset_request(
         parent_feed_range={"Range": {"min": "00", "max": "80", "isMinInclusive": True, "isMaxInclusive": False}},
         child_feed_range={"Range": {"min": "40", "max": child_max, "isMinInclusive": True, "isMaxInclusive": False}},

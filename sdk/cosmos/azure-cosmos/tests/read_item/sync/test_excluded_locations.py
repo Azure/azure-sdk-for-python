@@ -12,7 +12,7 @@ from read_item._routing import READ_ITEM_TEST_DATA, ReadRoutingCapture, resolve_
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
     @pytest.mark.parametrize("test_data", READ_ITEM_TEST_DATA)
-    def test_read_item_rust(self, test_data, routing_order, monkeypatch):
+    def test_read_item(self, test_data, routing_order, monkeypatch):
         database_id, regions = routing_order
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = resolve_case(
             test_data, regions

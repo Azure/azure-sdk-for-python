@@ -30,7 +30,7 @@ async def container():
 
 
 @pytest.mark.asyncio
-async def test_patch_with_no_response_returns_empty_dict_and_applies_patch_async_rust(container):
+async def test_patch_with_no_response_returns_empty_dict_and_applies_patch_async(container):
     """Async patch_item(no_response=True) returns an empty dict while the patch is still applied on the service."""
     _, orders = container
     item_id = uuid.uuid4().hex

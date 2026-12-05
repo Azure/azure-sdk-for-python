@@ -45,7 +45,7 @@ def database_read_case(request):
     return make_database_read_case(request.param == "async")
 
 
-def test_database_read_test_dependencies_do_not_require_old_request_code_rust(monkeypatch):
+def test_database_read_test_dependencies_do_not_require_old_request_code(monkeypatch):
     """The read tests and their helpers still load when the old request path code
     cannot be imported.
     """
@@ -84,7 +84,7 @@ def test_database_read_test_dependencies_do_not_require_old_request_code_rust(mo
         case.connection.ReadDatabase.assert_not_called()
 
 
-def test_read_database_prepared_request_is_bodiless_rust():
+def test_read_database_prepared_request_is_bodiless():
     """The existence read sends no body, only the database id.
 
     Create sends the database definition; read identifies the database by id alone.
@@ -104,7 +104,7 @@ def test_read_database_prepared_request_is_bodiless_rust():
     assert settings_options(prepared)["timeout_seconds"] == 3.5
 
 
-def test_read_database_prepared_preserves_original_option_headers_rust():
+def test_read_database_prepared_preserves_original_option_headers():
     """Every truthy option that legacy GetHeaders emits reaches the binding."""
     initial_headers = {"x-custom": "value"}
     options = {
@@ -160,7 +160,7 @@ def test_read_database_prepared_preserves_original_option_headers_rust():
         ("throughputBucket", "x-ms-cosmos-throughput-bucket"),
     ],
 )
-def test_read_database_prepared_omits_falsy_original_headers_rust(
+def test_read_database_prepared_omits_falsy_original_headers(
     option_key, header_name
 ):
     """Prove empty Python-only options do not become request headers."""
@@ -169,7 +169,7 @@ def test_read_database_prepared_omits_falsy_original_headers_rust(
     assert header_name not in wire_headers(prepared)
 
 
-def test_read_database_prepared_preserves_original_id_stringification_rust():
+def test_read_database_prepared_preserves_original_id_stringification():
     """Read keeps its own id rules: it stringifies and tolerates a trailing slash,
     where create validates."""
     assert build_read_database_prepared(123, {}).item_id == "123"
@@ -177,7 +177,7 @@ def test_read_database_prepared_preserves_original_id_stringification_rust():
 
 
 @pytest.mark.parametrize("database_id", ["", "/", "///"])
-def test_read_database_prepared_rejects_empty_normalized_id_rust(database_id):
+def test_read_database_prepared_rejects_empty_normalized_id(database_id):
     """Prove an empty database ID fails before a request is sent."""
     with pytest.raises(ValueError, match="Failed Parsing ResourceID from link: /dbs/"):
         build_read_database_prepared(database_id, {})
@@ -205,7 +205,7 @@ def test_read_database_prepared_rejects_empty_normalized_id_rust(database_id):
         ),
     ],
 )
-def test_read_database_rust_eligibility_never_drops_transport_kwargs_rust(
+def test_read_database_rust_eligibility_never_drops_transport_kwargs(
     request_options, operation_kwargs, expected
 ):
     """Unsupported transport settings make a Rust read ineligible, without enabling fallback."""
@@ -224,7 +224,7 @@ def test_read_database_rust_eligibility_never_drops_transport_kwargs_rust(
         (float("inf"), ValueError, _TIMEOUT_VALUE_MESSAGE),
     ],
 )
-def test_read_database_rust_eligibility_rejects_bad_timeout_as_value_error_rust(
+def test_read_database_rust_eligibility_rejects_bad_timeout_as_value_error(
     timeout, error, message
 ):
     """A bad timeout raises instead of answering "not eligible". A timeout that is not a
@@ -233,7 +233,7 @@ def test_read_database_rust_eligibility_rejects_bad_timeout_as_value_error_rust(
         resource_request_options_error({}, {"timeout": timeout})
 
 
-def test_sync_read_database_routes_to_rust_and_parses_response_rust():
+def test_sync_read_database_routes_to_rust_and_parses_response():
     """The database helper dispatches a read without a container lookup or legacy call."""
     connection = SimpleNamespace(
         ReadDatabase=MagicMock(side_effect=AssertionError("legacy read called")),
@@ -272,7 +272,7 @@ def test_sync_read_database_routes_to_rust_and_parses_response_rust():
     assert type(hook_calls[0][1]) is dict
 
 
-def test_sync_read_database_maps_not_found_and_skips_hook_rust():
+def test_sync_read_database_maps_not_found_and_skips_hook():
     """A not-found from the Rust engine still raises the typed not-found error."""
     backend = _FakeBackend(
         BackendResponse(
@@ -293,7 +293,7 @@ def test_sync_read_database_maps_not_found_and_skips_hook_rust():
     assert not hook_calls
 
 
-def test_sync_database_proxy_read_selects_rust_backend_rust():
+def test_sync_database_proxy_read_selects_rust_backend():
     """The public sync proxy delegates its read through the stored backend."""
     backend = _FakeBackend(
         BackendResponse(
@@ -316,7 +316,7 @@ def test_sync_database_proxy_read_selects_rust_backend_rust():
     connection.ReadDatabase.assert_not_called()
 
 
-def test_sync_database_proxy_read_rejects_deprecated_session_token_rust():
+def test_sync_database_proxy_read_rejects_deprecated_session_token():
     """Obsolete session-token usage fails before any request is sent."""
     backend = _FakeBackend(
         BackendResponse(
@@ -351,7 +351,7 @@ def test_sync_database_proxy_read_rejects_deprecated_session_token_rust():
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "unused"])
-def test_database_read_rejects_obsolete_and_socket_options_rust(
+def test_database_read_rejects_obsolete_and_socket_options(
     database_read_case, option, key, source, other_source, value
 ):
     """Reject retired options before dispatch without changing caller dictionaries or cached properties."""
@@ -371,7 +371,7 @@ def test_database_read_rejects_obsolete_and_socket_options_rust(
 
 
 @pytest.mark.parametrize("value", [None, False, True])
-def test_database_read_is_keyword_only_rust(database_read_case, value):
+def test_database_read_is_keyword_only(database_read_case, value):
     """``read`` takes no positional arguments, so a stray one is a ``TypeError``
     rather than being quietly bound to the first keyword and changing what the
     call does. Nothing is sent to either engine.
@@ -383,7 +383,7 @@ def test_database_read_is_keyword_only_rust(database_read_case, value):
 
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options", "both"])
-def test_database_read_options_are_unchanged_and_reusable_rust(
+def test_database_read_options_are_unchanged_and_reusable(
     database_read_case, source
 ):
     case = database_read_case
@@ -422,7 +422,7 @@ def test_database_read_options_are_unchanged_and_reusable_rust(
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 @pytest.mark.parametrize("invalid_kwargs", [{"timeout": 0.5}, {"etag": "v1"}])
-def test_database_read_validation_preserves_caller_options_rust(
+def test_database_read_validation_preserves_caller_options(
     database_read_case, source, invalid_kwargs
 ):
     case = database_read_case
@@ -438,7 +438,7 @@ def test_database_read_validation_preserves_caller_options_rust(
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 3.5, 10, float(2**64 - 2048)])
-def test_database_read_preserves_supported_options_and_refreshes_properties_rust(
+def test_database_read_preserves_supported_options_and_refreshes_properties(
     database_read_case, timeout
 ):
     """Supported options reach the Rust request unchanged, and the read refreshes
@@ -512,7 +512,7 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
         "overflow",
     ],
 )
-def test_database_read_invalid_timeout_never_reaches_a_transport_rust(
+def test_database_read_invalid_timeout_never_reaches_a_transport(
     database_read_case, timeout
 ):
     """A bad timeout is refused before anything is sent.
@@ -553,7 +553,7 @@ def test_database_read_invalid_timeout_never_reaches_a_transport_rust(
         ({"feed_options": {"timeout": 10}}, "timeout.*directly"),
     ],
 )
-def test_database_read_unsupported_settings_never_fall_back_rust(
+def test_database_read_unsupported_settings_never_fall_back(
     database_read_case, kwargs, message
 ):
     """Unsupported arguments raise TypeError naming the setting before either backend runs."""
@@ -569,7 +569,7 @@ def test_database_read_unsupported_settings_never_fall_back_rust(
 
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_database_read_rejects_non_callable_hook_before_dispatch_rust(
+def test_database_read_rejects_non_callable_hook_before_dispatch(
     database_read_case, hook
 ):
     case = database_read_case
@@ -593,7 +593,7 @@ def test_database_read_rejects_non_callable_hook_before_dispatch_rust(
         "async-generator",
     ],
 )
-def test_database_read_rejects_async_hook_before_dispatch_rust(
+def test_database_read_rejects_async_hook_before_dispatch(
     database_read_case, kind
 ):
     async def hook(_headers, _body):
@@ -626,7 +626,7 @@ def test_database_read_rejects_async_hook_before_dispatch_rust(
     assert case.proxy._properties["_etag"] == "old"
 
 
-def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs_rust(
+def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs(
     database_read_case,
 ):
     """Run even a falsey callable once and isolate its header snapshot from later changes."""
@@ -674,7 +674,7 @@ def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs_rust(
         ({"if_none_match": "v1"}, {"If-None-Match": "v1"}),
     ],
 )
-def test_database_read_preserves_conditional_headers_rust(
+def test_database_read_preserves_conditional_headers(
     database_read_case, kwargs, expected
 ):
     """Preserve conditional headers, ignoring an unnecessary ETag for wildcard conditions."""
@@ -701,7 +701,7 @@ def test_database_read_preserves_conditional_headers_rust(
         {"if_match": "v1"},
     ],
 )
-def test_database_read_rejects_if_match_before_sending_rust(database_read_case, kwargs):
+def test_database_read_rejects_if_match_before_sending(database_read_case, kwargs):
     """A database read supports only If-None-Match, so If-Match fails before any request is sent."""
     case = database_read_case
     with pytest.raises(TypeError, match=r"read\(\) does not support If-Match conditions"):
@@ -720,7 +720,7 @@ def test_database_read_rejects_if_match_before_sending_rust(database_read_case, 
         ({"etag": "v1", "match_condition": "invalid"}, TypeError),
     ],
 )
-def test_database_read_invalid_guards_fail_before_dispatch_rust(
+def test_database_read_invalid_guards_fail_before_dispatch(
     database_read_case, kwargs, error_type
 ):
     """Reject incomplete or malformed conditions before sending a request."""
@@ -736,7 +736,7 @@ def test_database_read_invalid_guards_fail_before_dispatch_rust(
     "error_type",
     [ValueError, ServiceRequestError, NotImplementedError, asyncio.CancelledError],
 )
-def test_database_read_exceptions_never_replay_or_replace_cached_properties_rust(
+def test_database_read_exceptions_never_replay_or_replace_cached_properties(
     database_read_case, failure_source, error_type
 ):
     """A failure in either the hook or the engine is raised as-is, with no retry and
@@ -767,7 +767,7 @@ def test_database_read_exceptions_never_replay_or_replace_cached_properties_rust
 
 
 @pytest.mark.parametrize("status", [403, 404, 408, 412, 429, 500])
-def test_database_read_service_errors_never_replay_rust(database_read_case, status):
+def test_database_read_service_errors_never_replay(database_read_case, status):
     """An error status from the service surfaces as a typed error and is not retried
     on the other engine.
 
@@ -807,7 +807,7 @@ def test_database_read_service_errors_never_replay_rust(database_read_case, stat
     case.connection.ReadDatabase.assert_not_called()
 
 
-def test_database_read_not_modified_preserves_empty_response_and_hook_rust(
+def test_database_read_not_modified_preserves_empty_response_and_hook(
     database_read_case,
 ):
     """A not-modified reply is a success, not an error.
@@ -845,7 +845,7 @@ def test_database_read_not_modified_preserves_empty_response_and_hook_rust(
     case.connection.ReadDatabase.assert_not_called()
 
 
-def test_async_read_database_routes_to_rust():
+def test_async_read_database_routes_to():
     """Async database reads dispatch without a container lookup or legacy call."""
 
     async def run():
@@ -893,7 +893,7 @@ def test_async_read_database_routes_to_rust():
     asyncio.run(run())
 
 
-def test_async_read_database_maps_not_found_and_skips_hook_rust():
+def test_async_read_database_maps_not_found_and_skips_hook():
     """Async twin: a Rust 404 raises the typed error and runs no response hook.
 
     ``response_hook`` receives the properties of a database that was read. A 404
@@ -941,7 +941,7 @@ def test_async_read_database_maps_not_found_and_skips_hook_rust():
         ),
     ],
 )
-def test_read_database_rejects_options_rust_cannot_honor_rust(
+def test_read_database_rejects_options_rust_cannot_honor(
     operation_kwargs,
     error,
     message,
@@ -964,7 +964,7 @@ def test_read_database_rejects_options_rust_cannot_honor_rust(
     connection.ReadDatabase.assert_not_called()
 
 
-def test_read_database_passes_on_standard_initial_header_rust():
+def test_read_database_passes_on_standard_initial_header():
     """A standard header such as ``Accept`` in ``initial_headers`` is passed on
     with the read instead of being rejected."""
     request_options = {"initialHeaders": {"Accept": "application/custom"}}
@@ -1000,7 +1000,7 @@ def test_read_database_passes_on_standard_initial_header_rust():
         ),
     ],
 )
-def test_async_read_database_rejects_options_rust_cannot_honor_rust(
+def test_async_read_database_rejects_options_rust_cannot_honor(
     operation_kwargs,
     error,
     message,
@@ -1028,7 +1028,7 @@ def test_async_read_database_rejects_options_rust_cannot_honor_rust(
     asyncio.run(run())
 
 
-def test_async_read_database_passes_on_standard_initial_header_rust():
+def test_async_read_database_passes_on_standard_initial_header():
     """Async reads also pass on a standard header such as ``x-ms-version`` in
     ``initial_headers`` instead of rejecting it."""
 
@@ -1055,7 +1055,7 @@ def test_async_read_database_passes_on_standard_initial_header_rust():
     asyncio.run(run())
 
 
-def test_async_database_proxy_read_selects_rust_backend_rust():
+def test_async_database_proxy_read_selects_rust_backend():
     """The public async proxy delegates its read through the stored backend."""
 
     async def run():
@@ -1083,7 +1083,7 @@ def test_async_database_proxy_read_selects_rust_backend_rust():
     asyncio.run(run())
 
 
-def test_async_database_proxy_read_rejects_deprecated_session_token_rust():
+def test_async_database_proxy_read_rejects_deprecated_session_token():
     """The async proxy also rejects the obsolete token before any request is sent."""
 
     async def run():
@@ -1108,7 +1108,7 @@ def test_async_database_proxy_read_rejects_deprecated_session_token_rust():
 @pytest.mark.parametrize("name", ["read_database", "read_database_async"])
 @pytest.mark.parametrize("remaining", [None, 0.125, 1.0])
 @pytest.mark.parametrize("include_attempts", [False, True])
-def test_database_read_native_binding_rejects_string_handle_rust(
+def test_database_read_native_binding_rejects_string_handle(
     name, remaining, include_attempts
 ):
     """Reject string handles independently of the requested budget and diagnostics.

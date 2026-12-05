@@ -66,7 +66,7 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
         """Delete container via sync key-auth setup client (control-plane)."""
         self.key_db.delete_container(container_id)
 
-    async def test_full_pk_continuation_emits_service_token_by_default_async_rust(self):
+    async def test_full_pk_continuation_emits_service_token_by_default_async(self):
         """Full partition-key queries return legacy continuation tokens by default."""
         # The token is the legacy (opaque) form, not the new feed-range token: decode_composite_checkpoint
         # returns None only for the legacy form. Without this, changing the default token format
@@ -87,7 +87,7 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert token is not None
         assert decode_composite_checkpoint(token) is None
 
-    async def test_full_pk_service_token_replay_resumes_same_page_async_rust(self):
+    async def test_full_pk_service_token_replay_resumes_same_page_async(self):
         # Replaying that legacy continuation token must resume on the same next page. Without
         # this, a regression in legacy-token replay would drop or repeat results for customers
         # who page through query results.
@@ -112,7 +112,7 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
         replay_second_page = [item async for item in await replay_pager.__anext__()][0]
         assert second_page['id'] == replay_second_page['id']
 
-    async def test_cosmos_query_retryable_error_async_rust(self):
+    async def test_cosmos_query_retryable_error_async(self):
         async def query_items(database):
             # Tests to make sure 429 exception is surfaced when retries run out in the first page of a query.
             try:

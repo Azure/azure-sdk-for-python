@@ -42,7 +42,7 @@ def _have_account() -> bool:
 
 @pytest.mark.skipif(not _SMOKE, reason="no smoke scripts found")
 @pytest.mark.parametrize("script", _SMOKE, ids=lambda p: p.parent.name)
-def test_smoke_round_trip_rust(script, capfd):
+def test_smoke_round_trip(script, capfd):
     """Run a small live check of one operation against Cosmos DB or the emulator.
 
     The script returns 0 when its checks pass, or 2 when the Rust binding or

@@ -21,7 +21,7 @@ def clear_ci_split_selection(monkeypatch):
 
 @pytest.mark.parametrize("lane", ["cosmosSplit", "cosmosAADSplit", "cosmosEmulator", "cosmosSplit or cosmosEmulator"])
 @pytest.mark.parametrize("ci", ["true", "false"])
-def test_only_dedicated_ci_split_lanes_authorize_throughput_rust(monkeypatch, lane, ci):
+def test_only_dedicated_ci_split_lanes_authorize_throughput(monkeypatch, lane, ci):
     monkeypatch.delenv(support.REAL_SPLIT_ENV, raising=False)
     monkeypatch.setenv("TF_BUILD", ci)
     monkeypatch.setenv("TESTMARKARGUMENT", lane)
@@ -41,7 +41,7 @@ def test_only_dedicated_ci_split_lanes_authorize_throughput_rust(monkeypatch, la
     [("", "90"), ("80", "FF")],
     [("", "80"), ("80", "FE")],
 ])
-def test_public_range_polling_requires_two_adjacent_children_rust(monkeypatch, asynchronous, bounds):
+def test_public_range_polling_requires_two_adjacent_children(monkeypatch, asynchronous, bounds):
     ranges = [{"Range": {"min": low, "max": high}} for low, high in bounds]
     parent = {"Range": {"min": "", "max": "FF"}}
     monkeypatch.setattr(support.time, "monotonic", lambda: 1)
@@ -69,7 +69,7 @@ def test_public_range_polling_requires_two_adjacent_children_rust(monkeypatch, a
 
 @pytest.mark.parametrize("surface", ["sync", "aio"])
 @pytest.mark.parametrize("opt_in", [None, "", "0", "true"])
-def test_real_split_setup_rejects_missing_explicit_approval_before_clients_rust(monkeypatch, surface, opt_in):
+def test_real_split_setup_rejects_missing_explicit_approval_before_clients(monkeypatch, surface, opt_in):
     if opt_in is None:
         monkeypatch.delenv(support.REAL_SPLIT_ENV, raising=False)
     else:
@@ -91,7 +91,7 @@ def test_real_split_setup_rejects_missing_explicit_approval_before_clients_rust(
 
 
 @pytest.mark.parametrize("missing", ["ACCOUNT_HOST", "ACCOUNT_KEY"])
-def test_real_split_requires_credentials_even_when_approved_rust(monkeypatch, missing):
+def test_real_split_requires_credentials_even_when_approved(monkeypatch, missing):
     monkeypatch.setenv(support.REAL_SPLIT_ENV, "1")
     monkeypatch.setenv("ACCOUNT_HOST", "unused")
     monkeypatch.setenv("ACCOUNT_KEY", "unused")
@@ -100,7 +100,7 @@ def test_real_split_requires_credentials_even_when_approved_rust(monkeypatch, mi
         support.require_real_split()
 
 
-def test_real_split_gate_accepts_only_explicit_approval_with_configuration_rust(monkeypatch):
+def test_real_split_gate_accepts_only_explicit_approval_with_configuration(monkeypatch):
     monkeypatch.setenv(support.REAL_SPLIT_ENV, "1")
     monkeypatch.setenv("ACCOUNT_HOST", "unused")
     monkeypatch.setenv("ACCOUNT_KEY", "unused")
@@ -108,7 +108,7 @@ def test_real_split_gate_accepts_only_explicit_approval_with_configuration_rust(
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_throughput_helper_itself_cannot_bypass_opt_in_rust(monkeypatch, asynchronous):
+def test_throughput_helper_itself_cannot_bypass_opt_in(monkeypatch, asynchronous):
     monkeypatch.delenv(support.REAL_SPLIT_ENV, raising=False)
     container = Mock()
     with pytest.raises(unittest.SkipTest, match="environment-gap:.*explicit approval"):
@@ -121,7 +121,7 @@ def test_throughput_helper_itself_cannot_bypass_opt_in_rust(monkeypatch, asynchr
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("timeout", [False, True])
-def test_split_control_uses_one_throughput_attempt_and_bounded_polling_rust(monkeypatch, asynchronous, timeout):
+def test_split_control_uses_one_throughput_attempt_and_bounded_polling(monkeypatch, asynchronous, timeout):
     monkeypatch.setattr(support, "require_real_split", lambda: None)
     times = iter([0, support.SPLIT_TIMEOUT + 1 if timeout else 1])
     monkeypatch.setattr(support.time, "time", lambda: next(times))
@@ -150,7 +150,7 @@ def test_split_control_uses_one_throughput_attempt_and_bounded_polling_rust(monk
     assert container.get_throughput.call_count == (1 if timeout else 2)
 
 
-def test_post_split_failures_accumulate_without_losing_customer_assertions_rust():
+def test_post_split_failures_accumulate_without_losing_customer_assertions():
     failures = []
     for stage in ("read_items_after", "change_feed_after", "logical_session_token_after", "physical_session_token_after"):
         with support.split_stage(stage, failures) as context:

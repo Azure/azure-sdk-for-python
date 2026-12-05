@@ -28,6 +28,6 @@ class TestNoneOptions(unittest.TestCase):
             id="orders", partition_key=PartitionKey(path="/pk"), offer_throughput=400,
         )
 
-    def test_get_throughput_none_options_rust(self):
+    def test_get_throughput_none_options(self):
         tp = self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0

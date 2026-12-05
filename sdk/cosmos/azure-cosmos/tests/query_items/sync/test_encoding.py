@@ -88,7 +88,7 @@ class TestEncoding(unittest.TestCase):
                 cls.client.close()
             cls.setup_client.close()
 
-    def test_round_trip_emoji_document_via_query_rust(self):
+    def test_round_trip_emoji_document_via_query(self):
         """Same content as the test above, but pulled back via a SQL
         query instead of a point read."""
         emoji_payload = u'query 🎉 — café 日本'  # cspell:disable-line
@@ -108,7 +108,7 @@ class TestEncoding(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]['multibyte_content'], emoji_payload)
 
-    def test_compact_utf8_item_writes_through_full_sdk_stack_rust(self):
+    def test_compact_utf8_item_writes_through_full_sdk_stack(self):
         """Exercise every item-write operation covered by the client option."""
         captured = {}
 

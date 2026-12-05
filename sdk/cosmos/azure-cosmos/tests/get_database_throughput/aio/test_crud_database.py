@@ -54,7 +54,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
             await self.key_client.close()
 
     @pytest.mark.cosmosLong
-    async def test_database_crud_async_rust(self):
+    async def test_database_crud_async(self):
         """Keep the original create/query/read/delete and shared-throughput checks."""
         database_id = settings.unique_database_id()
         self._created_db_ids.append(database_id)
@@ -92,7 +92,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
             assert inst.status_code == status_code
 
     @pytest.mark.cosmosLong
-    async def test_database_level_offer_throughput_async_rust(self):
+    async def test_database_level_offer_throughput_async(self):
         """Read provisioned throughput and check the replacement result.
 
         Creates a database at 1000 request units, confirms ``get_throughput``

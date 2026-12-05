@@ -126,7 +126,7 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(1)
         self.assertEqual(last_count, expected_count)
 
-    async def test_computed_properties_query_async_rust(self):
+    async def test_computed_properties_query_async(self):
         # create_container is control-plane and uses key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -142,7 +142,7 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(created_collection_ref.id)
 
 
-    async def test_replace_with_same_computed_properties_async_rust(self):
+    async def test_replace_with_same_computed_properties_async(self):
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -165,7 +165,7 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
         await self.computedPropertiesTestCases(replaced_collection)
         await self.key_db.delete_container(created_collection_ref.id)
 
-    async def test_replace_without_computed_properties_async_rust(self):
+    async def test_replace_without_computed_properties_async(self):
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -187,7 +187,7 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
         await self.computedPropertiesTestCases(replaced_collection)
         await self.key_db.delete_container(created_collection_ref.id)
 
-    async def test_replace_with_new_computed_properties_async_rust(self):
+    async def test_replace_with_new_computed_properties_async(self):
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),

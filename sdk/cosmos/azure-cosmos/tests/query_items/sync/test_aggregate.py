@@ -152,7 +152,7 @@ class TestAggregateQuery(unittest.TestCase):
                     operator, _config.FIELD, _config.PARTITION_KEY, _config.UNIQUE_PARTITION_KEY),
                 {'$1': expected}])
 
-    def test_run_all_rust(self):
+    def test_run_all(self):
         for test_name, query, expected_result in self._all_tests:
             test_name = "test_%s" % test_name
             try:
@@ -165,7 +165,7 @@ class TestAggregateQuery(unittest.TestCase):
     @pytest.mark.skip(
         reason="driver-gap: undefined AVG/SUM returns no rows instead of [None]."
     )
-    def test_undefined_aggregate_results_rust(self):
+    def test_undefined_aggregate_results(self):
         for operator in ("AVG", "SUM"):
             for ordering in ("", " ORDER BY r.key"):
                 self._run_one(f"SELECT VALUE {operator}(r.key) FROM r WHERE true{ordering}", None)
@@ -175,7 +175,7 @@ class TestAggregateQuery(unittest.TestCase):
         DATA_AUTH_MODE != "aad",
         reason="environment-gap: AAD-only smoke subset; full coverage runs under cosmosQuery (key auth).",
     )
-    def test_aad_aggregate_subset_rust(self):
+    def test_aad_aggregate_subset(self):
         same_partition_avg = (
             _config.DOCS_WITH_SAME_PARTITION_KEY * (_config.DOCS_WITH_SAME_PARTITION_KEY + 1) / 2.0
         ) / _config.DOCS_WITH_SAME_PARTITION_KEY

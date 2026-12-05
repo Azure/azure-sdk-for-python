@@ -54,7 +54,7 @@ def _make_response(*, status_code=200, sub_status=0, headers=None, body=b"", dia
 
 
 @pytest.mark.parametrize("body", [b"", b'{"id":"order-42"}'])
-def test_completion_uses_retained_response_after_later_publication_rust(body):
+def test_completion_uses_retained_response_after_later_publication(body):
     """The hook sees the first response's headers and body, even if a later response
     has replaced the client's saved headers. The hook's return value is ignored and
     the original result is returned.
@@ -83,7 +83,7 @@ def test_completion_uses_retained_response_after_later_publication_rust(body):
 
 @pytest.mark.parametrize("hook_fails", [False, True])
 @pytest.mark.parametrize("with_state", [False, True])
-def test_delete_hook_receives_none_after_headers_are_published_rust(with_state, hook_fails):
+def test_delete_hook_receives_none_after_headers_are_published(with_state, hook_fails):
     """A delete calls the hook with the headers and a body of None, after the client's
     headers are saved. Changes the hook makes to its headers do not reach the
     response or the saved headers, and an error from the hook reaches the caller.
@@ -118,7 +118,7 @@ def test_delete_hook_receives_none_after_headers_are_published_rust(with_state, 
         assert state.last_response_headers["etag"] == "original"
 
 
-def test_delete_failure_publishes_headers_without_calling_hook_rust():
+def test_delete_failure_publishes_headers_without_calling_hook():
     """A failed delete raises the matching error and still saves the headers, but does
     not call the hook.
     """
@@ -132,7 +132,7 @@ def test_delete_failure_publishes_headers_without_calling_hook_rust():
     assert state.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "delete-diagnostics"
 
 
-def test_wire_string_headers_do_not_need_deepcopy_rust(monkeypatch):
+def test_wire_string_headers_do_not_need_deepcopy(monkeypatch):
     """Plain string header values are reused without a deep copy, and each saved copy
     stays independent.
     """
@@ -157,7 +157,7 @@ def test_wire_string_headers_do_not_need_deepcopy_rust(monkeypatch):
     assert response.headers["etag"] == "original"
 
 
-def test_header_snapshot_does_not_build_an_intermediate_mapping_rust(monkeypatch):
+def test_header_snapshot_does_not_build_an_intermediate_mapping(monkeypatch):
     """Copying headers creates one new mapping and fills it directly, with no extra
     temporary mapping.
     """
@@ -177,7 +177,7 @@ def test_header_snapshot_does_not_build_an_intermediate_mapping_rust(monkeypatch
 
 
 @pytest.mark.parametrize("mapping_type", [dict, CaseInsensitiveDict])
-def test_header_snapshot_preserves_case_collisions_and_nested_isolation_rust(mapping_type):
+def test_header_snapshot_preserves_case_collisions_and_nested_isolation(mapping_type):
     """When two header names differ only in case, the copy keeps the last value. Nested
     values are deep-copied, so changes on either side do not affect the other.
     """
@@ -192,7 +192,7 @@ def test_header_snapshot_preserves_case_collisions_and_nested_isolation_rust(map
     assert incoming["Nested"] == {"values": [1, 2]}
 
 
-def test_header_snapshot_copies_string_subclass_state_rust():
+def test_header_snapshot_copies_string_subclass_state():
     """A value of a str subclass is copied too, because it can carry its own changeable
     data.
     """
@@ -210,7 +210,7 @@ def test_header_snapshot_copies_string_subclass_state_rust():
     assert result["etag"].metadata == {"values": [1]}
 
 
-def test_header_snapshot_failure_does_not_publish_partial_headers_rust():
+def test_header_snapshot_failure_does_not_publish_partial_headers():
     """If a header value cannot be copied, the error is raised and the client's saved
     headers stay as they were.
     """
@@ -238,7 +238,7 @@ class TestSuccessWithBody(unittest.TestCase):
     saved on the client, and the response hook.
     """
 
-    def test_returns_cosmos_dict_with_parsed_body_rust(self):
+    def test_returns_cosmos_dict_with_parsed_body(self):
         """A 2xx response with a JSON body returns a CosmosDict holding the parsed
         body.
         """
@@ -249,7 +249,7 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertIsInstance(result, CosmosDict)
         self.assertEqual(dict(result), {"id": "order-42", "total": 99.5})
 
-    def test_response_headers_attached_to_cosmos_dict_rust(self):
+    def test_response_headers_attached_to_cosmos_dict(self):
         """The response headers can be read with ``result.get_response_headers()``."""
         body = b'{"id":"x"}'
         result = process_backend_response(
@@ -262,7 +262,7 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["etag"], "\"00000\"")
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.0")
 
-    def test_last_response_headers_updated_on_client_state_rust(self):
+    def test_last_response_headers_updated_on_client_state(self):
         """The response headers are saved on
         ``response_state.last_response_headers``.
         """
@@ -277,7 +277,7 @@ class TestSuccessWithBody(unittest.TestCase):
         )
         self.assertEqual(cc.last_response_headers["x-ms-request-charge"], "2.43")
 
-    def test_response_hook_invoked_once_on_success_rust(self):
+    def test_response_hook_invoked_once_on_success(self):
         """On success, ``response_hook(headers, parsed)`` is called exactly once with
         the headers and parsed body.
         """
@@ -299,11 +299,11 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(captured_headers["etag"], "\"00000\"")
         self.assertEqual(captured_body, {"id": "x", "v": 1})
 
-    def test_no_response_hook_supplied_does_not_raise_rust(self):
+    def test_no_response_hook_supplied_does_not_raise(self):
         """The response hook is optional; leaving it out does not raise."""
         process_backend_response(_make_response(status_code=201, body=b'{"id":"x"}'))
 
-    def test_concurrent_publication_and_hook_mutation_do_not_change_result_headers_rust(self):
+    def test_concurrent_publication_and_hook_mutation_do_not_change_result_headers(self):
         """Another call saving new headers while the hook runs, and the hook changing
         its own headers, do not change the result's headers or the incoming headers.
         """
@@ -333,7 +333,7 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["nested"]["value"], "original")
         self.assertEqual(incoming["nested"]["value"], "original")
 
-    def test_diagnostic_header_mutation_does_not_change_retained_result_rust(self):
+    def test_diagnostic_header_mutation_does_not_change_retained_result(self):
         """Changing the client's saved headers afterwards does not change the result's
         headers.
         """
@@ -347,7 +347,7 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["etag"], "first")
         self.assertEqual(result.get_response_headers()["nested"]["value"], "original")
 
-    def test_diagnostics_are_exposed_via_response_headers_rust(self):
+    def test_diagnostics_are_exposed_via_response_headers(self):
         """Response diagnostics appear in the result's headers, the client's saved
         headers and the hook's headers.
         """
@@ -386,7 +386,7 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
     headers. A nonempty body that is not valid JSON raises.
     """
 
-    def test_204_with_empty_body_returns_empty_cosmos_dict_rust(self):
+    def test_204_with_empty_body_returns_empty_cosmos_dict(self):
         """A 204 with an empty body returns an empty CosmosDict; it does not raise and
         does not return None.
         """
@@ -394,14 +394,14 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
         self.assertIsInstance(result, CosmosDict)
         self.assertEqual(dict(result), {})
 
-    def test_200_with_empty_body_also_returns_empty_dict_rust(self):
+    def test_200_with_empty_body_also_returns_empty_dict(self):
         """A 200 with an empty body is treated like a 204 and returns an empty
         CosmosDict.
         """
         result = process_backend_response(_make_response(status_code=200, body=b""))
         self.assertEqual(dict(result), {})
 
-    def test_201_with_empty_body_preserves_response_headers_rust(self):
+    def test_201_with_empty_body_preserves_response_headers(self):
         """A create response with no body still exposes the request charge."""
         result = process_backend_response(_make_response(
             status_code=201, body=b"", headers={"x-ms-request-charge": "5.0"},
@@ -410,7 +410,7 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
         self.assertEqual(dict(result), {})
         self.assertEqual(float(result.get_response_headers()["x-ms-request-charge"]), 5.0)
 
-    def test_response_hook_receives_empty_dict_for_no_body_path_rust(self):
+    def test_response_hook_receives_empty_dict_for_no_body_path(self):
         """On a 204 with no body, the hook is still called and receives an empty body.
         """
         captured = []
@@ -420,7 +420,7 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
         )
         self.assertEqual(captured, [{}])
 
-    def test_2xx_with_malformed_body_raises_jsondecodeerror_rust(self):
+    def test_2xx_with_malformed_body_raises_jsondecodeerror(self):
         """A 2xx with a body that is not valid JSON raises ``JSONDecodeError`` and the
         hook is not called.
         """
@@ -447,7 +447,7 @@ class TestFailurePath(unittest.TestCase):
     response details, and the headers are saved before raising.
     """
 
-    def test_409_raises_resource_exists_error_rust(self):
+    def test_409_raises_resource_exists_error(self):
         """A 409 raises ``CosmosResourceExistsError``."""
         with self.assertRaises(CosmosResourceExistsError):
             process_backend_response(
@@ -457,17 +457,17 @@ class TestFailurePath(unittest.TestCase):
                 ),
             )
 
-    def test_404_raises_resource_not_found_rust(self):
+    def test_404_raises_resource_not_found(self):
         """A 404 raises ``CosmosResourceNotFoundError``."""
         with self.assertRaises(CosmosResourceNotFoundError):
             process_backend_response(_make_response(status_code=404))
 
-    def test_500_raises_base_cosmos_http_response_error_rust(self):
+    def test_500_raises_base_cosmos_http_response_error(self):
         """A 500 raises ``CosmosHttpResponseError``."""
         with self.assertRaises(CosmosHttpResponseError):
             process_backend_response(_make_response(status_code=500))
 
-    def test_exception_carries_status_and_response_adapter_rust(self):
+    def test_exception_carries_status_and_response_adapter(self):
         """The raised error's ``response`` carries the status code and headers."""
         try:
             process_backend_response(
@@ -484,7 +484,7 @@ class TestFailurePath(unittest.TestCase):
         else:
             self.fail("expected CosmosResourceExistsError")
 
-    def test_failure_headers_and_typed_sub_status_survive_to_exception_rust(self):
+    def test_failure_headers_and_typed_sub_status_survive_to_exception(self):
         """The error keeps the response headers and the sub-status code."""
         try:
             process_backend_response(
@@ -507,7 +507,7 @@ class TestFailurePath(unittest.TestCase):
         else:
             self.fail("expected CosmosHttpResponseError")
 
-    def test_response_hook_not_invoked_on_failure_rust(self):
+    def test_response_hook_not_invoked_on_failure(self):
         """The response hook is not called when the response is an error."""
         captured = []
 
@@ -521,7 +521,7 @@ class TestFailurePath(unittest.TestCase):
             )
         self.assertEqual(captured, [])
 
-    def test_last_response_headers_updated_even_on_failure_rust(self):
+    def test_last_response_headers_updated_even_on_failure(self):
         """The headers are saved on the client before the error is raised, so
         ``except`` blocks can read them.
         """
@@ -534,7 +534,7 @@ class TestFailurePath(unittest.TestCase):
         self.assertIsNotNone(cc.last_response_headers)
         self.assertEqual(cc.last_response_headers["x-ms-x"], "1")
 
-    def test_last_response_headers_keep_failed_call_metadata_rust(self):
+    def test_last_response_headers_keep_failed_call_metadata(self):
         """Headers such as the activity id and retry-after time are saved before the
         error is raised.
         """
@@ -554,7 +554,7 @@ class TestFailurePath(unittest.TestCase):
         self.assertEqual(cc.last_response_headers["x-ms-activity-id"], "act-429")
         self.assertEqual(cc.last_response_headers["x-ms-retry-after-ms"], "200")
 
-    def test_diagnostics_are_available_on_failure_headers_rust(self):
+    def test_diagnostics_are_available_on_failure_headers(self):
         """On failure, diagnostics appear in both the error's headers and the client's
         saved headers.
         """
@@ -593,7 +593,7 @@ class TestHeaderNormalization(unittest.TestCase):
     turned into a string.
     """
 
-    def test_mixed_case_header_name_can_be_read_in_any_case_rust(self):
+    def test_mixed_case_header_name_can_be_read_in_any_case(self):
         """A header sent with a mixed-case name can be read with a lower-case name."""
         response = BackendResponse(
             status_code=201,
@@ -603,13 +603,13 @@ class TestHeaderNormalization(unittest.TestCase):
         result = process_backend_response(response)
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.0")
 
-    def test_none_headers_input_does_not_crash_rust(self):
+    def test_none_headers_input_does_not_crash(self):
         """A response with no headers gives an empty header mapping."""
         response = BackendResponse(status_code=201, headers=None, body=b"{}")
         result = process_backend_response(response)
         self.assertEqual(dict(result.get_response_headers()), {})
 
-    def test_numeric_request_charge_is_stringified_rust(self):
+    def test_numeric_request_charge_is_stringified(self):
         """A numeric request charge is turned into a string."""
         response = BackendResponse(
             status_code=201,
@@ -619,7 +619,7 @@ class TestHeaderNormalization(unittest.TestCase):
         result = process_backend_response(response)
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.43")
 
-    def test_string_request_charge_is_left_alone_rust(self):
+    def test_string_request_charge_is_left_alone(self):
         """A request charge that is already a string is kept exactly as received."""
         response = BackendResponse(
             status_code=201,
@@ -630,7 +630,7 @@ class TestHeaderNormalization(unittest.TestCase):
         # Kept exactly as received, including the trailing zero.
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "2.50")
 
-    def test_case_insensitive_input_is_not_shared_with_client_diagnostics_rust(self):
+    def test_case_insensitive_input_is_not_shared_with_client_diagnostics(self):
         """The client's saved headers are a separate copy, so changing them does not
         change the incoming headers.
         """
@@ -644,7 +644,7 @@ class TestHeaderNormalization(unittest.TestCase):
         cc.last_response_headers["x-ms-request-charge"] = "99"
         self.assertEqual(incoming["x-ms-request-charge"], "1.0")
 
-    def test_numeric_charge_fix_does_not_leak_into_a_plain_mapping_caller_rust(self):
+    def test_numeric_charge_fix_does_not_leak_into_a_plain_mapping_caller(self):
         """When headers arrive as a plain dict, turning the request charge into a
         string does not change the caller's dict.
         """
@@ -660,7 +660,7 @@ class TestHeaderNormalization(unittest.TestCase):
         self.assertEqual(incoming["x-ms-request-charge"], 1.43)
 
 
-def test_hook_that_returns_async_work_raises_rust():
+def test_hook_that_returns_async_work_raises():
     """A hook that looks synchronous but returns a coroutine or an async generator
     raises ``TypeError``, because that work would never run. A hook that returns
     any other value is fine.

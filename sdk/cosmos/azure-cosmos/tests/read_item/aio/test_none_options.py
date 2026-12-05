@@ -57,7 +57,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         )
         return item
 
-    async def test_container_read_item_none_options_async_rust(self):
+    async def test_container_read_item_none_options_async(self):
         """The async read_item accepts None for every optional argument.
 
         None means "not supplied". Customers commonly build one call site

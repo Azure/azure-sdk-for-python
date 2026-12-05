@@ -31,7 +31,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 @pytest.mark.parametrize(
     "inject", [True, False], ids=["failure-after-page", "no-injection"]
 )
-async def test_query_failure_resumes_from_delivered_bookmark_async_rust(
+async def test_query_failure_resumes_from_delivered_bookmark_async(
     owned_target, monkeypatch, inject
 ):
     database_id, observer = owned_target

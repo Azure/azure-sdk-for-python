@@ -22,7 +22,7 @@ from azure.cosmos._backend.credentials import resolve_credential
 
 
 @pytest.mark.parametrize("returns_async_result", [False, True], ids=["plain-token", "async-result"])
-def test_get_token_result_is_used_rust(monkeypatch, returns_async_result):
+def test_get_token_result_is_used(monkeypatch, returns_async_result):
     """get_token may return the token itself, or an async result that gives the token.
     The client handles both.
 
@@ -89,7 +89,7 @@ def test_get_token_result_is_used_rust(monkeypatch, returns_async_result):
 
 @pytest.mark.parametrize("method_name", ["get_token", "get_token_info"])
 @pytest.mark.parametrize("decoration", ["wrapped", "asyncio_marked"])
-def test_decorated_async_token_method_is_treated_as_async_rust(
+def test_decorated_async_token_method_is_treated_as_async(
     credential_owner_loop, method_name, decoration
 ):
     """get_token can be async even when a decorator hides that. The sync client rejects
@@ -130,7 +130,7 @@ def test_decorated_async_token_method_is_treated_as_async_rust(
 
 
 @pytest.mark.parametrize("error_type", [TimeoutError, asyncio.CancelledError])
-def test_credential_error_is_raised_unchanged_rust(credential_owner_loop, error_type):
+def test_credential_error_is_raised_unchanged(credential_owner_loop, error_type):
     """If get_token raises an error, the caller gets that same error, with its original cause."""
     error = error_type("credential failed")
     original_cause = ValueError("credential cause")
@@ -150,7 +150,7 @@ def test_credential_error_is_raised_unchanged_rust(credential_owner_loop, error_
         bridge._close_cosmos_async_bridge()
 
 
-def test_cancelling_token_request_cancels_credential_call_rust(credential_owner_loop):
+def test_cancelling_token_request_cancels_credential_call(credential_owner_loop):
     """Cancelling a token request that is still waiting also stops the running get_token
     call. The customer's event loop keeps running.
     """
@@ -177,7 +177,7 @@ def test_cancelling_token_request_cancels_credential_call_rust(credential_owner_
     assert credential_owner_loop.is_running()
 
 
-def test_last_user_closing_cancels_only_its_token_requests_rust():
+def test_last_user_closing_cancels_only_its_token_requests():
     """Two users of the same credential share one token helper. When the first one
     finishes, a waiting token request keeps going. When the last one finishes, the
     request is stopped. The customer's other async work and the credential are not
@@ -225,7 +225,7 @@ def test_last_user_closing_cancels_only_its_token_requests_rust():
     asyncio.run(run())
 
 
-def test_shared_credential_cannot_move_between_active_application_loops_rust(credential_owner_loop):
+def test_shared_credential_cannot_move_between_active_application_loops(credential_owner_loop):
     """A credential that is in use on one running event loop cannot be used from a
     different event loop at the same time.
     """
@@ -244,7 +244,7 @@ def test_shared_credential_cannot_move_between_active_application_loops_rust(cre
         first._close_cosmos_async_bridge()
 
 
-def test_stopped_or_closed_event_loop_is_rejected_rust():
+def test_stopped_or_closed_event_loop_is_rejected():
     """The token helper needs an event loop that is running. A stopped or closed loop
     raises RuntimeError.
     """
@@ -258,7 +258,7 @@ def test_stopped_or_closed_event_loop_is_rejected_rust():
         AsyncTokenCredentialBridge(object(), loop=loop)
 
 
-def test_closed_token_helper_rejects_token_requests_rust(credential_owner_loop):
+def test_closed_token_helper_rejects_token_requests(credential_owner_loop):
     """After the token helper is closed, a new token request raises RuntimeError and
     get_token is never called.
     """
@@ -272,7 +272,7 @@ def test_closed_token_helper_rejects_token_requests_rust(credential_owner_loop):
         bridge._start_token_request("scope")
 
 
-def test_identity_credential_stays_usable_after_client_closes_rust(monkeypatch):
+def test_identity_credential_stays_usable_after_client_closes(monkeypatch):
     """Uses a real azure-identity ClientSecretCredential with a fake sign-in server.
 
     The sync client rejects this async credential. The async client can be created

@@ -47,7 +47,7 @@ class TestCosmosResponses(unittest.TestCase):
             pass
         self.client.close()
 
-    def test_create_container_if_not_exists_headers_rust(self):
+    def test_create_container_if_not_exists_headers(self):
         """First call creates the container and returns populated headers.
 
         This is the create branch: nothing exists yet, so the call really does
@@ -58,7 +58,7 @@ class TestCosmosResponses(unittest.TestCase):
             partition_key=PartitionKey(path="/company"), return_properties=True)
         assert len(first_response[1].get_response_headers()) > 0
 
-    def test_create_container_if_not_exists_headers_negative_rust(self):
+    def test_create_container_if_not_exists_headers_negative(self):
         """Second call finds the container already there and still returns headers.
 
         Despite the name, nothing fails here. "Negative" means the create was

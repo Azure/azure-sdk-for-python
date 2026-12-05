@@ -44,7 +44,7 @@ def database_with_containers():
 
 
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
-async def test_parameters_changed_before_iteration_async_rust(database_with_containers, form):
+async def test_parameters_changed_before_iteration_async(database_with_containers, form):
     """The service receives the parameter given to the call, not a later edit."""
     database_id, container_ids = database_with_containers
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
@@ -63,7 +63,7 @@ async def test_parameters_changed_before_iteration_async_rust(database_with_cont
         assert [container["id"] for container in rows] == [container_ids[0]]
 
 
-async def test_one_container_per_page_resumes_from_continuation_token_async_rust(database_with_containers):
+async def test_one_container_per_page_resumes_from_continuation_token_async(database_with_containers):
     """A parameterized query pages one container at a time and resumes from a token with no overlap or loss."""
     database_id, container_ids = database_with_containers
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
