@@ -1,0 +1,7 @@
+# Public Rust, so anyone can build from a checkout with rustup.
+# Official builds replace this file with ms-rust-toolchain.toml before installing Rust.
+[toolchain]
+channel = "1.97"
+profile = "minimal"
+# The minimal profile omits clippy; run_rust_ci.py native runs it.
+components = ["clippy"]

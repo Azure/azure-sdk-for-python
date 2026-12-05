@@ -33,8 +33,7 @@ class AsyncInferenceServiceBearerTokenPolicy(AsyncBearerTokenCredentialPolicy):
     """Async Bearer token authentication policy for inference service.
 
     This policy preserves the standard JWT Bearer token format required by
-    external inference services, unlike CosmosBearerTokenCredentialPolicy which
-    modifies tokens for Cosmos DB authentication.
+    external inference services.
     """
 
     @staticmethod

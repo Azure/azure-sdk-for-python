@@ -19,532 +19,68 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Base functions in the Azure Cosmos database service.
+"""Shared helpers for resource links, request options, throughput settings and
+transactional batch operations.
 """
 
 import base64
 import time
-from email.utils import formatdate
 import json
-import uuid
-import re
 import binascii
-from typing import Any, Mapping, Optional, Sequence, Union, Tuple, TYPE_CHECKING
+from typing import Any, Mapping, Optional, Sequence, Union, Tuple
 
 from urllib.parse import quote as urllib_quote
-from urllib.parse import unquote as urllib_unquote
 from urllib.parse import urlsplit
-from azure.core import MatchConditions
 
-from . import documents
-from . import http_constants
-from . import _runtime_constants
-from ._query_aggregate_utils import (
-    _AggregatePartialClassification,
-    _classify_aggregate_partial,
-    _get_select_value_aggregate_function,
-)
+from ._backend.capabilities import reject_removed_options
 from ._constants import _Constants as Constants
-from .auth import _get_authorization_header
 from .offer import ThroughputProperties
-from .partition_key import _Empty, _Undefined
-
-if TYPE_CHECKING:
-    from ._cosmos_client_connection import CosmosClientConnection
-    from .aio._cosmos_client_connection_async import CosmosClientConnection as AsyncClientConnection
-    from ._global_partition_endpoint_manager_per_partition_automatic_failover import (
-        _GlobalPartitionEndpointManagerForPerPartitionAutomaticFailover)
-    from ._request_object import RequestObject
-    from ._routing.routing_range import PartitionKeyRangeWrapper
+# COMMON_OPTIONS lives in ``_helpers/_request_settings.py``, so ``build_options``
+# and the item helpers use one keyword-to-option table. ``_COMMON_OPTIONS`` is
+# the same table under its old name.
+from ._helpers._request_settings import COMMON_OPTIONS as _COMMON_OPTIONS, get_match_headers
+from ._helpers._resource_validation import validate_resource as _validate_resource
 
 # pylint: disable=protected-access
 #cspell:ignore PPAF, ppaf
 
-_COMMON_OPTIONS = {
-    'initial_headers': 'initialHeaders',
-    'pre_trigger_include': 'preTriggerInclude',
-    'post_trigger_include': 'postTriggerInclude',
-    'access_condition': 'accessCondition',
-    'session_token': 'sessionToken',
-    'resource_token_expiry_seconds': 'resourceTokenExpirySeconds',
-    'offer_enable_ru_per_minute_throughput': 'offerEnableRUPerMinuteThroughput',
-    'disable_ru_per_minute_usage': 'disableRUPerMinuteUsage',
-    'continuation': 'continuation',
-    'content_type': 'contentType',
-    'is_query_plan_request': 'isQueryPlanRequest',
-    'supported_query_features': 'supportedQueryFeatures',
-    'query_version': 'queryVersion',
-    'priority': 'priorityLevel',
-    'no_response': 'responsePayloadOnWriteDisabled',
-    'retry_write': Constants.Kwargs.RETRY_WRITE,
-    'max_item_count': 'maxItemCount',
-    'throughput_bucket': 'throughputBucket',
-    'excluded_locations': Constants.Kwargs.EXCLUDED_LOCATIONS,
-    "availability_strategy": Constants.Kwargs.AVAILABILITY_STRATEGY
-}
 
-# Cosmos resource ID validation regex breakdown:
-# ^ Match start of string.
-# [^/\#?] Match any character that is not /\#?\n\r\t.
-# $ End of string
-_VALID_COSMOS_RESOURCE = re.compile(r"^[^/\\#?\t\r\n]*$")
+def build_options(kwargs: dict[str, Any], *, copy_options: bool = False) -> dict[str, Any]:
+    """Move the request options out of a method's keyword arguments.
 
+    Update ``request_options`` (or ``feed_options``) in place unless a copy is requested.
+    Move request options out of ``kwargs``, but leave ``timeout`` there as well.
+    Record the operation start time and translate conditional request settings
+    such as ``etag`` and ``match_condition`` into an access condition.
 
-def _get_match_headers(kwargs: dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
-    if_match = kwargs.pop('if_match', None)
-    if_none_match = kwargs.pop('if_none_match', None)
-    match_condition = kwargs.pop('match_condition', None)
-    if match_condition == MatchConditions.IfNotModified:
-        if_match = kwargs.pop('etag', None)
-        if not if_match:
-            raise ValueError("'match_condition' specified without 'etag'.")
-    elif match_condition == MatchConditions.IfPresent:
-        if_match = '*'
-    elif match_condition == MatchConditions.IfModified:
-        if_none_match = kwargs.pop('etag', None)
-        if not if_none_match:
-            raise ValueError("'match_condition' specified without 'etag'.")
-    elif match_condition == MatchConditions.IfMissing:
-        if_none_match = '*'
-    elif match_condition is None:
-        etag = kwargs.pop('etag', None)
-        if etag is not None:
-            raise ValueError("'etag' specified without 'match_condition'.")
-    else:
-        raise TypeError("Invalid match condition: {}".format(match_condition))
-    return if_match, if_none_match
-
-
-def build_options(kwargs: dict[str, Any]) -> dict[str, Any]:
+    :param kwargs: Keyword arguments of a public method. Options are removed from it.
+    :type kwargs: dict[str, Any]
+    :keyword bool copy_options: Copy the supplied options before adding per-call settings.
+    :return: The request options.
+    :rtype: dict[str, Any]
+    :raises TypeError: An option was removed from the SDK, such as ``read_timeout``,
+        or ``match_condition`` is not supported.
+    :raises ValueError: ``etag`` was given without ``match_condition``, or a
+        ``match_condition`` that needs an etag was given without one.
+    """
+    reject_removed_options(kwargs)
     options = kwargs.pop('request_options', kwargs.pop('feed_options', {}))
+    if copy_options and isinstance(options, Mapping):
+        options = dict(options)
     for key, value in _COMMON_OPTIONS.items():
         if key in kwargs:
             options[value] = kwargs.pop(key)
-    if Constants.Kwargs.READ_TIMEOUT in kwargs:
-        options[Constants.Kwargs.READ_TIMEOUT] = kwargs[Constants.Kwargs.READ_TIMEOUT]
     if Constants.Kwargs.TIMEOUT in kwargs:
         options[Constants.Kwargs.TIMEOUT] = kwargs[Constants.Kwargs.TIMEOUT]
 
-
     options[Constants.OperationStartTime] = time.time()
-    if_match, if_none_match = _get_match_headers(kwargs)
+    if_match, if_none_match = get_match_headers(kwargs)
     if if_match:
         options['accessCondition'] = {'type': 'IfMatch', 'condition': if_match}
     if if_none_match:
         options['accessCondition'] = {'type': 'IfNoneMatch', 'condition': if_none_match}
     return options
 
-
-def _merge_query_results(
-        results: dict[str, Any],
-        partial_result: dict[str, Any],
-        query: Optional[Union[str, dict[str, Any]]]
-) -> dict[str, Any]:
-    """Merges partial query results from different partitions.
-
-    This method is required for queries that are manually fanned out to multiple
-    partitions or ranges within the SDK, such as prefix partition key queries.
-    For non-aggregated queries, results from each partition are simply concatenated.
-    However, for aggregate queries (COUNT, SUM, MIN, MAX, AVG), each partition
-    returns a partial aggregate. This method merges these partial results to compute
-    the final, correct aggregate value.
-
-    TODO:This client-side aggregation is a temporary workaround. Ideally, this logic
-    should be integrated into the core pipeline as aggregate queries are handled by DefaultExecutionContext,
-    not MultiAggregatorExecutionContext, which is not split proof until the logic is moved to the core pipeline.
-    This method handles the aggregation of results when a query spans multiple
-    partitions. It specifically handles:
-    1. Standard queries: Appends documents from partial_result to results.
-    2. Aggregate queries that return a JSON object (e.g., `SELECT COUNT(1) FROM c`, `SELECT MIN(c.field) FROM c`).
-    3. VALUE queries with aggregation that return a scalar value (e.g., `SELECT VALUE COUNT(1) FROM c`).
-
-    :param dict[str, Any] results: The accumulated result's dictionary.
-    :param dict[str, Any] partial_result: The new partial result dictionary to merge.
-    :param query: The query being executed.
-    :type query: str or dict[str, Any]
-    :return: The merged result's dictionary.
-    :rtype: dict[str, Any]
-    """
-    if not results:
-        return partial_result
-
-    partial_docs = partial_result.get("Documents")
-    if not partial_docs:
-        return results
-
-    results_docs = results.get("Documents")
-
-    partial_aggregate_class = _classify_aggregate_partial(partial_docs, query)
-    results_aggregate_class = _classify_aggregate_partial(results_docs, query)
-
-    if (
-        partial_aggregate_class == _AggregatePartialClassification.OBJECT
-        and results_aggregate_class == _AggregatePartialClassification.OBJECT
-    ):
-        agg_results = results_docs[0]["_aggregate"] # type: ignore[index]
-        agg_partial = partial_docs[0]["_aggregate"]
-        for key in agg_partial:
-            if key not in agg_results:
-                agg_results[key] = agg_partial[key]
-            elif isinstance(agg_partial.get(key), dict) and "count" in agg_partial[key]:  # AVG
-                if isinstance(agg_results.get(key), dict):
-                    agg_results[key]["sum"] += agg_partial[key]["sum"]
-                    agg_results[key]["count"] += agg_partial[key]["count"]
-            elif key.lower().startswith("min"):
-                agg_results[key] = min(agg_results[key], agg_partial[key])
-            elif key.lower().startswith("max"):
-                agg_results[key] = max(agg_results[key], agg_partial[key])
-            else:  # COUNT, SUM
-                agg_results[key] += agg_partial[key]
-        return results
-
-    if (
-        partial_aggregate_class == _AggregatePartialClassification.VALUE
-        and results_aggregate_class == _AggregatePartialClassification.VALUE
-    ):
-        aggregate_fn = _get_select_value_aggregate_function(query)
-        if aggregate_fn is None:
-            raise ValueError(
-                "Invariant violation: VALUE aggregate classification requires a recognized aggregate function."
-            )
-        if aggregate_fn == "MIN":
-            results_docs[0] = min(results_docs[0], partial_docs[0]) # type: ignore[index]
-        elif aggregate_fn == "MAX":
-            results_docs[0] = max(results_docs[0], partial_docs[0]) # type: ignore[index]
-        elif aggregate_fn == "AVG":
-            raise ValueError(
-                "VALUE AVG aggregate merge across partitions is not supported client-side."
-            )
-        else:
-            # COUNT/SUM are additive.
-            results_docs[0] += partial_docs[0] # type: ignore[index]
-        return results
-
-    # Standard query, append documents
-    if results_docs is None:
-        results["Documents"] = partial_docs
-    elif isinstance(results_docs, list) and isinstance(partial_docs, list):
-        results_docs.extend(partial_docs)
-    results["_count"] = len(results["Documents"])
-    return results
-
-
-def _raise_query_merge_value_error(merge_error: ValueError) -> None:
-    """Raise a clearer user-facing error for unsupported VALUE aggregate merges.
-
-    ``SELECT VALUE AVG(...)`` partials cannot be merged correctly client-side
-    across multiple partition/range responses. We fail loudly instead of
-    falling back to list concatenation (which would silently produce
-    mathematically incorrect results).
-
-    :param merge_error: ValueError raised while merging partial query results.
-    :type merge_error: ValueError
-    :raises ValueError: Always re-raises, potentially with a clearer message.
-    """
-    merge_message = str(merge_error)
-    if "VALUE AVG aggregate merge across partitions is not supported client-side." in merge_message:
-        raise ValueError(
-            "Unsupported query shape for range-scoped pagination: "
-            "SELECT VALUE AVG(...) cannot be merged client-side when the query "
-            "scope spans multiple physical partitions."
-        ) from merge_error
-    raise merge_error
-
-def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        default_headers: Mapping[str, Any],
-        verb: str,
-        path: str,
-        resource_id: Optional[str],
-        resource_type: str,
-        operation_type: str,
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None,
-        client_id: Optional[str] = None,
-) -> dict[str, Any]:
-    """Gets HTTP request headers.
-
-    :param _cosmos_client_connection.CosmosClientConnection cosmos_client_connection:
-    :param dict default_headers:
-    :param str verb:
-    :param str path:
-    :param str resource_id:
-    :param str resource_type:
-    :param str operation_type:
-    :param dict options:
-    :param str partition_key_range_id:
-    :param str client_id:
-    :return: The HTTP request headers.
-    :rtype: dict
-    """
-    headers = dict(default_headers)
-    options = options or {}
-
-    # SDK supported capabilities header for partition merge support
-    headers[http_constants.HttpHeaders.SDKSupportedCapabilities] = \
-        http_constants.SDKSupportedCapabilities.PARTITION_MERGE
-
-    # Generate a new activity ID for each request client side.
-    headers[http_constants.HttpHeaders.ActivityId] = GenerateGuidId()
-    if cosmos_client_connection.UseMultipleWriteLocations:
-        headers[http_constants.HttpHeaders.AllowTentativeWrites] = "true"
-
-    pre_trigger_include = options.get("preTriggerInclude")
-    if pre_trigger_include:
-        headers[http_constants.HttpHeaders.PreTriggerInclude] = (
-            pre_trigger_include if isinstance(pre_trigger_include, str) else (",").join(pre_trigger_include)
-        )
-
-    post_trigger_include = options.get("postTriggerInclude")
-    if post_trigger_include:
-        headers[http_constants.HttpHeaders.PostTriggerInclude] = (
-            post_trigger_include if isinstance(post_trigger_include, str) else (",").join(post_trigger_include)
-        )
-
-    if options.get("maxItemCount"):
-        headers[http_constants.HttpHeaders.PageSize] = options["maxItemCount"]
-
-    access_condition = options.get("accessCondition")
-    if access_condition:
-        if access_condition["type"] == "IfMatch":
-            headers[http_constants.HttpHeaders.IfMatch] = access_condition["condition"]
-        else:
-            headers[http_constants.HttpHeaders.IfNoneMatch] = access_condition["condition"]
-
-    if options.get("indexingDirective"):
-        headers[http_constants.HttpHeaders.IndexingDirective] = options["indexingDirective"]
-
-    # set request consistency level - if session consistency, the client should be setting this on its own
-    if options.get("consistencyLevel"):
-        headers[http_constants.HttpHeaders.ConsistencyLevel] = options["consistencyLevel"]
-
-    if options.get("enableScanInQuery"):
-        headers[http_constants.HttpHeaders.EnableScanInQuery] = options["enableScanInQuery"]
-
-    if options.get("resourceTokenExpirySeconds"):
-        headers[http_constants.HttpHeaders.ResourceTokenExpiry] = options["resourceTokenExpirySeconds"]
-
-    if options.get("offerType"):
-        headers[http_constants.HttpHeaders.OfferType] = options["offerType"]
-
-    if options.get("offerThroughput"):
-        headers[http_constants.HttpHeaders.OfferThroughput] = options["offerThroughput"]
-
-    if options.get("contentType"):
-        headers[http_constants.HttpHeaders.ContentType] = options['contentType']
-
-    if options.get("isQueryPlanRequest"):
-        headers[http_constants.HttpHeaders.IsQueryPlanRequest] = options['isQueryPlanRequest']
-
-    if options.get("supportedQueryFeatures"):
-        headers[http_constants.HttpHeaders.SupportedQueryFeatures] = options['supportedQueryFeatures']
-
-    if options.get("queryVersion"):
-        headers[http_constants.HttpHeaders.QueryVersion] = options['queryVersion']
-
-    if "partitionKey" in options:
-        # if partitionKey value is Undefined, serialize it as [{}] to be consistent with other SDKs.
-        if isinstance(options["partitionKey"], _Undefined):
-            headers[http_constants.HttpHeaders.PartitionKey] = [{}]
-        # If partitionKey value is Empty, serialize it as [], which is the equivalent sent for migrated collections
-        elif isinstance(options["partitionKey"], _Empty):
-            headers[http_constants.HttpHeaders.PartitionKey] = []
-        # else serialize using json dumps method which apart from regular values will serialize None into null
-        else:
-            # single partitioning uses a string and needs to be turned into a list
-            is_sequence_not_string = (isinstance(options["partitionKey"], Sequence) and
-                                      not isinstance(options["partitionKey"], str))
-
-            if is_sequence_not_string and options["partitionKey"]:
-                pk_val = json.dumps(list(options["partitionKey"]), separators=(',', ':'))
-            else:
-                pk_val = json.dumps([options["partitionKey"]])
-            headers[http_constants.HttpHeaders.PartitionKey] = pk_val
-
-    if options.get("enableCrossPartitionQuery"):
-        headers[http_constants.HttpHeaders.EnableCrossPartitionQuery] = options["enableCrossPartitionQuery"]
-
-    if options.get("populateQueryMetrics"):
-        headers[http_constants.HttpHeaders.PopulateQueryMetrics] = options["populateQueryMetrics"]
-
-    if options.get("populateIndexMetrics"):
-        headers[http_constants.HttpHeaders.PopulateIndexMetrics] = options["populateIndexMetrics"]
-
-    if options.get("populateQueryAdvice"):
-        headers[http_constants.HttpHeaders.PopulateQueryAdvice] = options["populateQueryAdvice"]
-
-    if options.get("responseContinuationTokenLimitInKb"):
-        headers[http_constants.HttpHeaders.ResponseContinuationTokenLimitInKb] = options[
-            "responseContinuationTokenLimitInKb"]
-
-    if options.get("priorityLevel"):
-        headers[http_constants.HttpHeaders.PriorityLevel] = options["priorityLevel"]
-
-    # formatdate guarantees RFC 1123 date format regardless of current locale
-    headers[http_constants.HttpHeaders.XDate] = formatdate(timeval=None, localtime=False, usegmt=True)
-
-    if cosmos_client_connection.master_key or cosmos_client_connection.resource_tokens:
-        resource_type = _internal_resourcetype(resource_type)
-        authorization = _get_authorization_header(
-            cosmos_client_connection, verb, path, resource_id, IsNameBased(resource_id), resource_type, headers
-        )
-        # urllib.quote throws when the input parameter is None
-        if authorization:
-            # -_.!~*'() are valid characters in url, and shouldn't be quoted.
-            authorization = urllib_quote(authorization, "-_.!~*'()")
-        headers[http_constants.HttpHeaders.Authorization] = authorization
-
-    if verb == "patch":
-        if not headers.get(http_constants.HttpHeaders.ContentType):
-            headers[http_constants.HttpHeaders.ContentType] = (
-                _runtime_constants.MediaTypes.JsonPatch
-            )
-    elif verb in ("post", "put"):
-        if not headers.get(http_constants.HttpHeaders.ContentType):
-            headers[http_constants.HttpHeaders.ContentType] = _runtime_constants.MediaTypes.Json
-
-    if not headers.get(http_constants.HttpHeaders.Accept):
-        headers[http_constants.HttpHeaders.Accept] = _runtime_constants.MediaTypes.Json
-
-    if partition_key_range_id is not None:
-        headers[http_constants.HttpHeaders.PartitionKeyRangeID] = partition_key_range_id
-
-    if client_id is not None:
-        headers[http_constants.HttpHeaders.ClientId] = client_id
-    elif cosmos_client_connection and cosmos_client_connection.client_id:
-        headers[http_constants.HttpHeaders.ClientId] = cosmos_client_connection.client_id
-
-    if options.get("enableScriptLogging"):
-        headers[http_constants.HttpHeaders.EnableScriptLogging] = options["enableScriptLogging"]
-
-    if options.get("offerEnableRUPerMinuteThroughput"):
-        headers[http_constants.HttpHeaders.OfferIsRUPerMinuteThroughputEnabled] = options[
-            "offerEnableRUPerMinuteThroughput"
-        ]
-
-    if options.get("disableRUPerMinuteUsage"):
-        headers[http_constants.HttpHeaders.DisableRUPerMinuteUsage] = options["disableRUPerMinuteUsage"]
-
-    if options.get("continuation"):
-        headers[http_constants.HttpHeaders.Continuation] = options["continuation"]
-
-    if options.get("populatePartitionKeyRangeStatistics"):
-        headers[http_constants.HttpHeaders.PopulatePartitionKeyRangeStatistics] = options[
-            "populatePartitionKeyRangeStatistics"
-        ]
-
-    if options.get("populateQuotaInfo"):
-        headers[http_constants.HttpHeaders.PopulateQuotaInfo] = options["populateQuotaInfo"]
-
-    if options.get("maxIntegratedCacheStaleness"):
-        headers[http_constants.HttpHeaders.DedicatedGatewayCacheStaleness] = options["maxIntegratedCacheStaleness"]
-
-    if options.get("autoUpgradePolicy"):
-        headers[http_constants.HttpHeaders.AutoscaleSettings] = options["autoUpgradePolicy"]
-
-    if options.get("correlatedActivityId"):
-        headers[http_constants.HttpHeaders.CorrelatedActivityId] = options["correlatedActivityId"]
-
-    if options.get("throughputBucket"):
-        headers[http_constants.HttpHeaders.ThroughputBucket] = options["throughputBucket"]
-
-    if resource_type == "docs" and verb != "get":
-        if "responsePayloadOnWriteDisabled" in options:
-            responsePayloadOnWriteDisabled = options["responsePayloadOnWriteDisabled"]
-        else:
-            responsePayloadOnWriteDisabled = cosmos_client_connection.connection_policy.ResponsePayloadOnWriteDisabled
-
-        if responsePayloadOnWriteDisabled:
-            headers[http_constants.HttpHeaders.Prefer] = "return=minimal"
-
-    # If it is an operation at the container level, verify the rid of the container to see if the cache needs to be
-    # refreshed.
-    if resource_type != 'dbs' and options.get(Constants.ContainerRID):
-        headers[http_constants.HttpHeaders.IntendedCollectionRID] = options[Constants.ContainerRID]
-
-    if resource_type == "":
-        resource_type = http_constants.ResourceType.DatabaseAccount
-    headers[http_constants.HttpHeaders.ThinClientProxyResourceType] = resource_type
-    headers[http_constants.HttpHeaders.ThinClientProxyOperationType] = operation_type
-
-    return headers
-
-def _is_session_token_request(
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        headers: dict,
-        request_object: "RequestObject") -> bool:
-    consistency_level = headers.get(http_constants.HttpHeaders.ConsistencyLevel)
-    # Figure out if consistency level for this request is session
-    is_session_consistency = consistency_level == documents.ConsistencyLevel.Session
-
-    # Verify that it is not a metadata request, and that it is either a read request, batch request, or an account
-    # configured to use multiple write regions. Batch requests are special-cased because they can contain both read and
-    # write operations, and we want to use session consistency for the read operations.
-    return (is_session_consistency is True and not IsMasterResource(request_object.resource_type)
-            and (documents._OperationType.IsReadOnlyOperation(request_object.operation_type)
-                 or request_object.operation_type == "Batch"
-                 or cosmos_client_connection._global_endpoint_manager.can_use_multiple_write_locations(request_object)))
-
-
-def set_session_token_header(
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        headers: dict,
-        path: str,
-        request_object: "RequestObject",
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None) -> None:
-    # set session token if required
-    if _is_session_token_request(cosmos_client_connection, headers, request_object):
-        # if there is a token set via option, then use it to override default
-        if options.get("sessionToken"):
-            headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
-        else:
-            # check if the client's default consistency is session (and request consistency level is same),
-            # then update from session container
-            if headers[http_constants.HttpHeaders.ConsistencyLevel] == documents.ConsistencyLevel.Session and \
-                    cosmos_client_connection.session:
-                # urllib_unquote is used to decode the path, as it may contain encoded characters
-                path = urllib_unquote(path)
-                # populate session token from the client's session container
-                session_token = (
-                    cosmos_client_connection.session.get_session_token(path,
-                                                                options.get('partitionKey'),
-                                                                cosmos_client_connection._container_properties_cache,
-                                                                cosmos_client_connection._routing_map_provider,
-                                                                partition_key_range_id,
-                                                                options))
-                if session_token != "":
-                    headers[http_constants.HttpHeaders.SessionToken] = session_token
-
-async def set_session_token_header_async(
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        headers: dict,
-        path: str,
-        request_object: "RequestObject",
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None) -> None:
-    # set session token if required
-    if _is_session_token_request(cosmos_client_connection, headers, request_object):
-        # if there is a token set via option, then use it to override default
-        if options.get("sessionToken"):
-            headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
-        else:
-            # check if the client's default consistency is session (and request consistency level is same),
-            # then update from session container
-            if headers[http_constants.HttpHeaders.ConsistencyLevel] == documents.ConsistencyLevel.Session and \
-                    cosmos_client_connection.session:
-                # populate session token from the client's session container
-                # urllib_unquote is used to decode the path, as it may contain encoded characters
-                path = urllib_unquote(path)
-                session_token = \
-                    await cosmos_client_connection.session.get_session_token_async(path,
-                                                                options.get('partitionKey'),
-                                                                cosmos_client_connection._container_properties_cache,
-                                                                cosmos_client_connection._routing_map_provider,
-                                                                partition_key_range_id,
-                                                                options)
-                if session_token != "":
-                    headers[http_constants.HttpHeaders.SessionToken] = session_token
 
 def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
     """Gets resource id or full name from resource link.
@@ -580,19 +116,6 @@ def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
         # /[resourceType]/[resourceId]/ .... /[resourceType]/[resourceId]/.
         return str(path_parts[-2])
     raise ValueError("Failed Parsing ResourceID from link: {0}".format(resource_link))
-
-
-def GenerateGuidId() -> str:
-    """Gets a random GUID.
-
-    Note that here we use python's UUID generation library. Basically UUID
-    is the same as GUID when represented as a string.
-
-    :return:
-        The generated random GUID.
-    :rtype: str
-    """
-    return str(uuid.uuid4())
 
 
 def GetPathFromLink(resource_link: str, resource_type: str = "") -> str:
@@ -655,166 +178,6 @@ def IsNameBased(link: Optional[str]) -> bool:
     return not IsValidBase64String(str(databaseID))
 
 
-def IsMasterResource(resourceType: str) -> bool:
-    return resourceType in (
-        http_constants.ResourceType.Offer,
-        http_constants.ResourceType.Database,
-        http_constants.ResourceType.User,
-        http_constants.ResourceType.Permission,
-        http_constants.ResourceType.Topology,
-        http_constants.ResourceType.DatabaseAccount,
-        http_constants.ResourceType.PartitionKeyRange,
-        http_constants.ResourceType.Collection,
-    )
-
-
-def IsDatabaseLink(link: str) -> bool:
-    """Finds whether the link is a database Self Link or a database ID based link
-
-    :param str link: Link to analyze
-    :return: True or False.
-    :rtype: boolean
-    """
-    if not link:
-        return False
-
-    # trimming the leading and trailing "/" from the input string
-    link = TrimBeginningAndEndingSlashes(link)
-
-    # Splitting the link(separated by "/") into parts
-    parts = link.split("/")
-
-    if len(parts) != 2:
-        return False
-
-    # First part should be "dbs"
-    if not parts[0] or not parts[0].lower() == "dbs":
-        return False
-
-    # The second part is the database id(ResourceID or Name) and cannot be empty
-    if not parts[1]:
-        return False
-
-    return True
-
-
-def IsItemContainerLink(link: str) -> bool:  # pylint: disable=too-many-return-statements
-    """Finds whether the link is a document colllection Self Link or a document colllection ID based link
-
-    :param str link: Link to analyze
-    :return: True or False.
-    :rtype: boolean
-    """
-    if not link:
-        return False
-
-    # trimming the leading and trailing "/" from the input string
-    link = TrimBeginningAndEndingSlashes(link)
-
-    # Splitting the link(separated by "/") into parts
-    parts = link.split("/")
-
-    if len(parts) != 4:
-        return False
-
-    # First part should be "dbs"
-    if not parts[0] or not parts[0].lower() == "dbs":
-        return False
-
-    # Third part should be "colls"
-    if not parts[2] or not parts[2].lower() == "colls":
-        return False
-
-    # The second part is the database id(ResourceID or Name) and cannot be empty
-    if not parts[1]:
-        return False
-
-    # The fourth part is the document collection id(ResourceID or Name) and cannot be empty
-    if not parts[3]:
-        return False
-
-    return True
-
-
-def GetItemContainerInfo(self_link: str, alt_content_path: str, resource_id: str) -> Tuple[str, str]:
-    """Given the self link and alt_content_path from the response header and
-    result extract the collection name and collection id.
-
-    Every response header has an alt-content-path that is the owner's path in
-    ASCII. For document create / update requests, this can be used to get the
-    collection name, but for collection create response, we can't use it.
-
-    :param str self_link:
-        Self link of the resource, as obtained from response result.
-    :param str alt_content_path:
-        Owner path of the resource, as obtained from response header.
-    :param str resource_id:
-        'id' as returned from the response result. This is only used if it is
-        deduced that the request was to create a collection.
-    :return: tuple of (collection rid, collection name)
-    :rtype: tuple
-    """
-
-    self_link = TrimBeginningAndEndingSlashes(self_link) + "/"
-
-    end_index = IndexOfNth(self_link, "/", 4)
-    start_index = IndexOfNth(self_link, "/", 3)
-
-    if start_index != -1 and end_index != -1:
-        # parse only the collection rid from the path as it's unique across databases
-        collection_rid = self_link[start_index + 1:end_index]
-
-        if "colls" in self_link:
-            # this is a collection request
-            index_second_slash = IndexOfNth(alt_content_path, "/", 2)
-            if index_second_slash == -1:
-                collection_name = alt_content_path + "/colls/" + urllib_quote(resource_id)
-                return collection_rid, collection_name
-            collection_name = alt_content_path
-            return collection_rid, collection_name
-        raise ValueError(
-            "Response Not from Server Partition, self_link: {0}, alt_content_path: {1}, id: {2}".format(
-                self_link, alt_content_path, resource_id
-            )
-        )
-
-    raise ValueError("Unable to parse document collection link from " + self_link)
-
-
-def GetItemContainerLink(link: str) -> str:
-    """Gets the document collection link.
-
-    :param str link: Resource link
-    :return: Document collection link.
-    :rtype: str
-    """
-    link = TrimBeginningAndEndingSlashes(link) + "/"
-
-    index = IndexOfNth(link, "/", 4)
-
-    if index != -1:
-        return link[0:index]
-    raise ValueError("Unable to parse document collection link from " + link)
-
-
-def IndexOfNth(s: str, value: str, n: int) -> int:
-    """Gets the index of Nth occurrence of a given character in a string.
-
-    :param str s: Input string
-    :param str value: Input char to be searched.
-    :param int n: Nth occurrence of char to be searched.
-    :return: Index of the Nth occurrence in the string.
-    :rtype: int
-    """
-    remaining = n
-    for i, elt in enumerate(s):
-        if elt == value:
-            remaining -= 1
-            if remaining == 0:
-                return i
-    return -1
-
-
 def IsValidBase64String(string_to_validate: str) -> bool:
     """Verifies if a string is a valid Base64 encoded string, after
     replacing '-' with '/'
@@ -857,59 +220,16 @@ def TrimBeginningAndEndingSlashes(path: str) -> str:
 
 
 # Parses the paths into a list of token each representing a property
-def ParsePaths(paths: list[str]) -> list[str]:
-    segmentSeparator = "/"
-    tokens = []
-    for path in paths:
-        currentIndex = 0
-
-        while currentIndex < len(path):
-            if path[currentIndex] != segmentSeparator:
-                raise ValueError(f"Invalid path character at index {currentIndex}")
-
-            currentIndex += 1
-            if currentIndex == len(path):
-                break
-
-            # " and ' are treated specially in the sense that they can have the / (segment separator)
-            # between them which is considered part of the token
-            if path[currentIndex] == '"' or path[currentIndex] == "'":
-                quote = path[currentIndex]
-                newIndex = currentIndex + 1
-
-                while True:
-                    newIndex = path.find(quote, newIndex)
-                    if newIndex == -1:
-                        raise ValueError(f"Invalid path character at index {currentIndex}")
-
-                    # check if the quote itself is escaped by a preceding \ in which case it's part of the token
-                    if path[newIndex - 1] != "\\":
-                        break
-                    newIndex += 1
-
-                # This will extract the token excluding the quote chars
-                token = path[currentIndex + 1: newIndex]
-                tokens.append(token)
-                currentIndex = newIndex + 1
-            else:
-                newIndex = path.find(segmentSeparator, currentIndex)
-                token = None
-                if newIndex == -1:
-                    # This will extract the token from currentIndex to end of the string
-                    token = path[currentIndex:]
-                    currentIndex = len(path)
-                else:
-                    # This will extract the token from currentIndex to the char before the segmentSeparator
-                    token = path[currentIndex:newIndex]
-                    currentIndex = newIndex
-
-                token = token.strip()
-                tokens.append(token)
-
-    return tokens
-
-
 def create_scope_from_url(url: str) -> str:
+    """Return the Microsoft Entra token scope for an account URL.
+
+    The scope is ``<scheme>://<host name>/.default``. Any port or path is dropped.
+
+    :param str url: The account endpoint URL.
+    :return: The token scope.
+    :rtype: str
+    :raises ValueError: The URL has no scheme or no host name.
+    """
     parsed_url = urlsplit(url)
     if not parsed_url.scheme or not parsed_url.hostname:
         raise ValueError(f"Invalid URL scheme or hostname: {parsed_url!r}")
@@ -917,25 +237,30 @@ def create_scope_from_url(url: str) -> str:
 
 
 def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
-    int(max_integrated_cache_staleness)  # Will throw error if data type cant be converted to int
+    """Check a ``max_integrated_cache_staleness_in_ms`` value.
+
+    :param max_integrated_cache_staleness: Maximum age of a cached result in milliseconds.
+    :type max_integrated_cache_staleness: Any
+    :raises ValueError: The value is negative.
+    :raises TypeError: The value is a bool or is not a number.
+    """
+    if isinstance(max_integrated_cache_staleness, bool) or not isinstance(
+        max_integrated_cache_staleness, (int, float)
+    ):
+        raise TypeError("Parameter 'max_integrated_cache_staleness_in_ms' must be an integer.")
     if max_integrated_cache_staleness < 0:
         raise ValueError("Parameter 'max_integrated_cache_staleness_in_ms' can only be an "
                          "integer greater than or equal to zero")
 
 
-def _validate_resource(resource: Mapping[str, Any]) -> None:
-    id_: Optional[str] = resource.get("id")
-    if id_:
-        try:
-            if _VALID_COSMOS_RESOURCE.match(id_) is None:
-                raise ValueError("Id contains illegal chars.")
-            if id_[-1] in [" ", "\n"]:
-                raise ValueError("Id ends with a space or newline.")
-        except TypeError as e:
-            raise TypeError("Id type must be a string.") from e
-
-
 def _stringify_auto_scale(offer: ThroughputProperties) -> str:
+    """Return the autoscale settings of ``offer`` as a JSON string.
+
+    :param offer: Throughput with ``auto_scale_max_throughput`` set.
+    :type offer: ~azure.cosmos.ThroughputProperties
+    :return: JSON with ``maxThroughput`` and, when set, the increment percent.
+    :rtype: str
+    """
     auto_scale_params: Optional[dict[str, Union[None, int, dict[str, Any]]]] = None
     max_throughput = offer.auto_scale_max_throughput
     increment_percent = offer.auto_scale_increment_percent
@@ -947,6 +272,18 @@ def _stringify_auto_scale(offer: ThroughputProperties) -> str:
 
 
 def _set_throughput_options(offer: Optional[Union[int, ThroughputProperties]], request_options: dict[str, Any]) -> None:
+    """Add the throughput for a new database or container to the request options.
+
+    An int is manual throughput. For ``ThroughputProperties``, autoscale settings
+    and manual throughput are added when set. ``None`` adds nothing.
+
+    :param offer: The throughput the caller passed.
+    :type offer: int or ~azure.cosmos.ThroughputProperties or None
+    :param request_options: The options to update.
+    :type request_options: dict[str, Any]
+    :raises ValueError: An increment percent was given without a maximum throughput.
+    :raises TypeError: ``offer`` is not an int or ``ThroughputProperties``.
+    """
     if isinstance(offer, int):
         request_options["offerThroughput"] = offer
     elif offer is not None:
@@ -966,6 +303,13 @@ def _set_throughput_options(offer: Optional[Union[int, ThroughputProperties]], r
 
 
 def _deserialize_throughput(throughput: list[dict[str, dict[str, Any]]]) -> ThroughputProperties:
+    """Build ``ThroughputProperties`` from the first offer in a list.
+
+    :param throughput: Offers returned by the service. Only the first is used.
+    :type throughput: list[dict[str, dict[str, Any]]]
+    :return: Autoscale or manual throughput, with the offer as ``properties``.
+    :rtype: ~azure.cosmos.ThroughputProperties
+    """
     properties = throughput[0]
     offer_autopilot: Optional[dict[str, Any]] = properties['content'].get('offerAutopilotSettings')
     if offer_autopilot and 'autoUpgradePolicy' in offer_autopilot:
@@ -989,92 +333,133 @@ def _replace_throughput(
     throughput: Union[int, ThroughputProperties],
     new_throughput_properties: dict[str, Any]
 ) -> None:
-    if isinstance(throughput, int):
-        new_throughput_properties["content"]["offerThroughput"] = throughput
-    else:
-        try:
-            max_throughput = throughput.auto_scale_max_throughput
-            increment_percent = throughput.auto_scale_increment_percent
-            if max_throughput is not None:
-                new_throughput_properties['content']['offerAutopilotSettings']['maxThroughput'] = max_throughput
-                if increment_percent:
-                    new_throughput_properties['content']['offerAutopilotSettings']['autoUpgradePolicy']['throughputPolicy']['incrementPercent'] = increment_percent  # pylint: disable=line-too-long
-            if throughput.offer_throughput:
-                new_throughput_properties["content"]["offerThroughput"] = throughput.offer_throughput
-        except AttributeError as e:
-            raise TypeError("offer_throughput must be int or an instance of ThroughputProperties") from e
+    """Write a new throughput into an existing offer before it is replaced.
 
+    An int sets manual throughput. For ``ThroughputProperties``, the maximum
+    autoscale throughput, the increment percent (0 included) and the manual
+    throughput are written when set. The increment percent applies only when a
+    maximum autoscale throughput is supplied.
 
-def _internal_resourcetype(resource_type: str) -> str:
-    """Partition key is used as the resource type for deleting all items by partition key in other SDKs,
-    but the colls (collection) resource type needs to be sent for the feature to work. In order to keep it consistent
-    with other SDKs, we switch it here.
-    :param str resource_type: the resource type
-    :return: the resource type after checking if we're doing partition key delete.
-    :rtype: str
+    :param throughput: The new throughput.
+    :type throughput: int or ~azure.cosmos.ThroughputProperties
+    :param new_throughput_properties: The offer to update.
+    :type new_throughput_properties: dict[str, Any]
+    :raises TypeError: ``throughput`` is not an int or ``ThroughputProperties``.
+    :raises ValueError: The replacement does not match the existing throughput mode.
     """
-    if resource_type.lower() == "partitionkey":
-        return "colls"
-    return resource_type
-
-
-def _populate_batch_headers(current_headers: dict[str, Any]) -> None:
-    current_headers[http_constants.HttpHeaders.IsBatchRequest] = True
-    current_headers[http_constants.HttpHeaders.IsBatchAtomic] = True
-    current_headers[http_constants.HttpHeaders.ShouldBatchContinueOnError] = False
+    content = new_throughput_properties["content"]
+    autoscale = content.get("offerAutopilotSettings")
+    if not isinstance(throughput, (int, ThroughputProperties)):
+        raise TypeError("offer_throughput must be int or an instance of ThroughputProperties")
+    manual = throughput if isinstance(throughput, int) else throughput.offer_throughput
+    if manual is not None:
+        if autoscale:
+            raise ValueError("This resource uses autoscale throughput. Set auto_scale_max_throughput instead.")
+        content["offerThroughput"] = manual
+    elif isinstance(throughput, ThroughputProperties):
+        maximum = throughput.auto_scale_max_throughput
+        increment = throughput.auto_scale_increment_percent
+        if not autoscale and (maximum is not None or increment is not None):
+            raise ValueError("This resource uses manual throughput. Pass a manual RU/s value instead.")
+        if maximum is not None:
+            autoscale["maxThroughput"] = maximum
+            if increment is not None:
+                policy = autoscale.setdefault("autoUpgradePolicy", {}).setdefault("throughputPolicy", {})
+                policy["incrementPercent"] = increment
 
 
 def _format_batch_operations(
     operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]]
 ) -> list[dict[str, Any]]:
+    """Turn the caller's batch operations into the list the service expects.
+
+    Each operation is ``(type, args)`` or ``(type, args, options)``. Create,
+    upsert, read and delete take one argument; replace and patch take two.
+    Each entry reads its own copy of the options, so entries can share a dictionary.
+    Only upsert, replace, patch and delete entries accept ``if_match_etag``; the
+    service backend ignores other conditions inside a batch, so they are rejected.
+    Only patch operations accept ``filter_predicate``.
+
+    :param operations: The batch operations.
+    :type operations: Sequence[tuple]
+    :return: One dict per operation.
+    :rtype: list[dict[str, Any]]
+    :raises ValueError: A batch entry is missing its type or argument tuple, contains more than three fields,
+        names an unknown operation, has the wrong number of arguments, or has an empty ETag.
+    :raises TypeError: An operation name is not a string, a create, upsert or replace body is not a
+        mapping, a batch entry contains an option not supported
+        by that operation (including ``if_none_match_etag`` on any entry and ``if_match_etag`` on create
+        or read), or has an ETag that is not a string, including ``None``.
+    """
     final_operations = []
     for index, batch_operation in enumerate(operations):
+        if len(batch_operation) > 3:
+            raise ValueError(f"Too many fields at batch index {index}. Use (name, args) or (name, args, options).")
         try:
             operation_type = batch_operation[0]
             args = batch_operation[1]
         except IndexError as e:
-            raise IndexError(f"Operation {index} in batch is missing a field.") from e
+            raise ValueError(
+                f"Operation {index} in batch is missing a field. Use (name, args) or (name, args, options)."
+            ) from e
         try:
-            kwargs = batch_operation[2]  # type: ignore[misc]
+            kwargs = batch_operation[2].copy()  # type: ignore[misc]
         except IndexError:
             kwargs = {}
 
-        if len(args) == 1:
-            if operation_type.lower() == "create":
-                operation = {"operationType": "Create",
-                             "resourceBody": args[0]}
-            elif operation_type.lower() == "upsert":
-                operation = {"operationType": "Upsert",
-                             "resourceBody": args[0]}
-            elif operation_type.lower() == "read":
-                operation = {"operationType": "Read",
-                             "id": args[0]}
-            elif operation_type.lower() == "delete":
-                operation = {"operationType": "Delete",
-                             "id": args[0]}
-        elif len(args) == 2:
-            if operation_type.lower() == "replace":
-                operation = {"operationType": "Replace",
-                             "id": args[0],
-                             "resourceBody": args[1]}
-            elif operation_type.lower() == "patch":
-                operation = {"operationType": "Patch",
-                             "id": args[0],
-                             "resourceBody": {"operations": args[1]}}
-                filter_predicate = kwargs.pop("filter_predicate", None)
-                if filter_predicate is not None:
-                    operation["resourceBody"]["condition"] = filter_predicate
+        if not isinstance(operation_type, str):
+            raise TypeError(f"Operation name at batch index {index} must be a string.")
+        name = operation_type.lower()
+        if name in ("create", "upsert") and len(args) == 1:
+            operation = {"operationType": name.capitalize(), "resourceBody": args[0]}
+        elif name in ("read", "delete") and len(args) == 1:
+            operation = {"operationType": name.capitalize(), "id": args[0]}
+        elif name == "replace" and len(args) == 2:
+            operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
+        elif name == "patch" and len(args) == 2:
+            operation = {"operationType": "Patch", "id": args[0], "resourceBody": {"operations": args[1]}}
+            filter_predicate = kwargs.pop("filter_predicate", None)
+            if filter_predicate is not None:
+                operation["resourceBody"]["condition"] = filter_predicate
         else:
-            raise AttributeError(
-                f"Operation type or args passed in not recognized for operation with index {index}."
-            )
+            raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
+        if name in ("create", "upsert", "replace"):
+            if not isinstance(operation["resourceBody"], Mapping):
+                raise TypeError(f"{name} body at batch index {index} must be a mapping.")
+            operation["resourceBody"] = dict(operation["resourceBody"])
+
+        # The service backend ignores these conditions inside a batch, so an entry
+        # the app meant to protect would run unchecked.
+        if "if_none_match_etag" in kwargs:
+            raise TypeError(
+                f"if_none_match_etag is not supported at batch index {index}: the service does not check it "
+                "inside a batch. Remove it."
+            )
+        if name in ("create", "read") and "if_match_etag" in kwargs:
+            raise TypeError(
+                f"if_match_etag is not supported on {name} at batch index {index}: the service does not check it "
+                "there. Use it only on upsert, replace, patch or delete entries."
+            )
+        has_if_match_etag = "if_match_etag" in kwargs
         if_match_etag = kwargs.pop("if_match_etag", None)
-        if_none_match_etag = kwargs.pop("if_none_match_etag", None)
+        if kwargs:
+            raise TypeError(f"Unsupported option {next(iter(kwargs))!r} for {name} at batch index {index}.")
+        # An entry the app meant to protect must not run without its condition.
+        # None often comes from item.get("_etag") on an item with no ETag.
+        if has_if_match_etag and if_match_etag is None:
+            raise TypeError(
+                f"if_match_etag at batch index {index} is None. Pass the item's ETag, "
+                "or remove if_match_etag to run the entry without a condition."
+            )
+        if if_match_etag is not None and not isinstance(if_match_etag, str):
+            raise TypeError(
+                f"if_match_etag at batch index {index} must be a string, not {type(if_match_etag).__name__}."
+            )
+        if if_match_etag is not None and not if_match_etag.strip():
+            raise ValueError(f"if_match_etag at batch index {index} cannot be empty.")
         if if_match_etag is not None:
             operation["ifMatch"] = if_match_etag
-        elif if_none_match_etag is not None:
-            operation["ifNoneMatch"] = if_none_match_etag
 
         final_operations.append(operation)
 
@@ -1082,21 +467,15 @@ def _format_batch_operations(
 
 
 def _build_properties_cache(properties: dict[str, Any], container_link: str) -> dict[str, Any]:
+    """Keep the container properties the SDK reuses: links, resource ID and partition key.
+
+    :param properties: Container properties returned by the service.
+    :type properties: dict[str, Any]
+    :param str container_link: The container's name-based link.
+    :return: ``_self``, ``_rid``, ``partitionKey`` and ``container_link``.
+    :rtype: dict[str, Any]
+    """
     return {
         "_self": properties.get("_self", None), "_rid": properties.get("_rid", None),
         "partitionKey": properties.get("partitionKey", None), "container_link": container_link
     }
-
-def format_pk_range_options(query_options: Mapping[str, Any]) -> dict[str, Any]:
-    """Formats the partition key range options to be used internally from the query ones.
-    :param dict query_options: The query options being used.
-    :return: The relevant partition key range options.
-    :rtype: dict
-    """
-    pk_range_options: dict[str, Any] = {}
-    if query_options is not None:
-        if Constants.ContainerRID in query_options:
-            pk_range_options[Constants.ContainerRID] = query_options[Constants.ContainerRID]
-        if "excludedLocations" in query_options:
-            pk_range_options["excludedLocations"] = query_options["excludedLocations"]
-    return pk_range_options

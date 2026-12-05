@@ -203,6 +203,7 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient/1.0.0
         
     except Exception as e:
         print(f'Error during operations: {e}')
+        raise
 
 def demonstrate_operations_with_multiple_user_agents():
     """

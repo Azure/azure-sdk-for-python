@@ -1,0 +1,685 @@
+# -------------------------------------------------------------------------
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License. See License.txt in the project root for
+# license information.
+# -------------------------------------------------------------------------
+"""Point-read rules checked through both public clients and the Rust binding adapters.
+
+Most tests here run twice, once on the sync client and once on the async
+client. The container, the proxies and the option-merge helpers are all real;
+only the Rust binding call at the bottom is faked, along with the clock, so the
+tests can assert on exact time budgets without sleeping.
+
+The ``point_read.events`` list is the spine of most assertions. It records
+``("metadata", budget)`` (the container lookup) and ``("read", budget)`` in the
+order the call made them, so a test can prove not just the outcome but that a
+bad argument was caught *before* anything was sent.
+"""
+from common.point_read_fixture import make_point_read
+from common.typed_requests import key_from_header_text, partition_key_header_text
+from common.typed_requests import wire_headers
+import inspect
+from functools import partial
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from azure.core import MatchConditions
+from azure.core.utils import CaseInsensitiveDict
+
+from azure.cosmos import CosmosDict
+from azure.cosmos.exceptions import CosmosAccessConditionFailedError, CosmosClientTimeoutError
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue
+point_read = pytest.fixture(name="point_read", params=[False, True], ids=["sync", "async"])(make_point_read)
+_QUERY_METRICS_ERROR = (
+    r"^read_item\(\) does not support the 'populate_query_metrics' option; use it only on query_items\.$"
+)
+
+
+@pytest.mark.parametrize("value", [None, False, True, 0])
+def test_retired_metrics_are_rejected_by_presence_before_container_lookup(point_read, value):
+    """``populate_query_metrics`` is rejected whenever it is supplied at all.
+
+    The argument was retired. Rejection is by presence, not by truthiness, so
+    even ``None`` or ``False`` raises rather than being quietly ignored. A
+    customer removing this argument gets a clear error instead of silently
+    losing whatever they thought it did, and nothing is sent to the service.
+    """
+    with pytest.raises(TypeError, match=r"^read_item\(\) does not accept 'populate_query_metrics'\.$"):
+        point_read.call("item", "pk", populate_query_metrics=value)
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("name,internal,value", [
+    ("retry_total", "retry_total", 0),
+    ("unknown_setting", "unknown_setting", False),
+    ("body", "body", {"id": "ignored"}),
+    ("populate_query_metrics", "populateQueryMetrics", True),
+    ("max_item_count", "maxItemCount", 1),
+    ("indexing_directive", "indexingDirective", 1),
+])
+@pytest.mark.parametrize("empty", [None, False, "supplied"])
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+def test_unsupported_read_arguments_fail_before_sending(
+    point_read, name, internal, value, empty, source
+):
+    value = value if empty == "supplied" else empty
+    key = name if source == "keyword" else internal
+    options = {key: value}
+    kwargs = options if source == "keyword" else {source: options}
+    hook = MagicMock()
+    # The query-metrics error names the keyword, wherever the option was passed.
+    expected = name if name == "populate_query_metrics" else key
+    with pytest.raises(TypeError, match=expected):
+        point_read.call("item", "pk", response_hook=hook, **kwargs)
+    assert options == {key: value}
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    hook.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
+    point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("name,internal,value", [
+    ("connection_timeout", "connection_timeout", 5),
+    ("retry_write", "retry_write", None),
+    ("retry_write", "retry_write", 1),
+])
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+def test_unsupported_read_settings_raise_type_error(point_read, name, internal, value, source):
+    kwargs = {name: value} if source == "keyword" else {source: {internal: value}}
+    with pytest.raises(TypeError, match=name):
+        point_read.call("item", "pk", **kwargs)
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
+    point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "uSeR-aGeNt", "x-ms-version"])
+def test_read_passes_standard_headers_on(point_read, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the request instead of being rejected.
+    """
+    assert point_read.call("item", "pk", initial_headers={header: "custom"})["id"] == "item"
+    assert point_read.compiled_calls == 1
+    assert wire_headers(point_read.prepared)[header.lower()] == "custom"
+    point_read.connection.ReadItem.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["x-ms-documentdb-populatequerymetrics", "X-MS-MAX-ITEM-COUNT"])
+@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
+def test_inapplicable_read_header_aliases_fail_before_sending(point_read, header, source):
+    options = {header: "true"}
+    kwargs = (
+        {"request_options": {"initialHeaders": options}} if source == "nested_headers" else {source: options}
+    )
+    with pytest.raises(TypeError, match=f"(?i){header}"):
+        point_read.call("item", "pk", **kwargs)
+    assert options == {header: "true"}
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
+    point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("source", ["request_options", "feed_options"])
+def test_read_validation_preserves_supported_settings(point_read, source):
+    options = {
+        "partitionKey": "overridden", "priorityLevel": "Low", "throughputBucket": 7,
+        "maxIntegratedCacheStaleness": 1000, "sessionToken": "0:-1#1",
+        "availabilityStrategy": {"threshold_ms": 100}, "timeout": 5,
+        "if-none-match": '"previous"', "x-ms-custom": "value",
+    }
+    original = dict(options)
+    hook = MagicMock()
+    result = point_read.call(
+        "item", "pk", response_hook=hook, **{source: options}
+    )
+    assert result["id"] == "item"
+    assert options == original
+    assert point_read.compiled_calls == 1
+    settings = point_read.prepared.settings
+    assert settings.priority == "Low"
+    assert settings.throughput_bucket == 7
+    assert settings.session_token == "0:-1#1"
+    assert partition_key_header_text(point_read.prepared) == '["pk"]'
+    assert wire_headers(point_read.prepared)["if-none-match"] == '"previous"'
+    assert wire_headers(point_read.prepared)["x-ms-custom"] == "value"
+    assert point_read.events[-1] == ("read", 5)
+    hook.assert_called_once()
+    point_read.connection.ReadItem.assert_not_called()
+
+
+def test_query_metrics_in_unselected_feed_options_fail_before_sending(point_read):
+    """``populateQueryMetrics`` does not apply to a point read, so it is rejected even
+    when ``request_options=None`` means ``feed_options`` would not be used.
+
+    Nothing is sent, and the caller's dictionary is left unchanged.
+    """
+    rejected = {"populateQueryMetrics": True}
+    with pytest.raises(TypeError, match=_QUERY_METRICS_ERROR):
+        point_read.call("item", "pk", request_options=None, feed_options=rejected)
+    assert rejected == {"populateQueryMetrics": True}
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
+
+
+def test_request_options_none_ignores_feed_options(point_read):
+    """When ``request_options=None`` is passed, supported settings in ``feed_options``
+    are not used."""
+    unused = {"priorityLevel": "Low"}
+    assert point_read.call("item", "pk", request_options=None, feed_options=unused)["id"] == "item"
+    assert unused == {"priorityLevel": "Low"}
+    assert point_read.compiled_calls == 1
+    assert point_read.prepared.settings.priority is None
+    point_read.connection.ReadItem.assert_not_called()
+
+
+def test_only_item_and_partition_key_are_positional(point_read):
+    """Only ``item`` and ``partition_key`` may be passed positionally.
+
+    Everything else is keyword-only, so the SDK can add or reorder options
+    later without silently changing what an existing customer call means. A
+    third positional argument raises before anything is sent.
+    """
+    signature = inspect.signature(point_read.proxy.read_item)
+    assert [name for name, parameter in signature.parameters.items()
+            if parameter.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD] == ["item", "partition_key"]
+    assert "post_trigger_include" not in signature.parameters
+    for name in ("etag", "match_condition", "response_hook"):
+        assert signature.parameters[name].kind == inspect.Parameter.KEYWORD_ONLY
+    with pytest.raises(TypeError):
+        point_read.call("item", "pk", None)
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("kwargs,error", [
+    ({"etag": '"v1"'}, ValueError),
+    ({"match_condition": MatchConditions.IfModified}, ValueError),
+    ({"etag": "", "match_condition": MatchConditions.IfNotModified}, ValueError),
+    ({"match_condition": "invalid"}, TypeError),
+])
+def test_invalid_conditions_fail_before_container_lookup(point_read, kwargs, error):
+    """A half-specified or malformed access condition fails before any request.
+
+    ``etag`` and ``match_condition`` only mean something together, so either
+    one alone is an error, as is an empty etag or a ``match_condition`` that
+    is not a ``MatchConditions`` member. Failing up front means the
+    customer's traceback points at their own call, not at a service reply.
+    """
+    with pytest.raises(error):
+        point_read.call("item", "pk", **kwargs)
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("condition, message", [
+    # read_item supports only If-None-Match, so IfPresent (an If-Match condition) is rejected first.
+    (MatchConditions.IfPresent, r"read_item\(\) does not support If-Match conditions"),
+    (MatchConditions.IfMissing, "etag cannot be combined with IfPresent or IfMissing"),
+])
+@pytest.mark.parametrize("etag", ['"v1"', "", False, 0])
+def test_etag_with_existence_condition_fails_before_sending(point_read, condition, message, etag):
+    if not isinstance(etag, str):
+        # An ETag must be a string, so that error is raised first.
+        message = "'etag' must be a string"
+    options = {"initialHeaders": {"x-customer": "kept"}}
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=message):
+        point_read.call(
+            "item", "pk", etag=etag, match_condition=condition,
+            request_options=options, response_hook=hook,
+        )
+    assert options == {"initialHeaders": {"x-customer": "kept"}}
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    hook.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
+    point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("condition,etag,value", [
+    (MatchConditions.IfModified, '"v1"', '"v1"'),
+    (MatchConditions.IfMissing, None, "*"),
+])
+def test_conditions_and_options_are_isolated(point_read, condition, etag, value):
+    """Each supported match condition maps to the right header, and the caller's dict is left alone.
+
+    ``IfModified`` and ``IfMissing`` become ``If-None-Match``; ``IfMissing``
+    uses ``*``. The ``request_options`` dict the customer passed in
+    must come back unchanged, because customers reuse one options dict across
+    many calls and a mutation would leak a condition into later reads.
+    """
+    supplied = {"initialHeaders": {"x-customer": "kept"}}
+    result = point_read.call("item", "pk", etag=etag, match_condition=condition, request_options=supplied)
+    assert supplied == {"initialHeaders": {"x-customer": "kept"}}
+    assert result["id"] == "item"
+    headers = CaseInsensitiveDict(wire_headers(point_read.prepared))
+    assert headers["if-none-match"] == value
+    assert "if-match" not in headers
+    assert headers["x-customer"] == "kept"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
+    {"match_condition": MatchConditions.IfPresent},
+    {"if_match": '"v1"'},
+    {"request_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}}},
+    {"initial_headers": {"If-Match": '"v1"'}},
+])
+def test_if_match_is_rejected_before_sending(point_read, kwargs):
+    """read_item supports only If-None-Match, so an If-Match condition fails before any request is sent."""
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match conditions"):
+        point_read.call("item", "pk", response_hook=hook, **kwargs)
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    hook.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
+
+
+@pytest.mark.parametrize("status", [200, 304])
+def test_hook_receives_independent_cosmosdict_and_headers_even_when_falsey(point_read, status):
+    """The response hook runs even if it is falsey, and cannot corrupt the result.
+
+    A hook object whose ``__bool__`` is False is still a supplied callback,
+    so it must be called -- testing the hook for truthiness instead of for
+    ``None`` would silently drop it. Whatever the hook does to the body and
+    headers it receives must not show up in what the caller gets back, on
+    either a 200 or an empty 304.
+    """
+    point_read.status = status
+    snapshots = []
+
+    class Hook:
+        def __bool__(self):
+            return False
+
+        def __call__(self, headers, body):
+            assert isinstance(body, CosmosDict)
+            assert body.get_response_headers()["etag"] == '"current"'
+            assert (not body) == (status == 304)
+            headers["etag"] = "hook-header"
+            assert body.get_response_headers()["etag"] == '"current"'
+            body._response_headers["etag"] = "hook-body-header"
+            if body:
+                body["nested"]["values"].append(2)
+            body["added"] = True
+            snapshots.append((headers, body))
+
+    result = point_read.call("item", "pk", response_hook=Hook())
+    assert isinstance(result, CosmosDict)
+    assert "added" not in result
+    assert result.get_response_headers()["etag"] == '"current"'
+    assert result == ({} if status == 304 else {"id": "item", "nested": {"values": [1]}})
+    state = point_read.state.last_response_headers
+    assert state["etag"] == '"current"'
+    assert len(snapshots) == 1
+    assert [phase for phase, _ in point_read.events] == ["metadata", "read"]
+
+
+def test_hook_exception_is_not_replayed(point_read):
+    """If the customer's hook raises, that exact error surfaces and the read is not repeated.
+
+    The hook runs after a successful reply, so a failure inside it is the
+    customer's bug, not a transport fault. Retrying would send the read
+    twice and call the hook twice.
+    """
+    error = NotImplementedError("customer callback")
+    hook = MagicMock(side_effect=error)
+    with pytest.raises(NotImplementedError) as raised:
+        point_read.call("item", "pk", response_hook=hook)
+    assert raised.value is error
+    hook.assert_called_once()
+    assert [phase for phase, _ in point_read.events] == ["metadata", "read"]
+
+
+@pytest.mark.parametrize("hook", [False, 0, 1, "not-callable", {}])
+def test_invalid_hook_fails_before_container_lookup(point_read, hook):
+    with pytest.raises(TypeError, match="response_hook"):
+        point_read.call("item", "pk", response_hook=hook)
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("kind", ["function", "callable", "partial", "partial-callable", "async-generator"])
+def test_async_hook_fails_before_read_is_sent(point_read, kind):
+    async def hook(_headers, _body):
+        pytest.fail("An asynchronous response hook must not run")
+
+    class AsyncHook:
+        async def __call__(self, _headers, _body):
+            pytest.fail("An asynchronous response hook must not run")
+
+    async def generator_hook(_headers, body):
+        pytest.fail("An asynchronous generator hook must not run")
+        yield body
+
+    hooks = {
+        "function": hook,
+        "callable": AsyncHook(),
+        "partial": partial(hook),
+        "partial-callable": partial(AsyncHook()),
+        "async-generator": generator_hook,
+    }
+    with pytest.raises(TypeError, match="read_item response_hook must be synchronous"):
+        point_read.call("item", "pk", response_hook=hooks[kind])
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
+    point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("callable_object", [False, True])
+def test_sync_partial_hook_still_runs_once_on_read(point_read, callable_object):
+    calls = []
+
+    def hook(headers, body):
+        calls.append((headers["etag"], body["id"]))
+
+    class Hook:
+        def __call__(self, headers, body):
+            hook(headers, body)
+
+    result = point_read.call("item", "pk", response_hook=partial(Hook() if callable_object else hook))
+    assert result["id"] == "item"
+    assert calls == [('"current"', "item")]
+    assert point_read.compiled_calls == 1
+
+
+def test_feed_options_reaches_read_without_mutating_customer_settings(point_read):
+    supplied = {
+        "timeout": 2,
+        "partitionKey": "ignored",
+        "sessionToken": "0:-1#42",
+        "maxIntegratedCacheStaleness": 500,
+        "initialHeaders": {"x-customer": "kept"},
+    }
+    expected = {**supplied, "initialHeaders": dict(supplied["initialHeaders"])}
+    point_read.call("item", "pk", feed_options=supplied)
+    assert supplied == expected
+    assert point_read.events == [("metadata", 2), ("read", 2)]
+    headers = CaseInsensitiveDict(wire_headers(point_read.prepared))
+    assert headers["x-ms-session-token"] == "0:-1#42"
+    assert headers["x-ms-dedicatedgateway-max-age"] == "500"
+    assert headers["x-customer"] == "kept"
+    assert partition_key_header_text(point_read.prepared) == '["pk"]'
+
+
+@pytest.mark.parametrize("request_options", [None, {}, {"timeout": 3}])
+def test_request_options_presence_wins_over_feed_options(point_read, request_options):
+    point_read.call(
+        "item", "pk", request_options=request_options, feed_options={"timeout": 2},
+    )
+    timeout = request_options.get("timeout") if request_options else None
+    assert point_read.events == [("metadata", timeout), ("read", timeout)]
+
+
+@pytest.mark.parametrize("timeout", [None, 4])
+def test_explicit_timeout_overrides_feed_options(point_read, timeout):
+    point_read.call("item", "pk", feed_options={"timeout": 2}, timeout=timeout)
+    assert point_read.events == [("metadata", timeout), ("read", timeout)]
+
+
+def test_invalid_feed_timeout_fails_before_container_lookup(point_read):
+    with pytest.raises(ValueError, match="timeout"):
+        point_read.call("item", "pk", feed_options={"timeout": 0.5})
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("id_fields", [{}, {"id": "item"}, {"id": "different-item"}, {"id": None}, {"id": 42}])
+def test_dictionary_target_keeps_original_resource_address(point_read, id_fields):
+    item = {
+        **id_fields,
+        "_self": "dbs/AQAAAA==/colls/AQAAAIABAAA=/docs/AQAAAIABAAABAAAAAAAAAA==/",
+    }
+    before = dict(item)
+    result = point_read.call(item, "pk")
+    assert result["id"] == "item"
+    assert item == before
+    assert point_read.prepared.item_id is None
+    assert point_read.prepared.item_self_link == item["_self"]
+
+
+def test_dictionary_target_requires_self_instead_of_falling_back_to_id(point_read):
+    with pytest.raises(KeyError, match="_self"):
+        point_read.call({"id": "item"}, "pk")
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("method", ["read_item", "read_item_async"])
+@pytest.mark.parametrize("self_link,error,message", [
+    ("dbs/AQAAAA==/colls/AQAAAIABAAA=/docs/AQAAAIABAAABAAAAAAAAAA==/",
+     TypeError, "_DriverHandle"),
+    (None, ValueError, "item_id is required"),
+    ("", ValueError, "target _self"),
+    ("dbs/db/colls/c", ValueError, "target _self"),
+])
+def test_binding_read_validates_targets_before_rejecting_string_handle(method, self_link, error, message):
+    """Validate targets first; Windows-emulator parity tests cover address-only reads."""
+    from azure.cosmos._helpers._request_item import build_read_item_request
+
+    binding = pytest.importorskip("azure.cosmos._rust")
+    prepared = build_read_item_request(
+        container_link="dbs/db/colls/c", item_id=None, item_self_link=self_link,
+        partition_key_value="pk", container_rid=None, request_options={},
+    )
+    with pytest.raises(error, match=message):
+        getattr(binding, method)(driver_handle="invalid-driver-handle", prepared=prepared)
+
+
+@pytest.mark.parametrize("self_link", [None, 42])
+def test_invalid_rust_dictionary_address_does_not_fall_back_to_name(point_read, self_link):
+    with pytest.raises(TypeError, match="_self"):
+        point_read.call({"id": "item", "_self": self_link}, "pk")
+    assert point_read.events == []
+
+
+def test_service_412_is_preserved_and_does_not_invoke_success_hook(point_read):
+    """A 412 from the service becomes the typed error, and the success hook stays silent.
+
+    The hook is a success callback. Firing it on a failed precondition would
+    let a customer treat a rejected read as a completed one.
+    """
+    point_read.status = 412
+    hook = MagicMock()
+    with pytest.raises(CosmosAccessConditionFailedError):
+        point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfModified,
+                        response_hook=hook)
+    hook.assert_not_called()
+
+
+def test_old_if_none_match_etag_does_not_invent_local_result(point_read):
+    """Pass through the fixture's successful read when an older etag is supplied.
+
+    The fake response supplies the current etag. This checks that the SDK
+    returns the service's reply as-is and does not compare etags itself, not
+    how a real service evaluates the condition.
+    """
+    result = point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfModified)
+    assert result["id"] == "item"
+    assert result.get_response_headers()["etag"] == '"current"'
+
+
+@pytest.mark.parametrize("timeout", [0, -1, 0.5, True, "2", float("nan"), float("inf"), 2**64, 10**1000])
+def test_invalid_timeout_fails_before_container_lookup(point_read, timeout):
+    """A timeout that isn't a usable positive duration is rejected up front.
+
+    Zero and negatives mean "no time at all", booleans and strings are the
+    wrong type, NaN and infinity cannot be compared against a clock, and
+    huge integers overflow the driver's duration type. All are caught before
+    any request so the customer never gets a confusing transport error.
+    Booleans and strings raise ``TypeError``; the other values raise
+    ``ValueError``.
+    """
+    error = TypeError if isinstance(timeout, (bool, str)) else ValueError
+    with pytest.raises(error, match="timeout"):
+        point_read.call("item", "pk", timeout=timeout)
+    assert point_read.events == []
+
+
+def test_remaining_subsecond_budget_reaches_item_without_rounding(point_read):
+    """Time left over after resolving the container is passed on exactly.
+
+    The container lookup takes 0.75s of a 1s budget, so the read must be given 0.25s --
+    not 0 (which would fail a call that had time left) and not 1 (which
+    would let the two phases together run for almost twice the budget).
+    """
+    point_read.metadata_delay = 0.75
+    point_read.read_delay = 0.125
+    result = point_read.call("item", "pk", timeout=1)
+    assert result["id"] == "item"
+    assert point_read.events == [("metadata", 1), ("read", 0.25)]
+
+
+def test_container_lookup_timeout_never_sends_read(point_read):
+    """If resolving the container uses up the budget, the read is never sent.
+
+    The customer asked for the whole call to finish within the timeout, so
+    once it is gone there is no time left to spend on the read itself. The
+    success hook must not fire either.
+    """
+    point_read.metadata_delay = 2
+    hook = MagicMock()
+    with pytest.raises(CosmosClientTimeoutError):
+        point_read.call("item", "pk", timeout=1, response_hook=hook)
+    assert point_read.events == [("metadata", 1)]
+    hook.assert_not_called()
+
+
+def test_combined_phases_cannot_each_restart_budget(point_read):
+    """The timeout covers the whole call, not each phase separately.
+
+    The container lookup takes 0.75s and the read 0.5s. Neither exceeds the 1s budget on
+    its own, but together they do, so the call must fail and the clock must
+    show exactly 1s spent. If each phase got its own fresh budget, a
+    ``timeout=1`` call could run for 1.25s and still be reported a success.
+    """
+    point_read.metadata_delay = 0.75
+    point_read.read_delay = 0.5
+    with pytest.raises(CosmosClientTimeoutError):
+        point_read.call("item", "pk", timeout=1)
+    assert point_read.events == [("metadata", 1), ("read", 0.25)]
+    assert point_read.clock.now == 101
+
+
+def test_no_read_after_container_lookup_uses_exact_budget(point_read):
+    """Using the budget exactly, with nothing left over, still stops the call.
+
+    The boundary case of the test above: the container lookup uses the full 1s. Zero
+    remaining is not "a tiny bit remaining", so the read is not attempted.
+    """
+    point_read.metadata_delay = 1
+    with pytest.raises(CosmosClientTimeoutError):
+        point_read.call("item", "pk", timeout=1)
+    assert point_read.events == [("metadata", 1)]
+
+
+def test_lazy_driver_handle_initialization_consumes_budget(point_read):
+    """Starting the driver on the first call counts against the customer's timeout.
+
+    The Rust driver is built on first use. That setup is time the customer
+    is waiting, so it comes out of the budget: if it alone exceeds the
+    timeout, the call fails having sent nothing.
+    """
+    point_read.init_delay = 2
+    with pytest.raises(CosmosClientTimeoutError):
+        point_read.call("item", "pk", timeout=1)
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("method", [
+    "read_item", "read_item_async", "get_container_metadata", "get_container_metadata_async",
+    "create_item", "create_item_async",
+])
+@pytest.mark.parametrize("seconds", [0, -1, float("nan"), float("inf"), 2**64])
+def test_binding_invalid_timeout_and_handle_validation_order(method, seconds):
+    """Item entry points check the duration first; container lookup checks the handle first.
+
+    Both supplied arguments are invalid, so this checks error precedence, not
+    successful handle use. Windows-emulator binding tests separately verify
+    container lookup timeout rejection with real handles.
+    """
+    from azure.cosmos._backend.contracts import PreparedRequest
+    binding = pytest.importorskip("azure.cosmos._rust")
+    prepared = PreparedRequest(
+        method.removesuffix("_async"), "dbs/db/colls/c", b'{"id":"item"}',
+        key_from_header_text('["pk"]'), item_id="item",
+    )
+    argument = prepared if method.startswith(("read_item", "create_item")) else prepared.container_link
+    argument_name = "prepared" if method.startswith(("read_item", "create_item")) else "container_link"
+    error, message = (
+        (TypeError, "_DriverHandle") if method.startswith("get_container_metadata")
+        else (ValueError, "timeout_seconds")
+    )
+    with pytest.raises(error, match=message):
+        getattr(binding, method)(
+            driver_handle="invalid-driver-handle", **{argument_name: argument}, timeout_seconds=seconds
+        )
+
+
+@pytest.mark.parametrize("key", [None, NullPartitionKeyValue, NonePartitionKeyValue])
+@pytest.mark.parametrize("system_key", [False, True])
+def test_partition_key_sentinels_keep_their_meaning(point_read, key, system_key):
+    """The three "no partition key value" spellings each keep their own meaning.
+
+    ``None`` and ``NullPartitionKeyValue`` both mean a stored JSON null and
+    go on the wire as ``[null]``; ``NonePartitionKeyValue`` means the
+    property is absent from the item and goes as ``[{}]``. They are not
+    interchangeable -- swapping them reads a different row. This holds
+    whether or not the container uses a system key, and the container is
+    resolved once, not once per spelling.
+    """
+    point_read.properties["partitionKey"]["systemKey"] = system_key
+    point_read.metadata_delay = 0.75
+    point_read.call("item", key, timeout=1)
+    assert point_read.events == [("metadata", 1), ("read", 0.25)]
+    # The real driver never keeps the fixture's systemKey field.
+    expected = "[{}]" if key == NonePartitionKeyValue else "[null]"
+    assert partition_key_header_text(point_read.prepared) == expected
+    assert point_read.compiled_calls == 1
+
+
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+@pytest.mark.parametrize("strategy", [None, "Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
+def test_read_consistency_reaches_binding_settings(point_read, source, strategy):
+    option = {"read_consistency_strategy": strategy}
+    kwargs = option if source == "keyword" else {source: option}
+    point_read.call("item", "pk", **kwargs)
+    assert point_read.prepared.settings.read_consistency_strategy == strategy
+    assert "x-ms-consistency-level" not in point_read.prepared.headers
+    assert "x-ms-cosmos-read-consistency-strategy" not in point_read.prepared.headers
+
+
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+@pytest.mark.parametrize("strategy", ["Strong", "ConsistentPrefix", "BoundedStaleness", "", "session", False])
+def test_invalid_read_strategy_fails_before_metadata_lookup(point_read, source, strategy):
+    option = {"read_consistency_strategy": strategy}
+    with pytest.raises(TypeError if strategy is False else ValueError, match="read_consistency_strategy"):
+        point_read.call("item", "pk", **(option if source == "keyword" else {source: option}))
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options"])
+@pytest.mark.parametrize("name", ["X-MS-CONSISTENCY-LEVEL", "X-Ms-Cosmos-Read-Consistency-Strategy"])
+def test_raw_consistency_header_is_rejected_even_when_shadowed(point_read, source, name):
+    kwargs = {source: {name: None}, "read_consistency_strategy": "Session"}
+    with pytest.raises(TypeError, match="read_consistency_strategy"):
+        point_read.call("item", "pk", **kwargs)
+    assert point_read.events == []
+
+
+@pytest.mark.parametrize("method", ["read_item", "read_item_async"])
+@pytest.mark.parametrize("strategy", ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong", None])
+def test_binding_supported_read_consistency_reaches_handle_validation(method, strategy):
+    """Supported settings reach handle validation; service parity tests check read outcomes."""
+    from azure.cosmos._backend.contracts import PreparedRequest
+    from azure.cosmos._backend.request_settings import RequestSettings
+
+    binding = pytest.importorskip("azure.cosmos._rust")
+    prepared = PreparedRequest(
+        "read_item", "dbs/db/colls/c", b"",
+        key_from_header_text('["pk"]'), item_id="item",
+        settings=RequestSettings(read_consistency_strategy=strategy),
+    )
+    with pytest.raises(TypeError, match="_DriverHandle"):
+        getattr(binding, method)(driver_handle="invalid-driver-handle", prepared=prepared)

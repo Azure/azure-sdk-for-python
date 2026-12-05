@@ -17,7 +17,7 @@ import config
 # Prerequisites -
 #
 # 1. An Azure Cosmos account -
-#    https:#azure.microsoft.com/documentation/articles/documentdb-create-account/
+#    https://azure.microsoft.com/documentation/articles/documentdb-create-account/
 #
 # 2. Microsoft Azure Cosmos PyPi package -
 #    https://pypi.python.org/pypi/azure-cosmos/
@@ -56,11 +56,12 @@ def clean_up(container):
 def read_change_feed(container):
     print('\nReading Change Feed from the beginning\n')
 
-    # For a particular Partition Key Range we can use partition_key_range_id]
-    # 'is_start_from_beginning = True' will read from the beginning of the history of the container
-    # If no is_start_from_beginning is specified, the read change feed loop will pickup the items that happen while the loop / process is active
+    # Start reading from the beginning. The default feed can skip intermediate
+    # versions of an item and does not report deletions.
+    # Without start_time, the feed returns only changes made after it starts reading.
+    # To read only part of the container, pass partition_key or feed_range.
     create_items(container, 10, 'WA')
-    response_iterator = container.query_items_change_feed(is_start_from_beginning=True)
+    response_iterator = container.query_items_change_feed(start_time="Beginning")
     for doc in response_iterator:
         print(doc)
 
@@ -104,10 +105,13 @@ def read_change_feed_with_continuation(container):
     print('\nReading Change Feed from the continuation\n')
     # Create items
     create_items(container, 10, 'WA')
-    response_iterator = container.query_items_change_feed(start_time="Beginning")
-    for doc in response_iterator:
-        print(doc)
-    continuation_token = container.client_connection.last_response_headers['etag']
+    pages = container.query_items_change_feed(start_time="Beginning").by_page()
+    for page in pages:
+        for doc in page:
+            print(doc)
+    # The loop ends with an empty page when there are no more changes.
+    # Read the continuation token after the loop. It marks where the next read starts.
+    continuation_token = pages.continuation_token
 
     # Create additional items
     create_items(container, 5, 'CA')
@@ -124,17 +128,22 @@ def read_change_feed_with_all_versions_and_delete_mode(container):
     print('\nReading Change Feed with AllVersionsAndDeletes mode\n')
     # Read the initial change feed with 'AllVersionsAndDeletes' mode.
     # This initial call was made to store a point in time in a 'continuation' token
-    response_iterator = container.query_items_change_feed(mode="AllVersionsAndDeletes")
-    for doc in response_iterator:
-        print(doc)
-    continuation_token = container.client_connection.last_response_headers['etag']
+    pages = container.query_items_change_feed(mode="AllVersionsAndDeletes").by_page()
+    for page in pages:
+        for doc in page:
+            print(doc)
+    continuation_token = pages.continuation_token
 
     # Read all change feed with 'AllVersionsAndDeletes' mode after create items from a continuation
     create_items(container, 10, 'CA')
     create_items(container, 10, 'OR')
-    response_iterator = container.query_items_change_feed(mode="AllVersionsAndDeletes", continuation=continuation_token)
-    for doc in response_iterator:
-        print(doc)
+    pages = container.query_items_change_feed(
+        mode="AllVersionsAndDeletes", continuation=continuation_token
+    ).by_page()
+    for page in pages:
+        for doc in page:
+            print(doc)
+    continuation_token = pages.continuation_token
 
     # Read all change feed with 'AllVersionsAndDeletes' mode after delete items from a continuation
     clean_up(container)
@@ -147,19 +156,23 @@ def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(contai
 
     # Read the initial change feed with 'AllVersionsAndDeletes' mode with partition key('CA').
     # This initial call was made to store a point in time and 'partition_key' in a 'continuation' token
-    response_iterator = container.query_items_change_feed(mode="AllVersionsAndDeletes", partition_key="CA")
-    for doc in response_iterator:
-        print(doc)
-    continuation_token = container.client_connection.last_response_headers['etag']
+    pages = container.query_items_change_feed(mode="AllVersionsAndDeletes", partition_key="CA").by_page()
+    for page in pages:
+        for doc in page:
+            print(doc)
+    continuation_token = pages.continuation_token
 
     create_items(container, 10, 'CA')
     create_items(container, 10, 'OR')
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
     # Should only print the created items with 'CA' partition key value
-    response_iterator = container.query_items_change_feed(mode='AllVersionsAndDeletes', continuation=continuation_token)
-    for doc in response_iterator:
-        print(doc)
-    continuation_token = container.client_connection.last_response_headers['etag']
+    pages = container.query_items_change_feed(
+        mode='AllVersionsAndDeletes', continuation=continuation_token
+    ).by_page()
+    for page in pages:
+        for doc in page:
+            print(doc)
+    continuation_token = pages.continuation_token
 
     clean_up(container)
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
@@ -170,12 +183,7 @@ def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(contai
 
 def run_sample():
     client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
-    # Delete pre-existing database
-    try:
-        client.delete_database(DATABASE_ID)
-    except exceptions.CosmosResourceNotFoundError:
-        pass
-
+    db = None
     try:
         # setup database for this sample
         try:
@@ -188,7 +196,7 @@ def run_sample():
             container = db.create_container(
                 id=CONTAINER_ID,
                 partition_key=partition_key.PartitionKey(path='/address/state', kind=documents.PartitionKind.Hash),
-                offer_throughput = 11000
+                offer_throughput=400
             )
             print('Container with id \'{0}\' created'.format(CONTAINER_ID))
 
@@ -219,17 +227,18 @@ def run_sample():
         read_change_feed_with_all_versions_and_delete_mode_with_partition_key(container)
         clean_up(container)
 
-        # cleanup database after sample
-        try:
-            client.delete_database(db)
-        except exceptions.CosmosResourceNotFoundError:
-            pass
-
     except exceptions.CosmosHttpResponseError as e:
         print('\nrun_sample has caught an error. {0}'.format(e.message))
+        raise
 
     finally:
-        print("\nrun_sample done")
+        try:
+            if db is not None:
+                client.delete_database(db)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
+        finally:
+            client.close()
 
 
 if __name__ == '__main__':

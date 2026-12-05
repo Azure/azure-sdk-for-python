@@ -4,7 +4,7 @@ parameters:
   - name: ToolchainFeed
     type: string
     default: ''
-  # Directory containing rust-toolchain.toml, which selects the compiler version.
+  # Directory containing ms-rust-toolchain.toml, which selects the Microsoft compiler version.
   - name: WorkingDirectory
     type: string
     default: ''
@@ -26,12 +26,16 @@ steps:
         throw 'An organization-local Rust toolchain feed must be configured.'
       }
       if (-not $env:RUST_WORKING_DIRECTORY) {
-        throw 'The directory containing rust-toolchain.toml must be configured.'
+        throw 'The directory containing ms-rust-toolchain.toml must be configured.'
       }
-      if (-not (Test-Path (Join-Path $env:RUST_WORKING_DIRECTORY 'rust-toolchain.toml') -PathType Leaf)) {
-        throw "No rust-toolchain.toml found in $env:RUST_WORKING_DIRECTORY"
+      $microsoftToolchain = Join-Path $env:RUST_WORKING_DIRECTORY 'ms-rust-toolchain.toml'
+      if (-not (Test-Path $microsoftToolchain -PathType Leaf)) {
+        throw "No ms-rust-toolchain.toml found in $env:RUST_WORKING_DIRECTORY"
       }
-    displayName: 'Validate Rust build configuration'
+      # The checked-in rust-toolchain.toml selects public Rust for contributors.
+      # Replace it so the installer and every later build step in this job use Microsoft Rust.
+      Copy-Item -LiteralPath $microsoftToolchain -Destination (Join-Path $env:RUST_WORKING_DIRECTORY 'rust-toolchain.toml') -Force
+    displayName: 'Validate Rust build configuration and select Microsoft Rust'
     condition: ${{ parameters.Condition }}
     env:
       RUST_TOOLCHAIN_FEED: ${{ parameters.ToolchainFeed }}

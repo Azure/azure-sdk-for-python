@@ -1,0 +1,104 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+# cspell:ignore clippy msrust msrustup rustup rustc
+#
+# Checks that a contributor without Microsoft access can build and test the SDK.
+# It builds the Rust extension with public Rust from rustup, then runs the Rust
+# tests and Clippy, in a clean copy of the commit, because earlier steps in this
+# job replaced rust-toolchain.toml with the Microsoft toolchain file. Crates come
+# from crates.io and GitHub, and Python packages from PyPI, with no feed settings
+# or credentials from the rest of the job.
+
+parameters:
+  - name: Condition
+    type: string
+    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'), eq(variables['PythonVersion'], '3.13'))
+
+steps:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
+      $root = '$(Agent.TempDirectory)/cosmos-public-rust'
+      $results = '$(Build.ArtifactStagingDirectory)/llm-artifacts/cosmos-public-rust'
+      New-Item -ItemType Directory -Force $root, $results | Out-Null
+      Write-Host '##vso[task.setvariable variable=uploadLlmArtifacts]true'
+
+      $source = "$root/src"
+      git worktree add --detach $source HEAD
+      $package = "$source/sdk/cosmos/azure-cosmos"
+      $channel = (Select-String -LiteralPath "$package/rust-toolchain.toml" -Pattern '^channel\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+      if ($channel -like 'ms-*') {
+        throw "rust-toolchain.toml selects '$channel'. The committed file must select public Rust."
+      }
+
+      # Earlier steps point Cargo and pip at Azure Artifacts feeds. Remove those settings so
+      # this build uses only public sources, as a contributor's machine would.
+      Get-ChildItem Env: |
+        Where-Object Name -match '^(CARGO|RUSTUP|MSRUSTUP|PIP|UV)_' |
+        ForEach-Object { Remove-Item "Env:$($_.Name)" }
+      $env:PIP_INDEX_URL = 'https://pypi.org/simple'
+      $env:PIP_CONFIG_FILE = 'nul'
+
+      # Separate rustup and Cargo folders keep the Microsoft toolchain and the
+      # job's Cargo feed configuration out of this build.
+      $env:RUSTUP_HOME = "$root/rustup"
+      $env:CARGO_HOME = "$root/cargo"
+      New-Item -ItemType Directory -Force $env:CARGO_HOME | Out-Null
+
+      # Cargo also reads .cargo/config.toml from every folder above the package.
+      $folder = Get-Item $package
+      while ($folder) {
+        foreach ($name in 'config', 'config.toml') {
+          $file = Join-Path $folder.FullName ".cargo/$name"
+          if (Test-Path -LiteralPath $file) { throw "Cargo would read $file. The public build must use only public sources." }
+        }
+        $folder = $folder.Parent
+      }
+
+      $rustupInit = "$root/rustup-init.exe"
+      Invoke-WebRequest 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile $rustupInit
+      & $rustupInit -y --no-modify-path --profile minimal --default-toolchain none
+      $env:PATH = "$env:CARGO_HOME/bin;$env:PATH"
+
+      Push-Location $package
+      try {
+        rustup toolchain install
+        $cargo = (Get-Command cargo).Source
+        $cargoVersion = cargo -V
+        $rustcVersion = rustc -V
+        Write-Host "$cargo`n$cargoVersion`n$rustcVersion"
+        if (-not $cargo.StartsWith((Resolve-Path $env:CARGO_HOME).Path)) {
+          throw "cargo resolved to $cargo, not the public rustup installation."
+        }
+        if ("$cargoVersion $rustcVersion" -match '-ms-' -or $rustcVersion -notmatch "^rustc $([regex]::Escape($channel))\.") {
+          throw "Expected public Rust $channel; got '$rustcVersion'."
+        }
+
+        python -m venv "$root/venv"
+        $python = (Resolve-Path "$root/venv/Scripts/python.exe").Path
+        $env:VIRTUAL_ENV = "$root/venv"
+        $env:PATH = "$root/venv/Scripts;$env:PATH"
+        & $python -m pip install -r dev_requirements.txt
+        $env:AZURE_COSMOS_BUILD_PYTHON_COMMIT = git rev-parse HEAD
+        maturin develop --release --locked --features test-probes
+        & $python -I -c "import os, pathlib; from azure.cosmos import _rust; assert pathlib.Path(_rust.__file__).resolve().is_relative_to(pathlib.Path(r'$package').resolve()), _rust.__file__; assert _rust.__python_commit__ == os.environ['AZURE_COSMOS_BUILD_PYTHON_COMMIT'], _rust.__python_commit__; assert hasattr(_rust, '_AsyncOperationProbe')"
+        # The checks above compare rustc with the committed file's own pin. This test also checks
+        # that pin against rust-version in Cargo.toml, which official builds cannot check after the copy.
+        & $python -I -m pytest -p no:cacheprovider `
+          tests/common/test_build_configuration_unit.py::test_minimum_compiler_version_matches_toolchain
+
+        $env:PYO3_PYTHON = $python
+        & $python -I scripts/run_rust_ci.py native --results "$results/native"
+        exit $LASTEXITCODE
+      } finally {
+        Pop-Location
+      }
+    displayName: Build and Test With Public Rust
+    condition: ${{ parameters.Condition }}
+  - pwsh: |
+      $source = '$(Agent.TempDirectory)/cosmos-public-rust/src'
+      if (Test-Path $source) {
+        git worktree remove --force $source
+      }
+    displayName: Remove Public Rust Build Copy
+    condition: ${{ parameters.Condition }}

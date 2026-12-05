@@ -1,0 +1,58 @@
+# The MIT License (MIT)
+# Copyright (c) Microsoft Corporation. All rights reserved.
+"""Selected legacy database-query tests on the Rust backend."""
+
+import unittest
+
+import pytest
+
+from config import settings
+from azure.cosmos import cosmos_client
+
+
+@pytest.mark.cosmosLong
+class TestCRUDDatabaseOperations(unittest.TestCase):
+    configs = settings.TestSettings
+    host = configs.host
+    masterKey = configs.masterKey
+    key_client: cosmos_client.CosmosClient = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.key_client is not None:
+            cls.key_client.close()
+
+    def test_sql_query_crud(self):
+        """Query databases by id with a parameterized dict, a no-match filter and a raw string."""
+        # create two databases.
+        db1 = self.key_client.create_database(settings.unique_database_id("db1"))
+        db2 = self.key_client.create_database(settings.unique_database_id("db2"))
+
+        # query with parameters.
+        databases = list(self.key_client.query_databases({
+            'query': 'SELECT * FROM root r WHERE r.id=@id',
+            'parameters': [
+                {'name': '@id', 'value': db1.id}
+            ]
+        }))
+        self.assertEqual(1, len(databases), 'Unexpected number of query results.')
+
+        # query without parameters.
+        databases = list(self.key_client.query_databases({
+            'query': 'SELECT * FROM root r WHERE r.id="database non-existing"'
+        }))
+        self.assertEqual(0, len(databases), 'Unexpected number of query results.')
+
+        # query with a string.
+        databases = list(self.key_client.query_databases('SELECT * FROM root r WHERE r.id="' + db2.id + '"'))  # nosec
+        self.assertEqual(1, len(databases), 'Unexpected number of query results.')
+        self.key_client.delete_database(db1.id)
+        self.key_client.delete_database(db2.id)
+
+
+if __name__ == "__main__":
+    unittest.main()

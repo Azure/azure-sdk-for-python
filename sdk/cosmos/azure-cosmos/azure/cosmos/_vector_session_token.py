@@ -23,9 +23,7 @@
 """
 import os
 
-from . import exceptions
 from ._constants import _Constants
-from .http_constants import StatusCodes as _StatusCodes
 
 
 class VectorSessionToken(object):
@@ -122,12 +120,8 @@ class VectorSessionToken(object):
                                                        _Constants.SESSION_TOKEN_FALSE_PROGRESS_MERGE_CONFIG_DEFAULT)
                                         .lower() == "true")
 
-        if self.version == other.version and len(self.local_lsn_by_region) != len(other.local_lsn_by_region):
-            raise exceptions.CosmosHttpResponseError(
-                status_code=_StatusCodes.INTERNAL_SERVER_ERROR,
-                message=("Compared session tokens '%s' and '%s' have unexpected regions."
-                         % (self.session_token, other.session_token))
-            )
+        if self.version == other.version and self.local_lsn_by_region.keys() != other.local_lsn_by_region.keys():
+            raise ValueError("Cannot combine session tokens of the same version with different region IDs.")
 
         if self.version < other.version:
             session_token_with_lower_version = self
@@ -149,12 +143,6 @@ class VectorSessionToken(object):
 
             if local_lsn2 is not None:
                 highest_local_lsn_by_region[region_id] = max(local_lsn1, local_lsn2)
-            elif self.version == other.version:
-                raise exceptions.CosmosHttpResponseError(
-                    status_code=_StatusCodes.INTERNAL_SERVER_ERROR,
-                    message=("Compared session tokens '%s' and '%s' have unexpected regions."
-                             % (self.session_token, other.session_token))
-                )
             else:
                 highest_local_lsn_by_region[region_id] = local_lsn1
         global_lsn = max(self.global_lsn, other.global_lsn)

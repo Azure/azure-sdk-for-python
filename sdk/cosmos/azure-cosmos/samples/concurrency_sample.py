@@ -23,15 +23,18 @@ CONT_ID = "Cosmos_Concurrency_Cont"
 # specify partition key for the container
 pk = PartitionKey(path="/id")
 
+async def wait_for_all(operations):
+    # Finish outstanding writes before the caller starts cleanup.
+    for result in await asyncio.gather(*operations, return_exceptions=True):
+        if isinstance(result, BaseException):
+            raise result
+
+
 # Batch the creation of items for better optimization on performance.
-# Note: Error handling should be in the method being batched. As you will get
-# an error for each failed Cosmos DB Operation.
 # Note: While the Word `Batch` here is used to describe the subsets of data being created, it is not referring
 # to batch operations such as `Transactional Batching` which is a feature of Cosmos DB.
 async def create_all_the_items(prefix, c, i):
-    await asyncio.wait(
-        [asyncio.create_task(c.create_item({"id": prefix + str(j)})) for j in range(100)]
-    )
+    await wait_for_all(c.create_item({"id": prefix + str(j)}) for j in range(100))
     print(f"Batch {i} done!")
 
 # The following demonstrates the performance difference between using sequential item creation,
@@ -41,12 +44,11 @@ async def create_all_the_items(prefix, c, i):
 # To avoid using resources, it’s recommended to test things on the emulator of Cosmos DB first.
 # The performance improvement shown on the emulator is relative to what you will see on a live account
 async def main():
-    try:
-        async with CosmosClient.from_connection_string(CONN_STR) as client:
-            # For emulator: default Throughput needs to be increased
-            # throughput_properties = ThroughputProperties(auto_scale_max_throughput=5000)
-            # db = await client.create_database_if_not_exists(id=DB_ID, offer_throughput=throughput_properties)
-            db = await client.create_database_if_not_exists(id=DB_ID)
+    async with CosmosClient.from_connection_string(CONN_STR) as client:
+        # Use a new database so cleanup never deletes a database that was already there.
+        # For higher emulator throughput, pass offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000).
+        db = await client.create_database(id=DB_ID)
+        try:
             container = await db.create_container_if_not_exists(CONT_ID, partition_key=pk)
 
             # A: Sequential without batching
@@ -77,30 +79,23 @@ async def main():
             # as multiple connections are making progress seemingly at the same time
             timer = time.time()
             print("Starting Concurrent Batched Item Creation.")
-            await asyncio.wait(
-                [asyncio.create_task(create_all_the_items(f"{i}-concurrent-Batch", container, i)) for i in range(20)]
-            )
+            await wait_for_all(create_all_the_items(f"{i}-concurrent-Batch", container, i) for i in range(20))
             concurrent_batch_time = time.time() - timer
             print("Time taken: " + str(concurrent_batch_time))
 
             # Calculate performance improvement on time metrics.
-            sequential_per = round((sequential_item_time - sequential_batch_time / sequential_item_time) * 100, 2)
-            print(f"Sequential Batching is {sequential_per}% faster than Sequential Item Creation")
-            concurrent_per = round((sequential_item_time - concurrent_batch_time / sequential_item_time) * 100, 2)
-            print(f"Concurrent Batching is {concurrent_per}% faster than Sequential Item Creation")
+            sequential_per = 100 * (sequential_item_time - sequential_batch_time) / sequential_item_time
+            print(f"Time saved by sequential batching compared with sequential item creation: {sequential_per:.2f}%")
+            concurrent_per = 100 * (sequential_item_time - concurrent_batch_time) / sequential_item_time
+            print(f"Time saved by concurrent batching compared with sequential item creation: {concurrent_per:.2f}%")
 
             item_list = [i async for i in container.read_all_items()]
             print(f"End of the test. Read {len(item_list)} items.")
 
-    finally:
-        if CLEAR_DATABASE:
-            await clear_database()
-
-
-async def clear_database():
-    async with CosmosClient.from_connection_string(CONN_STR) as client:
-        await client.delete_database(DB_ID)
-    print(f"Deleted {DB_ID} database.")
+        finally:
+            if CLEAR_DATABASE:
+                await client.delete_database(db.id)
+                print(f"Deleted {db.id} database.")
 
 
 if __name__ == "__main__":

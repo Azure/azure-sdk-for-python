@@ -8,7 +8,51 @@
 
 #### Breaking Changes
 
+* Removed `DatabaseAccount` from `azure.cosmos` and `azure.cosmos.documents`.
+  To read account settings, use `CosmosDBManagementClient.database_accounts.get`
+  from `azure-mgmt-cosmosdb`, which returns `DatabaseAccountGetResults`.
+* Both clients reject `resource_token_expiry_seconds` at construction, including `None`.
+* Passing `retry_write` raises `TypeError`, even when its value is `None`.
+  Omit it from calls, `request_options`, and `feed_options`. The SDK controls write retries.
+* Only `read_item`, `read_items`, and `query_items` accept a per-call `availability_strategy`.
+  On other operations, omit it rather than passing `None` or `False`. The client-wide setting is unchanged.
+  `query_items` is hedged only with a complete `partition_key`. `read_items` hedges only an item that is the
+  sole requested item in its physical partition. Previously, every read request could be hedged, including
+  each partition of a cross-partition query.
+* Both clients reject a non-`None` `connection_policy.ConnectionRetryConfiguration`.
+  The synchronous client previously ignored it.
+* Database listing, querying, creation, and get-or-create now reject `sessionToken`
+  in `feed_options` even when `request_options` is also supplied.
+* Use `client.last_response_headers` instead of `client.client_connection.last_response_headers`.
+  The same change applies to database and container proxies.
+* On Rust-backed clients and supported reads, use `read_consistency_strategy`
+  instead of `consistency_level`. The accepted strategies are `Default`,
+  `Eventual`, `Session`, `LatestCommitted`, and `GlobalStrong`. Leaving the
+  option unset inherits the configured strategy; `Default` explicitly selects
+  account-default behavior. `LatestCommitted` is a regional read, not a
+  replacement for `BoundedStaleness`. This change does not affect writes.
+* Retired the Python per-partition circuit breaker and its environment variables. The Rust driver's circuit breaker and per-partition automatic failover are unaffected.
+* In `execute_item_batch`, `if_match_etag` set to `None` raises `TypeError`. Previously the entry ran without
+  an ETag check. To run an entry without a condition, leave out `if_match_etag`.
+* `replace_throughput` raises `ValueError` when `ThroughputProperties` sets neither `offer_throughput` nor
+  `auto_scale_max_throughput`, including when it sets only `auto_scale_increment_percent`.
+  Previously the call reported success without changing the throughput.
+* Both clients reject `retry_options`, even when its value is `None`. The synchronous client previously
+  accepted it with a warning and ignored its values. Use `retry_throttle_total` and
+  `throttle_retry_wait_threshold_seconds`.
+
 #### Bugs Fixed
+
+* `replace_container`, `list_databases`, and `query_databases` reject async or
+  non-callable response hooks before sending a request.
+* The Rust backend now preserves original Python credential exceptions, including
+  their type and identity. Credential timeouts are no longer reported as SDK
+  operation deadline failures.
+
+* `create_item` and `create_database_if_not_exists` now reject asynchronous
+  response hooks before sending any operation request,
+  rather than silently leaving the hook's coroutine unawaited. Sync and async
+  clients continue to invoke synchronous hooks after a successful response.
 
 * Fixed hybrid-search reciprocal rank fusion (RRF) results being ranked incorrectly when component scores are tied.
   Each result now receives a unique ordinal rank, with deterministic tie-breaking based on the decoded document ID

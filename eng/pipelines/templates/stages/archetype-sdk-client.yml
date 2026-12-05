@@ -100,7 +100,7 @@ parameters:
   - name: InstallMsRustToolchain
     type: boolean
     default: false
-  # Package directory containing rust-toolchain.toml.
+  # Package directory containing ms-rust-toolchain.toml, which official builds copy over rust-toolchain.toml.
   - name: MsRustWorkingDirectory
     type: string
     default: ''

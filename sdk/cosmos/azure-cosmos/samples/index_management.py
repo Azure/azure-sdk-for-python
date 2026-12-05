@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-import certifi
 
 import azure.cosmos.documents as documents
 import azure.cosmos.cosmos_client as cosmos_client
@@ -31,17 +30,11 @@ PARTITION_KEY = PartitionKey(path='/id', kind='Hash')
 # indexingDirective can be either 'Include', 'Exclude' or 'Default'
 
 
-# To run this Demo, please provide your own CA certs file or download one from
-#     http://curl.haxx.se/docs/caextract.html
-# Setup the certificate file in .pem format.
-CA_CERT_FILE = certifi.where()
-
 def obtain_client():
     return cosmos_client.CosmosClient(
         HOST,
         MASTER_KEY,
         "Session",
-        connection_verify=CA_CERT_FILE
     )
 
 # Query for Entity / Entities
@@ -80,29 +73,6 @@ def query_entities(parent, entity_type, id = None):
     if len(entities) == 1:
         return entities[0]
     return None
-
-
-def create_database_if_not_exists(client, database_id):
-    try:
-        database = query_entities(client, 'database', id = database_id)
-        if database == None:
-            return client.create_database(id=database_id)
-        else:
-            return client.get_database_client(database_id)
-    except exceptions.CosmosResourceExistsError:
-        pass
-
-
-def delete_container_if_exists(db, container_id):
-    try:
-        db.delete_container(container_id)
-        print('Container with id \'{0}\' was deleted'.format(container_id))
-    except exceptions.CosmosResourceNotFoundError:
-        pass
-    except exceptions.CosmosHttpResponseError as e:
-        if e.status_code == 400:
-            print("Bad request for container link", container_id)
-        raise
 
 
 def print_dictionary_items(dict):
@@ -148,8 +118,6 @@ def explicitly_exclude_from_index(db):
 
     """
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with default index policy (i.e. automatic = true)
         created_Container = db.create_container(id=CONTAINER_ID, partition_key=PARTITION_KEY)
         print(created_Container)
@@ -195,8 +163,10 @@ def explicitly_exclude_from_index(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def use_manual_indexing(db):
@@ -206,8 +176,6 @@ def use_manual_indexing(db):
 
     """
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with manual (instead of automatic) indexing
         created_Container = db.create_container(
             id=CONTAINER_ID,
@@ -257,8 +225,10 @@ def use_manual_indexing(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def exclude_paths_from_index(db):
@@ -270,8 +240,6 @@ def exclude_paths_from_index(db):
        This method demonstrates how to set excludedPaths within indexingPolicy
     """
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         doc_with_nested_structures = {
             "id" : "doc1",
             "foo" : "bar",
@@ -330,8 +298,10 @@ def exclude_paths_from_index(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def range_scan_on_hash_index(db):
@@ -346,8 +316,6 @@ def range_scan_on_hash_index(db):
        on RequestUnits charged for an operation and will likely result in queries being throttled sooner.
     """
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Force a range scan operation on a hash indexed path
         container_to_create = { "id" : CONTAINER_ID ,
                                 "indexingPolicy" :
@@ -392,8 +360,10 @@ def range_scan_on_hash_index(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def use_range_indexes_on_strings(db):
@@ -401,7 +371,6 @@ def use_range_indexes_on_strings(db):
 
     """
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
         # containers = query_entities(client, 'container', parent_link = database_link)
         # print(containers)
 
@@ -479,14 +448,14 @@ def use_range_indexes_on_strings(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def perform_index_transformations(db):
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with default indexing policy
         created_Container = db.create_container(id=CONTAINER_ID, partition_key=PARTITION_KEY)
         properties = created_Container.read()
@@ -538,14 +507,14 @@ def perform_index_transformations(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def perform_multi_orderby_query(db):
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with composite indexes
         indexing_policy = {
             "compositeIndexes": [
@@ -629,14 +598,14 @@ def perform_multi_orderby_query(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def use_geospatial_indexing_policy(db):
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with geospatial indexes
         indexing_policy = {
             'includedPaths': [
@@ -677,14 +646,14 @@ def use_geospatial_indexing_policy(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def use_vector_embedding_policy(db):
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with vector embedding policy and vector indexes
         indexing_policy = {
             "vectorIndexes": [
@@ -749,14 +718,14 @@ def use_vector_embedding_policy(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def use_full_text_policy(db):
     try:
-        delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with full text policy and full text indexes
         indexing_policy = {
             "automatic": True,
@@ -816,51 +785,50 @@ def use_full_text_policy(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 def run_sample():
-    try:
-        client = obtain_client()
+    with obtain_client() as client:
         fetch_all_databases(client)
+        created_db = client.create_database(id=DATABASE_ID)
+        try:
+            print(created_db)
 
-        # Create database if it doesn't exist already.
-        created_db = create_database_if_not_exists(client, DATABASE_ID)
-        print(created_db)
+            # 1. Exclude a document from the index
+            explicitly_exclude_from_index(created_db)
 
-        # 1. Exclude a document from the index
-        explicitly_exclude_from_index(created_db)
+            # 2. Use manual (instead of automatic) indexing
+            use_manual_indexing(created_db)
 
-        # 2. Use manual (instead of automatic) indexing
-        use_manual_indexing(created_db)
+            # 4. Exclude specified document paths from the index
+            exclude_paths_from_index(created_db)
 
-        # 4. Exclude specified document paths from the index
-        exclude_paths_from_index(created_db)
+            # 5. Force a range scan operation on a hash indexed path
+            range_scan_on_hash_index(created_db)
 
-        # 5. Force a range scan operation on a hash indexed path
-        range_scan_on_hash_index(created_db)
+            # 6. Use range indexes on strings
+            use_range_indexes_on_strings(created_db)
 
-        # 6. Use range indexes on strings
-        use_range_indexes_on_strings(created_db)
+            # 7. Perform an index transform
+            perform_index_transformations(created_db)
 
-        # 7. Perform an index transform
-        perform_index_transformations(created_db)
+            # 8. Perform Multi Orderby queries using composite indexes
+            perform_multi_orderby_query(created_db)
 
-        # 8. Perform Multi Orderby queries using composite indexes
-        perform_multi_orderby_query(created_db)
+            # 9. Create and use a geospatial indexing policy
+            use_geospatial_indexing_policy(created_db)
 
-        # 9. Create and use a geospatial indexing policy
-        use_geospatial_indexing_policy(created_db)
+            # 10. Create and use a vector embedding policy
+            use_vector_embedding_policy(created_db)
 
-        # 10. Create and use a vector embedding policy
-        use_vector_embedding_policy(created_db)
-
-        # 11. Create and use a full text policy
-        use_full_text_policy(created_db)
-
-    except exceptions.AzureError as e:
-        raise e
+            # 11. Create and use a full text policy
+            use_full_text_policy(created_db)
+        finally:
+            client.delete_database(created_db)
 
 if __name__ == '__main__':
     run_sample()

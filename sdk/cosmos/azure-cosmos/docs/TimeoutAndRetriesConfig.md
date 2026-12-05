@@ -1,94 +1,75 @@
-## Cosmos DB Python SDK – Timeout configurations and Retry configurations
+# Timeouts and retries
 
-### Timeout config
+## Set a time limit for an operation
 
-The timeout options for the client can be changed from the default configurations with the options below. 
-These options can be passed in at the client constructor or on a per-request basis. These are:
-- `Client Timeout`: can be changed by passing the `timeout` option. Changes the value of the per-operation client timeout (operations like cross-partition queries can make multiple requests for instance - it would be considered as one query operation). If not present,
-the 'Connection Timeout' connectivity timeouts below will be used. `connection_timeout` must be smaller than your `timeout` to be used.
-- `Connection Timeout`: can be changed through `connection_timeout` option. Changes the value on the client's http transport timeout when
-connecting to the socket. Default value is 5s. 
-- `Read Timeout`: can be changed through `read_timeout` option. Changes the value on the client's http transport timeout when
-reading the service buffer stream, or receiving responses from the server. Default value is 65s.
+Use `timeout` to limit the time the SDK can spend on one operation, including
+preparing the request and retrying it. Set a default on `CosmosClient`. On
+operations that accept `timeout`, a non-`None` value overrides the client
+default; `None` inherits it. For paged results, each public page fetch gets its
+own budget. The budget does not apply to the entire iteration.
 
-These options can also be combined, as seen in the example below.
-This will set the client timeout to 10 seconds, connection timeout to 3 seconds, and read timeout to 60 seconds.
-```python
-from azure.cosmos import CosmosClient
+To limit individual connections and HTTP attempts, pass `ConnectionPoolOptions`
+to `CosmosRuntime.create()` (`await CosmosRuntime.create_async()` for an async
+runtime). All values below are finite numbers of seconds.
 
-import os
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
+| Setting | What it limits | Accepted range |
+|---|---|---|
+| `timeout` | One operation or page fetch | At least 1 and less than `2**64` |
+| `connection_timeout` | Establishing a connection | 0.1 to 6; default 5 |
+| `data_http_request_timeout` | One data request attempt | At least 0.1; default 6 |
+| `metadata_http_request_timeout` | One metadata request attempt | 0.1 to 65; default 65 |
 
-client = CosmosClient(URL, credential=KEY, timeout=10, connection_timeout=3, read_timeout=60)
-```
-
-
-### Resource Throttle Retry Policy config
-
-The options for the resource throttle retry policy used for 429 error codes can be changed from the default client configurations with the options below. These are:
-- `Retry Throttle Total`: Represents the total amount of retries. Can be changed by passing the `retry_throttle_total` option. Default value is 9.
-- `Retry Fixed Interval`: Represents a fixed wait period between retry attempts in seconds. Can be changed by passing the
-`retry_fixed_interval` option (`float`). The default behaviour is to use an exponential retry policy. Must be a value >= 1.
-- `Retry Throttle Backoff Max`: Represents the maximum retry wait time. Can be changed by passing the `retry_throttle_backoff_max` option. Default value is 30s.
-
-Previously, `retry_total` and `retry_backoff_max` were used to set both the throttle and connection retry policy configurations. 
-This option is backwards compatible though, the option remains to set both throttle and connection retry configurations with the same `retry_total` and `retry_backoff_max` value.
-
-In the example below the total number of throttle retries is 5, the fixed interval is set to 3 seconds, and the maximum throttle retry backoff wait time is 15 seconds.
-This leaves the connection retry policies set to their default values. 
+This client allows ten seconds for an operation and three seconds to establish
+a connection. The operation deadline still applies if an individual attempt
+has a longer limit.
 
 ```python
-from azure.cosmos import CosmosClient
-
 import os
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
 
-client = CosmosClient(URL, credential=KEY, retry_throttle_total=5, retry_fixed_interval=3.0, retry_throttle_backoff_max=15)
+from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
+
+runtime = CosmosRuntime.create(
+    connection_pool=ConnectionPoolOptions(connection_timeout=3)
+)
+client = CosmosClient(
+    os.environ["ACCOUNT_URI"], credential=os.environ["ACCOUNT_KEY"],
+    runtime=runtime, timeout=10,
+)
 ```
 
-### Connection Retry config
+Do not pass `connection_timeout` or `request_timeout` to `CosmosClient`.
+`read_timeout` is not supported, even as `None`. The HTTP request timeouts
+limit a whole attempt, not the interval between reads.
 
-The retry options below can be changed from the default client configurations. These are:
-- `Retry Total`: Represents the total amount of retries. Can be changed by passing the `retry_total` option. Default value is 9.
-- `Retry Connect`: Maximum number of connection error retry attempts. Can be changed by passing the `retry_connect` option. Default value is 3.
-- `Retry Read`: Maximum number of socket read retry attempts. Can be changed by passing the `retry_read` option. Default value is 3.
-- `Retry Backoff Factor`: Factor to calculate wait time between retry attempts. Can be changed by passing the `retry_backoff_factor` option. Default value is 1.
-- `Retry Backoff Max`: Represents the maximum retry wait time. Can be changed by passing the `retry_backoff_max` option. Default value is 30s.
+## Configure retries for throttled requests
 
-
-In the example below, the maximum total retries is 7 attempts, the connection error retry is 5 attempts, and the socket read retry is 4 attempts.
-The retry backoff factor is set to 2. When the retry backoff factor is 2, it means the wait time for retries will increase exponentially (1s, 2s, 4s, 8s, 16s...).
-Lastly, the retry backoff max is 20, meaning that the maximum wait time between retries will be 20 seconds. 
-```python
-from azure.cosmos import CosmosClient
-
-import os
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
-
-client = CosmosClient(URL, credential=KEY, retry_total = 7, retry_connect=5, retry_read=4, retry_backoff_factor=2, retry_backoff_max=20)
-```
-Additionally, in the above example the throttle retry total will be 7, and throttle max backoff will be 20 seconds.
-
-
-To configure throttle and connection retries separately, both sets of parameters would need to be passed in as shown in the example below.
-In this example, the connection retry backoff max time is 35 seconds, while setting the throttle backoff max to 25 seconds.
-Additionally, the total throttle retry attempts is 5, while the total connection retry attempts is 10.
+When the service returns HTTP 429, it asks the SDK to wait before trying
+again. Use `retry_throttle_total` to set the throttle retry count and
+`throttle_retry_wait_threshold_seconds` to set the waiting threshold across
+ordinary throttle retries. The threshold is not a fixed pause before each
+retry. The SDK can use remaining operation time for a final retry; use
+`timeout` to bound the whole operation.
 
 ```python
+import os
+
 from azure.cosmos import CosmosClient
 
-import os
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
-
-client = CosmosClient(URL, credential=KEY,
-                        retry_backoff_max=35,
-                        retry_throttle_backoff_max=25,
-                        retry_throttle_total=5,
-                        retry_total=10)
+client = CosmosClient(
+    os.environ["ACCOUNT_URI"], credential=os.environ["ACCOUNT_KEY"],
+    retry_throttle_total=5, throttle_retry_wait_threshold_seconds=15, timeout=20,
+)
 ```
 
-More information on the SDK's default retry behaviors can be found in our error codes and retries [document](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/ErrorCodesAndRetries.md).
+Use `throttle_retry_wait_threshold_seconds` instead of `retry_throttle_backoff_max`;
+the unit is seconds. Omit `retry_fixed_interval` and leave
+`connection_policy.RetryOptions.FixedRetryIntervalInMilliseconds` at `None`.
+
+## Connection failures and write retries
+
+The SDK decides which connection failures and writes to retry. Omitting retry
+settings does not disable retries. Sync and async client constructors, including
+their connection-string factories, reject `retry_total`, `retry_connect`,
+`retry_read`, `retry_backoff_factor`, `retry_backoff_max`, `retry_status`,
+`retry_on_status_codes`, and `retry_write` with `TypeError`, even when set to
+`None` or zero.
