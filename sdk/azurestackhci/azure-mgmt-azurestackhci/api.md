@@ -3,6 +3,7 @@ namespace azure.mgmt.azurestackhci
 
     class azure.mgmt.azurestackhci.AzureStackHCIClient: implements ContextManager 
         arc_settings: ArcSettingsOperations
+        capacity_settings: CapacitySettingsOperations
         cluster_jobs: ClusterJobsOperations
         clusters: ClustersOperations
         deployment_settings: DeploymentSettingsOperations
@@ -12,6 +13,8 @@ namespace azure.mgmt.azurestackhci
         edge_machine_disk_jobs: EdgeMachineDiskJobsOperations
         edge_machine_disk_privileged_jobs: EdgeMachineDiskPrivilegedJobsOperations
         edge_machine_disks: EdgeMachineDisksOperations
+        edge_machine_gpu_jobs: EdgeMachineGpuJobsOperations
+        edge_machine_gpus: EdgeMachineGpusOperations
         edge_machine_jobs: EdgeMachineJobsOperations
         edge_machine_network_adapter_jobs: EdgeMachineNetworkAdapterJobsOperations
         edge_machine_network_adapters: EdgeMachineNetworkAdaptersOperations
@@ -58,6 +61,7 @@ namespace azure.mgmt.azurestackhci.aio
 
     class azure.mgmt.azurestackhci.aio.AzureStackHCIClient: implements AsyncContextManager 
         arc_settings: ArcSettingsOperations
+        capacity_settings: CapacitySettingsOperations
         cluster_jobs: ClusterJobsOperations
         clusters: ClustersOperations
         deployment_settings: DeploymentSettingsOperations
@@ -67,6 +71,8 @@ namespace azure.mgmt.azurestackhci.aio
         edge_machine_disk_jobs: EdgeMachineDiskJobsOperations
         edge_machine_disk_privileged_jobs: EdgeMachineDiskPrivilegedJobsOperations
         edge_machine_disks: EdgeMachineDisksOperations
+        edge_machine_gpu_jobs: EdgeMachineGpuJobsOperations
+        edge_machine_gpus: EdgeMachineGpusOperations
         edge_machine_jobs: EdgeMachineJobsOperations
         edge_machine_network_adapter_jobs: EdgeMachineNetworkAdapterJobsOperations
         edge_machine_network_adapters: EdgeMachineNetworkAdaptersOperations
@@ -290,6 +296,116 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> ArcSetting: ...
 
 
+    class azure.mgmt.azurestackhci.aio.operations.CapacitySettingsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                resource: CapacitySetting, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[CapacitySetting]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                resource: CapacitySetting, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[CapacitySetting]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[CapacitySetting]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'capacity_settings_name']}, api_versions_list=['2027-01-01'])
+        async def begin_delete(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'capacity_settings_name', 'accept']}, api_versions_list=['2027-01-01'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def list_by_clusters(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[CapacitySetting]: ...
+
+        @overload
+        async def update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                properties: CapacitySettingPatch, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+        @overload
+        async def update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                properties: CapacitySettingPatch, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+        @overload
+        async def update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                properties: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+
     class azure.mgmt.azurestackhci.aio.operations.ClusterJobsOperations:
 
         def __init__(
@@ -335,7 +451,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[ClusterJob]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -345,7 +461,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -355,7 +471,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> ClusterJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -923,7 +1039,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineDeploymentSetting]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -933,7 +1049,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -943,7 +1059,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineDeploymentSetting: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_edge_machine(
                 self, 
                 resource_group_name: str, 
@@ -1000,7 +1116,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineDiskJob]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1011,7 +1127,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1022,7 +1138,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineDiskJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1080,7 +1196,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineDiskPrivilegedJob]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1091,7 +1207,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1102,7 +1218,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineDiskPrivilegedJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1157,7 +1273,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineDisk]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1167,7 +1283,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1177,13 +1293,167 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineDisk: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
                 edge_machine_name: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[EdgeMachineDisk]: ...
+
+
+    class azure.mgmt.azurestackhci.aio.operations.EdgeMachineGpuJobsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                resource: EdgeMachineGpuJob, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[EdgeMachineGpuJob]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                resource: EdgeMachineGpuJob, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[EdgeMachineGpuJob]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[EdgeMachineGpuJob]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'jobs_name']}, api_versions_list=['2027-01-01'])
+        async def begin_delete(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'jobs_name', 'accept']}, api_versions_list=['2027-01-01'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                **kwargs: Any
+            ) -> EdgeMachineGpuJob: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def list(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[EdgeMachineGpuJob]: ...
+
+
+    class azure.mgmt.azurestackhci.aio.operations.EdgeMachineGpusOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                resource: EdgeMachineGpu, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[EdgeMachineGpu]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                resource: EdgeMachineGpu, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[EdgeMachineGpu]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[EdgeMachineGpu]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name']}, api_versions_list=['2027-01-01'])
+        async def begin_delete(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'accept']}, api_versions_list=['2027-01-01'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                **kwargs: Any
+            ) -> EdgeMachineGpu: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def list(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[EdgeMachineGpu]: ...
 
 
     class azure.mgmt.azurestackhci.aio.operations.EdgeMachineJobsOperations:
@@ -1231,7 +1501,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineJob]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1241,7 +1511,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1251,7 +1521,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1308,7 +1578,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineNetworkAdapterJob]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1319,7 +1589,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1330,7 +1600,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineNetworkAdapterJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1349,7 +1619,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1359,7 +1629,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineNetworkAdapter: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1413,7 +1683,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineSecuritySettings]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1423,7 +1693,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1433,7 +1703,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineSecuritySettings: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_edge_machine(
                 self, 
                 resource_group_name: str, 
@@ -1487,7 +1757,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineVolume]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1497,7 +1767,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1507,7 +1777,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachineVolume: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1558,7 +1828,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachine]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1567,7 +1837,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_refresh_applicable_updates(
                 self, 
                 resource_group_name: str, 
@@ -1576,7 +1846,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def begin_refresh_security_settings(
                 self, 
                 resource_group_name: str, 
@@ -1651,7 +1921,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[EdgeMachineValidateResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1660,7 +1930,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> EdgeMachine: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -1668,7 +1938,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncItemPaged[EdgeMachine]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[EdgeMachine]: ...
 
 
@@ -1890,7 +2160,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'os_image_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'os_image_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         async def get(
                 self, 
                 location: str, 
@@ -1899,7 +2169,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> OsImage: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_subscription_location_resource(
                 self, 
                 location: str, 
@@ -2140,7 +2410,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name']}, api_versions_list=['2026-04-30', '2026-10-01'])
+        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name']}, api_versions_list=['2026-04-30', '2026-10-01', '2027-01-01'])
         async def begin_check_health(
                 self, 
                 resource_group_name: str, 
@@ -2275,7 +2545,7 @@ namespace azure.mgmt.azurestackhci.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'update_name']}, api_versions_list=['2026-04-30', '2026-10-01'])
+        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'update_name']}, api_versions_list=['2026-04-30', '2026-10-01', '2027-01-01'])
         async def begin_prepare(
                 self, 
                 resource_group_name: str, 
@@ -2387,6 +2657,26 @@ namespace azure.mgmt.azurestackhci.models
                 local_availability_zone_name: Optional[str] = ..., 
                 server_name: str, 
                 server_resource_id: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.AppliedCapacityPolicy(_Model):
+        cpu_overcommit_ratio: Optional[float]
+        failure_domain_reservation_count: Optional[int]
+        reserved_nodes: Optional[list[str]]
+        system_reservation_ratio: Optional[float]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                cpu_overcommit_ratio: Optional[float] = ..., 
+                failure_domain_reservation_count: Optional[int] = ..., 
+                reserved_nodes: Optional[list[str]] = ..., 
+                system_reservation_ratio: Optional[float] = ...
             ) -> None: ...
 
         @overload
@@ -2614,6 +2904,180 @@ namespace azure.mgmt.azurestackhci.models
         ONLINE = "Online"
 
 
+    class azure.mgmt.azurestackhci.models.CapacityCpuSnapshot(_Model):
+        aggregate_available_virtual_cpu: Optional[int]
+        cpu_overcommit_ratio: Optional[float]
+        last_updated: Optional[datetime]
+        logical_core_count: Optional[int]
+        physical_core_count: Optional[int]
+        policy_reserved_virtual_cpu: Optional[int]
+        processor_count: Optional[int]
+        socket_count: Optional[int]
+        system_reserved_virtual_cpu: Optional[int]
+        total_effective_virtual_cpu_capacity: Optional[int]
+        workload_allocated_virtual_cpu: Optional[int]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityGpuGroup(_Model):
+        consumed_assignable_gpu_count: Optional[str]
+        consumed_partitionable_gpu_count: Optional[str]
+        mode: Optional[str]
+        partition_size_in_mb: Optional[str]
+        reserved_assignable_gpu_count: Optional[str]
+        reserved_partitionable_gpu_count: Optional[str]
+        total_assignable_gpu_count: Optional[str]
+        total_partitionable_gpu_count: Optional[str]
+        type: Optional[str]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityGpuSnapshot(_Model):
+        assignable_gpu_count: Optional[int]
+        consumed_gpu_count: Optional[int]
+        consumed_partition_count: Optional[int]
+        effective_available_partition_count: Optional[int]
+        groups: Optional[list[CapacityGpuGroup]]
+        last_updated: Optional[datetime]
+        total_gpu_count: Optional[int]
+        total_partition_count: Optional[int]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityMachineConnectivityStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CONNECTED = "Connected"
+        DISCONNECTED = "Disconnected"
+        EXPIRED = "Expired"
+        UNKNOWN = "Unknown"
+
+
+    class azure.mgmt.azurestackhci.models.CapacityMachineSnapshot(_Model):
+        arc_machine_resource_id: Optional[str]
+        connectivity_status: Optional[Union[str, CapacityMachineConnectivityStatus]]
+        cpu: Optional[MachineCpuCapacity]
+        edge_machine_resource_id: Optional[str]
+        gpu: Optional[MachineGpuCapacity]
+        machine_name: Optional[str]
+        machine_state: Optional[Union[str, CapacityMachineState]]
+        memory: Optional[MachineMemoryCapacity]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityMachineState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ACTIVE = "Active"
+        DRAINING = "Draining"
+        EXCLUDED = "Excluded"
+        MAINTENANCE = "Maintenance"
+        RESERVED = "Reserved"
+        UNKNOWN = "Unknown"
+
+
+    class azure.mgmt.azurestackhci.models.CapacityMemorySnapshot(_Model):
+        aggregate_available_bytes: Optional[int]
+        last_updated: Optional[datetime]
+        policy_reserved_bytes: Optional[int]
+        system_reserved_bytes: Optional[int]
+        total_bytes: Optional[int]
+        workload_allocated_bytes: Optional[int]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityNetworkingSnapshot(_Model):
+        allocated_static_ip_address_count: Optional[int]
+        available_logical_network_count: Optional[int]
+        dhcp_logical_network_count: Optional[int]
+        effective_available_static_ip_address_count: Optional[int]
+        last_updated: Optional[datetime]
+        static_logical_network_count: Optional[int]
+        total_logical_network_count: Optional[int]
+        total_static_ip_address_count: Optional[int]
+
+
+    class azure.mgmt.azurestackhci.models.CapacitySetting(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[CapacitySettingProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[CapacitySettingProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.CapacitySettingPatch(_Model):
+        properties: Optional[CapacitySettingPatchProperties]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[CapacitySettingPatchProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.CapacitySettingPatchProperties(_Model):
+        applied_policy: Optional[AppliedCapacityPolicy]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                applied_policy: Optional[AppliedCapacityPolicy] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.CapacitySettingProperties(_Model):
+        applied_policy: Optional[AppliedCapacityPolicy]
+        last_updated: Optional[datetime]
+        provisioning_state: Optional[Union[str, ProvisioningState]]
+        reported_capacity: Optional[ReportedCapacitySnapshot]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                applied_policy: Optional[AppliedCapacityPolicy] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.CapacityStorageSnapshot(_Model):
+        consumed_bytes: Optional[int]
+        effective_available_bytes: Optional[int]
+        last_updated: Optional[datetime]
+        total_bytes: Optional[int]
+        volumes: Optional[list[CapacityVolumeSnapshot]]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityVolumeSnapshot(_Model):
+        id: Optional[str]
+        path: Optional[str]
+        size_consumed_in_bytes: Optional[str]
+        size_in_bytes: Optional[str]
+        size_remaining_in_bytes: Optional[str]
+
+
+    class azure.mgmt.azurestackhci.models.CapacityWorkloadConsumption(_Model):
+        machine_name: Optional[str]
+        memory_bytes: Optional[int]
+        resource_id: Optional[str]
+        virtual_cpu: Optional[int]
+        workload_id: Optional[str]
+        workload_name: Optional[str]
+        workload_state: Optional[str]
+        workload_type: Optional[str]
+
+
     class azure.mgmt.azurestackhci.models.CheckUpdatesRequest(_Model):
         update_name: Optional[str]
 
@@ -2765,6 +3229,7 @@ namespace azure.mgmt.azurestackhci.models
         memory_in_gi_b: Optional[float]
         model: Optional[str]
         name: Optional[str]
+        node_state: Optional[Union[str, ClusterNodeState]]
         node_type: Optional[Union[str, ClusterNodeType]]
         oem_activation: Optional[Union[str, OemActivation]]
         os_display_version: Optional[str]
@@ -2772,6 +3237,14 @@ namespace azure.mgmt.azurestackhci.models
         os_version: Optional[str]
         serial_number: Optional[str]
         windows_server_subscription: Optional[Union[str, WindowsServerSubscription]]
+
+
+    class azure.mgmt.azurestackhci.models.ClusterNodeState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        NODE_DOWN = "NodeDown"
+        NODE_JOINING = "NodeJoining"
+        NODE_PAUSED = "NodePaused"
+        NODE_UP = "NodeUp"
+        UNKNOWN = "Unknown"
 
 
     class azure.mgmt.azurestackhci.models.ClusterNodeType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -2840,6 +3313,7 @@ namespace azure.mgmt.azurestackhci.models
         cloud_id: Optional[str]
         cloud_management_endpoint: Optional[str]
         cluster_pattern: Optional[Union[str, ClusterPattern]]
+        confidential_vm_properties: Optional[ConfidentialVmProperties]
         connectivity_status: Optional[Union[str, ConnectivityStatus]]
         desired_properties: Optional[ClusterDesiredProperties]
         identity_provider: Optional[Union[str, IdentityProvider]]
@@ -2861,6 +3335,7 @@ namespace azure.mgmt.azurestackhci.models
         status: Optional[Union[str, Status]]
         storage_type: Optional[Union[str, StorageType]]
         trial_days_remaining: Optional[float]
+        use_managed_identity_for_witness: Optional[bool]
 
         @overload
         def __init__(
@@ -2892,6 +3367,7 @@ namespace azure.mgmt.azurestackhci.models
         hardware_class: Optional[Union[str, HardwareClass]]
         imds_attestation: Optional[Union[str, ImdsAttestation]]
         last_updated: Optional[datetime]
+        local_availability_zone_count: Optional[int]
         manufacturer: Optional[str]
         msi_expiration_time_stamp: Optional[datetime]
         nodes: Optional[list[ClusterNode]]
@@ -2927,6 +3403,38 @@ namespace azure.mgmt.azurestackhci.models
         PENDING = "Pending"
 
 
+    class azure.mgmt.azurestackhci.models.ConfidentialVmIntent(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLE = "Disable"
+        ENABLE = "Enable"
+
+
+    class azure.mgmt.azurestackhci.models.ConfidentialVmProfile(_Model):
+        igvm_status: Optional[Union[str, IgvmStatus]]
+        status_details: Optional[list[IgvmStatusDetail]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                status_details: Optional[list[IgvmStatusDetail]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.ConfidentialVmProperties(_Model):
+        confidential_vm_intent: Optional[Union[str, ConfidentialVmIntent]]
+        confidential_vm_status: Optional[Union[str, ConfidentialVmStatus]]
+        confidential_vm_status_summary: Optional[str]
+
+
+    class azure.mgmt.azurestackhci.models.ConfidentialVmStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLED = "Disabled"
+        ENABLED = "Enabled"
+        PARTIALLY_ENABLED = "PartiallyEnabled"
+
+
     class azure.mgmt.azurestackhci.models.ConnectionState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         AUTHENTICATION_FAILED = "AuthenticationFailed"
         CONNECTED = "Connected"
@@ -2943,6 +3451,31 @@ namespace azure.mgmt.azurestackhci.models
         NOT_SPECIFIED = "NotSpecified"
         NOT_YET_REGISTERED = "NotYetRegistered"
         PARTIALLY_CONNECTED = "PartiallyConnected"
+
+
+    class azure.mgmt.azurestackhci.models.CreatePartitionGpuJobProperties(EdgeMachineGpuJobProperties, discriminator='CreatePartition'):
+        deployment_mode: Union[str, DeploymentMode]
+        end_time_utc: datetime
+        error: ErrorDetail
+        gpu_id: str
+        job_id: str
+        job_type: Literal[EdgeMachineGpuJobType.CREATE_PARTITION]
+        partition_count: int
+        provisioning_state: Union[str, ProvisioningState]
+        reported_properties: JobReportedProperties
+        start_time_utc: datetime
+        status: Union[str, JobStatus]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                deployment_mode: Optional[Union[str, DeploymentMode]] = ..., 
+                partition_count: int
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.azurestackhci.models.CreateVolumeJobProperties(EdgeMachineDiskJobProperties, discriminator='CreateVolume'):
@@ -2981,6 +3514,11 @@ namespace azure.mgmt.azurestackhci.models
         USER = "User"
 
 
+    class azure.mgmt.azurestackhci.models.DdaDetails(_Model):
+        dda_pool: Optional[str]
+        workload_detail: Optional[WorkloadDetails]
+
+
     class azure.mgmt.azurestackhci.models.DefaultExtensionDetails(_Model):
         category: Optional[str]
         consent_time: Optional[datetime]
@@ -3012,12 +3550,34 @@ namespace azure.mgmt.azurestackhci.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.azurestackhci.models.DeploymentCapacityPolicy(_Model):
+        cpu_overcommit_ratio: Optional[float]
+        failure_domain_reservation_count: Optional[int]
+        reserved_nodes: Optional[list[str]]
+        system_reservation_ratio: Optional[float]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                cpu_overcommit_ratio: Optional[float] = ..., 
+                failure_domain_reservation_count: Optional[int] = ..., 
+                reserved_nodes: Optional[list[str]] = ..., 
+                system_reservation_ratio: Optional[float] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.azurestackhci.models.DeploymentCluster(_Model):
         azure_service_endpoint: Optional[str]
         cloud_account_name: Optional[str]
         cluster_pattern: Optional[Union[str, ClusterPattern]]
         hardware_class: Optional[Union[str, HardwareClass]]
         name: Optional[str]
+        use_managed_identity_for_witness: Optional[bool]
+        witness_lun_id: Optional[str]
         witness_path: Optional[str]
         witness_type: Optional[str]
 
@@ -3029,6 +3589,8 @@ namespace azure.mgmt.azurestackhci.models
                 cloud_account_name: Optional[str] = ..., 
                 cluster_pattern: Optional[Union[str, ClusterPattern]] = ..., 
                 name: Optional[str] = ..., 
+                use_managed_identity_for_witness: Optional[bool] = ..., 
+                witness_lun_id: Optional[str] = ..., 
                 witness_path: Optional[str] = ..., 
                 witness_type: Optional[str] = ...
             ) -> None: ...
@@ -3942,6 +4504,89 @@ namespace azure.mgmt.azurestackhci.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.azurestackhci.models.EdgeMachineGpu(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[EdgeMachineGpuProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[EdgeMachineGpuProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.EdgeMachineGpuJob(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[EdgeMachineGpuJobProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[EdgeMachineGpuJobProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.EdgeMachineGpuJobProperties(_Model):
+        deployment_mode: Optional[Union[str, DeploymentMode]]
+        end_time_utc: Optional[datetime]
+        error: Optional[ErrorDetail]
+        gpu_id: Optional[str]
+        job_id: Optional[str]
+        job_type: str
+        provisioning_state: Optional[Union[str, ProvisioningState]]
+        reported_properties: Optional[JobReportedProperties]
+        start_time_utc: Optional[datetime]
+        status: Optional[Union[str, JobStatus]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                deployment_mode: Optional[Union[str, DeploymentMode]] = ..., 
+                job_type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.EdgeMachineGpuJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CREATE_PARTITION = "CreatePartition"
+
+
+    class azure.mgmt.azurestackhci.models.EdgeMachineGpuProperties(_Model):
+        accelerator_type: Optional[str]
+        assignable: Optional[bool]
+        assignment_status: Optional[str]
+        dda_details: Optional[DdaDetails]
+        gpu_id: Optional[str]
+        gpu_mode: Optional[Union[str, GpuMode]]
+        host_driver_version: Optional[str]
+        manufacturer: Optional[str]
+        memory_model: Optional[str]
+        model: Optional[str]
+        partition_details: Optional[GpuPartitionDetails]
+        partitionable: Optional[bool]
+        pci_location: Optional[str]
+        provisioning_state: Optional[Union[str, ProvisioningState]]
+        status: Optional[str]
+        total_memory_in_bytes: Optional[str]
+
+
     class azure.mgmt.azurestackhci.models.EdgeMachineHostNetwork(_Model):
         enable_storage_auto_ip: Optional[bool]
         intents: Optional[list[EdgeMachineHostNetworkIntent]]
@@ -4232,6 +4877,7 @@ namespace azure.mgmt.azurestackhci.models
 
 
     class azure.mgmt.azurestackhci.models.EdgeMachineReportedProperties(_Model):
+        confidential_vm_profile: Optional[ConfidentialVmProfile]
         extension_profile: Optional[ExtensionProfile]
         hardware_profile: Optional[HardwareProfile]
         last_updated: Optional[datetime]
@@ -4655,6 +5301,59 @@ namespace azure.mgmt.azurestackhci.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.azurestackhci.models.GpuCreatePartitionJobProperties(ClusterJobProperties, discriminator='GpuCreatePartition'):
+        deployment_mode: Union[str, DeploymentMode]
+        end_time_utc: datetime
+        job_id: str
+        job_type: Literal[HciJobType.GPU_CREATE_PARTITION]
+        partition_count: int
+        provisioning_state: Union[str, ProvisioningState]
+        reported_properties: JobReportedProperties
+        start_time_utc: datetime
+        status: Union[str, JobStatus]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                deployment_mode: Optional[Union[str, DeploymentMode]] = ..., 
+                partition_count: int
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.GpuMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DDA = "DDA"
+        GPUP = "GPUP"
+        UNKNOWN = "Unknown"
+
+
+    class azure.mgmt.azurestackhci.models.GpuPartitionDetails(_Model):
+        assigned_partitions: Optional[int]
+        available_decode: Optional[str]
+        available_encode: Optional[str]
+        available_partitions: Optional[int]
+        available_vram: Optional[str]
+        partition_size_mb: Optional[str]
+        partitionable_gpu_name: Optional[str]
+        partitions: Optional[list[PartitionDetails]]
+        total_partitions: Optional[int]
+        total_vram: Optional[str]
+        valid_partition_count: Optional[list[str]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                partitionable_gpu_name: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.azurestackhci.models.HardwareClass(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         LARGE = "Large"
         MEDIUM = "Medium"
@@ -4665,6 +5364,7 @@ namespace azure.mgmt.azurestackhci.models
         architecture: Optional[Union[str, Architecture]]
         cpu_cores: Optional[int]
         cpu_sockets: Optional[int]
+        logical_core_count: Optional[int]
         manufacturer: Optional[str]
         memory_capacity_in_gb: Optional[int]
         model: Optional[str]
@@ -4717,6 +5417,52 @@ namespace azure.mgmt.azurestackhci.models
                 deployment_mode: Optional[Union[str, DeploymentMode]] = ..., 
                 from_date: datetime, 
                 to_date: datetime
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.HciConfigureCvmJobProperties(ClusterJobProperties, discriminator='ConfigureCVM'):
+        confidential_vm_intent: Union[str, ConfidentialVmIntent]
+        deployment_mode: Union[str, DeploymentMode]
+        end_time_utc: datetime
+        job_id: str
+        job_type: Literal[HciJobType.CONFIGURE_CVM]
+        provisioning_state: Union[str, ProvisioningState]
+        reported_properties: JobReportedProperties
+        start_time_utc: datetime
+        status: Union[str, JobStatus]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                confidential_vm_intent: Union[str, ConfidentialVmIntent], 
+                deployment_mode: Optional[Union[str, DeploymentMode]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.HciConfigureLocalAvailabilityZoneJobProperties(ClusterJobProperties, discriminator='ConfigureLocalAvailabilityZone'):
+        deployment_mode: Union[str, DeploymentMode]
+        end_time_utc: datetime
+        job_id: str
+        job_type: Literal[HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE]
+        local_availability_zone_configuration: LocalAvailabilityZoneConfiguration
+        provisioning_state: Union[str, ProvisioningState]
+        reported_properties: JobReportedProperties
+        start_time_utc: datetime
+        status: Union[str, JobStatus]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                deployment_mode: Optional[Union[str, DeploymentMode]] = ..., 
+                local_availability_zone_configuration: LocalAvailabilityZoneConfiguration
             ) -> None: ...
 
         @overload
@@ -4894,7 +5640,10 @@ namespace azure.mgmt.azurestackhci.models
 
     class azure.mgmt.azurestackhci.models.HciJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         ADD_SERVER = "AddServer"
+        CONFIGURE_CVM = "ConfigureCVM"
+        CONFIGURE_LOCAL_AVAILABILITY_ZONE = "ConfigureLocalAvailabilityZone"
         CONFIGURE_SDN_INTEGRATION = "ConfigureSdnIntegration"
+        GPU_CREATE_PARTITION = "GpuCreatePartition"
         REPAIR_SERVER = "RepairServer"
 
 
@@ -4982,6 +5731,7 @@ namespace azure.mgmt.azurestackhci.models
 
 
     class azure.mgmt.azurestackhci.models.HciReportedProperties(ReportedProperties):
+        confidential_vm_profile: ConfidentialVmProfile
         device_state: Union[str, DeviceState]
         extension_profile: ExtensionProfile
         hardware_profile: Optional[HciHardwareProfile]
@@ -5013,6 +5763,17 @@ namespace azure.mgmt.azurestackhci.models
     class azure.mgmt.azurestackhci.models.IdentityProvider(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         ACTIVE_DIRECTORY = "ActiveDirectory"
         LOCAL_IDENTITY = "LocalIdentity"
+
+
+    class azure.mgmt.azurestackhci.models.IgvmStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLED = "Disabled"
+        ENABLED = "Enabled"
+        UNKNOWN = "Unknown"
+
+
+    class azure.mgmt.azurestackhci.models.IgvmStatusDetail(_Model):
+        code: Optional[str]
+        message: Optional[str]
 
 
     class azure.mgmt.azurestackhci.models.ImdsAttestation(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -5238,6 +5999,7 @@ namespace azure.mgmt.azurestackhci.models
         FAILED = "Failed"
         IN_PROGRESS = "InProgress"
         NOT_STARTED = "NotStarted"
+        SKIPPED = "Skipped"
 
 
     class azure.mgmt.azurestackhci.models.LifecycleStage(_Model):
@@ -5257,6 +6019,36 @@ namespace azure.mgmt.azurestackhci.models
         recommended_steps: Optional[list[str]]
         stage: Optional[str]
         status: Union[str, EdgeMachineLifecycleStatus]
+
+
+    class azure.mgmt.azurestackhci.models.LocalAvailabilityZoneConfiguration(_Model):
+        prefix: str
+        zones: list[LocalAvailabilityZoneEntry]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                prefix: str, 
+                zones: list[LocalAvailabilityZoneEntry]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.LocalAvailabilityZoneEntry(_Model):
+        nodes: list[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                nodes: list[str]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.azurestackhci.models.LocalAvailabilityZones(_Model):
@@ -5355,6 +6147,36 @@ namespace azure.mgmt.azurestackhci.models
         IN_PROGRESS = "InProgress"
         NONE = "None"
         SUCCEEDED = "Succeeded"
+
+
+    class azure.mgmt.azurestackhci.models.MachineCpuCapacity(_Model):
+        available_virtual_cpu: Optional[int]
+        effective_virtual_cpu_capacity: Optional[int]
+        logical_core_count: Optional[int]
+        physical_core_count: Optional[int]
+        policy_reserved_virtual_cpu: Optional[int]
+        processor_count: Optional[int]
+        socket_count: Optional[int]
+        system_reserved_virtual_cpu: Optional[int]
+        workload_allocated_virtual_cpu: Optional[int]
+
+
+    class azure.mgmt.azurestackhci.models.MachineGpuCapacity(_Model):
+        assignable_gpu_count: Optional[int]
+        consumed_gpu_count: Optional[int]
+        consumed_partition_count: Optional[int]
+        effective_available_partition_count: Optional[int]
+        groups: Optional[list[CapacityGpuGroup]]
+        total_gpu_count: Optional[int]
+        total_partition_count: Optional[int]
+
+
+    class azure.mgmt.azurestackhci.models.MachineMemoryCapacity(_Model):
+        available_bytes: Optional[int]
+        policy_reserved_bytes: Optional[int]
+        system_reserved_bytes: Optional[int]
+        total_bytes: Optional[int]
+        workload_allocated_bytes: Optional[int]
 
 
     class azure.mgmt.azurestackhci.models.ManagedServiceIdentity(_Model):
@@ -5819,12 +6641,16 @@ namespace azure.mgmt.azurestackhci.models
 
 
     class azure.mgmt.azurestackhci.models.OptionalServices(_Model):
+        capacity_policy: Optional[DeploymentCapacityPolicy]
+        confidential_vm_intent: Optional[Union[str, ConfidentialVmIntent]]
         custom_location: Optional[str]
 
         @overload
         def __init__(
                 self, 
                 *, 
+                capacity_policy: Optional[DeploymentCapacityPolicy] = ..., 
+                confidential_vm_intent: Optional[Union[str, ConfidentialVmIntent]] = ..., 
                 custom_location: Optional[str] = ...
             ) -> None: ...
 
@@ -5997,6 +6823,15 @@ namespace azure.mgmt.azurestackhci.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.azurestackhci.models.PartitionDetails(_Model):
+        current_decode: Optional[str]
+        current_encode: Optional[str]
+        current_vram: Optional[str]
+        partition_id: Optional[int]
+        unique_id: Optional[str]
+        workload_detail: Optional[WorkloadDetails]
 
 
     class azure.mgmt.azurestackhci.models.PasswordCredential(_Model):
@@ -6341,6 +7176,7 @@ namespace azure.mgmt.azurestackhci.models
         FAILED = "Failed"
         GRANT_IN_PROGRESS = "GrantInProgress"
         NONE = "None"
+        PARTIALLY_SUCCEEDED = "PartiallySucceeded"
         REVOKE_IN_PROGRESS = "RevokeInProgress"
         SUCCEEDED = "Succeeded"
 
@@ -6405,7 +7241,19 @@ namespace azure.mgmt.azurestackhci.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.azurestackhci.models.ReportedCapacitySnapshot(_Model):
+        cpu: Optional[CapacityCpuSnapshot]
+        gpu: Optional[CapacityGpuSnapshot]
+        last_updated: Optional[datetime]
+        machines: Optional[list[CapacityMachineSnapshot]]
+        memory: Optional[CapacityMemorySnapshot]
+        networking: Optional[CapacityNetworkingSnapshot]
+        storage: Optional[CapacityStorageSnapshot]
+        workloads: Optional[list[CapacityWorkloadConsumption]]
+
+
     class azure.mgmt.azurestackhci.models.ReportedProperties(_Model):
+        confidential_vm_profile: Optional[ConfidentialVmProfile]
         device_state: Optional[Union[str, DeviceState]]
         extension_profile: Optional[ExtensionProfile]
         last_sync_timestamp: Optional[datetime]
@@ -7007,6 +7855,7 @@ namespace azure.mgmt.azurestackhci.models
 
 
     class azure.mgmt.azurestackhci.models.StorageProfile(_Model):
+        local_availability_zone_name: Optional[str]
         poolable_disks_count: Optional[int]
 
 
@@ -7829,6 +8678,14 @@ namespace azure.mgmt.azurestackhci.models
         ENABLED = "Enabled"
 
 
+    class azure.mgmt.azurestackhci.models.WorkloadDetails(_Model):
+        slot_location: Optional[str]
+        workload_id: Optional[str]
+        workload_name: Optional[str]
+        workload_status: Optional[str]
+        workload_type: Optional[str]
+
+
 namespace azure.mgmt.azurestackhci.operations
 
     class azure.mgmt.azurestackhci.operations.ArcSettingsOperations:
@@ -8010,6 +8867,116 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> ArcSetting: ...
 
 
+    class azure.mgmt.azurestackhci.operations.CapacitySettingsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                resource: CapacitySetting, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[CapacitySetting]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                resource: CapacitySetting, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[CapacitySetting]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[CapacitySetting]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'capacity_settings_name']}, api_versions_list=['2027-01-01'])
+        def begin_delete(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'capacity_settings_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def list_by_clusters(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[CapacitySetting]: ...
+
+        @overload
+        def update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                properties: CapacitySettingPatch, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+        @overload
+        def update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                properties: CapacitySettingPatch, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+        @overload
+        def update(
+                self, 
+                resource_group_name: str, 
+                cluster_name: str, 
+                capacity_settings_name: str, 
+                properties: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> CapacitySetting: ...
+
+
     class azure.mgmt.azurestackhci.operations.ClusterJobsOperations:
 
         def __init__(
@@ -8055,7 +9022,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[ClusterJob]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8065,7 +9032,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8075,7 +9042,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> ClusterJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -8643,7 +9610,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineDeploymentSetting]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8653,7 +9620,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'deployment_setting_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8663,7 +9630,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineDeploymentSetting: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_edge_machine(
                 self, 
                 resource_group_name: str, 
@@ -8720,7 +9687,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineDiskJob]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8731,7 +9698,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8742,7 +9709,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineDiskJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -8800,7 +9767,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineDiskPrivilegedJob]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8811,7 +9778,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'privileged_job_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8822,7 +9789,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineDiskPrivilegedJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -8877,7 +9844,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineDisk]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8887,7 +9854,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'disk_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8897,13 +9864,167 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineDisk: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
                 edge_machine_name: str, 
                 **kwargs: Any
             ) -> ItemPaged[EdgeMachineDisk]: ...
+
+
+    class azure.mgmt.azurestackhci.operations.EdgeMachineGpuJobsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                resource: EdgeMachineGpuJob, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[EdgeMachineGpuJob]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                resource: EdgeMachineGpuJob, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[EdgeMachineGpuJob]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[EdgeMachineGpuJob]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'jobs_name']}, api_versions_list=['2027-01-01'])
+        def begin_delete(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'jobs_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                jobs_name: str, 
+                **kwargs: Any
+            ) -> EdgeMachineGpuJob: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def list(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[EdgeMachineGpuJob]: ...
+
+
+    class azure.mgmt.azurestackhci.operations.EdgeMachineGpusOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                resource: EdgeMachineGpu, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[EdgeMachineGpu]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                resource: EdgeMachineGpu, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[EdgeMachineGpu]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[EdgeMachineGpu]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name']}, api_versions_list=['2027-01-01'])
+        def begin_delete(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'gpu_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                gpu_name: str, 
+                **kwargs: Any
+            ) -> EdgeMachineGpu: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2027-01-01', params_added_on={'2027-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2027-01-01'])
+        def list(
+                self, 
+                resource_group_name: str, 
+                edge_machine_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[EdgeMachineGpu]: ...
 
 
     class azure.mgmt.azurestackhci.operations.EdgeMachineJobsOperations:
@@ -8951,7 +10072,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineJob]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8961,7 +10082,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'jobs_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8971,7 +10092,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -9028,7 +10149,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineNetworkAdapterJob]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9039,7 +10160,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'job_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9050,7 +10171,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineNetworkAdapterJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -9069,7 +10190,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'network_adapter_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9079,7 +10200,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineNetworkAdapter: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -9133,7 +10254,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineSecuritySettings]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9143,7 +10264,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'security_settings_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9153,7 +10274,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineSecuritySettings: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_edge_machine(
                 self, 
                 resource_group_name: str, 
@@ -9207,7 +10328,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineVolume]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9217,7 +10338,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'volume_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9227,7 +10348,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachineVolume: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -9278,7 +10399,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachine]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9287,7 +10408,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_refresh_applicable_updates(
                 self, 
                 resource_group_name: str, 
@@ -9296,7 +10417,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def begin_refresh_security_settings(
                 self, 
                 resource_group_name: str, 
@@ -9371,7 +10492,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[EdgeMachineValidateResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'edge_machine_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9380,7 +10501,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> EdgeMachine: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -9388,7 +10509,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> ItemPaged[EdgeMachine]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[EdgeMachine]: ...
 
 
@@ -9610,7 +10731,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'os_image_name', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'os_image_name', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def get(
                 self, 
                 location: str, 
@@ -9619,7 +10740,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> OsImage: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-10-01'])
+        @api_version_validation(method_added_on='2026-10-01', params_added_on={'2026-10-01': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-10-01', '2027-01-01'])
         def list_by_subscription_location_resource(
                 self, 
                 location: str, 
@@ -9860,7 +10981,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name']}, api_versions_list=['2026-04-30', '2026-10-01'])
+        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name']}, api_versions_list=['2026-04-30', '2026-10-01', '2027-01-01'])
         def begin_check_health(
                 self, 
                 resource_group_name: str, 
@@ -9995,7 +11116,7 @@ namespace azure.mgmt.azurestackhci.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'update_name']}, api_versions_list=['2026-04-30', '2026-10-01'])
+        @api_version_validation(method_added_on='2026-04-30', params_added_on={'2026-04-30': ['api_version', 'subscription_id', 'resource_group_name', 'cluster_name', 'update_name']}, api_versions_list=['2026-04-30', '2026-10-01', '2027-01-01'])
         def begin_prepare(
                 self, 
                 resource_group_name: str, 
@@ -10095,6 +11216,16 @@ namespace azure.mgmt.azurestackhci.types
         serverResourceId: str
 
 
+    class azure.mgmt.azurestackhci.types.AppliedCapacityPolicy(TypedDict, total=False):
+        key "cpuOvercommitRatio": float
+        key "failureDomainReservationCount": int
+        key "systemReservationRatio": float
+        cpuOvercommitRatio: float
+        failureDomainReservationCount: int
+        reservedNodes: list[str]
+        systemReservationRatio: float
+
+
     class azure.mgmt.azurestackhci.types.ApplyConfigurationNetworkAdapterJobProperties(TypedDict, total=False):
         key "deploymentMode": Union[str, DeploymentMode]
         key "endTimeUtc": str
@@ -10186,6 +11317,201 @@ namespace azure.mgmt.azurestackhci.types
         url: str
 
 
+    class azure.mgmt.azurestackhci.types.CapacityCpuSnapshot(TypedDict, total=False):
+        key "aggregateAvailableVirtualCpu": int
+        key "cpuOvercommitRatio": float
+        key "lastUpdated": str
+        key "logicalCoreCount": int
+        key "physicalCoreCount": int
+        key "policyReservedVirtualCpu": int
+        key "processorCount": int
+        key "socketCount": int
+        key "systemReservedVirtualCpu": int
+        key "totalEffectiveVirtualCpuCapacity": int
+        key "workloadAllocatedVirtualCpu": int
+        aggregateAvailableVirtualCpu: int
+        cpuOvercommitRatio: float
+        lastUpdated: str
+        logicalCoreCount: int
+        physicalCoreCount: int
+        policyReservedVirtualCpu: int
+        processorCount: int
+        socketCount: int
+        systemReservedVirtualCpu: int
+        totalEffectiveVirtualCpuCapacity: int
+        workloadAllocatedVirtualCpu: int
+
+
+    class azure.mgmt.azurestackhci.types.CapacityGpuGroup(TypedDict, total=False):
+        key "consumedAssignableGpuCount": str
+        key "consumedPartitionableGpuCount": str
+        key "mode": str
+        key "partitionSizeInMB": str
+        key "reservedAssignableGpuCount": str
+        key "reservedPartitionableGpuCount": str
+        key "totalAssignableGpuCount": str
+        key "totalPartitionableGpuCount": str
+        key "type": str
+        consumedAssignableGpuCount: str
+        consumedPartitionableGpuCount: str
+        mode: str
+        partitionSizeInMB: str
+        reservedAssignableGpuCount: str
+        reservedPartitionableGpuCount: str
+        totalAssignableGpuCount: str
+        totalPartitionableGpuCount: str
+        type: str
+
+
+    class azure.mgmt.azurestackhci.types.CapacityGpuSnapshot(TypedDict, total=False):
+        key "assignableGpuCount": int
+        key "consumedGpuCount": int
+        key "consumedPartitionCount": int
+        key "effectiveAvailablePartitionCount": int
+        key "lastUpdated": str
+        key "totalGpuCount": int
+        key "totalPartitionCount": int
+        assignableGpuCount: int
+        consumedGpuCount: int
+        consumedPartitionCount: int
+        effectiveAvailablePartitionCount: int
+        groups: list[CapacityGpuGroup]
+        lastUpdated: str
+        totalGpuCount: int
+        totalPartitionCount: int
+
+
+    class azure.mgmt.azurestackhci.types.CapacityMachineSnapshot(TypedDict, total=False):
+        key "arcMachineResourceId": str
+        key "connectivityStatus": Union[str, CapacityMachineConnectivityStatus]
+        key "cpu": ForwardRef('MachineCpuCapacity', module='types')
+        key "edgeMachineResourceId": str
+        key "gpu": ForwardRef('MachineGpuCapacity', module='types')
+        key "machineName": str
+        key "machineState": Union[str, CapacityMachineState]
+        key "memory": ForwardRef('MachineMemoryCapacity', module='types')
+        arcMachineResourceId: str
+        connectivityStatus: Union[str, CapacityMachineConnectivityStatus]
+        cpu: MachineCpuCapacity
+        edgeMachineResourceId: str
+        gpu: MachineGpuCapacity
+        machineName: str
+        machineState: Union[str, CapacityMachineState]
+        memory: MachineMemoryCapacity
+
+
+    class azure.mgmt.azurestackhci.types.CapacityMemorySnapshot(TypedDict, total=False):
+        key "aggregateAvailableBytes": int
+        key "lastUpdated": str
+        key "policyReservedBytes": int
+        key "systemReservedBytes": int
+        key "totalBytes": int
+        key "workloadAllocatedBytes": int
+        aggregateAvailableBytes: int
+        lastUpdated: str
+        policyReservedBytes: int
+        systemReservedBytes: int
+        totalBytes: int
+        workloadAllocatedBytes: int
+
+
+    class azure.mgmt.azurestackhci.types.CapacityNetworkingSnapshot(TypedDict, total=False):
+        key "allocatedStaticIpAddressCount": int
+        key "availableLogicalNetworkCount": int
+        key "dhcpLogicalNetworkCount": int
+        key "effectiveAvailableStaticIpAddressCount": int
+        key "lastUpdated": str
+        key "staticLogicalNetworkCount": int
+        key "totalLogicalNetworkCount": int
+        key "totalStaticIpAddressCount": int
+        allocatedStaticIpAddressCount: int
+        availableLogicalNetworkCount: int
+        dhcpLogicalNetworkCount: int
+        effectiveAvailableStaticIpAddressCount: int
+        lastUpdated: str
+        staticLogicalNetworkCount: int
+        totalLogicalNetworkCount: int
+        totalStaticIpAddressCount: int
+
+
+    class azure.mgmt.azurestackhci.types.CapacitySetting(ProxyResource):
+        key "id": str
+        key "name": str
+        key "properties": ForwardRef('CapacitySettingProperties', module='types')
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        properties: CapacitySettingProperties
+        systemData: SystemData
+        type: str
+
+
+    class azure.mgmt.azurestackhci.types.CapacitySettingPatch(TypedDict, total=False):
+        key "properties": ForwardRef('CapacitySettingPatchProperties', module='types')
+        properties: CapacitySettingPatchProperties
+
+
+    class azure.mgmt.azurestackhci.types.CapacitySettingPatchProperties(TypedDict, total=False):
+        key "appliedPolicy": ForwardRef('AppliedCapacityPolicy', module='types')
+        appliedPolicy: AppliedCapacityPolicy
+
+
+    class azure.mgmt.azurestackhci.types.CapacitySettingProperties(TypedDict, total=False):
+        key "appliedPolicy": ForwardRef('AppliedCapacityPolicy', module='types')
+        key "lastUpdated": str
+        key "provisioningState": Union[str, ProvisioningState]
+        key "reportedCapacity": ForwardRef('ReportedCapacitySnapshot', module='types')
+        appliedPolicy: AppliedCapacityPolicy
+        lastUpdated: str
+        provisioningState: Union[str, ProvisioningState]
+        reportedCapacity: ReportedCapacitySnapshot
+
+
+    class azure.mgmt.azurestackhci.types.CapacityStorageSnapshot(TypedDict, total=False):
+        key "consumedBytes": int
+        key "effectiveAvailableBytes": int
+        key "lastUpdated": str
+        key "totalBytes": int
+        consumedBytes: int
+        effectiveAvailableBytes: int
+        lastUpdated: str
+        totalBytes: int
+        volumes: list[CapacityVolumeSnapshot]
+
+
+    class azure.mgmt.azurestackhci.types.CapacityVolumeSnapshot(TypedDict, total=False):
+        key "id": str
+        key "path": str
+        key "sizeConsumedInBytes": str
+        key "sizeInBytes": str
+        key "sizeRemainingInBytes": str
+        id: str
+        path: str
+        sizeConsumedInBytes: str
+        sizeInBytes: str
+        sizeRemainingInBytes: str
+
+
+    class azure.mgmt.azurestackhci.types.CapacityWorkloadConsumption(TypedDict, total=False):
+        key "machineName": str
+        key "memoryBytes": int
+        key "resourceId": str
+        key "virtualCpu": int
+        key "workloadId": str
+        key "workloadName": str
+        key "workloadState": str
+        key "workloadType": str
+        machineName: str
+        memoryBytes: int
+        resourceId: str
+        virtualCpu: int
+        workloadId: str
+        workloadName: str
+        workloadState: str
+        workloadType: str
+
+
     class azure.mgmt.azurestackhci.types.CheckUpdatesRequest(TypedDict, total=False):
         key "updateName": str
         updateName: str
@@ -10245,6 +11571,7 @@ namespace azure.mgmt.azurestackhci.types
         key "memoryInGiB": float
         key "model": str
         key "name": str
+        key "nodeState": Union[str, ClusterNodeState]
         key "nodeType": Union[str, ClusterNodeType]
         key "oemActivation": Union[str, OemActivation]
         key "osDisplayVersion": str
@@ -10260,6 +11587,7 @@ namespace azure.mgmt.azurestackhci.types
         memoryInGiB: float
         model: str
         name: str
+        nodeState: Union[str, ClusterNodeState]
         nodeType: Union[str, ClusterNodeType]
         oemActivation: Union[str, OemActivation]
         osDisplayVersion: str
@@ -10298,6 +11626,7 @@ namespace azure.mgmt.azurestackhci.types
         key "cloudId": str
         key "cloudManagementEndpoint": str
         key "clusterPattern": Union[str, ClusterPattern]
+        key "confidentialVmProperties": ForwardRef('ConfidentialVmProperties', module='types')
         key "connectivityStatus": Union[str, ConnectivityStatus]
         key "desiredProperties": ForwardRef('ClusterDesiredProperties', module='types')
         key "identityProvider": Union[str, IdentityProvider]
@@ -10317,6 +11646,7 @@ namespace azure.mgmt.azurestackhci.types
         key "status": Union[str, Status]
         key "storageType": Union[str, StorageType]
         key "trialDaysRemaining": float
+        key "useManagedIdentityForWitness": bool
         aadApplicationObjectId: str
         aadClientId: str
         aadServicePrincipalObjectId: str
@@ -10326,6 +11656,7 @@ namespace azure.mgmt.azurestackhci.types
         cloudId: str
         cloudManagementEndpoint: str
         clusterPattern: Union[str, ClusterPattern]
+        confidentialVmProperties: ConfidentialVmProperties
         connectivityStatus: Union[str, ConnectivityStatus]
         desiredProperties: ClusterDesiredProperties
         identityProvider: Union[str, IdentityProvider]
@@ -10347,6 +11678,7 @@ namespace azure.mgmt.azurestackhci.types
         status: Union[str, Status]
         storageType: Union[str, StorageType]
         trialDaysRemaining: float
+        useManagedIdentityForWitness: bool
 
 
     class azure.mgmt.azurestackhci.types.ClusterReportedProperties(TypedDict, total=False):
@@ -10358,6 +11690,7 @@ namespace azure.mgmt.azurestackhci.types
         key "hardwareClass": Union[str, HardwareClass]
         key "imdsAttestation": Union[str, ImdsAttestation]
         key "lastUpdated": str
+        key "localAvailabilityZoneCount": int
         key "manufacturer": str
         key "msiExpirationTimeStamp": str
         key "oemActivation": Union[str, OemActivation]
@@ -10369,6 +11702,7 @@ namespace azure.mgmt.azurestackhci.types
         hardwareClass: Union[str, HardwareClass]
         imdsAttestation: Union[str, ImdsAttestation]
         lastUpdated: str
+        localAvailabilityZoneCount: int
         manufacturer: str
         msiExpirationTimeStamp: str
         nodes: list[ClusterNode]
@@ -10385,6 +11719,46 @@ namespace azure.mgmt.azurestackhci.types
         sdnDomainName: str
         sdnIntegrationIntent: Union[str, SdnIntegrationIntent]
         sdnStatus: Union[str, SdnStatus]
+
+
+    class azure.mgmt.azurestackhci.types.ConfidentialVmProfile(TypedDict, total=False):
+        key "igvmStatus": Union[str, IgvmStatus]
+        igvmStatus: Union[str, IgvmStatus]
+        statusDetails: list[IgvmStatusDetail]
+
+
+    class azure.mgmt.azurestackhci.types.ConfidentialVmProperties(TypedDict, total=False):
+        key "confidentialVmIntent": Union[str, ConfidentialVmIntent]
+        key "confidentialVmStatus": Union[str, ConfidentialVmStatus]
+        key "confidentialVmStatusSummary": str
+        confidentialVmIntent: Union[str, ConfidentialVmIntent]
+        confidentialVmStatus: Union[str, ConfidentialVmStatus]
+        confidentialVmStatusSummary: str
+
+
+    class azure.mgmt.azurestackhci.types.CreatePartitionGpuJobProperties(TypedDict, total=False):
+        key "deploymentMode": Union[str, DeploymentMode]
+        key "endTimeUtc": str
+        key "error": ForwardRef('ErrorDetail', module='types')
+        key "gpuId": str
+        key "jobId": str
+        key "jobType": Required[Literal[EdgeMachineGpuJobType.CREATE_PARTITION]]
+        key "partitionCount": Required[int]
+        key "provisioningState": Union[str, ProvisioningState]
+        key "reportedProperties": ForwardRef('JobReportedProperties', module='types')
+        key "startTimeUtc": str
+        key "status": Union[str, JobStatus]
+        deploymentMode: Union[str, DeploymentMode]
+        endTimeUtc: str
+        error: ErrorDetail
+        gpuId: str
+        jobId: str
+        jobType: Literal[EdgeMachineGpuJobType.CREATE_PARTITION]
+        partitionCount: int
+        provisioningState: Union[str, ProvisioningState]
+        reportedProperties: JobReportedProperties
+        startTimeUtc: str
+        status: Union[str, JobStatus]
 
 
     class azure.mgmt.azurestackhci.types.CreateVolumeJobProperties(TypedDict, total=False):
@@ -10414,6 +11788,13 @@ namespace azure.mgmt.azurestackhci.types
         sizeInBytes: str
         startTimeUtc: str
         status: Union[str, JobStatus]
+
+
+    class azure.mgmt.azurestackhci.types.DdaDetails(TypedDict, total=False):
+        key "ddaPool": str
+        key "workloadDetail": ForwardRef('WorkloadDetails', module='types')
+        ddaPool: str
+        workloadDetail: WorkloadDetails
 
 
     class azure.mgmt.azurestackhci.types.DefaultExtensionDetails(TypedDict, total=False):
@@ -10448,12 +11829,24 @@ namespace azure.mgmt.azurestackhci.types
         volumePath: str
 
 
+    class azure.mgmt.azurestackhci.types.DeploymentCapacityPolicy(TypedDict, total=False):
+        key "cpuOvercommitRatio": float
+        key "failureDomainReservationCount": int
+        key "systemReservationRatio": float
+        cpuOvercommitRatio: float
+        failureDomainReservationCount: int
+        reservedNodes: list[str]
+        systemReservationRatio: float
+
+
     class azure.mgmt.azurestackhci.types.DeploymentCluster(TypedDict, total=False):
         key "azureServiceEndpoint": str
         key "cloudAccountName": str
         key "clusterPattern": Union[str, ClusterPattern]
         key "hardwareClass": Union[str, HardwareClass]
         key "name": str
+        key "useManagedIdentityForWitness": bool
+        key "witnessLunId": str
         key "witnessPath": str
         key "witnessType": str
         azureServiceEndpoint: str
@@ -10461,6 +11854,8 @@ namespace azure.mgmt.azurestackhci.types
         clusterPattern: Union[str, ClusterPattern]
         hardwareClass: Union[str, HardwareClass]
         name: str
+        useManagedIdentityForWitness: bool
+        witnessLunId: str
         witnessPath: str
         witnessType: str
 
@@ -11062,6 +12457,96 @@ namespace azure.mgmt.azurestackhci.types
         reportedProperties: DiskReportedProperties
 
 
+    class azure.mgmt.azurestackhci.types.EdgeMachineGpu(ProxyResource):
+        key "id": str
+        key "name": str
+        key "properties": ForwardRef('EdgeMachineGpuProperties', module='types')
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        properties: EdgeMachineGpuProperties
+        systemData: SystemData
+        type: str
+
+
+    class azure.mgmt.azurestackhci.types.EdgeMachineGpuJob(ProxyResource):
+        key "id": str
+        key "name": str
+        key "properties": ForwardRef('EdgeMachineGpuJobProperties', module='types')
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        properties: EdgeMachineGpuJobProperties
+        systemData: SystemData
+        type: str
+
+
+    class azure.mgmt.azurestackhci.types.EdgeMachineGpuJobProperties(TypedDict, total=False):
+        key "deploymentMode": Union[str, DeploymentMode]
+        key "endTimeUtc": str
+        key "error": ForwardRef('ErrorDetail', module='types')
+        key "gpuId": str
+        key "jobId": str
+        key "jobType": Required[Literal[EdgeMachineGpuJobType.CREATE_PARTITION]]
+        key "partitionCount": Required[int]
+        key "provisioningState": Union[str, ProvisioningState]
+        key "reportedProperties": ForwardRef('JobReportedProperties', module='types')
+        key "startTimeUtc": str
+        key "status": Union[str, JobStatus]
+        deploymentMode: Union[str, DeploymentMode]
+        endTimeUtc: str
+        error: ErrorDetail
+        gpuId: str
+        jobId: str
+        jobType: Literal[EdgeMachineGpuJobType.CREATE_PARTITION]
+        partitionCount: int
+        provisioningState: Union[str, ProvisioningState]
+        reportedProperties: JobReportedProperties
+        startTimeUtc: str
+        status: Union[str, JobStatus]
+
+
+    class azure.mgmt.azurestackhci.types.EdgeMachineGpuJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CREATE_PARTITION = "CreatePartition"
+
+
+    class azure.mgmt.azurestackhci.types.EdgeMachineGpuProperties(TypedDict, total=False):
+        key "acceleratorType": str
+        key "assignable": bool
+        key "assignmentStatus": str
+        key "ddaDetails": ForwardRef('DdaDetails', module='types')
+        key "gpuId": str
+        key "gpuMode": Union[str, GpuMode]
+        key "hostDriverVersion": str
+        key "manufacturer": str
+        key "memoryModel": str
+        key "model": str
+        key "partitionDetails": ForwardRef('GpuPartitionDetails', module='types')
+        key "partitionable": bool
+        key "pciLocation": str
+        key "provisioningState": Union[str, ProvisioningState]
+        key "status": str
+        key "totalMemoryInBytes": str
+        acceleratorType: str
+        assignable: bool
+        assignmentStatus: str
+        ddaDetails: DdaDetails
+        gpuId: str
+        gpuMode: Union[str, GpuMode]
+        hostDriverVersion: str
+        manufacturer: str
+        memoryModel: str
+        model: str
+        partitionDetails: GpuPartitionDetails
+        partitionable: bool
+        pciLocation: str
+        provisioningState: Union[str, ProvisioningState]
+        status: str
+        totalMemoryInBytes: str
+
+
     class azure.mgmt.azurestackhci.types.EdgeMachineHostNetwork(TypedDict, total=False):
         key "enableStorageAutoIp": bool
         key "storageConnectivitySwitchless": bool
@@ -11278,6 +12763,7 @@ namespace azure.mgmt.azurestackhci.types
 
 
     class azure.mgmt.azurestackhci.types.EdgeMachineReportedProperties(TypedDict, total=False):
+        key "confidentialVmProfile": ForwardRef('ConfidentialVmProfile', module='types')
         key "extensionProfile": ForwardRef('ExtensionProfile', module='types')
         key "hardwareProfile": ForwardRef('HardwareProfile', module='types')
         key "lastUpdated": str
@@ -11286,6 +12772,7 @@ namespace azure.mgmt.azurestackhci.types
         key "sbeDeploymentPackageInfo": ForwardRef('SbeDeploymentPackageInfo', module='types')
         key "storageProfile": ForwardRef('StorageProfile', module='types')
         key "workloadInventoryLastUpdated": str
+        confidentialVmProfile: ConfidentialVmProfile
         extensionProfile: ExtensionProfile
         hardwareProfile: HardwareProfile
         lastUpdated: str
@@ -11560,10 +13047,55 @@ namespace azure.mgmt.azurestackhci.types
         status: Union[str, JobStatus]
 
 
+    class azure.mgmt.azurestackhci.types.GpuCreatePartitionJobProperties(TypedDict, total=False):
+        key "deploymentMode": Union[str, DeploymentMode]
+        key "endTimeUtc": str
+        key "jobId": str
+        key "jobType": Required[Literal[HciJobType.GPU_CREATE_PARTITION]]
+        key "partitionCount": Required[int]
+        key "provisioningState": Union[str, ProvisioningState]
+        key "reportedProperties": ForwardRef('JobReportedProperties', module='types')
+        key "startTimeUtc": str
+        key "status": Union[str, JobStatus]
+        deploymentMode: Union[str, DeploymentMode]
+        endTimeUtc: str
+        jobId: str
+        jobType: Literal[HciJobType.GPU_CREATE_PARTITION]
+        partitionCount: int
+        provisioningState: Union[str, ProvisioningState]
+        reportedProperties: JobReportedProperties
+        startTimeUtc: str
+        status: Union[str, JobStatus]
+
+
+    class azure.mgmt.azurestackhci.types.GpuPartitionDetails(TypedDict, total=False):
+        key "assignedPartitions": int
+        key "availableDecode": str
+        key "availableEncode": str
+        key "availablePartitions": int
+        key "availableVram": str
+        key "partitionSizeMb": str
+        key "partitionableGpuName": str
+        key "totalPartitions": int
+        key "totalVram": str
+        assignedPartitions: int
+        availableDecode: str
+        availableEncode: str
+        availablePartitions: int
+        availableVram: str
+        partitionSizeMb: str
+        partitionableGpuName: str
+        partitions: list[PartitionDetails]
+        totalPartitions: int
+        totalVram: str
+        validPartitionCount: list[str]
+
+
     class azure.mgmt.azurestackhci.types.HardwareProfile(TypedDict, total=False):
         key "architecture": Union[str, Architecture]
         key "cpuCores": int
         key "cpuSockets": int
+        key "logicalCoreCount": int
         key "manufacturer": str
         key "memoryCapacityInGb": int
         key "model": str
@@ -11572,6 +13104,7 @@ namespace azure.mgmt.azurestackhci.types
         architecture: Union[str, Architecture]
         cpuCores: int
         cpuSockets: int
+        logicalCoreCount: int
         manufacturer: str
         memoryCapacityInGb: int
         model: str
@@ -11624,6 +13157,48 @@ namespace azure.mgmt.azurestackhci.types
         startTimeUtc: str
         status: Union[str, JobStatus]
         toDate: str
+
+
+    class azure.mgmt.azurestackhci.types.HciConfigureCvmJobProperties(TypedDict, total=False):
+        key "confidentialVmIntent": Required[Union[str, ConfidentialVmIntent]]
+        key "deploymentMode": Union[str, DeploymentMode]
+        key "endTimeUtc": str
+        key "jobId": str
+        key "jobType": Required[Literal[HciJobType.CONFIGURE_CVM]]
+        key "provisioningState": Union[str, ProvisioningState]
+        key "reportedProperties": ForwardRef('JobReportedProperties', module='types')
+        key "startTimeUtc": str
+        key "status": Union[str, JobStatus]
+        confidentialVmIntent: Union[str, ConfidentialVmIntent]
+        deploymentMode: Union[str, DeploymentMode]
+        endTimeUtc: str
+        jobId: str
+        jobType: Literal[HciJobType.CONFIGURE_CVM]
+        provisioningState: Union[str, ProvisioningState]
+        reportedProperties: JobReportedProperties
+        startTimeUtc: str
+        status: Union[str, JobStatus]
+
+
+    class azure.mgmt.azurestackhci.types.HciConfigureLocalAvailabilityZoneJobProperties(TypedDict, total=False):
+        key "deploymentMode": Union[str, DeploymentMode]
+        key "endTimeUtc": str
+        key "jobId": str
+        key "jobType": Required[Literal[HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE]]
+        key "localAvailabilityZoneConfiguration": Required[LocalAvailabilityZoneConfiguration]
+        key "provisioningState": Union[str, ProvisioningState]
+        key "reportedProperties": ForwardRef('JobReportedProperties', module='types')
+        key "startTimeUtc": str
+        key "status": Union[str, JobStatus]
+        deploymentMode: Union[str, DeploymentMode]
+        endTimeUtc: str
+        jobId: str
+        jobType: Literal[HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE]
+        localAvailabilityZoneConfiguration: LocalAvailabilityZoneConfiguration
+        provisioningState: Union[str, ProvisioningState]
+        reportedProperties: JobReportedProperties
+        startTimeUtc: str
+        status: Union[str, JobStatus]
 
 
     class azure.mgmt.azurestackhci.types.HciConfigureSdnIntegrationJobProperties(TypedDict, total=False):
@@ -11794,7 +13369,10 @@ namespace azure.mgmt.azurestackhci.types
 
     class azure.mgmt.azurestackhci.types.HciJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         ADD_SERVER = "AddServer"
+        CONFIGURE_CVM = "ConfigureCVM"
+        CONFIGURE_LOCAL_AVAILABILITY_ZONE = "ConfigureLocalAvailabilityZone"
         CONFIGURE_SDN_INTEGRATION = "ConfigureSdnIntegration"
+        GPU_CREATE_PARTITION = "GpuCreatePartition"
         REPAIR_SERVER = "RepairServer"
 
 
@@ -11896,6 +13474,7 @@ namespace azure.mgmt.azurestackhci.types
 
 
     class azure.mgmt.azurestackhci.types.HciReportedProperties(ReportedProperties):
+        key "confidentialVmProfile": ForwardRef('ConfidentialVmProfile', module='types')
         key "deviceState": Union[str, DeviceState]
         key "extensionProfile": ForwardRef('ExtensionProfile', module='types')
         key "hardwareProfile": ForwardRef('HciHardwareProfile', module='types')
@@ -11904,6 +13483,7 @@ namespace azure.mgmt.azurestackhci.types
         key "osProfile": ForwardRef('HciOsProfile', module='types')
         key "sbeDeploymentPackageInfo": ForwardRef('SbeDeploymentPackageInfo', module='types')
         key "storageProfile": ForwardRef('HciStorageProfile', module='types')
+        confidentialVmProfile: ConfidentialVmProfile
         deviceState: Union[str, DeviceState]
         extensionProfile: ExtensionProfile
         hardwareProfile: HciHardwareProfile
@@ -11923,6 +13503,13 @@ namespace azure.mgmt.azurestackhci.types
     class azure.mgmt.azurestackhci.types.HciValidationFailureDetail(TypedDict, total=False):
         key "exception": str
         exception: str
+
+
+    class azure.mgmt.azurestackhci.types.IgvmStatusDetail(TypedDict, total=False):
+        key "code": str
+        key "message": str
+        code: str
+        message: str
 
 
     class azure.mgmt.azurestackhci.types.InfrastructureNetwork(TypedDict, total=False):
@@ -12054,6 +13641,18 @@ namespace azure.mgmt.azurestackhci.types
         status: Union[str, EdgeMachineLifecycleStatus]
 
 
+    class azure.mgmt.azurestackhci.types.LocalAvailabilityZoneConfiguration(TypedDict, total=False):
+        key "prefix": Required[str]
+        key "zones": Required[list[LocalAvailabilityZoneEntry]]
+        prefix: str
+        zones: list[LocalAvailabilityZoneEntry]
+
+
+    class azure.mgmt.azurestackhci.types.LocalAvailabilityZoneEntry(TypedDict, total=False):
+        key "nodes": Required[list[str]]
+        nodes: list[str]
+
+
     class azure.mgmt.azurestackhci.types.LocalAvailabilityZones(TypedDict, total=False):
         key "localAvailabilityZoneName": str
         localAvailabilityZoneName: str
@@ -12133,6 +13732,56 @@ namespace azure.mgmt.azurestackhci.types
         logSize: int
         logStartTime: str
         timeCollected: str
+
+
+    class azure.mgmt.azurestackhci.types.MachineCpuCapacity(TypedDict, total=False):
+        key "availableVirtualCpu": int
+        key "effectiveVirtualCpuCapacity": int
+        key "logicalCoreCount": int
+        key "physicalCoreCount": int
+        key "policyReservedVirtualCpu": int
+        key "processorCount": int
+        key "socketCount": int
+        key "systemReservedVirtualCpu": int
+        key "workloadAllocatedVirtualCpu": int
+        availableVirtualCpu: int
+        effectiveVirtualCpuCapacity: int
+        logicalCoreCount: int
+        physicalCoreCount: int
+        policyReservedVirtualCpu: int
+        processorCount: int
+        socketCount: int
+        systemReservedVirtualCpu: int
+        workloadAllocatedVirtualCpu: int
+
+
+    class azure.mgmt.azurestackhci.types.MachineGpuCapacity(TypedDict, total=False):
+        key "assignableGpuCount": int
+        key "consumedGpuCount": int
+        key "consumedPartitionCount": int
+        key "effectiveAvailablePartitionCount": int
+        key "totalGpuCount": int
+        key "totalPartitionCount": int
+        assignableGpuCount: int
+        consumedGpuCount: int
+        consumedPartitionCount: int
+        effectiveAvailablePartitionCount: int
+        groups: list[CapacityGpuGroup]
+        totalGpuCount: int
+        totalPartitionCount: int
+
+
+    class azure.mgmt.azurestackhci.types.MachineMemoryCapacity(TypedDict, total=False):
+        key "availableBytes": int
+        key "policyReservedBytes": int
+        key "systemReservedBytes": int
+        key "totalBytes": int
+        key "workloadAllocatedBytes": int
+        availableBytes: int
+        policyReservedBytes: int
+        systemReservedBytes: int
+        totalBytes: int
+        workloadAllocatedBytes: int
 
 
     class azure.mgmt.azurestackhci.types.ManagedServiceIdentity(TypedDict, total=False):
@@ -12311,7 +13960,11 @@ namespace azure.mgmt.azurestackhci.types
 
 
     class azure.mgmt.azurestackhci.types.OptionalServices(TypedDict, total=False):
+        key "capacityPolicy": ForwardRef('DeploymentCapacityPolicy', module='types')
+        key "confidentialVmIntent": Union[str, ConfidentialVmIntent]
         key "customLocation": str
+        capacityPolicy: DeploymentCapacityPolicy
+        confidentialVmIntent: Union[str, ConfidentialVmIntent]
         customLocation: str
 
 
@@ -12390,6 +14043,21 @@ namespace azure.mgmt.azurestackhci.types
         lastUpdated: str
         packageType: str
         version: str
+
+
+    class azure.mgmt.azurestackhci.types.PartitionDetails(TypedDict, total=False):
+        key "currentDecode": str
+        key "currentEncode": str
+        key "currentVram": str
+        key "partitionId": int
+        key "uniqueId": str
+        key "workloadDetail": ForwardRef('WorkloadDetails', module='types')
+        currentDecode: str
+        currentEncode: str
+        currentVram: str
+        partitionId: int
+        uniqueId: str
+        workloadDetail: WorkloadDetails
 
 
     class azure.mgmt.azurestackhci.types.PerNodeExtensionState(TypedDict, total=False):
@@ -12656,10 +14324,29 @@ namespace azure.mgmt.azurestackhci.types
         serverResourceId: str
 
 
+    class azure.mgmt.azurestackhci.types.ReportedCapacitySnapshot(TypedDict, total=False):
+        key "cpu": ForwardRef('CapacityCpuSnapshot', module='types')
+        key "gpu": ForwardRef('CapacityGpuSnapshot', module='types')
+        key "lastUpdated": str
+        key "memory": ForwardRef('CapacityMemorySnapshot', module='types')
+        key "networking": ForwardRef('CapacityNetworkingSnapshot', module='types')
+        key "storage": ForwardRef('CapacityStorageSnapshot', module='types')
+        cpu: CapacityCpuSnapshot
+        gpu: CapacityGpuSnapshot
+        lastUpdated: str
+        machines: list[CapacityMachineSnapshot]
+        memory: CapacityMemorySnapshot
+        networking: CapacityNetworkingSnapshot
+        storage: CapacityStorageSnapshot
+        workloads: list[CapacityWorkloadConsumption]
+
+
     class azure.mgmt.azurestackhci.types.ReportedProperties(TypedDict, total=False):
+        key "confidentialVmProfile": ForwardRef('ConfidentialVmProfile', module='types')
         key "deviceState": Union[str, DeviceState]
         key "extensionProfile": ForwardRef('ExtensionProfile', module='types')
         key "lastSyncTimestamp": str
+        confidentialVmProfile: ConfidentialVmProfile
         deviceState: Union[str, DeviceState]
         extensionProfile: ExtensionProfile
         lastSyncTimestamp: str
@@ -12910,7 +14597,9 @@ namespace azure.mgmt.azurestackhci.types
 
 
     class azure.mgmt.azurestackhci.types.StorageProfile(TypedDict, total=False):
+        key "localAvailabilityZoneName": str
         key "poolableDisksCount": int
+        localAvailabilityZoneName: str
         poolableDisksCount: int
 
 
@@ -13275,6 +14964,19 @@ namespace azure.mgmt.azurestackhci.types
         secretLocation: str
         secretName: str
         secretType: Union[str, WifiSecretType]
+
+
+    class azure.mgmt.azurestackhci.types.WorkloadDetails(TypedDict, total=False):
+        key "slotLocation": str
+        key "workloadId": str
+        key "workloadName": str
+        key "workloadStatus": str
+        key "workloadType": str
+        slotLocation: str
+        workloadId: str
+        workloadName: str
+        workloadStatus: str
+        workloadType: str
 
 
 ```

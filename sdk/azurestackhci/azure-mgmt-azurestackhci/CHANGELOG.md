@@ -1,5 +1,79 @@
 # Release History
 
+## 8.3.0 (2026-11-30)
+
+### Features Added
+
+  - Package API versions: Microsoft.AzureStackHCI: `2027-01-01`.
+  - Client `AzureStackHCIClient` added operation group `capacity_settings`
+  - Client `AzureStackHCIClient` added operation group `edge_machine_gpu_jobs`
+  - Client `AzureStackHCIClient` added operation group `edge_machine_gpus`
+  - Model `ClusterNode` added property `node_state`
+  - Model `ClusterProperties` added property `confidential_vm_properties`
+  - Model `ClusterProperties` added property `use_managed_identity_for_witness`
+  - Model `ClusterReportedProperties` added property `local_availability_zone_count`
+  - Model `DeploymentCluster` added property `use_managed_identity_for_witness`
+  - Model `DeploymentCluster` added property `witness_lun_id`
+  - Model `EdgeMachineReportedProperties` added property `confidential_vm_profile`
+  - Model `HardwareProfile` added property `logical_core_count`
+  - Enum `HciJobType` added member `CONFIGURE_CVM`
+  - Enum `HciJobType` added member `CONFIGURE_LOCAL_AVAILABILITY_ZONE`
+  - Enum `HciJobType` added member `GPU_CREATE_PARTITION`
+  - Model `HciReportedProperties` added property `confidential_vm_profile`
+  - Enum `LifecycleOperationStatus` added member `SKIPPED`
+  - Model `OptionalServices` added property `capacity_policy`
+  - Model `OptionalServices` added property `confidential_vm_intent`
+  - Enum `RemoteSupportProvisioningState` added member `PARTIALLY_SUCCEEDED`
+  - Model `ReportedProperties` added property `confidential_vm_profile`
+  - Model `StorageProfile` added property `local_availability_zone_name`
+  - Added model `AppliedCapacityPolicy`
+  - Added model `CapacityCpuSnapshot`
+  - Added model `CapacityGpuGroup`
+  - Added model `CapacityGpuSnapshot`
+  - Added enum `CapacityMachineConnectivityStatus`
+  - Added model `CapacityMachineSnapshot`
+  - Added enum `CapacityMachineState`
+  - Added model `CapacityMemorySnapshot`
+  - Added model `CapacityNetworkingSnapshot`
+  - Added model `CapacitySetting`
+  - Added model `CapacitySettingPatch`
+  - Added model `CapacitySettingPatchProperties`
+  - Added model `CapacitySettingProperties`
+  - Added model `CapacityStorageSnapshot`
+  - Added model `CapacityVolumeSnapshot`
+  - Added model `CapacityWorkloadConsumption`
+  - Added enum `ClusterNodeState`
+  - Added enum `ConfidentialVmIntent`
+  - Added model `ConfidentialVmProfile`
+  - Added model `ConfidentialVmProperties`
+  - Added enum `ConfidentialVmStatus`
+  - Added model `CreatePartitionGpuJobProperties`
+  - Added model `DdaDetails`
+  - Added model `DeploymentCapacityPolicy`
+  - Added model `EdgeMachineGpu`
+  - Added model `EdgeMachineGpuJob`
+  - Added model `EdgeMachineGpuJobProperties`
+  - Added enum `EdgeMachineGpuJobType`
+  - Added model `EdgeMachineGpuProperties`
+  - Added model `GpuCreatePartitionJobProperties`
+  - Added enum `GpuMode`
+  - Added model `GpuPartitionDetails`
+  - Added model `HciConfigureCvmJobProperties`
+  - Added model `HciConfigureLocalAvailabilityZoneJobProperties`
+  - Added enum `IgvmStatus`
+  - Added model `IgvmStatusDetail`
+  - Added model `LocalAvailabilityZoneConfiguration`
+  - Added model `LocalAvailabilityZoneEntry`
+  - Added model `MachineCpuCapacity`
+  - Added model `MachineGpuCapacity`
+  - Added model `MachineMemoryCapacity`
+  - Added model `PartitionDetails`
+  - Added model `ReportedCapacitySnapshot`
+  - Added model `WorkloadDetails`
+  - Added operation group `CapacitySettingsOperations`
+  - Added operation group `EdgeMachineGpuJobsOperations`
+  - Added operation group `EdgeMachineGpusOperations`
+
 ## 8.2.0 (2026-10-15)
 
 ### Features Added
