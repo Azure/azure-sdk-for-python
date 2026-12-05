@@ -147,3 +147,32 @@ async def await_with_deadline(coro, deadline, timeout_message):
         return await asyncio.wait_for(coro, timeout=get_time_until_deadline(deadline))
     except (asyncio.TimeoutError, TimeoutError):
         raise OperationTimeoutError(message=timeout_message) from None
+
+
+async def acquire_with_timeout(lock, timeout):
+    """Acquire an asyncio lock, giving up after a timeout.
+
+    The acquire runs in its own task, so neither the timeout nor a cancellation of the caller can leave the lock
+    held or the cancellation lost. ``asyncio.wait_for(lock.acquire(), timeout)`` can lose such a cancellation
+    before Python 3.12.
+
+    :param asyncio.Lock lock: The lock to acquire.
+    :param float or None timeout: Seconds to wait, or None to wait without a limit.
+    :return: Whether the lock was acquired.
+    :rtype: bool
+    """
+    acquire = asyncio.ensure_future(lock.acquire())
+    try:
+        await asyncio.wait((acquire,), timeout=timeout)
+    except BaseException:
+        # The caller was cancelled: give the lock back if it was granted meanwhile.
+        if acquire.done() and not acquire.cancelled() and acquire.exception() is None:
+            lock.release()
+        else:
+            acquire.cancel()
+        raise
+    if not acquire.done():
+        acquire.cancel()
+        return False
+    # Raises CancelledError, without the lock, if the acquire task itself was cancelled.
+    return acquire.result()
