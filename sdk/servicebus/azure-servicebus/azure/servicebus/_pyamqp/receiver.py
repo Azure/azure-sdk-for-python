@@ -293,9 +293,10 @@ class ReceiverLink(Link):
          is observable.
         :keyword outcome_timeout: Seconds to wait for the outcome when ``await_outcome`` is `True`.
         :paramtype outcome_timeout: float or None
+        :raises ~pyamqp.error.AMQPException: With condition ``amqp:illegal-state`` if the link is not attached.
         """
-        if self._is_closed:
-            raise ValueError("Link already closed.")
+        if self._is_closed or self.state != LinkState.ATTACHED:
+            raise AMQPException(condition=ErrorCondition.IllegalState, description="Link is not attached.")
         if not await_outcome:
             self._outgoing_disposition(
                 first_delivery_id, last_delivery_id, delivery_tag, settled, delivery_state, batchable
