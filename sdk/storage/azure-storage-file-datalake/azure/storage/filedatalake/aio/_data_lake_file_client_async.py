@@ -787,7 +787,7 @@ class DataLakeFileClient(PathClient):
             it will still point to the original path and cannot be used to release the lease
             after the rename. To manage the lease after renaming, create a new lease client
             from the returned client, e.g. ``DataLakeLeaseClient(new_client, lease_id=lease.id)``.
-        :paramtype source_lease: ~azure.storage.filedatalake.DataLakeLeaseClient or str
+        :paramtype source_lease: ~azure.storage.filedatalake.aio.DataLakeLeaseClient or str
         :keyword lease:
             Required if the destination file/directory has an active lease. This lease will
             automatically be broken by the rename. Value can be a LeaseClient object

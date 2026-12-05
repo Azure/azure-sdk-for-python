@@ -1894,6 +1894,7 @@ class TestFile(StorageRecordedTestCase):
         tags = file_client.get_tags(etag=first_resp["etag"], match_condition=MatchConditions.IfModified)
         assert tags == second_tags
 
+
 # ------------------------------------------------------------------------------
 if __name__ == "__main__":
     unittest.main()
