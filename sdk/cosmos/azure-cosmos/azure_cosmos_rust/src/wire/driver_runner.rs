@@ -1,0 +1,121 @@
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License.
+
+//! Shared code that runs one operation on the driver, in sync or async form.
+//!
+//! For example, an item read gets the driver from its driver handle and builds
+//! the operation. The sync form waits on the calling thread with Python's global
+//! interpreter lock (GIL) released, so other Python threads can run. The async
+//! form starts the operation as a background task and returns an awaitable. Both
+//! turn the result into a Python tuple with the GIL held.
+
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use pyo3::exceptions::PyRuntimeError;
+use pyo3::prelude::*;
+use pyo3::types::PyTuple;
+
+use azure_data_cosmos_driver::driver::CosmosDriver;
+
+use super::errors::{catch_operation_panic, operation_join_error};
+use super::AbortOnDrop;
+use crate::runtime::require_runtime_context;
+
+/// Turns the driver's result into the tuple returned to Python.
+pub(super) type ResponseTupleConverter<R> =
+    for<'py> fn(Python<'py>, R) -> PyResult<Bound<'py, PyTuple>>;
+
+/// How often a sync wait checks for Ctrl+C.
+const SIGNAL_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Waits for `future` while checking for Ctrl+C every 100 ms. If Ctrl+C raises an
+/// error, the wait stops and the operation is dropped. Requests already sent to
+/// the service backend are not undone. Only Python's main thread receives Ctrl+C.
+pub(super) fn block_on_with_signals<F>(
+    py: Python<'_>,
+    runtime: &tokio::runtime::Runtime,
+    future: F,
+) -> PyResult<F::Output>
+where
+    F: Future + Send,
+    F::Output: Send,
+{
+    let mut future = std::pin::pin!(future);
+    loop {
+        py.check_signals()?;
+        let result = py.allow_threads(|| {
+            runtime.block_on(async {
+                // Each pass waits at most this long on the same future. The
+                // operation keeps running and is not restarted.
+                tokio::time::timeout(SIGNAL_CHECK_INTERVAL, future.as_mut()).await
+            })
+        });
+        py.check_signals()?;
+        if let Ok(result) = result {
+            return Ok(result);
+        }
+    }
+}
+
+/// Prepare the request before waiting for the driver with the GIL released.
+pub(super) fn run_prepared_driver_operation_sync<'py, R, F, Fut>(
+    py: Python<'py>,
+    driver_handle: &crate::runtime::DriverHandle,
+    operation_name: &str,
+    prepare: F,
+    convert_response: ResponseTupleConverter<R>,
+) -> PyResult<Bound<'py, PyTuple>>
+where
+    F: FnOnce(Arc<CosmosDriver>) -> PyResult<Fut>,
+    Fut: Future<Output = R> + Send,
+    R: Send,
+{
+    catch_operation_panic(|| {
+        let driver = driver_handle.driver();
+        let future = prepare(driver)?;
+        let runtime_ctx = require_runtime_context(operation_name)?;
+        let response_result = block_on_with_signals(py, runtime_ctx.tokio_rt, future)?;
+        convert_response(py, response_result)
+    })
+}
+
+/// Prepare the request before returning an awaitable so input errors are immediate.
+pub(super) fn run_prepared_driver_operation_async<'py, R, F, Fut>(
+    py: Python<'py>,
+    driver_handle: &crate::runtime::DriverHandle,
+    operation_name: &str,
+    prepare: F,
+    convert_response: ResponseTupleConverter<R>,
+) -> PyResult<Bound<'py, PyAny>>
+where
+    F: FnOnce(Arc<CosmosDriver>) -> PyResult<Fut>,
+    Fut: Future<Output = R> + Send + 'static,
+    R: Send + 'static,
+{
+    let driver = driver_handle.driver();
+    let future = catch_operation_panic(|| prepare(driver))?;
+    let runtime_ctx = require_runtime_context(operation_name)?;
+    let join = runtime_ctx.tokio_rt.spawn(future);
+    let abort_guard = AbortOnDrop(join.abort_handle());
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let _abort_guard = abort_guard;
+        let response_result = join.await.map_err(async_task_error)?;
+        Python::with_gil(|py| {
+            catch_operation_panic(|| convert_response(py, response_result))
+                .map(|tuple| tuple.into_any().unbind())
+        })
+    })
+}
+
+/// Turns a failed background task into a Python `RuntimeError`.
+pub(super) fn async_task_error(join_error: tokio::task::JoinError) -> PyErr {
+    operation_join_error(join_error, |join_error| {
+        if join_error.is_cancelled() {
+            PyRuntimeError::new_err("The async operation was cancelled before it finished.")
+        } else {
+            PyRuntimeError::new_err(format!("The async operation failed: {join_error}"))
+        }
+    })
+}

@@ -8,8 +8,12 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 from azure.cosmos import http_constants, exceptions, PartitionKey
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 import test_config
 from test_config import TestConfig
+
+_CONSISTENCY_LEVEL_SKIP = ("The client no longer accepts consistency_level, so this test cannot set a "
+                          "client-wide Eventual or Strong level.")
 
 
 # This test class serves to test user-configurable options and verify they are
@@ -40,17 +44,17 @@ class TestUserConfigs(unittest.TestCase):
     def test_invalid_connection_retry_configuration(self):
         try:
             cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                       consistency_level="Session", connection_retry_policy="Invalid Policy")
+                                       read_consistency_strategy="Session", connection_retry_policy="Invalid Policy")
         except TypeError as e:
             self.assertTrue(str(e).startswith('Unsupported retry policy'))
 
     def test_enable_endpoint_discovery(self):
         client_false = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                                  consistency_level="Session", enable_endpoint_discovery=False)
+                                                  read_consistency_strategy="Session", enable_endpoint_discovery=False)
         client_default = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                                    consistency_level="Session")
+                                                    read_consistency_strategy="Session")
         client_true = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                                 consistency_level="Session", enable_endpoint_discovery=True)
+                                                 read_consistency_strategy="Session", enable_endpoint_discovery=True)
 
         self.assertFalse(client_false.client_connection.connection_policy.EnableEndpointDiscovery)
         self.assertTrue(client_default.client_connection.connection_policy.EnableEndpointDiscovery)
@@ -90,6 +94,11 @@ class TestUserConfigs(unittest.TestCase):
         self.assertEqual(session_token2, read_session_token)
         self.key_client.delete_database(database_id)
 
+    @pytest.mark.skip(reason=_CONSISTENCY_LEVEL_SKIP)
+    def test_client_consistency_level_overrides_account(self):
+        """A client-wide consistency level replaces the account level, and cannot be stronger than it."""
+        database_id = test_config.unique_database_id("user-config")
+
         # Now testing a user-defined consistency level as opposed to using the account one
         custom_level = "Eventual"
         eventual_consistency_client = cosmos_client.CosmosClient(url=TestConfig.host,
@@ -112,6 +121,27 @@ class TestUserConfigs(unittest.TestCase):
             strong_consistency_client.create_database(database_id)
         except exceptions.CosmosHttpResponseError as e:
             self.assertEqual(e.status_code, http_constants.StatusCodes.BAD_REQUEST)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("client_type", [cosmos_client.CosmosClient, AsyncCosmosClient])
+@pytest.mark.parametrize("value", [None, "Session"])
+def test_client_rejects_consistency_level(client_type, value):
+    with pytest.raises(TypeError, match="consistency_level.*read_consistency_strategy"):
+        client_type(TestConfig.host, TestConfig.masterKey, consistency_level=value)
+    with pytest.raises(TypeError, match="consistency_level.*read_consistency_strategy"):
+        client_type.from_connection_string(TestConfig.connection_str, consistency_level=value)
+    with pytest.raises(TypeError, match="positional"):
+        client_type(TestConfig.host, TestConfig.masterKey, value)
+    with pytest.raises(TypeError, match="positional"):
+        client_type.from_connection_string(TestConfig.connection_str, None, value)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("client_type", [cosmos_client.CosmosClient, AsyncCosmosClient])
+def test_invalid_client_read_consistency_strategy(client_type):
+    with pytest.raises(ValueError, match="read_consistency_strategy"):
+        client_type.from_connection_string(TestConfig.connection_str, read_consistency_strategy="Strong")
 
 
 if __name__ == "__main__":

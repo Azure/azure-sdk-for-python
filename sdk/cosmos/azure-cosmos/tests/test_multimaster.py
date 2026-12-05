@@ -41,7 +41,7 @@ class TestMultiMaster(unittest.TestCase):
             connectionPolicy = TestMultiMaster.connectionPolicy
             connectionPolicy.UseMultipleWriteLocations = True
             client = cosmos_client.CosmosClient(TestMultiMaster.host, TestMultiMaster.masterKey,
-                                                consistency_level="Session",
+                                                read_consistency_strategy="Session",
                                                 connection_policy=connectionPolicy)
 
             created_db = client.get_database_client(self.configs.TEST_DATABASE_ID)

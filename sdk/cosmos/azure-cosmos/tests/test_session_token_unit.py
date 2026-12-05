@@ -4,12 +4,15 @@
 import asyncio
 import unittest
 import os
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
 from azure.cosmos import _session, documents, http_constants
 from azure.cosmos._base import set_session_token_header, set_session_token_header_async
+from azure.cosmos._backend.point_read import PointReadClient
+from azure.cosmos._backend.request_settings import RequestSettings
 from azure.cosmos._request_object import RequestObject
 from azure.cosmos._vector_session_token import VectorSessionToken
 from azure.cosmos.documents import _OperationType
@@ -321,6 +324,30 @@ class TestResolvePartitionLocalSessionTokenRegression(unittest.TestCase):
         result = self._container()._resolve_partition_local_session_token(
             (pkr,), token_dict={"child": _Wrap(token)})
         self.assertEqual(result, token.session_token)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("pk", ["pk-1", None])
+@pytest.mark.asyncio
+async def test_saved_document_resolves_only_its_partition_token(asynchronous, pk):
+    collection_link = "dbs/AAAAAA==/colls/AAAAAAEAAAA=/"
+    saved = {"id": "item", "_self": collection_link + "docs/AAAAAAEAAAABAAAAAAAAAA==/"}
+    container = _session.SessionContainer()
+    container.set_session_token(None, saved, {
+        HttpHeaders.AlternateContentPath: "dbs/db1/colls/coll1",
+        HttpHeaders.SessionToken: "0:1#20,1:1#10",
+    })
+    cache = {"AAAAAAEAAAA=": {"partitionKey": {"paths": ["/pk"], "kind": "Hash"}}}
+    routing = mock.Mock()
+    lookup = mock.AsyncMock() if asynchronous else mock.Mock()
+    routing.get_overlapping_ranges = lookup
+    lookup.return_value = [{"id": "1", "parents": []}]
+    connection = SimpleNamespace(_container_properties_cache=cache, _routing_map_provider=routing)
+    args = PointReadClient._session_args(connection, saved["_self"], pk, RequestSettings(), None)
+    token = await container.get_session_token_async(*args) if asynchronous else container.get_session_token(*args)
+    assert token == "1:1#10"
+    assert lookup.call_args.args[0] == collection_link.rstrip("/")
 
 
 class TestGetSessionTokenWithoutPartitionKeyVersion(unittest.TestCase):

@@ -58,7 +58,15 @@ exclude = [
 [tool.cibuildwheel]
 build = ["cp310-*"]
 skip = ["*-musllinux*"]
-test-command = "python -I -c \"from azure.cosmos import CosmosClient, _rust; from importlib.machinery import EXTENSION_SUFFIXES; assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES))\""
+test-command = """
+python -I -c "\
+    from importlib.machinery import EXTENSION_SUFFIXES; \
+    from azure.cosmos import CosmosClient, _rust; \
+    from azure.cosmos._backend.request_settings import binding_settings_contract_error; \
+    assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES)); \
+    assert callable(_rust.read_item) and callable(_rust.read_item_async); \
+    error = binding_settings_contract_error(_rust); assert error is None, error"\
+"""
 
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]
