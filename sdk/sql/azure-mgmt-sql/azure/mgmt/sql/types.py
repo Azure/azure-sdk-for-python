@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         BackupStorageAccessTier,
         BackupStorageRedundancy,
         BlobAuditingPolicyState,
+        BlockDropWhenImmutablePitrBackupInRetention,
         CatalogCollationType,
         CheckNameAvailabilityResourceType,
         ClientClassificationSource,
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
         DiffBackupIntervalInHours,
         ElasticPoolLicenseType,
         ElasticPoolState,
+        ExternalAdminStatus,
         ExternalGovernanceStatus,
         FailoverGroupDatabasesSecondaryType,
         FailoverGroupReplicationRole,
@@ -95,6 +97,7 @@ if TYPE_CHECKING:
         ProvisioningState,
         ReadOnlyEndpointFailoverPolicy,
         ReadWriteEndpointFailoverPolicy,
+        ReaderEndpointProvisioningState,
         RecommendedActionCurrentState,
         RecommendedActionInitiatedBy,
         RecommendedSensitivityLabelUpdateKind,
@@ -151,6 +154,9 @@ class AdministratorProperties(TypedDict, total=False):
     :vartype tenantId: str
     :ivar azureADOnlyAuthentication: Azure Active Directory only Authentication enabled.
     :vartype azureADOnlyAuthentication: bool
+    :ivar status: The status of the external administrator. Known values are: "Enabled" and
+     "Disabled".
+    :vartype status: Union[str, "ExternalAdminStatus"]
     """
 
     administratorType: Union[str, "AdministratorType"]
@@ -163,6 +169,8 @@ class AdministratorProperties(TypedDict, total=False):
     """Tenant ID of the administrator."""
     azureADOnlyAuthentication: bool
     """Azure Active Directory only Authentication enabled."""
+    status: Union[str, "ExternalAdminStatus"]
+    """The status of the external administrator. Known values are: \"Enabled\" and \"Disabled\"."""
 
 
 class AdvancedThreatProtectionProperties(TypedDict, total=False):
@@ -3287,13 +3295,23 @@ class ExtendedServerBlobAuditingPolicy(ProxyResource):
 class ExtendedServerBlobAuditingPolicyProperties(TypedDict, total=False):  # pylint: disable=name-too-long
     """Properties of an extended server blob auditing policy.
 
-    :ivar isDevopsAuditEnabled: Specifies the state of devops audit. If state is Enabled, devops
-     logs will be sent to Azure Monitor.
+    :ivar isDevopsAuditEnabled: **Note:** This field will soon be deprecated. Going forward, use
+     the dedicated Server DevOps Audit Settings APIs to configure DevOps audit. See:
+
+     * [Server DevOps Audit Settings - Create Or
+       Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+     * [Server DevOps Audit Settings -
+       Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+
+     ---
+
+     Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+     Azure Monitor.
      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
 
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
+     When using REST API to configure auditing, Diagnostic Settings with
+     'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
 
      Diagnostic Settings URI format:
      PUT
@@ -3438,22 +3456,32 @@ class ExtendedServerBlobAuditingPolicyProperties(TypedDict, total=False):  # pyl
     """
 
     isDevopsAuditEnabled: bool
-    """Specifies the state of devops audit. If state is Enabled, devops logs will be sent to Azure
-     Monitor.
-     In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
-     'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
-     
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
-     
-     Diagnostic Settings URI format:
-     PUT
-     `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
-     <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
-     
-     For more information, see `Diagnostic Settings REST API
-     <https://go.microsoft.com/fwlink/?linkid=2033207>`_
-     or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
+    """**Note:** This field will soon be deprecated. Going forward, use the dedicated Server DevOps
+      Audit Settings APIs to configure DevOps audit. See:
+ 
+      * [Server DevOps Audit Settings - Create Or
+        Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+      * [Server DevOps Audit Settings -
+        Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+ 
+      ---
+ 
+      Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+      Azure Monitor.
+      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
+      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
+ 
+      When using REST API to configure auditing, Diagnostic Settings with
+      'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
+ 
+      Diagnostic Settings URI format:
+      PUT
+      `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
+      <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
+ 
+      For more information, see `Diagnostic Settings REST API
+      <https://go.microsoft.com/fwlink/?linkid=2033207>`_
+      or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
     predicateExpression: str
     """Specifies condition of where clause when creating an audit."""
     retentionDays: int
@@ -4962,8 +4990,9 @@ class ManagedDatabaseProperties(TypedDict, total=False):
      and "SQL_Latin1_General_CP1_CI_AS".
     :vartype catalogCollation: Union[str, "CatalogCollationType"]
     :ivar createMode: Managed database create mode. PointInTimeRestore: Create a database by
-     restoring a point in time backup of an existing database. SourceDatabaseName,
-     SourceManagedInstanceName and PointInTime must be specified. RestoreExternalBackup: Create a
+     restoring a point in time backup. Specify sourceDatabaseId for an existing database or
+     restorableDroppedDatabaseId for a dropped database, and specify restorePointInTime. The dropped
+     database can be on an existing or dropped managed instance. RestoreExternalBackup: Create a
      database by restoring from external backup files. Collation, StorageContainerUri and
      StorageContainerSasToken must be specified. Recovery: Creates a database by restoring a
      geo-replicated backup. RecoverableDatabaseId must be specified as the recoverable database
@@ -4982,7 +5011,7 @@ class ManagedDatabaseProperties(TypedDict, total=False):
      source database associated with create operation of this database.
     :vartype crossSubscriptionSourceDatabaseId: str
     :ivar restorableDroppedDatabaseId: The restorable dropped database resource id to restore when
-     creating this database.
+     creating this database. This may identify a database on a dropped managed instance.
     :vartype restorableDroppedDatabaseId: str
     :ivar crossSubscriptionRestorableDroppedDatabaseId: The restorable cross-subscription dropped
      database resource id to restore when creating this database.
@@ -5042,9 +5071,10 @@ class ManagedDatabaseProperties(TypedDict, total=False):
      \"SQL_Latin1_General_CP1_CI_AS\"."""
     createMode: Union[str, "ManagedDatabaseCreateMode"]
     """Managed database create mode. PointInTimeRestore: Create a database by restoring a point in
-     time backup of an existing database. SourceDatabaseName, SourceManagedInstanceName and
-     PointInTime must be specified. RestoreExternalBackup: Create a database by restoring from
-     external backup files. Collation, StorageContainerUri and StorageContainerSasToken must be
+     time backup. Specify sourceDatabaseId for an existing database or restorableDroppedDatabaseId
+     for a dropped database, and specify restorePointInTime. The dropped database can be on an
+     existing or dropped managed instance. RestoreExternalBackup: Create a database by restoring
+     from external backup files. Collation, StorageContainerUri and StorageContainerSasToken must be
      specified. Recovery: Creates a database by restoring a geo-replicated backup.
      RecoverableDatabaseId must be specified as the recoverable database resource ID to restore.
      RestoreLongTermRetentionBackup: Create a database by restoring from a long term retention
@@ -5061,7 +5091,8 @@ class ManagedDatabaseProperties(TypedDict, total=False):
     """The resource identifier of the cross-subscription source database associated with create
      operation of this database."""
     restorableDroppedDatabaseId: str
-    """The restorable dropped database resource id to restore when creating this database."""
+    """The restorable dropped database resource id to restore when creating this database. This may
+     identify a database on a dropped managed instance."""
     crossSubscriptionRestorableDroppedDatabaseId: str
     """The restorable cross-subscription dropped database resource id to restore when creating this
      database."""
@@ -5578,7 +5609,7 @@ class ManagedInstanceLongTermRetentionPolicyProperties(TypedDict, total=False): 
      are: "Enabled" and "Disabled".
     :vartype timeBasedImmutability: Union[str, "TimeBasedImmutability"]
     :ivar timeBasedImmutabilityMode: The setting for time-based immutability mode for future backup
-     (Value can be either Locked or UnLocked. Only effective if TimeBasedImmutability is enabled).
+     (Value can be either Locked or Unlocked. Only effective if TimeBasedImmutability is enabled).
      Caution: Immutability of LTR backup cannot be removed if TimeBasedImmutabilityMode is Locked.
      Known values are: "Locked" and "Unlocked".
     :vartype timeBasedImmutabilityMode: Union[str, "TimeBasedImmutabilityMode"]
@@ -5600,7 +5631,7 @@ class ManagedInstanceLongTermRetentionPolicyProperties(TypedDict, total=False): 
      \"Disabled\"."""
     timeBasedImmutabilityMode: Union[str, "TimeBasedImmutabilityMode"]
     """The setting for time-based immutability mode for future backup (Value can be either Locked or
-     UnLocked. Only effective if TimeBasedImmutability is enabled). Caution: Immutability of LTR
+     Unlocked. Only effective if TimeBasedImmutability is enabled). Caution: Immutability of LTR
      backup cannot be removed if TimeBasedImmutabilityMode is Locked. Known values are: \"Locked\"
      and \"Unlocked\"."""
     weeklyRetention: str
@@ -5732,6 +5763,8 @@ class ManagedInstanceProperties(TypedDict, total=False):
     :ivar fullyQualifiedDomainName: The fully qualified domain name of the managed instance.
     :vartype fullyQualifiedDomainName: str
     :ivar isGeneralPurposeV2: Whether or not this is a GPv2 variant of General Purpose edition.
+     Starting with API version 2026-11-01, this property cannot be used to create a GPv1 instance or
+     change an existing instance to GPv1.
     :vartype isGeneralPurposeV2: bool
     :ivar administratorLogin: Administrator username for the managed instance. Can only be
      specified when the managed instance is being created (and is required for creation).
@@ -5867,7 +5900,9 @@ class ManagedInstanceProperties(TypedDict, total=False):
     fullyQualifiedDomainName: str
     """The fully qualified domain name of the managed instance."""
     isGeneralPurposeV2: bool
-    """Whether or not this is a GPv2 variant of General Purpose edition."""
+    """Whether or not this is a GPv2 variant of General Purpose edition. Starting with API version
+     2026-11-01, this property cannot be used to create a GPv1 instance or change an existing
+     instance to GPv1."""
     administratorLogin: str
     """Administrator username for the managed instance. Can only be specified when the managed
      instance is being created (and is required for creation)."""
@@ -5976,6 +6011,29 @@ class ManagedInstanceProperties(TypedDict, total=False):
     requestedLogicalAvailabilityZone: Union[str, "AvailabilityZoneType"]
     """Specifies the logical availability zone Managed Instance is pinned to. Known values are:
      \"NoPreference\", \"1\", \"2\", and \"3\"."""
+
+
+class ManagedInstanceServerProtectionSettings(ProxyResource):
+    """The singleton protection settings for a managed instance. The only supported resource name is
+    default. Enabling protection is an irreversible opt-in.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: The required managed instance protection settings. Required.
+    :vartype properties: "ServerProtectionSettingsProperties"
+    """
+
+    properties: Required["ServerProtectionSettingsProperties"]
+    """The required managed instance protection settings. Required."""
 
 
 class ManagedInstanceUpdate(TypedDict, total=False):
@@ -6330,6 +6388,98 @@ class PrivateLinkServiceConnectionStateProperty(TypedDict, total=False):  # pyli
     """The private link service connection description. Required."""
     actionsRequired: Union[str, "PrivateLinkServiceConnectionStateActionsRequire"]
     """The actions required for private link service connection. \"None\""""
+
+
+class ReaderEndpoint(ProxyResource):
+    """A reader endpoint.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: Resource properties.
+    :vartype properties: "ReaderEndpointProperties"
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: Resource location inherited from the parent server.
+    :vartype location: str
+    """
+
+    properties: "ReaderEndpointProperties"
+    """Resource properties."""
+    tags: dict[str, str]
+    """Resource tags."""
+    location: str
+    """Resource location inherited from the parent server."""
+
+
+class ReaderEndpointPrimaryInfo(TypedDict, total=False):
+    """Primary server and database of the reader endpoint.
+
+    :ivar primaryDatabaseId: Resource ID of the reader endpoint's primary database. Required.
+    :vartype primaryDatabaseId: str
+    :ivar primaryServerId: Resource ID of the reader endpoint's primary server. Required.
+    :vartype primaryServerId: str
+    """
+
+    primaryDatabaseId: Required[str]
+    """Resource ID of the reader endpoint's primary database. Required."""
+    primaryServerId: Required[str]
+    """Resource ID of the reader endpoint's primary server. Required."""
+
+
+class ReaderEndpointProperties(TypedDict, total=False):
+    """Properties of a reader endpoint.
+
+    :ivar provisioningState: Provisioning state of the reader endpoint. Known values are:
+     "Created", "InProgress", "Succeeded", "Failed", and "Canceled".
+    :vartype provisioningState: Union[str, "ReaderEndpointProvisioningState"]
+    :ivar readerEndpointPrimaryInfo: Primary database and server of the reader endpoint. Required.
+    :vartype readerEndpointPrimaryInfo: "ReaderEndpointPrimaryInfo"
+    :ivar databases: List of databases in the reader endpoint.
+    :vartype databases: list[str]
+    """
+
+    provisioningState: Union[str, "ReaderEndpointProvisioningState"]
+    """Provisioning state of the reader endpoint. Known values are: \"Created\", \"InProgress\",
+     \"Succeeded\", \"Failed\", and \"Canceled\"."""
+    readerEndpointPrimaryInfo: Required["ReaderEndpointPrimaryInfo"]
+    """Primary database and server of the reader endpoint. Required."""
+    databases: list[str]
+    """List of databases in the reader endpoint."""
+
+
+class ReaderEndpointUpdate(TypedDict, total=False):
+    """A reader endpoint update request.
+
+    :ivar properties: Resource properties.
+    :vartype properties: "ReaderEndpointUpdateProperties"
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    """
+
+    properties: "ReaderEndpointUpdateProperties"
+    """Resource properties."""
+    tags: dict[str, str]
+    """Resource tags."""
+
+
+class ReaderEndpointUpdateProperties(TypedDict, total=False):
+    """Properties of a reader endpoint patch.
+
+    :ivar databases: List of databases in the reader endpoint.
+    :vartype databases: list[str]
+    """
+
+    databases: list[str]
+    """List of databases in the reader endpoint."""
 
 
 class RecommendedAction(ProxyResource):
@@ -7267,13 +7417,23 @@ class ServerBlobAuditingPolicy(ProxyResource):
 class ServerBlobAuditingPolicyProperties(TypedDict, total=False):
     """Properties of a server blob auditing policy.
 
-    :ivar isDevopsAuditEnabled: Specifies the state of devops audit. If state is Enabled, devops
-     logs will be sent to Azure Monitor.
+    :ivar isDevopsAuditEnabled: **Note:** This field will soon be deprecated. Going forward, use
+     the dedicated Server DevOps Audit Settings APIs to configure DevOps audit. See:
+
+     * [Server DevOps Audit Settings - Create Or
+       Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+     * [Server DevOps Audit Settings -
+       Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+
+     ---
+
+     Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+     Azure Monitor.
      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
 
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
+     When using REST API to configure auditing, Diagnostic Settings with
+     'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
 
      Diagnostic Settings URI format:
      PUT
@@ -7416,22 +7576,32 @@ class ServerBlobAuditingPolicyProperties(TypedDict, total=False):
     """
 
     isDevopsAuditEnabled: bool
-    """Specifies the state of devops audit. If state is Enabled, devops logs will be sent to Azure
-     Monitor.
-     In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
-     'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
-     
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
-     
-     Diagnostic Settings URI format:
-     PUT
-     `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
-     <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
-     
-     For more information, see `Diagnostic Settings REST API
-     <https://go.microsoft.com/fwlink/?linkid=2033207>`_
-     or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
+    """**Note:** This field will soon be deprecated. Going forward, use the dedicated Server DevOps
+      Audit Settings APIs to configure DevOps audit. See:
+ 
+      * [Server DevOps Audit Settings - Create Or
+        Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+      * [Server DevOps Audit Settings -
+        Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+ 
+      ---
+ 
+      Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+      Azure Monitor.
+      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
+      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
+ 
+      When using REST API to configure auditing, Diagnostic Settings with
+      'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
+ 
+      Diagnostic Settings URI format:
+      PUT
+      `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
+      <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
+ 
+      For more information, see `Diagnostic Settings REST API
+      <https://go.microsoft.com/fwlink/?linkid=2033207>`_
+      or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
     retentionDays: int
     """Specifies the number of days to keep in the audit logs in the storage account."""
     auditActionsAndGroups: list[str]
@@ -7779,6 +7949,9 @@ class ServerExternalAdministrator(TypedDict, total=False):
     :vartype tenantId: str
     :ivar azureADOnlyAuthentication: Azure Active Directory only Authentication enabled.
     :vartype azureADOnlyAuthentication: bool
+    :ivar status: The status of the external administrator. Known values are: "Enabled" and
+     "Disabled".
+    :vartype status: Union[str, "ExternalAdminStatus"]
     """
 
     administratorType: Union[str, "AdministratorType"]
@@ -7794,6 +7967,8 @@ class ServerExternalAdministrator(TypedDict, total=False):
     """Tenant ID of the administrator."""
     azureADOnlyAuthentication: bool
     """Azure Active Directory only Authentication enabled."""
+    status: Union[str, "ExternalAdminStatus"]
+    """The status of the external administrator. Known values are: \"Enabled\" and \"Disabled\"."""
 
 
 class ServerFirewallRuleProperties(TypedDict, total=False):
@@ -8023,6 +8198,43 @@ class ServerProperties(TypedDict, total=False):
     createMode: Union[str, "ServerCreateMode"]
     """Create mode for server, only valid values for this are Normal and Restore. Known values are:
      \"Normal\" and \"Restore\"."""
+
+
+class ServerProtectionSettings(ProxyResource):
+    """The protection settings that always exist for a logical server under the name default.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: The required logical server protection settings. Required.
+    :vartype properties: "ServerProtectionSettingsProperties"
+    """
+
+    properties: Required["ServerProtectionSettingsProperties"]
+    """The required logical server protection settings. Required."""
+
+
+class ServerProtectionSettingsProperties(TypedDict, total=False):
+    """Deletion protection settings for a logical server or managed instance.
+
+    :ivar blockDropWhenImmutablePitrBackupInRetention: Block server deletion while any live or
+     dropped user database has immutable point-in-time restore backups within retention. Required.
+     Known values are: "enabled" and "disabled".
+    :vartype blockDropWhenImmutablePitrBackupInRetention: Union[str,
+     "BlockDropWhenImmutablePitrBackupInRetention"]
+    """
+
+    blockDropWhenImmutablePitrBackupInRetention: Required[Union[str, "BlockDropWhenImmutablePitrBackupInRetention"]]
+    """Block server deletion while any live or dropped user database has immutable point-in-time
+     restore backups within retention. Required. Known values are: \"enabled\" and \"disabled\"."""
 
 
 class ServerSecurityAlertPolicy(ProxyResource):
