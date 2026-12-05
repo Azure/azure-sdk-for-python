@@ -2,6 +2,12 @@
 
 ## 1.6.1 (Unreleased)
 
+### Features Added
+
+- Added experimental, opt-in dedicated-pipeline external evaluation through `external_evaluation=True` on ARM clients, with synchronous/asynchronous policies, scope-aware acquisition at API version `2026-07-01`, and exact serialized JSON preservation.
+- Added `PolicyTokenAcquisitionError` to preserve buffered acquisition responses and evaluation details beneath the original ARM 403, including HTTP 2xx responses without a valid token.
+- Added `create_policy_token_provider` and `create_async_policy_token_provider` to bind reusable default callbacks to a separate Policy client's acquisition method.
+
 ### Bugs Fixed
 
 - `ARMPolling` now includes the `azure-asyncoperation` header in the continuation token to ensure proper LRO rehydration.

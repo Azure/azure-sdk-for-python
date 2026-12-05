@@ -27,6 +27,7 @@ from typing import TypeVar, Any
 from collections.abc import MutableSequence
 from azure.core import PipelineClient
 from .policies import ARMAutoResourceProviderRegistrationPolicy, ARMHttpLoggingPolicy
+from ._external_evaluation_pipeline import bind_acquisition_pipeline, configure_external_evaluation
 
 HTTPResponseType = TypeVar("HTTPResponseType")
 HTTPRequestType = TypeVar("HTTPRequestType")
@@ -43,9 +44,12 @@ class ARMPipelineClient(PipelineClient[HTTPRequestType, HTTPResponseType]):
     :keyword per_retry_policies: If specified, the policies will be added into the policy list after RetryPolicy
     :paramtype per_retry_policies: Union[HTTPPolicy, SansIOHTTPPolicy, list[HTTPPolicy], list[SansIOHTTPPolicy]]
     :keyword HttpTransport transport: If omitted, RequestsTransport is used for synchronous transport.
+    :keyword bool external_evaluation: Opt in to experimental policy-token acquisition and replay.
+    :keyword str external_evaluation_api_version: Policy acquisition API version. Default is "2026-07-01".
     """
 
     def __init__(self, base_url: str, **kwargs: Any) -> None:
+        external_policy = configure_external_evaluation(kwargs)
         if "policies" not in kwargs:
             config = kwargs.get("config")
             if not config:
@@ -63,3 +67,4 @@ class ARMPipelineClient(PipelineClient[HTTPRequestType, HTTPResponseType]):
                 config.http_logging_policy = kwargs.get("http_logging_policy", ARMHttpLoggingPolicy(**kwargs))
             kwargs["config"] = config
         super(ARMPipelineClient, self).__init__(base_url, **kwargs)
+        bind_acquisition_pipeline(self._pipeline, external_policy)
