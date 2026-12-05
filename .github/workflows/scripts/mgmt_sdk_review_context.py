@@ -10,6 +10,7 @@ import base64
 import binascii
 import datetime
 import difflib
+import http.client
 import json
 import os
 import re
@@ -22,10 +23,12 @@ import urllib.request
 from mgmt_sdk_review_routing import DEFAULT_REF, authorized_request
 from mgmt_sdk_review_evidence import (
     MAX_SNAPSHOT_BYTES,
+    SUPPRESSION_REPOSITORY,
     allowed_sdk_file,
     deterministic_checks,
     normalize_api_versions,
     source_record,
+    suppression_location,
 )
 
 
@@ -54,6 +57,59 @@ PROVENANCE_PATHS = (
     "TempTypeSpecFiles/package-lock.json",
 )
 MAX_PACKAGE_API_REQUESTS = 4 * len(PROVENANCE_PATHS) + 2 + 2
+
+
+class NoSpecificationRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def read_public_specification_file(repository, revision, path):
+    """Read pinned public content without credentials or REST API rate-limit usage."""
+    url = f"https://raw.githubusercontent.com/{repository}/{revision}/" + urllib.parse.quote(path, safe="/")
+    request = urllib.request.Request(url, headers={"User-Agent": "azure-sdk-python-mgmt-review"})
+    record = {"path": path, "revision": revision, "status": "unverified"}
+    try:
+        # A fresh opener cannot inherit a global authenticated opener. Redirects
+        # are rejected rather than following a new host or mutable destination.
+        opener = urllib.request.build_opener(NoSpecificationRedirects())
+        with opener.open(request, timeout=API_TIMEOUT_SECONDS) as response:
+            declared_size = response.headers.get("Content-Length")
+            declared_size = int(declared_size) if declared_size is not None else None
+            if declared_size is not None and declared_size < 0:
+                raise ValueError("negative Content-Length")
+            if declared_size is not None and declared_size > MAX_TEXT_FILE_BYTES:
+                return {
+                    **record,
+                    "status": "truncated",
+                    "error": f"Public specification exceeded the {MAX_TEXT_FILE_BYTES}-byte evidence limit.",
+                }
+            content = response.read(MAX_TEXT_FILE_BYTES + 1)
+            if len(content) > MAX_TEXT_FILE_BYTES:
+                return {
+                    **record,
+                    "status": "truncated",
+                    "error": f"Public specification exceeded the {MAX_TEXT_FILE_BYTES}-byte evidence limit.",
+                }
+            if declared_size is not None and len(content) != declared_size:
+                raise ValueError("Content-Length does not match received content")
+            return {**record, "status": "available", "content": content.decode("utf-8"), "error": ""}
+    except urllib.error.HTTPError as error:
+        error.close()
+        return {
+            **record,
+            "status": "missing" if error.code == 404 else "unverified",
+            "httpStatus": error.code,
+            "error": (
+                f"Public specification read returned HTTP {error.code} for {path} at {revision}. "
+                "Only public, immutable GitHub content is supported; no authenticated fallback is attempted."
+            ),
+        }
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        return {
+            **record,
+            "error": f"Could not read public specification {path} at {revision}: {error}",
+        }
 
 
 class GitHubApiError(RuntimeError):
@@ -174,6 +230,54 @@ class GitHubClient:
                 "revision": revision,
                 "error": f"Could not read {path} at {revision}: {error}",
             }
+
+
+class SuppressionAuthority:
+    """Only commits merged into the official specification main can approve skips."""
+
+    def __init__(self, client):
+        self.client = client
+        self.main_revision = None
+        self.decisions = {}
+
+    def get(self, path):
+        if self.client.request_count >= MAX_API_REQUESTS - 1:
+            raise GitHubApiError("Suppression authority request budget exhausted.")
+        return self.client.get(path)
+
+    def approve(self, repository, revision, main_revision=None):
+        if repository.lower() != SUPPRESSION_REPOSITORY.lower() or not SHA_PATTERN.fullmatch(revision):
+            return None
+        try:
+            if main_revision is None:
+                if self.main_revision is None:
+                    ref = self.get(f"/repos/{SUPPRESSION_REPOSITORY}/git/ref/heads/main")
+                    if ref.get("object", {}).get("type") != "commit":
+                        return None
+                    self.main_revision = ref["object"]["sha"]
+                main_revision = self.main_revision
+            if not isinstance(main_revision, str) or not SHA_PATTERN.fullmatch(main_revision):
+                return None
+            key = (revision, main_revision)
+            if key not in self.decisions:
+                # Page two omits the potentially large changed-files list.
+                comparison = self.get(
+                    f"/repos/{SUPPRESSION_REPOSITORY}/compare/{revision}...{main_revision}?per_page=1&page=2"
+                )
+                self.decisions[key] = (
+                    comparison.get("merge_base_commit", {}).get("sha") == revision
+                    and comparison.get("base_commit", {}).get("sha") == revision
+                    and comparison.get("status") in {"ahead", "identical"}
+                )
+            if self.decisions[key]:
+                return {
+                    "repository": SUPPRESSION_REPOSITORY,
+                    "revision": revision,
+                    "mainRevision": main_revision,
+                }
+        except (GitHubApiError, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+            pass
+        return None
 
 
 def parse_breaking_changes(content):
@@ -925,6 +1029,7 @@ def collect():
         },
     }
     collect_review_sources(client, context)
+    collect_suppression_sources(context, SuppressionAuthority(client))
     if expected_head:
         current = client.get(f"/repos/{repository}/pulls/{pr_number}")
         if (
@@ -938,6 +1043,33 @@ def collect():
     with open("review-context.json", "w", encoding="utf-8") as output:
         json.dump(context, output, indent=2)
         output.write("\n")
+
+
+def collect_suppression_sources(context, authority):
+    byte_count = sum(len(record["content"].encode()) for record in context["sources"])
+    for breaking in context["breakingChangeContext"]:
+        location = suppression_location(breaking)
+        if not breaking["introducedEntries"] or location is None:
+            continue
+        repository, revision, path = location
+        if MAX_SNAPSHOT_BYTES - byte_count < MAX_TEXT_FILE_BYTES:
+            context.setdefault("sourceCollectionIssues", []).append(
+                f"{breaking['packagePath']}: Insufficient snapshot text budget for suppression lookup."
+            )
+            continue
+        approval = authority.approve(repository, revision)
+        if approval is None:
+            context.setdefault("sourceCollectionIssues", []).append(
+                f"{breaking['packagePath']}: Suppression approval authority is unverified; "
+                "breaking changes remain reviewable."
+            )
+            continue
+        record = read_public_specification_file(repository, revision, path)
+        source = source_record(repository, record, breaking["packagePath"], "specification")
+        source["roles"].append("suppression")
+        source["suppressionApproval"] = approval
+        context["sources"].append(source)
+        byte_count += len(source["content"].encode())
 
 
 def collect_review_sources(client, context):
