@@ -1,16 +1,11 @@
 # Release History
 
-## 1.1.0b1 (2026-12-04)
-
-skip changelog generation for data-plane package and please add changelog manually.
+## 1.1.0b1 (Unreleased)
 
 ### Features Added
 
-  - Package API versions: AttestationService: `2027-01-01-preview`.
-
-## 1.1.0 (Unreleased)
-
-### Features Added
+* Added API version `2027-01-01-preview`.
+* Added optional `baseline_version` keyword to `TcbBaselinesOperations.get` to return only the TCB baseline with that version (`2027-01-01-preview` only).
 
 ### Breaking Changes
 * Added `TpmAttestationResult` model
