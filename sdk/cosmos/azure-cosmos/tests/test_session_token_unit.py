@@ -11,7 +11,7 @@ import pytest
 
 from azure.cosmos import _session, documents, http_constants
 from azure.cosmos._base import set_session_token_header, set_session_token_header_async
-from azure.cosmos._backend.point_read import PointReadClient
+from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend.request_settings import RequestSettings
 from azure.cosmos._request_object import RequestObject
 from azure.cosmos._vector_session_token import VectorSessionToken
@@ -265,6 +265,40 @@ if __name__ == '__main__':
     unittest.main()
 
 
+@pytest.mark.cosmosEmulator
+class TestSessionTokenWithoutSelfLink(unittest.TestCase):
+    """Delete responses, and writes sent with no_response, have no item body,
+    so the container id must come from the response headers or the cache."""
+
+    CONTAINER_LINK = "dbs/db/colls/orders"
+    TOKEN = "0:1#100#1=20"
+
+    def _headers(self, **extra):
+        headers = {HttpHeaders.AlternateContentPath: self.CONTAINER_LINK, HttpHeaders.SessionToken: self.TOKEN}
+        headers.update(extra)
+        return headers
+
+    def test_owner_id_header_is_used_when_the_response_has_no_body(self):
+        container = _session.SessionContainer()
+        container.set_session_token(None, {}, self._headers(**{"x-ms-owner-id": "orders-rid"}))
+        self.assertEqual(list(container.rid_to_session_token), ["orders-rid"])
+        self.assertEqual(container.rid_to_session_token["orders-rid"]["0"].session_token, "1#100#1=20")
+
+    def test_cached_container_id_is_used_when_the_header_is_missing(self):
+        container = _session.SessionContainer()
+        connection = SimpleNamespace(
+            _container_properties_cache={self.CONTAINER_LINK: {"_rid": "cached-rid"}},
+            _routing_map_provider=SimpleNamespace(_collection_routing_map_by_item={}),
+        )
+        container.set_session_token(connection, {}, self._headers())
+        self.assertEqual(list(container.rid_to_session_token), ["cached-rid"])
+
+    def test_token_is_not_stored_when_the_container_id_is_unknown(self):
+        container = _session.SessionContainer()
+        container.set_session_token(None, {}, self._headers())
+        self.assertEqual(container.rid_to_session_token, {})
+        self.assertEqual(container.collection_name_to_rid, {})
+
 class TestResolvePartitionLocalSessionTokenRegression(unittest.TestCase):
     """Regression tests for ``_resolve_partition_local_session_token``.
 
@@ -326,6 +360,7 @@ class TestResolvePartitionLocalSessionTokenRegression(unittest.TestCase):
         self.assertEqual(result, token.session_token)
 
 
+@pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("pk", ["pk-1", None])
 @pytest.mark.asyncio
@@ -343,7 +378,7 @@ async def test_saved_document_resolves_only_its_partition_token(asynchronous, pk
     routing.get_overlapping_ranges = lookup
     lookup.return_value = [{"id": "1", "parents": []}]
     connection = SimpleNamespace(_container_properties_cache=cache, _routing_map_provider=routing)
-    args = PointReadClient._session_args(connection, saved["_self"], pk, RequestSettings(), None)
+    args = ItemOperationClient._session_args(connection, saved["_self"], pk, RequestSettings(), None)
     token = await container.get_session_token_async(*args) if asynchronous else container.get_session_token(*args)
     assert token == "1:1#10"
     assert lookup.call_args.args[0] == collection_link.rstrip("/")

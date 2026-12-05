@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Runs one point read.
+//! Runs one item operation: read, create, replace, upsert, delete, or patch.
 //! The item is found by its id, or by its `_self` link when the customer passed
 //! the item as a dict.
 
@@ -28,10 +28,6 @@ use super::request::{
     build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
 use super::response::resolved_response_converter;
-
-#[cfg(test)]
-mod tests;
-
 /// Which item to use: by id, or by its `_self` link.
 pub(crate) enum ItemTarget {
     Name(String),
@@ -87,8 +83,11 @@ fn timed_item_future(
     container_link: &str,
     partition_key_input: BindingPartitionKey,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
+    honor_content_response: bool,
     include_attempts: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<impl Future<Output = PyResult<ItemResult>> + Send> {
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key = partition_key_input.into_item_key()?;
@@ -100,8 +99,11 @@ fn timed_item_future(
             container_name,
             partition_key,
             item_target,
+            body_bytes,
             modifiers,
+            honor_content_response,
             include_attempts,
+            build_op,
         ),
     ))
 }
@@ -116,8 +118,11 @@ pub(crate) fn execute_item_operation_sync<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     operation_name: &str,
+    honor_content_response: bool,
     include_attempts: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_sync(
@@ -130,8 +135,11 @@ pub(crate) fn execute_item_operation_sync<'py>(
                 container_link,
                 partition_key_input,
                 item_target,
+                body_bytes,
                 modifiers,
+                honor_content_response,
                 include_attempts,
+                build_op,
             )?;
             Ok(async move { future.await? })
         },
@@ -150,8 +158,11 @@ pub(crate) fn execute_item_operation_async<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     operation_name: &str,
+    honor_content_response: bool,
     include_attempts: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
     let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_async(
@@ -164,8 +175,11 @@ pub(crate) fn execute_item_operation_async<'py>(
                 container_link,
                 partition_key_input,
                 item_target,
+                body_bytes,
                 modifiers,
+                honor_content_response,
                 include_attempts,
+                build_op,
             )?;
             Ok(async move { future.await? })
         },
@@ -173,23 +187,28 @@ pub(crate) fn execute_item_operation_async<'py>(
     )
 }
 
-/// Looks up the container and sends a point read. A failed lookup is raised as a
+/// Looks up the container, gets the partition key (from the body if none was
+/// given), builds the request, and sends it. A failed lookup is raised as a
 /// Python error, so it can't be mistaken for the item's response.
 fn execute_item_on_driver(
     driver: Arc<CosmosDriver>,
     database_name: String,
     container_name: String,
-    partition_key: PartitionKey,
+    partition_key: Option<PartitionKey>,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
+    honor_content_response: bool,
     include_attempts: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> impl Future<Output = ItemResult> + Send {
     let deadline = modifiers
         .remaining_binding_timeout
         .map(|timeout| tokio::time::Instant::now() + timeout);
-    // Keep the timeout future small.
+    // Boxed so the timeout future stays small.
     Box::pin(async move {
         let resolution_options = build_operation_options(
+            None,
             modifiers.excluded_regions_value.clone(),
             modifiers.configured_driver_timeout_policy.clone(),
             None,
@@ -244,6 +263,15 @@ fn execute_item_on_driver(
                 ));
             }
         }
+        let partition_key = match partition_key {
+            Some(key) => key,
+            None => super::request::extract_partition_key_from_body(
+                container.partition_key_definition(),
+                &body_bytes,
+            )?,
+        };
+        // Stop if the time ran out during the lookup or while reading the key
+        // from the body, so a request is not started late.
         if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
             return Err(PyTimeoutError::new_err(
                 "The operation timed out before the request was sent.",
@@ -259,20 +287,38 @@ fn execute_item_on_driver(
             }
         };
         let op = with_request_ids(
-            CosmosOperation::read_item(item_ref),
+            build_op(item_ref, body_bytes),
             modifiers.activity_header,
             modifiers.session_header,
         );
-        let options = build_operation_options(
+
+        // no_response=True only applies to create, upsert, replace and patch.
+        // Read and delete leave the default response setting unchanged.
+        let content_response = if honor_content_response {
+            Some(modifiers.content_response_on_write)
+        } else {
+            None
+        };
+        let read_consistency = if op.is_read_only() {
+            modifiers.read_consistency_strategy
+        } else {
+            None
+        };
+        let mut options = build_operation_options(
+            content_response,
             modifiers.excluded_regions_value,
             modifiers.configured_driver_timeout_policy,
             modifiers.availability_strategy,
             modifiers.throughput_control,
             modifiers.utf8_decoding_mode,
-            modifiers.read_consistency_strategy,
+            read_consistency,
             modifiers.custom_headers,
         );
+        options.patch_strategy = modifiers.patch_strategy;
 
         Ok(driver.execute_singleton_operation(op, options).await)
     })
 }
+
+#[cfg(test)]
+mod tests;

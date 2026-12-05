@@ -18,6 +18,11 @@ from azure.cosmos.aio import CosmosClient, _retry_utility_async, _global_endpoin
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
+async def _write_batch(container, **kwargs):
+    item = {"id": str(uuid.uuid4()), "pk": "retry-policy"}
+    await container.execute_item_batch([("create", (item,))], partition_key=item["pk"], **kwargs)
+
+
 @pytest.mark.cosmosEmulator
 class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
     host = test_config.TestConfig.host
@@ -172,7 +177,8 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             db = mock_client.get_database_client(self.TEST_DATABASE_ID)
             container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-            created_item = await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+            created_item = {"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}
+            await container.execute_item_batch([("create", (created_item,))], partition_key=created_item["pk"])
 
             # Cancel background health check to prevent it from overwriting cache mutations
             await self._cancel_background_refresh_task(mock_client)
@@ -214,7 +220,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceRequestException()
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceRequestError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == expected_counter
 
     async def test_service_response_retry_policy_async(self):
@@ -224,7 +230,8 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             db = mock_client.get_database_client(self.TEST_DATABASE_ID)
             container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-            created_item = await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+            created_item = {"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}
+            await container.execute_item_batch([("create", (created_item,))], partition_key=created_item["pk"])
 
             # Cancel background health check to prevent it from overwriting cache mutations
             await self._cancel_background_refresh_task(mock_client)
@@ -258,7 +265,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                 with pytest.raises(ServiceResponseError):
                     # Even though we have 2 preferred write endpoints,
                     # we will only run the exception once due to no retries on write requests
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 1
 
             # If we do a write request with a ClientConnectionError,
@@ -267,14 +274,14 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(ClientConnectionError, ClientConnectionError())
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 2
 
             # Now we try it out with a write request with retry write enabled - which should retry once
             mf = self.MockExecuteServiceResponseException(AttributeError, None)
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}, retry_write=2)
+                    await _write_batch(container, retry_write=2)
                 assert mf.counter == 2
 
     async def test_service_request_connection_retry_policy_async(self):
@@ -291,7 +298,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             # We retry ServiceRequestExceptions 3 times in the to the same endpoint before raising the exception
             # regardless of operation type
             try:
-                await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                await _write_batch(container)
                 pytest.fail("Exception was not raised.")
             except ServiceRequestError:
                 assert connection_retry_policy.counter == 3
@@ -316,7 +323,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             # We retry ServiceResponseExceptions 3 times in the to the same endpoint before raising the exception
             # for read operations, but 0 times for write requests
             try:
-                await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                await _write_batch(container)
                 pytest.fail("Exception was not raised.")
             except ServiceResponseError:
                 assert connection_retry_policy.counter == 0
@@ -349,14 +356,14 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                 with pytest.raises(ServiceResponseError):
                     # Even though we have 2 preferred write endpoints,
                     # we will only run the exception once due to no retries on write requests
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 1
 
             # Now we test the base ClientConnectionError to see in-region retry
             mf = self.MockExecuteServiceResponseException(ClientConnectionError, ClientConnectionError())
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 2
                 assert len(original_location_cache.location_unavailability_info_by_endpoint) == 1
                 host_unavailable = original_location_cache.location_unavailability_info_by_endpoint.get(self.host)
@@ -369,7 +376,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(ClientConnectionError, ClientConnectionError())
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 1
                 host_unavailable = original_location_cache.location_unavailability_info_by_endpoint.get(self.host)
                 assert host_unavailable is not None
@@ -384,7 +391,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(ClientConnectionResetError, ClientConnectionResetError())
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 2
                 assert len(original_location_cache.location_unavailability_info_by_endpoint) == 1
                 host_unavailable = original_location_cache.location_unavailability_info_by_endpoint.get(self.host)
@@ -400,7 +407,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(ServerConnectionError, ServerConnectionError())
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 2
 
             # Reset the location cache's unavailable endpoints in order to try the same with other exceptions
@@ -411,7 +418,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(ClientOSError, ClientOSError())
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert mf.counter == 2
 
     async def test_global_endpoint_manager_retry_async(self):
@@ -431,7 +438,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                 container = db.get_container_client(self.TEST_CONTAINER_ID)
 
                 with pytest.raises((ServiceRequestError, CosmosHttpResponseError)):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                    await _write_batch(container)
                 assert connection_retry_policy.counter == 3
                 # 4 total in region retries
                 assert len(connection_retry_policy.request_endpoints) == 4

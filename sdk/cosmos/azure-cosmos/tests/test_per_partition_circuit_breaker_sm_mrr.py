@@ -13,7 +13,7 @@ from azure.cosmos._partition_health_tracker import HEALTH_STATUS, UNHEALTHY_TENT
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from _fault_injection_transport import FaultInjectionTransport
 from test_per_partition_circuit_breaker_mm import create_doc, write_operations_and_errors, operations, REGION_1, \
-    REGION_2, PK_VALUE, perform_write_operation, perform_read_operation, CREATE, READ, validate_stats, user_agent_hook
+    REGION_2, PK_VALUE, perform_write_operation, perform_read_operation, BATCH, READ, validate_stats, user_agent_hook
 
 COLLECTION = "created_collection"
 
@@ -101,7 +101,7 @@ class TestPerPartitionCircuitBreakerSmMrr:
                                        PK_VALUE,
                                        expected_uri)
                 try:
-                    perform_write_operation(CREATE,
+                    perform_write_operation(BATCH,
                                             container,
                                             fault_injection_container,
                                             str(uuid.uuid4()),
@@ -163,7 +163,7 @@ class TestPerPartitionCircuitBreakerSmMrr:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
                     custom_transport.faults = []
-                    fault_injection_container.upsert_item(body=doc)
+                    fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: FaultInjectionTransport.error_after_delay(
                                                    0,
@@ -244,8 +244,10 @@ class TestPerPartitionCircuitBreakerSmMrr:
         custom_setup = self.setup_method_with_custom_transport(None)
         container = custom_setup['col']
         # Create a document to check the response headers
-        container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': PK_VALUE, 'name': 'sample document', 'key': 'value'},
-                                              raw_response_hook=user_agent_hook)
+        doc = {'id': str(uuid.uuid4()), 'pk': PK_VALUE}
+        container.execute_item_batch(
+            [("upsert", (doc,))], partition_key=PK_VALUE, raw_response_hook=user_agent_hook
+        )
 
     # test cosmos client timeout
 

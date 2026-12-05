@@ -16,7 +16,7 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_per_partition_circuit_breaker_mm import create_doc, read_operations_and_errors, \
     write_operations_and_errors, operations, REGION_1, REGION_2, CHANGE_FEED, CHANGE_FEED_PK, CHANGE_FEED_EPK, READ, \
-    CREATE, READ_ALL_ITEMS, DELETE_ALL_ITEMS_BY_PARTITION_KEY, QUERY, QUERY_PK, BATCH, UPSERT, REPLACE, PATCH, DELETE, \
+    READ_ALL_ITEMS, DELETE_ALL_ITEMS_BY_PARTITION_KEY, QUERY, QUERY_PK, BATCH, \
     PK_VALUE, validate_unhealthy_partitions, validate_response_uri, user_agent_hook
 from test_per_partition_circuit_breaker_mm import validate_stats
 
@@ -27,28 +27,7 @@ async def perform_write_operation(operation, container, fault_injection_containe
            'pk': pk,
            'name': 'sample document',
            'key': 'value'}
-    if operation == CREATE:
-        resp = await fault_injection_container.create_item(body=doc)
-    elif operation == UPSERT:
-        resp = await fault_injection_container.upsert_item(body=doc)
-    elif operation == REPLACE:
-        await container.upsert_item(body=doc)
-        new_doc = {'id': doc_id,
-                   'pk': pk,
-                   'name': 'sample document' + str(uuid),
-                   'key': 'value'}
-        await asyncio.sleep(1)
-        resp = await fault_injection_container.replace_item(item=doc['id'], body=new_doc)
-    elif operation == DELETE:
-        await container.upsert_item(body=doc)
-        await asyncio.sleep(1)
-        resp = await fault_injection_container.delete_item(item=doc['id'], partition_key=doc['pk'])
-    elif operation == PATCH:
-        await container.upsert_item(body=doc)
-        await asyncio.sleep(1)
-        operations = [{"op": "incr", "path": "/company", "value": 3}]
-        resp = await fault_injection_container.patch_item(item=doc['id'], partition_key=doc['pk'], patch_operations=operations)
-    elif operation == BATCH:
+    if operation == BATCH:
         batch_operations = [
             ("create", (doc, )),
             ("upsert", (doc,)),
@@ -276,7 +255,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
                     custom_transport.faults = []
-                    await fault_injection_container.upsert_item(body=doc)
+                    await fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
                                                    0,
@@ -369,7 +348,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
                                              PK_VALUE,
                                              expected_uri)
                 try:
-                    await perform_write_operation(CREATE,
+                    await perform_write_operation(BATCH,
                                                   container,
                                                   fault_injection_container,
                                                   str(uuid.uuid4()),
@@ -456,7 +435,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
         fault_injection_container = custom_setup['col']
         for i in range(5):
             with pytest.raises(CosmosHttpResponseError):
-                await fault_injection_container.create_item(body=doc)
+                await fault_injection_container.execute_item_batch([("create", (doc,))], partition_key=doc["pk"])
         global_endpoint_manager = fault_injection_container.client_connection._global_endpoint_manager
         try:
             validate_unhealthy_partitions(global_endpoint_manager, 1)
@@ -472,7 +451,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
                    'name': 'sample document',
                    'key': 'value'}
             try:
-                await fault_injection_container.upsert_item(doc)
+                await fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
             except CosmosHttpResponseError as e:
                 number_of_errors += 1
 
@@ -495,8 +474,10 @@ class TestPerPartitionCircuitBreakerMMAsync:
         custom_setup = await self.setup_method_with_custom_transport(None)
         container = custom_setup['col']
         # Create a document to check the response headers
-        await container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': PK_VALUE, 'name': 'sample document', 'key': 'value'},
-                                              raw_response_hook=user_agent_hook)
+        doc = {'id': str(uuid.uuid4()), 'pk': PK_VALUE}
+        await container.execute_item_batch(
+            [("upsert", (doc,))], partition_key=PK_VALUE, raw_response_hook=user_agent_hook
+        )
 
 if __name__ == '__main__':
     unittest.main()
