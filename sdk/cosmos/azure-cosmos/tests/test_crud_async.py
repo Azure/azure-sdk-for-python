@@ -1166,7 +1166,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(created_container.id)
 
     async def test_request_level_timeout_overrides_client_read_timeout_async(self):
-        """Request-level read_timeout overrides the client setting for queries and writes."""
+        """Queries honor request-level read_timeout; single-item writes reject it."""
 
         # Create container with normal client
         normal_container = await self._create_container_for_test(
@@ -1204,29 +1204,17 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(results), 1)
                 self.assertEqual(results[0]['id'], 'test_item_1')
 
-                # Upsert (write) with request-level timeout should succeed
-                upsert_item = {
-                    'id': 'test_item_0',
-                    'pk': 'partition0',
-                    'data': 'updated_data'
-                }
-                result = await container.upsert_item(
-                    body=upsert_item,
-                    read_timeout=30  # Higher timeout at request level
-                )
-                self.assertEqual(result['data'], 'updated_data')
+                with self.assertRaisesRegex(TypeError, "read_timeout"):
+                    await container.upsert_item(
+                        {'id': 'test_item_0', 'pk': 'partition0', 'data': 'updated'}, read_timeout=30
+                    )
+                unchanged = await normal_container.read_item('test_item_0', partition_key='partition0')
+                self.assertEqual(unchanged['data'], 'test_data_0')
 
-                # Create (write) with request-level timeout should succeed
-                new_item = {
-                    'id': 'new_test_item',
-                    'pk': 'new_partition',
-                    'data': 'new_data'
-                }
-                result = await container.create_item(
-                    body=new_item,
-                    read_timeout=30  # Higher timeout at request level
-                )
-                self.assertEqual(result['id'], 'new_test_item')
+                with self.assertRaisesRegex(TypeError, "read_timeout"):
+                    await container.create_item({'id': 'new_test_item', 'pk': 'new_partition'}, read_timeout=30)
+                with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+                    await normal_container.read_item('new_test_item', partition_key='new_partition')
 
         finally:
             await self.key_database_for_test.delete_container(normal_container.id)

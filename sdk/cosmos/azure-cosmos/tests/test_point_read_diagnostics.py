@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from azure.cosmos._backend.point_read import PointReadClient
+from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError
+from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
@@ -24,9 +25,9 @@ _MISSING = (404, 1002, {}, b'{"message":"private-service-message"}', "diagnostic
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def read(request):
     def run(outcome, *, defaults=None, **options):
-        client = PointReadClient(defaults or {})
+        client = ItemOperationClient(defaults or {})
         connection = SimpleNamespace(default_headers={}, session=None, _container_properties_cache={},
-                                     point_read_client=client)
+                                     item_client=client)
         proxy = SimpleNamespace(container_link="dbs/db1/colls/coll1", client_connection=connection)
         future = Future()
         future.set_result(1)
@@ -69,6 +70,23 @@ def test_read_item_diagnostics_logging(read, caplog):
     assert all(r.diagnostics == "diagnostics text" and "private" not in r.getMessage() for r in records)
 
 
+@pytest.mark.parametrize("options,expected", [
+    ({}, 10),
+    ({"timeout": 4}, 4),
+    ({"request_options": {"timeout": 3}}, 3),
+    ({"timeout": None}, 10),
+    ({"request_options": {"timeout": None}}, 10),
+    ({"timeout": None, "request_options": {"timeout": 3}}, 10),
+])
+def test_read_time_limit_of_none_uses_client_default(read, options, expected):
+    """None, given directly or in request_options, means the client's default
+    time limit (10 seconds here). The timeout keyword wins over request_options."""
+    before = {key: dict(value) if isinstance(value, dict) else value for key, value in options.items()}
+    _, sent = read(_SUCCESS, defaults={"timeout": 10}, **options)
+    assert expected - 1 < sent["timeout_seconds"] <= expected
+    assert options == before
+
+
 def test_timeout_inner_exception(read):
     _, options = read(_SUCCESS, timeout=1)
     assert 0 < options["timeout_seconds"] <= 1
@@ -91,6 +109,41 @@ def test_timeout_inner_exception(read):
         read(timeout_error, timeout=1)
     assert credential.value is timeout_error
 
+
+@pytest.mark.parametrize("headers", [
+    {"initial_headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE": "audit"}},
+    {"request_options": {"initialHeaders": {"x-ms-documentdb-post-trigger-exclude": "audit"}}},
+])
+def test_read_rejects_trigger_exclude_headers(read, headers):
+    with pytest.raises(TypeError, match="triggers are excluded"):
+        read(_SUCCESS, **headers)
+
+
+@pytest.mark.parametrize("mark,expected", [
+    (True, ServiceRequestError), (False, ServiceResponseError), ("yes", ServiceResponseError),
+    (1, ServiceResponseError), (None, ServiceResponseError),
+], ids=["true", "false", "truthy-text", "truthy-number", "no-mark"])
+def test_only_a_request_known_not_sent_raises_service_request_error(read, mark, expected):
+    """A network failure raises ServiceRequestError only when the request is known
+    never to have been sent. Otherwise it may have reached the service, so it
+    raises ServiceResponseError. The message and cause are kept."""
+    failure = ConnectionError("Request failed: connection refused")
+    if mark is not None:
+        failure._cosmos_request_not_sent = mark
+    with pytest.raises(AzureError) as raised:
+        read(failure)
+    assert type(raised.value) is expected
+    assert str(raised.value) == "Request failed: connection refused"
+    assert raised.value.__cause__ is failure
+
+
+def test_too_large_error_with_only_a_message_list_gets_an_error_code(read):
+    body = b'{"Errors":["Request size is too large"]}'
+    with pytest.raises(CosmosHttpResponseError) as raised:
+        read(_ResponseError((413, 0, {}, body, None)))
+    assert raised.value.status_code == 413
+    assert raised.value.error.code == "RequestEntityTooLarge"
+    assert raised.value.error.message == "Request size is too large"
 
 def test_read_item_attempt_spans(read, monkeypatch, request):
     trace = pytest.importorskip("opentelemetry.trace")

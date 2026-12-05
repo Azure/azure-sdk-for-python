@@ -38,7 +38,8 @@ pyo3 = { workspace = true, features = [
 ] }
 
 # The workspace pins the driver to one GitHub commit of azure-sdk-for-rust.
-azure_data_cosmos_driver.workspace = true
+# A filtered patch must run on the server, which evaluates its SQL condition.
+azure_data_cosmos_driver = { workspace = true, features = ["unstable_patch"] }
 
 # The Tokio runtime runs the driver's async work. This crate creates it, because
 # sync Python calls must wait for that work to finish.
@@ -66,11 +67,12 @@ url = { workspace = true }
 
 # Serializes client settings and error response bodies.
 serde = { workspace = true }
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 
 # Error and credential types shared with the driver. Uses the workspace version
 # so the types match the driver's.
 azure_core = { workspace = true }
 
 [dev-dependencies]
-azure_data_cosmos_driver = { workspace = true, features = ["__internal_in_memory_emulator"] }
+tokio = { workspace = true, features = ["test-util"] }
+azure_data_cosmos_driver = { workspace = true, features = ["__internal_in_memory_emulator", "fault_injection"] }

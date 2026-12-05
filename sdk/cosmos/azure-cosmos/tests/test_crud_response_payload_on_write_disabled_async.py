@@ -2010,56 +2010,17 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         await __create_triggers(collection1, triggers_in_collection1)
         await __create_triggers(collection2, triggers_in_collection2)
         await __create_triggers(collection3, triggers_in_collection3)
-        # create document
         triggers_1 = [trigger async for trigger in collection1.scripts.list_triggers()]
         assert len(triggers_1) == 3
-        document_1_1 = await collection1.create_item(
-            body={'id': 'doc1',
-                  'key': 'value'},
-            pre_trigger_include='t1',
-            no_response=False
-        )
-        assert document_1_1['id'] == 'DOC1t1'
-
-        document_1_2 = await collection1.create_item(
-            body={'id': 'testing post trigger', 'key': 'value'},
-            pre_trigger_include='t1',
-            post_trigger_include='response1',
-            no_response=False
-        )
-        assert document_1_2['id'] == 'TESTING POST TRIGGERt1'
-
-        document_1_3 = await collection1.create_item(
-            body={'id': 'responseheaders', 'key': 'value'},
-            pre_trigger_include='t1',
-            no_response=False
-        )
-        assert document_1_3['id'] == "RESPONSEHEADERSt1"
-
         triggers_2 = [trigger async for trigger in collection2.scripts.list_triggers()]
         assert len(triggers_2) == 2
-        document_2_1 = await collection2.create_item(
-            body={'id': 'doc2',
-                  'key': 'value2'},
-            pre_trigger_include='t2',
-            no_response=False
-        )
-        assert document_2_1['id'] == 'doc2'
-        document_2_2 = await collection2.create_item(
-            body={'id': 'Doc3',
-                  'prop': 'empty',
-                  'key': 'value2'},
-            pre_trigger_include='t3',
-            no_response=False)
-        assert document_2_2['id'] == 'doc3t3'
-
         triggers_3 = [trigger async for trigger in collection3.scripts.list_triggers()]
         assert len(triggers_3) == 1
-        with self.assertRaises(Exception):
-            await collection3.create_item(
-                body={'id': 'Docoptype', 'key': 'value2'},
-                post_trigger_include='triggerOpType'
-            )
+
+        for option, trigger in (('pre_trigger_include', 't1'), ('post_trigger_include', 'response1')):
+            with self.subTest(option=option), self.assertRaisesRegex(TypeError, option):
+                await collection1.create_item({'id': 'doc1', 'key': 'value'}, no_response=False, **{option: trigger})
+        self.assertEqual([item async for item in collection1.read_all_items()], [])
 
         await db.delete_container(collection1)
         await db.delete_container(collection2)

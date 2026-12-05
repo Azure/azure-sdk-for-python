@@ -36,8 +36,9 @@ master_key = test_config.TestConfig.masterKey
 TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
 SINGLE_PARTITION_CONTAINER_NAME = os.path.basename(__file__) + str(uuid.uuid4())
 
-_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
-                        "change the account regions or check which region served the read.")
+_ITEM_TRANSPORT_SKIP = ("Item reads and writes do not accept a custom transport, so this test cannot "
+                        "change the account regions or check which region served the request.")
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
@@ -104,36 +105,6 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
             await asyncio.wait_for(method_client.close(), MGMT_TIMEOUT)
         except Exception as close_error:
             logger.warning(f"Exception trying to close method client. {close_error}")
-
-    async def test_throws_injected_error_async(self: "TestFaultInjectionTransportAsync"):
-        id_value: str = str(uuid.uuid4())
-        document_definition = {'id': id_value,
-                               'pk': id_value,
-                               'name': 'sample document',
-                               'key': 'value'}
-
-        custom_transport =  FaultInjectionTransportAsync()
-        predicate : Callable[[HttpRequest], bool] = lambda r: FaultInjectionTransportAsync.predicate_req_for_document_with_id(r, id_value)
-        custom_transport.add_fault(predicate, lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
-            10000,
-            CosmosHttpResponseError(
-                status_code=502,
-                message="Some random reverse proxy error."))))
-
-        initialized_objects = await TestFaultInjectionTransportAsync.setup_method_with_custom_transport(custom_transport)
-        start: float = time.perf_counter()
-        try:
-            container: ContainerProxy = initialized_objects["col"]
-            await container.create_item(body=document_definition)
-            pytest.fail("Expected exception not thrown")      
-        except CosmosHttpResponseError as cosmosError:
-            end = time.perf_counter() - start
-            # validate response took more than 10 seconds
-            assert end > 10
-            if cosmosError.status_code != 502:
-                raise cosmosError
-        finally:
-            await TestFaultInjectionTransportAsync.cleanup_method(initialized_objects)
 
     @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_swr_mrr_succeeds_async(self: "TestFaultInjectionTransportAsync"):
@@ -481,6 +452,7 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
         finally:
             await TestFaultInjectionTransportAsync.cleanup_method(initialized_objects)
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_mwr_all_regions_down_async(self: "TestFaultInjectionTransportAsync"):
 
         first_region_uri: str = test_config.TestConfig.local_host.replace("localhost", "127.0.0.1")

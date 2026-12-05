@@ -33,11 +33,12 @@ pub(crate) enum BindingPartitionKey {
 }
 
 impl BindingPartitionKey {
-    /// Point reads require an explicit partition key.
-    pub(crate) fn into_item_key(self) -> PyResult<PartitionKey> {
+    /// Use this key for an item call. `None` means read the key from the item
+    /// body. Other kinds are an error.
+    pub(crate) fn into_item_key(self) -> PyResult<Option<PartitionKey>> {
         match self {
-            Self::Components(key) => Ok(key),
-            Self::Extract => Err(PyValueError::new_err("read_item requires an explicit partition key")),
+            Self::Components(key) => Ok(Some(key)),
+            Self::Extract => Ok(None),
             Self::EmptySentinel => Err(PyValueError::new_err(
                 "NonePartitionKeyValue is not supported. This SDK does not support partitionless containers (containers created without a partition key).",
             )),
@@ -103,4 +104,26 @@ pub(crate) fn extract_partition_key(prepared: &Bound<'_, PyAny>) -> PyResult<Bin
     Ok(BindingPartitionKey::Components(
         partition_key_from_components(components)?,
     ))
+}
+
+#[cfg(test)]
+pub(super) fn partition_key_from_json(text: &str) -> PyResult<PartitionKey> {
+    let parsed: Vec<serde_json::Value> = serde_json::from_str(text)
+        .map_err(|e| PyValueError::new_err(format!("invalid partition key JSON {text:?}: {e}")))?;
+    if parsed.is_empty() {
+        return Err(PyValueError::new_err(
+            "An empty partition key `[]` is not a valid item key.",
+        ));
+    }
+    if parsed.len() > 3 {
+        return Err(PyValueError::new_err(format!(
+            "partition key has {} levels; at most 3 are allowed",
+            parsed.len()
+        )));
+    }
+    parsed
+        .into_iter()
+        .map(super::request::json_value_to_pk_component)
+        .collect::<PyResult<Vec<_>>>()
+        .and_then(partition_key_from_components)
 }

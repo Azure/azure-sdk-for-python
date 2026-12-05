@@ -209,14 +209,44 @@ pub(super) fn tuple_from_result<'py>(
             } else if matches!(u16::from(cosmos_error.status().status_code()), 400 | 412) {
                 local_error_tuple(py, &cosmos_error)
             } else {
-                // Python turns this error type into ServiceResponseError. The
-                // text keeps the Cosmos status.
-                Err(_DriverTransportError::new_err(format!(
-                    "Request failed: {cosmos_error}"
-                )))
+                Err(transport_error(py, &cosmos_error)?)
             }
         }
     }
+}
+
+/// Builds the error raised when a request gets no response from the service
+/// backend. The error is marked as not sent only when every attempt, and every
+/// failed connection within it, is known never to have reached the
+/// service backend and no hedged request was started. The SDK then reports it
+/// as `ServiceRequestError`; otherwise it reports `ServiceResponseError`.
+/// One failed connection on the last attempt does not prove that earlier
+/// attempts were not sent.
+fn transport_error(py: Python<'_>, error: &CosmosError) -> PyResult<PyErr> {
+    let exception = _DriverTransportError::new_err(format!("Request failed: {error}"));
+    if error.diagnostics().is_some_and(|d| {
+        let attempts = d.requests();
+        !attempts.is_empty()
+            && attempts.len() == d.request_count()
+            && !d.hedging_started()
+            && attempts.iter().all(|attempt| {
+                matches!(
+                    *attempt.status(),
+                    status_codes::TRANSPORT_CONNECTION_FAILED
+                        | status_codes::TRANSPORT_DNS_FAILED
+                        | status_codes::TRANSPORT_GENERATED_503
+                ) && attempt.request_sent().definitely_not_sent()
+                    && attempt
+                        .failed_transport_shards()
+                        .iter()
+                        .all(|shard| shard.request_sent().definitely_not_sent())
+            })
+    }) {
+        exception
+            .value_bound(py)
+            .setattr("_cosmos_request_not_sent", true)?;
+    }
+    Ok(exception)
 }
 
 /// Build the response tuple for a 400 or 412 error created in the SDK. The
@@ -427,7 +457,6 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
 /// A credential error is raised again as the original Python exception, and
 /// a 503 error that the driver created from a service response becomes a
 /// response tuple with that response's headers. Returns `None` for any other error;
-
 /// that alone does not say whether a request was sent.
 fn backend_response_tuple_from_cosmos_error<'py>(
     py: Python<'py>,
@@ -522,4 +551,43 @@ fn response_headers_dict<'py>(
         out.set_item(name.as_str(), value.as_str())?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_created_in_the_sdk_keep_status_and_message() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for status in [
+                status_codes::CLIENT_BAD_REQUEST,
+                status_codes::SERIALIZATION_REQUEST_BODY_INVALID,
+                CosmosStatus::new(azure_core::http::StatusCode::PreconditionFailed),
+            ] {
+                let error = CosmosError::builder()
+                    .with_status(status)
+                    .with_message("patch rejected")
+                    .build();
+                let tuple = tuple_from_result(py, Err(error)).unwrap();
+                assert_eq!(
+                    tuple.get_item(0).unwrap().extract::<u16>().unwrap(),
+                    u16::from(status.status_code())
+                );
+                assert_eq!(
+                    tuple.get_item(1).unwrap().extract::<u16>().unwrap(),
+                    status.sub_status().map(|s| s.value()).unwrap_or(0)
+                );
+                let bytes = tuple.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
+                let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                assert!(body["message"].as_str().unwrap().contains("patch rejected"));
+                let headers = tuple.get_item(2).unwrap();
+                let headers = headers.downcast::<PyDict>().unwrap();
+                assert!(!headers.contains("etag").unwrap());
+                assert!(!headers.contains("x-ms-request-charge").unwrap());
+                assert!(!headers.contains("x-ms-activity-id").unwrap());
+            }
+        });
+    }
 }

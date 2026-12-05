@@ -26,10 +26,10 @@ import pytest
 from azure.core import MatchConditions
 
 from azure.cosmos import CosmosDict
-from azure.cosmos._backend import _read_request, point_read as point_read_module
-from azure.cosmos._backend._read_request import PreparedRead, binding_partition_key
+from azure.cosmos._backend import _item_request, item_client as item_client_module
+from azure.cosmos._backend._item_request import PreparedRead, binding_partition_key
+from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend.partition_key_input import UNDEFINED_PARTITION_KEY
-from azure.cosmos._backend.point_read import PointReadClient
 from azure.cosmos._backend.request_settings import RequestSettings
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -59,8 +59,8 @@ def point_read_fixture(request, monkeypatch):
     async_mode = request.param
     clock = SimpleNamespace(now=100.0)
     fake_time = SimpleNamespace(monotonic=lambda: clock.now)
-    monkeypatch.setattr(point_read_module, "time", fake_time)
-    monkeypatch.setattr(_read_request, "time", fake_time)
+    monkeypatch.setattr(item_client_module, "time", fake_time)
+    monkeypatch.setattr(_item_request, "time", fake_time)
 
     context = SimpleNamespace(
         clock=clock, status=200, body={"id": "item", "nested": {"values": [1]}}, headers={"etag": '"current"'},
@@ -90,11 +90,11 @@ def point_read_fixture(request, monkeypatch):
         clock.now += context.setup_delay
         return service, context.handle
 
-    client = PointReadClient({})
+    client = ItemOperationClient({})
     client._acquire = Mock(side_effect=acquire)
     connection = SimpleNamespace(
-        default_headers={}, session=None, _point_read_session=None, _container_properties_cache={},
-        point_read_client=client, ReadItem=MagicMock(),
+        default_headers={}, session=None, _item_session=None, _container_properties_cache={},
+        item_client=client, ReadItem=MagicMock(),
     )
     proxy = SimpleNamespace(container_link=_CONTAINER_LINK, client_connection=connection)
 
