@@ -608,23 +608,6 @@ def token_response_hook(raw_response):
     assert request_headers.get(HttpHeaders.SessionToken) is not None
 
 
-def session_consistency_account():
-    """Keep Session-account tests independent of the local emulator's account policy."""
-    overrides = {"ConsistencyPolicy": {"defaultConsistencyLevel": "Session"}}
-
-    def set_account_field(account, name, value):
-        object.__setattr__(account, name, overrides.get(name, value))
-
-    return patch.object(documents.DatabaseAccount, "__setattr__", set_account_field)
-
-
-def require_multi_write_session_account(account):
-    if not account._EnableMultipleWritableLocations or len(account.WritableLocations) < 2:
-        raise unittest.SkipTest("Requires a live account with at least two writable regions.")
-    if (account.ConsistencyPolicy or {}).get("defaultConsistencyLevel") != "Session":
-        raise unittest.SkipTest("Requires Session account consistency for document writes to send session tokens.")
-
-
 @contextmanager
 def expect_read_item_session_token(token, *, asynchronous=False):
     """Check the session token that read_item sends."""

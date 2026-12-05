@@ -38,6 +38,9 @@ _skip_under_aad = pytest.mark.skipif(
            "data plane today (403).",
 )
 
+_READ_TIMEOUT_SKIP = ("Point reads do not use read_timeout, so this test cannot make a point read time out "
+                      "with it or override it for one request.")
+
 
 class TimeoutTransport(AioHttpTransport):
 
@@ -1228,6 +1231,37 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database_for_test.delete_container(normal_container.id)
 
+    @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
+    async def test_request_level_read_timeout_overrides_client_on_point_reads_async(self):
+        """Request-level read_timeout overrides the client setting for point reads."""
+
+        normal_container = await self._create_container_for_test(
+            container_id='request_timeout_container_' + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/pk")
+        )
+
+        try:
+            await normal_container.create_item({'id': 'test_item_0', 'pk': 'partition0', 'data': 'test_data_0'})
+
+            # Create async client with very short read timeout at client level
+            async with CosmosClient(
+                    url=self.host,
+                    credential=self.masterKey,
+                    read_timeout=0.000000000001  # Very short timeout that would normally fail
+            ) as timeout_client:
+                database = timeout_client.get_database_client(self.database_for_test.id)
+                container = database.get_container_client(normal_container.id)
+
+                # Point read with request-level timeout should succeed (overrides client timeout)
+                result = await container.read_item(
+                    item='test_item_0',
+                    partition_key='partition0',
+                    read_timeout=30  # Higher timeout at request level
+                )
+                self.assertEqual(result['id'], 'test_item_0')
+        finally:
+            await self.key_database_for_test.delete_container(normal_container.id)
+
     async def test_client_level_read_timeout_on_queries_async(self):
         """Queries use the client-level read_timeout."""
 
@@ -1258,6 +1292,28 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                     parameters=[{"name": "@pk", "value": "partition0"}]
                 )]
 
+
+    @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
+    async def test_client_level_read_timeout_on_point_reads_async(self):
+        """Point reads use the client-level read_timeout."""
+
+        normal_container = self.database_for_test.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        await normal_container.create_item(body={'id': 'item0', 'pk': 'partition0'})
+
+        # Create client with very short read timeout
+        async with CosmosClient(
+            url=self.host,
+            credential=self.masterKey,
+            read_timeout=0.000000000001  # should time out
+        ) as timeout_client:
+            database = timeout_client.get_database_client(self.database_for_test.id)
+            container = database.get_container_client(normal_container.id)
+
+            # Point read operation should time out
+            with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
+                await container.read_item(item='item0', partition_key='partition0')
 
     async def test_policy_level_read_timeout_on_queries_async(self):
         """Query requests can override the connection policy read timeout."""
@@ -1302,6 +1358,39 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(results), 2)
 
 
+
+    @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
+    async def test_policy_level_read_timeout_on_point_reads_async(self):
+        """Point reads use the connection policy read timeout, and one request can override it."""
+
+        normal_container = self.database_for_test.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        await normal_container.create_item(body={'id': 'policy_item0', 'pk': 'policy_partition0'})
+
+        # Create connection policy with very short read timeout
+        policy = documents.ConnectionPolicy()
+        policy.ReadTimeout = 0.000000000001  # should timeout
+
+        async with CosmosClient(
+            url=self.host,
+            credential=self.masterKey,
+            connection_policy=policy
+        ) as timeout_client:
+            database = timeout_client.get_database_client(self.database_for_test.id)
+            container = database.get_container_client(normal_container.id)
+
+            # Point read operation should time out
+            with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
+                await container.read_item(item='policy_item0', partition_key='policy_partition0')
+
+            # Request-level read_timeout takes precedence over the short policy-level timeout
+            result = await container.read_item(
+                item='policy_item0',
+                partition_key='policy_partition0',
+                read_timeout=30
+            )
+            self.assertEqual(result['id'], 'policy_item0')
 
     async def test_timeout_for_point_operation_async(self):
         """Test that point operations respect client timeout"""

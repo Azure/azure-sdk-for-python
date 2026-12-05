@@ -326,6 +326,7 @@ class TestResolvePartitionLocalSessionTokenRegression(unittest.TestCase):
         self.assertEqual(result, token.session_token)
 
 
+@pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("pk", ["pk-1", None])
 @pytest.mark.asyncio

@@ -14,6 +14,8 @@ from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 
+pytestmark = pytest.mark.cosmosEmulator
+
 
 _SUCCESS = (200, 0, {}, b'{"id":"private-item"}', "diagnostics text")
 _MISSING = (404, 1002, {}, b'{"message":"private-service-message"}', "diagnostics text")

@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import uuid
@@ -10,6 +10,7 @@ import uuid
 
 import test_config
 import azure.cosmos.exceptions as exceptions
+from azure.cosmos import _rust
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
@@ -99,10 +100,13 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_read_item_throughput_bucket_async(self):
         created_document = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        result = await self.data_container.read_item(
-            item=created_document["id"], partition_key="mypk", throughput_bucket=request_throughput_bucket_number
-        )
+        # Check the throughput bucket that the read sends.
+        with patch.object(_rust, "read_item_async", wraps=_rust.read_item_async) as read:
+            result = await self.data_container.read_item(
+                item=created_document["id"], partition_key="mypk", throughput_bucket=request_throughput_bucket_number
+            )
         self.assertEqual(result["id"], created_document["id"])
+        self.assertEqual(read.call_args.args[1].settings.throughput_bucket, request_throughput_bucket_number)
         with self.assertRaisesRegex(ValueError, "throughput_bucket"):
             await self.data_container.read_item(item=created_document["id"], partition_key="mypk", throughput_bucket=-1)
 

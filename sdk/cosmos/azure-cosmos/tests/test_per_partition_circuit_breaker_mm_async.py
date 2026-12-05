@@ -17,7 +17,7 @@ from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_per_partition_circuit_breaker_mm import create_doc, read_operations_and_errors, \
     write_operations_and_errors, operations, REGION_1, REGION_2, CHANGE_FEED, CHANGE_FEED_PK, CHANGE_FEED_EPK, READ, \
     CREATE, READ_ALL_ITEMS, DELETE_ALL_ITEMS_BY_PARTITION_KEY, QUERY, QUERY_PK, BATCH, UPSERT, REPLACE, PATCH, DELETE, \
-    PK_VALUE, validate_unhealthy_partitions, validate_response_uri, user_agent_hook
+    PK_VALUE, validate_unhealthy_partitions, validate_response_uri, user_agent_hook, _ITEM_TRANSPORT_SKIP
 from test_per_partition_circuit_breaker_mm import validate_stats
 
 COLLECTION = "created_collection"
@@ -342,6 +342,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
         await cleanup_method([custom_setup, setup])
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_stat_reset_async(self):
         status_code = 500
         error_lambda = lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(

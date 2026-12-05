@@ -55,16 +55,18 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
                                                retry_write=None, throughput_bucket=None)
         assert created["id"] == item["id"]
 
-    async def test_container_read_item_none_options_async(self):
-        item = await self._create_sample_item()
+    async def test_container_read_item_rejects_options_for_other_operations_async(self):
+        """Point reads reject options that only apply to writes or triggers, even when set to None."""
         with pytest.raises(TypeError, match="post_trigger_include"):
-            await self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None)
-        # These options don't apply to reads, so passing them at all is an error, even as None.
+            await self.container.read_item("missing", partition_key="missing", post_trigger_include=None)
         for name in ("connection_timeout", "retry_write"):
             with pytest.raises(TypeError, match=name):
-                await self.container.read_item(item["id"], partition_key=item["pk"], **{name: None})
+                await self.container.read_item("missing", partition_key="missing", **{name: None})
             with pytest.raises(TypeError, match=name):
-                await self.container.read_item(item["id"], partition_key=item["pk"], request_options={name: None})
+                await self.container.read_item("missing", partition_key="missing", request_options={name: None})
+
+    async def test_container_read_item_none_options_async(self):
+        item = await self._create_sample_item()
         read_back = await self.container.read_item(item["id"], partition_key=item["pk"],
                                               session_token=None, initial_headers=None,
                                               max_integrated_cache_staleness_in_ms=None, priority=None,

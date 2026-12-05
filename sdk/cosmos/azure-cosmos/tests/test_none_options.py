@@ -48,16 +48,18 @@ class TestNoneOptions(unittest.TestCase):
                                              retry_write=None, throughput_bucket=None)
         assert created["id"] == item["id"]
 
-    def test_container_read_item_none_options(self):
-        item = self._create_sample_item()
+    def test_container_read_item_rejects_options_for_other_operations(self):
+        """Point reads reject options that only apply to writes or triggers, even when set to None."""
         with pytest.raises(TypeError, match="post_trigger_include"):
-            self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None)
-        # These options don't apply to reads, so passing them at all is an error, even as None.
+            self.container.read_item("missing", partition_key="missing", post_trigger_include=None)
         for name in ("connection_timeout", "retry_write"):
             with pytest.raises(TypeError, match=name):
-                self.container.read_item(item["id"], partition_key=item["pk"], **{name: None})
+                self.container.read_item("missing", partition_key="missing", **{name: None})
             with pytest.raises(TypeError, match=name):
-                self.container.read_item(item["id"], partition_key=item["pk"], request_options={name: None})
+                self.container.read_item("missing", partition_key="missing", request_options={name: None})
+
+    def test_container_read_item_none_options(self):
+        item = self._create_sample_item()
         read_back = self.container.read_item(item["id"], partition_key=item["pk"],
                                              session_token=None, initial_headers=None,
                                              max_integrated_cache_staleness_in_ms=None, priority=None,

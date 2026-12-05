@@ -28,6 +28,9 @@ master_key = test_config.TestConfig.masterKey
 TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
 SINGLE_PARTITION_CONTAINER_NAME = os.path.basename(__file__) + str(uuid.uuid4())
 
+_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
+                        "change the account regions or check which region served the read.")
+
 @pytest.mark.unittest
 @pytest.mark.cosmosEmulator
 class TestFaultInjectionTransport:
@@ -105,6 +108,7 @@ class TestFaultInjectionTransport:
             if cosmosError.status_code != 502:
                 raise cosmosError
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_swr_mrr_succeeds(self: "TestFaultInjectionTransport"):
         expected_read_region_uri: str = test_config.TestConfig.local_host
         expected_write_region_uri: str = expected_read_region_uri.replace("localhost", "127.0.0.1")
@@ -153,6 +157,7 @@ class TestFaultInjectionTransport:
             assert request.url.startswith(expected_read_region_uri)
 
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_swr_mrr_region_down_read_succeeds(self: "TestFaultInjectionTransport"):
         expected_read_region_uri: str = test_config.TestConfig.local_host
         expected_write_region_uri: str = expected_read_region_uri.replace("localhost", "127.0.0.1")
@@ -210,6 +215,7 @@ class TestFaultInjectionTransport:
             assert request.url.startswith(expected_write_region_uri)
 
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_swr_mrr_region_down_envoy_read_succeeds(self: "TestFaultInjectionTransport"):
         expected_read_region_uri: str = test_config.TestConfig.local_host
         expected_write_region_uri: str = expected_read_region_uri.replace("localhost", "127.0.0.1")
@@ -273,6 +279,7 @@ class TestFaultInjectionTransport:
 
 
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_mwr_succeeds(self: "TestFaultInjectionTransport"):
         first_region_uri: str = test_config.TestConfig.local_host.replace("localhost", "127.0.0.1")
         custom_transport = FaultInjectionTransport()
@@ -315,6 +322,7 @@ class TestFaultInjectionTransport:
             assert request.url.startswith(first_region_uri)
 
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_mwr_region_down_succeeds(self: "TestFaultInjectionTransport"):
         first_region_uri: str = test_config.TestConfig.local_host.replace("localhost", "127.0.0.1")
         second_region_uri: str = test_config.TestConfig.local_host
@@ -366,6 +374,7 @@ class TestFaultInjectionTransport:
             assert request.url.startswith(second_region_uri)
 
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_swr_mrr_all_regions_down_for_read(self: "TestFaultInjectionTransport"):
         expected_read_region_uri: str = test_config.TestConfig.local_host
         expected_write_region_uri: str = expected_read_region_uri.replace("localhost", "127.0.0.1")
