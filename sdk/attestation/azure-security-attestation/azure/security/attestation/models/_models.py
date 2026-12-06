@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class AttestationCertificateManagementBody(_Model):
+class AttestationCertificateManagementBody(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The body of the JWT used for the PolicyCertificates APIs.
 
     :ivar policy_certificate: RFC 7517 Json Web Key describing the certificate.
@@ -47,7 +47,7 @@ class AttestationCertificateManagementBody(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AttestationResponse(_Model):
+class AttestationResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of an attestation operation.
 
     :ivar token: An RFC 7519 JSON Web Token, the body of which is an AttestationResult object.
@@ -75,98 +75,102 @@ class AttestationResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AttestationResult(_Model):
-    """A Microsoft Azure Attestation response token body - the body of a response
-    token issued by MAA.
+class AttestationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A Microsoft Azure Attestation response token body - the body of a response token issued by MAA.
 
-        :ivar jti: Unique Identifier for the token.
-        :vartype jti: str
-        :ivar iss: The Principal who issued the token.
-        :vartype iss: str
-        :ivar iat: The time at which the token was issued, in the number of seconds since
+    :ivar jti: Unique Identifier for the token.
+    :vartype jti: str
+    :ivar iss: The Principal who issued the token.
+    :vartype iss: str
+    :ivar iat: The time at which the token was issued, in the number of seconds since
      1970-01-0T00:00:00Z UTC.
-        :vartype iat: float
-        :ivar exp: The expiration time after which the token is no longer valid, in the number of
+    :vartype iat: ~datetime.datetime
+    :ivar exp: The expiration time after which the token is no longer valid, in the number of
      seconds since 1970-01-0T00:00:00Z UTC.
-        :vartype exp: float
-        :ivar nbf: The not before time before which the token cannot be considered valid, in the
-     number of seconds since 1970-01-0T00:00:00Z UTC.
-        :vartype nbf: float
-        :ivar cnf: An RFC 7800 Proof of Possession Key.
-        :vartype cnf: dict[str, str]
-        :ivar nonce: The Nonce input to the attestation request, if provided.
-        :vartype nonce: str
-        :ivar version: The Schema version of this structure. Current Value: 1.0.
-        :vartype version: str
-        :ivar runtime_claims: Runtime Claims.
-        :vartype runtime_claims: dict[str, str]
-        :ivar inittime_claims: Inittime Claims.
-        :vartype inittime_claims: dict[str, str]
-        :ivar policy_claims: Policy Generated Claims.
-        :vartype policy_claims: dict[str, str]
-        :ivar verifier_type: The Attestation type being attested.
-        :vartype verifier_type: str
-        :ivar policy_signer: The certificate used to sign the policy object, if specified.
-        :vartype policy_signer: ~azure.security.attestation.models.JsonWebKey
-        :ivar policy_hash: The SHA256 hash of the BASE64URL encoded policy text used for attestation.
-        :vartype policy_hash: bytes
-        :ivar is_debuggable: True if the enclave is debuggable, false otherwise.
-        :vartype is_debuggable: bool
-        :ivar product_id: The SGX Product ID for the enclave.
-        :vartype product_id: float
-        :ivar mr_enclave: The HEX encoded SGX MRENCLAVE value for the enclave.
-        :vartype mr_enclave: str
-        :ivar mr_signer: The HEX encoded SGX MRSIGNER value for the enclave.
-        :vartype mr_signer: str
-        :ivar svn: The SGX SVN value for the enclave.
-        :vartype svn: float
-        :ivar enclave_held_data: A copy of the RuntimeData specified as an input to the attest call.
-        :vartype enclave_held_data: bytes
-        :ivar sgx_collateral: The SGX SVN value for the enclave.
-        :vartype sgx_collateral: dict[str, str]
-        :ivar deprecated_version: DEPRECATED: Private Preview version of x-ms-ver claim.
-        :vartype deprecated_version: str
-        :ivar deprecated_is_debuggable: DEPRECATED: Private Preview version of x-ms-sgx-is-debuggable
-         claim.
-        :vartype deprecated_is_debuggable: bool
-        :ivar deprecated_sgx_collateral: DEPRECATED: Private Preview version of x-ms-sgx-collateral
-         claim.
-        :vartype deprecated_sgx_collateral: dict[str, str]
-        :ivar deprecated_enclave_held_data: DEPRECATED: Private Preview version of x-ms-sgx-ehd claim.
-        :vartype deprecated_enclave_held_data: bytes
-        :ivar deprecated_enclave_held_data2: DEPRECATED: Private Preview version of x-ms-sgx-ehd claim.
-        :vartype deprecated_enclave_held_data2: bytes
-        :ivar deprecated_product_id: DEPRECATED: Private Preview version of x-ms-sgx-product-id.
-        :vartype deprecated_product_id: float
-        :ivar deprecated_mr_enclave: DEPRECATED: Private Preview version of x-ms-sgx-mrenclave.
-        :vartype deprecated_mr_enclave: str
-        :ivar deprecated_mr_signer: DEPRECATED: Private Preview version of x-ms-sgx-mrsigner.
-        :vartype deprecated_mr_signer: str
-        :ivar deprecated_svn: DEPRECATED: Private Preview version of x-ms-sgx-svn.
-        :vartype deprecated_svn: float
-        :ivar deprecated_tee: DEPRECATED: Private Preview version of x-ms-tee.
-        :vartype deprecated_tee: str
-        :ivar deprecated_policy_signer: DEPRECATED: Private Preview version of x-ms-policy-signer.
-        :vartype deprecated_policy_signer: ~azure.security.attestation.models.JsonWebKey
-        :ivar deprecated_policy_hash: DEPRECATED: Private Preview version of x-ms-policy-hash.
-        :vartype deprecated_policy_hash: bytes
-        :ivar deprecated_rp_data: DEPRECATED: Private Preview version of nonce.
-        :vartype deprecated_rp_data: str
+    :vartype exp: ~datetime.datetime
+    :ivar nbf: The not before time before which the token cannot be considered valid, in the number
+     of seconds since 1970-01-0T00:00:00Z UTC.
+    :vartype nbf: ~datetime.datetime
+    :ivar cnf: An RFC 7800 Proof of Possession Key.
+    :vartype cnf: dict[str, str]
+    :ivar nonce: The Nonce input to the attestation request, if provided.
+    :vartype nonce: str
+    :ivar version: The Schema version of this structure. Current Value: 1.0.
+    :vartype version: str
+    :ivar runtime_claims: Runtime Claims.
+    :vartype runtime_claims: dict[str, str]
+    :ivar inittime_claims: Inittime Claims.
+    :vartype inittime_claims: dict[str, str]
+    :ivar policy_claims: Policy Generated Claims.
+    :vartype policy_claims: dict[str, str]
+    :ivar verifier_type: The Attestation type being attested.
+    :vartype verifier_type: str
+    :ivar policy_signer: The certificate used to sign the policy object, if specified.
+    :vartype policy_signer: ~azure.security.attestation.models.JsonWebKey
+    :ivar policy_hash: The SHA256 hash of the BASE64URL encoded policy text used for attestation.
+    :vartype policy_hash: bytes
+    :ivar is_debuggable: True if the enclave is debuggable, false otherwise.
+    :vartype is_debuggable: bool
+    :ivar product_id: The SGX Product ID for the enclave.
+    :vartype product_id: float
+    :ivar mr_enclave: The HEX encoded SGX MRENCLAVE value for the enclave.
+    :vartype mr_enclave: str
+    :ivar mr_signer: The HEX encoded SGX MRSIGNER value for the enclave.
+    :vartype mr_signer: str
+    :ivar x_ms_sgx_svn: The SGX SVN value for the enclave.
+    :vartype x_ms_sgx_svn: float
+    :ivar enclave_held_data: A copy of the RuntimeData specified as an input to the attest call.
+    :vartype enclave_held_data: bytes
+    :ivar sgx_collateral: The SGX SVN value for the enclave.
+    :vartype sgx_collateral: dict[str, str]
+    :ivar deprecated_version: DEPRECATED: Private Preview version of x-ms-ver claim.
+    :vartype deprecated_version: str
+    :ivar deprecated_is_debuggable: DEPRECATED: Private Preview version of x-ms-sgx-is-debuggable
+     claim.
+    :vartype deprecated_is_debuggable: bool
+    :ivar deprecated_sgx_collateral: DEPRECATED: Private Preview version of x-ms-sgx-collateral
+     claim.
+    :vartype deprecated_sgx_collateral: dict[str, str]
+    :ivar deprecated_enclave_held_data: DEPRECATED: Private Preview version of x-ms-sgx-ehd claim.
+    :vartype deprecated_enclave_held_data: bytes
+    :ivar deprecated_enclave_held_data2: DEPRECATED: Private Preview version of x-ms-sgx-ehd claim.
+    :vartype deprecated_enclave_held_data2: bytes
+    :ivar deprecated_product_id: DEPRECATED: Private Preview version of x-ms-sgx-product-id.
+    :vartype deprecated_product_id: float
+    :ivar deprecated_mr_enclave: DEPRECATED: Private Preview version of x-ms-sgx-mrenclave.
+    :vartype deprecated_mr_enclave: str
+    :ivar deprecated_mr_signer: DEPRECATED: Private Preview version of x-ms-sgx-mrsigner.
+    :vartype deprecated_mr_signer: str
+    :ivar svn: DEPRECATED: Private Preview version of x-ms-sgx-svn.
+    :vartype svn: float
+    :ivar deprecated_tee: DEPRECATED: Private Preview version of x-ms-tee.
+    :vartype deprecated_tee: str
+    :ivar deprecated_policy_signer: DEPRECATED: Private Preview version of x-ms-policy-signer.
+    :vartype deprecated_policy_signer: ~azure.security.attestation.models.JsonWebKey
+    :ivar deprecated_policy_hash: DEPRECATED: Private Preview version of x-ms-policy-hash.
+    :vartype deprecated_policy_hash: bytes
+    :ivar deprecated_rp_data: DEPRECATED: Private Preview version of nonce.
+    :vartype deprecated_rp_data: str
     """
 
     jti: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Unique Identifier for the token."""
     iss: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The Principal who issued the token."""
-    iat: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The time at which the token was issued, in the number of seconds since
- 1970-01-0T00:00:00Z UTC."""
-    exp: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The expiration time after which the token is no longer valid, in the number of
- seconds since 1970-01-0T00:00:00Z UTC."""
-    nbf: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The not before time before which the token cannot be considered valid, in the
- number of seconds since 1970-01-0T00:00:00Z UTC."""
+    iat: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """The time at which the token was issued, in the number of seconds since 1970-01-0T00:00:00Z UTC."""
+    exp: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """The expiration time after which the token is no longer valid, in the number of seconds since
+     1970-01-0T00:00:00Z UTC."""
+    nbf: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """The not before time before which the token cannot be considered valid, in the number of seconds
+     since 1970-01-0T00:00:00Z UTC."""
     cnf: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """An RFC 7800 Proof of Possession Key."""
     nonce: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -213,7 +217,9 @@ class AttestationResult(_Model):
         name="x-ms-sgx-mrsigner", visibility=["read", "create", "update", "delete", "query"]
     )
     """The HEX encoded SGX MRSIGNER value for the enclave."""
-    svn: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    x_ms_sgx_svn: Optional[float] = rest_field(
+        name="x-ms-sgx-svn", visibility=["read", "create", "update", "delete", "query"]
+    )
     """The SGX SVN value for the enclave."""
     enclave_held_data: Optional[bytes] = rest_field(
         name="x-ms-sgx-ehd", visibility=["read", "create", "update", "delete", "query"], format="base64url"
@@ -255,9 +261,7 @@ class AttestationResult(_Model):
         name="sgx-mrsigner", visibility=["read", "create", "update", "delete", "query"]
     )
     """DEPRECATED: Private Preview version of x-ms-sgx-mrsigner."""
-    deprecated_svn: Optional[float] = rest_field(
-        name="deprecatedSvn", visibility=["read", "create", "update", "delete", "query"]
-    )
+    svn: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """DEPRECATED: Private Preview version of x-ms-sgx-svn."""
     deprecated_tee: Optional[str] = rest_field(name="tee", visibility=["read", "create", "update", "delete", "query"])
     """DEPRECATED: Private Preview version of x-ms-tee."""
@@ -280,9 +284,9 @@ class AttestationResult(_Model):
         *,
         jti: Optional[str] = None,
         iss: Optional[str] = None,
-        iat: Optional[float] = None,
-        exp: Optional[float] = None,
-        nbf: Optional[float] = None,
+        iat: Optional[datetime.datetime] = None,
+        exp: Optional[datetime.datetime] = None,
+        nbf: Optional[datetime.datetime] = None,
         cnf: Optional[dict[str, str]] = None,
         nonce: Optional[str] = None,
         version: Optional[str] = None,
@@ -296,7 +300,7 @@ class AttestationResult(_Model):
         product_id: Optional[float] = None,
         mr_enclave: Optional[str] = None,
         mr_signer: Optional[str] = None,
-        svn: Optional[float] = None,
+        x_ms_sgx_svn: Optional[float] = None,
         enclave_held_data: Optional[bytes] = None,
         sgx_collateral: Optional[dict[str, str]] = None,
         deprecated_version: Optional[str] = None,
@@ -307,7 +311,7 @@ class AttestationResult(_Model):
         deprecated_product_id: Optional[float] = None,
         deprecated_mr_enclave: Optional[str] = None,
         deprecated_mr_signer: Optional[str] = None,
-        deprecated_svn: Optional[float] = None,
+        svn: Optional[float] = None,
         deprecated_tee: Optional[str] = None,
         deprecated_policy_signer: Optional["_models.JsonWebKey"] = None,
         deprecated_policy_hash: Optional[bytes] = None,
@@ -325,16 +329,17 @@ class AttestationResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AttestOpenEnclaveRequest(_Model):
+class AttestOpenEnclaveRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Attestation request for Intel SGX enclaves.
 
     :ivar report: OpenEnclave report from the enclave to be attested.
     :vartype report: bytes
     :ivar runtime_data: Runtime data provided by the enclave at the time of report generation. The
-     MAA will verify that the first 32 bytes of the report_data field of the quote
-     contains the SHA256 hash of the decoded "data" field of the runtime data.
+     MAA will verify that the first 32 bytes of the report_data field of the quote contains the
+     SHA256 hash of the decoded "data" field of the runtime data.
     :vartype runtime_data: ~azure.security.attestation.models.RuntimeData
-    :ivar init_time_data: Base64Url encoded InitTime data.
+    :ivar init_time_data: Base64Url encoded "InitTime data". The MAA will verify that the init data
+     was known to the enclave. Note that InitTimeData is invalid for CoffeeLake processors.
     :vartype init_time_data: ~azure.security.attestation.models.InitTimeData
     :ivar draft_policy_for_attestation: Attest against the provided draft policy. Note that the
      resulting token cannot be validated.
@@ -348,20 +353,18 @@ class AttestOpenEnclaveRequest(_Model):
     runtime_data: Optional["_models.RuntimeData"] = rest_field(
         name="runtimeData", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Runtime data provided by the enclave at the time of report generation. The MAA
- will verify that the first 32 bytes of the report_data field of the quote
- contains the SHA256 hash of the decoded \"data\" field of the runtime data."""
+    """Runtime data provided by the enclave at the time of report generation. The MAA will verify that
+     the first 32 bytes of the report_data field of the quote contains the SHA256 hash of the
+     decoded \"data\" field of the runtime data."""
     init_time_data: Optional["_models.InitTimeData"] = rest_field(
         name="initTimeData", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Base64Url encoded \"InitTime data\". The MAA will verify that the init data was
- known to the enclave. Note that InitTimeData is invalid for CoffeeLake
- processors."""
+    """Base64Url encoded \"InitTime data\". The MAA will verify that the init data was known to the
+     enclave. Note that InitTimeData is invalid for CoffeeLake processors."""
     draft_policy_for_attestation: Optional[str] = rest_field(
         name="draftPolicyForAttestation", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Attest against the provided draft policy. Note that the resulting token cannot
- be validated."""
+    """Attest against the provided draft policy. Note that the resulting token cannot be validated."""
     nonce: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Nonce for incoming request - emitted in the generated attestation token."""
 
@@ -387,16 +390,21 @@ class AttestOpenEnclaveRequest(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AttestSgxEnclaveRequest(_Model):
+class AttestSgxEnclaveRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Attestation request for Intel SGX enclaves.
 
     :ivar quote: Quote of the enclave to be attested.
     :vartype quote: bytes
-    :ivar runtime_data: Runtime data provided by the enclave at the time of quote generation.
+    :ivar runtime_data: Runtime data provided by the enclave at the time of quote generation. The
+     MAA will verify that the first 32 bytes of the report_data field of the quote contains the
+     SHA256 hash of the decoded "data" field of the runtime data.
     :vartype runtime_data: ~azure.security.attestation.models.RuntimeData
-    :ivar init_time_data: Initialization data provided when the enclave is created.
+    :ivar init_time_data: Initialization data provided when the enclave is created. MAA will verify
+     that the init data was known to the enclave. Note that InitTimeData is invalid for CoffeeLake
+     processors.
     :vartype init_time_data: ~azure.security.attestation.models.InitTimeData
-    :ivar draft_policy_for_attestation: Attest against the provided draft policy.
+    :ivar draft_policy_for_attestation: Attest against the provided draft policy. Note that the
+     resulting token cannot be validated.
     :vartype draft_policy_for_attestation: str
     :ivar nonce: Nonce for incoming request - emitted in the generated attestation token.
     :vartype nonce: str
@@ -407,20 +415,18 @@ class AttestSgxEnclaveRequest(_Model):
     runtime_data: Optional["_models.RuntimeData"] = rest_field(
         name="runtimeData", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Runtime data provided by the enclave at the time of quote generation. The MAA
- will verify that the first 32 bytes of the report_data field of the quote
- contains the SHA256 hash of the decoded \"data\" field of the runtime data."""
+    """Runtime data provided by the enclave at the time of quote generation. The MAA will verify that
+     the first 32 bytes of the report_data field of the quote contains the SHA256 hash of the
+     decoded \"data\" field of the runtime data."""
     init_time_data: Optional["_models.InitTimeData"] = rest_field(
         name="initTimeData", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Initialization data provided when the enclave is created. MAA will verify that
- the init data was known to the enclave. Note that InitTimeData is invalid for
- CoffeeLake processors."""
+    """Initialization data provided when the enclave is created. MAA will verify that the init data
+     was known to the enclave. Note that InitTimeData is invalid for CoffeeLake processors."""
     draft_policy_for_attestation: Optional[str] = rest_field(
         name="draftPolicyForAttestation", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Attest against the provided draft policy. Note that the resulting token cannot
- be validated."""
+    """Attest against the provided draft policy. Note that the resulting token cannot be validated."""
     nonce: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Nonce for incoming request - emitted in the generated attestation token."""
 
@@ -446,21 +452,27 @@ class AttestSgxEnclaveRequest(_Model):
         super().__init__(*args, **kwargs)
 
 
-class InitTimeData(_Model):
-    """Initialization time data for Trusted Execution Environment (TEE).
+class InitTimeData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Initialization time data are a conduit for any configuration information that is unknown when
+    building the Trusted Execution Environment (TEE) and is defined at TEE launch time. This data
+    can be used with confidential container or VM scenarios to capture configuration settings such
+    as disk volume content, network configuration, etc.
 
-    :ivar data: Initialization time data passed into the TEE when it is created.
+    :ivar data: Initialization time data are passed into the Trusted Execution Environment (TEE)
+     when it is created. For an Icelake SGX quote, the SHA256 hash of the InitTimeData must match
+     the lower 32 bytes of the quote's "config id" attribute. For a SEV-SNP quote, the SHA256 hash
+     of the InitTimeData must match the quote's "host data" attribute.
     :vartype data: bytes
-    :ivar data_type: The type of data contained within the data field.
+    :ivar data_type: The type of data contained within the "data" field. Known values are: "Binary"
+     and "JSON".
     :vartype data_type: str or ~azure.security.attestation.models.DataType
     """
 
     data: Optional[bytes] = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
-    """Initialization time data are passed into the Trusted Execution Environment
- (TEE) when it is created. For an Icelake SGX quote, the SHA256 hash of the
- InitTimeData must match the lower 32 bytes of the quote's \"config id\"
- attribute. For a SEV-SNP quote, the SHA256 hash of the InitTimeData must match
- the quote's \"host data\" attribute."""
+    """Initialization time data are passed into the Trusted Execution Environment (TEE) when it is
+     created. For an Icelake SGX quote, the SHA256 hash of the InitTimeData must match the lower 32
+     bytes of the quote's \"config id\" attribute. For a SEV-SNP quote, the SHA256 hash of the
+     InitTimeData must match the quote's \"host data\" attribute."""
     data_type: Optional[Union[str, "_models.DataType"]] = rest_field(
         name="dataType", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -486,12 +498,15 @@ class InitTimeData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class JsonWebKey(_Model):
+class JsonWebKey(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """JsonWebKey.
 
-    :ivar alg: Algorithm parameter for the key.
+    :ivar alg: The "alg" (algorithm) parameter identifies the algorithm intended for use with the
+     key.  The values used should either be registered in the IANA "JSON Web Signature and
+     Encryption Algorithms" registry established by [JWA] or be a value that contains a Collision-
+     Resistant Name.
     :vartype alg: str
-    :ivar crv: Curve parameter identifies the curve type.
+    :ivar crv: The "crv" (curve) parameter identifies the curve type.
     :vartype crv: str
     :ivar d: RSA private exponent or ECC private key.
     :vartype d: str
@@ -503,9 +518,18 @@ class JsonWebKey(_Model):
     :vartype e: str
     :ivar k: Symmetric key.
     :vartype k: str
-    :ivar kid: Key ID parameter used to match a specific key.
+    :ivar kid: The "kid" (key ID) parameter is used to match a specific key.  This is used, for
+     instance, to choose among a set of keys within a JWK Set during key rollover.  The structure of
+     the "kid" value is unspecified.  When "kid" values are used within a JWK Set, different keys
+     within the JWK Set SHOULD use distinct "kid" values.  (One example in which different keys
+     might use the same "kid" value is if they have different "kty" (key type) values but are
+     considered to be equivalent alternatives by the application using them.)  The "kid" value is a
+     case-sensitive string.
     :vartype kid: str
-    :ivar kty: Key type parameter identifies the cryptographic algorithm family.
+    :ivar kty: The "kty" (key type) parameter identifies the cryptographic algorithm family used
+     with the key, such as "RSA" or "EC". "kty" values should either be registered in the IANA "JSON
+     Web Key Types" registry established by [JWA] or be a value that contains a Collision- Resistant
+     Name.  The "kty" value is a case-sensitive string. Required.
     :vartype kty: str
     :ivar n: RSA modulus, in Base64.
     :vartype n: str
@@ -515,22 +539,27 @@ class JsonWebKey(_Model):
     :vartype q: str
     :ivar qi: RSA Private Key Parameter.
     :vartype qi: str
-    :ivar use: Public key use parameter.
+    :ivar use: Use ("public key use") identifies the intended use of the public key. The "use"
+     parameter is employed to indicate whether a public key is used for encrypting data or verifying
+     the signature on data. Values are commonly "sig" (signature) or "enc" (encryption).
     :vartype use: str
     :ivar x: X coordinate for the Elliptic Curve point.
     :vartype x: str
-    :ivar x5_c: X.509 certificate chain parameter.
+    :ivar x5_c: The "x5c" (X.509 certificate chain) parameter contains a chain of one or more PKIX
+     certificates [RFC5280].  The certificate chain is represented as a JSON array of certificate
+     value strings.  Each string in the array is a base64-encoded (Section 4 of [RFC4648] -- not
+     base64url-encoded) DER [ITU.X690.1994] PKIX certificate value. The PKIX certificate containing
+     the key value MUST be the first certificate.
     :vartype x5_c: list[str]
     :ivar y: Y coordinate for the Elliptic Curve point.
     :vartype y: str
     """
 
     alg: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The \"alg\" (algorithm) parameter identifies the algorithm intended for
- use with the key.  The values used should either be registered in the
- IANA \"JSON Web Signature and Encryption Algorithms\" registry
- established by [JWA] or be a value that contains a Collision-
- Resistant Name."""
+    """The \"alg\" (algorithm) parameter identifies the algorithm intended for use with the key.  The
+     values used should either be registered in the IANA \"JSON Web Signature and Encryption
+     Algorithms\" registry established by [JWA] or be a value that contains a Collision- Resistant
+     Name."""
     crv: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The \"crv\" (curve) parameter identifies the curve type."""
     d: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -544,21 +573,18 @@ class JsonWebKey(_Model):
     k: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Symmetric key."""
     kid: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The \"kid\" (key ID) parameter is used to match a specific key.  This
- is used, for instance, to choose among a set of keys within a JWK Set
- during key rollover.  The structure of the \"kid\" value is
- unspecified.  When \"kid\" values are used within a JWK Set, different
- keys within the JWK Set SHOULD use distinct \"kid\" values.  (One
- example in which different keys might use the same \"kid\" value is if
- they have different \"kty\" (key type) values but are considered to be
- equivalent alternatives by the application using them.)  The \"kid\"
- value is a case-sensitive string."""
+    """The \"kid\" (key ID) parameter is used to match a specific key.  This is used, for instance, to
+     choose among a set of keys within a JWK Set during key rollover.  The structure of the \"kid\"
+     value is unspecified.  When \"kid\" values are used within a JWK Set, different keys within the
+     JWK Set SHOULD use distinct \"kid\" values.  (One example in which different keys might use the
+     same \"kid\" value is if they have different \"kty\" (key type) values but are considered to be
+     equivalent alternatives by the application using them.)  The \"kid\" value is a case-sensitive
+     string."""
     kty: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The \"kty\" (key type) parameter identifies the cryptographic algorithm
- family used with the key, such as \"RSA\" or \"EC\". \"kty\" values should
- either be registered in the IANA \"JSON Web Key Types\" registry
- established by [JWA] or be a value that contains a Collision-
- Resistant Name.  The \"kty\" value is a case-sensitive string. Required."""
+    """The \"kty\" (key type) parameter identifies the cryptographic algorithm family used with the
+     key, such as \"RSA\" or \"EC\". \"kty\" values should either be registered in the IANA \"JSON
+     Web Key Types\" registry established by [JWA] or be a value that contains a Collision-
+     Resistant Name.  The \"kty\" value is a case-sensitive string. Required."""
     n: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """RSA modulus, in Base64."""
     p: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -568,20 +594,17 @@ class JsonWebKey(_Model):
     qi: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """RSA Private Key Parameter."""
     use: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Use (\"public key use\") identifies the intended use of
- the public key. The \"use\" parameter is employed to indicate whether
- a public key is used for encrypting data or verifying the signature
- on data. Values are commonly \"sig\" (signature) or \"enc\" (encryption)."""
+    """Use (\"public key use\") identifies the intended use of the public key. The \"use\" parameter
+     is employed to indicate whether a public key is used for encrypting data or verifying the
+     signature on data. Values are commonly \"sig\" (signature) or \"enc\" (encryption)."""
     x: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """X coordinate for the Elliptic Curve point."""
     x5_c: Optional[list[str]] = rest_field(name="x5c", visibility=["read", "create", "update", "delete", "query"])
-    """The \"x5c\" (X.509 certificate chain) parameter contains a chain of one
- or more PKIX certificates [RFC5280].  The certificate chain is
- represented as a JSON array of certificate value strings.  Each
- string in the array is a base64-encoded (Section 4 of [RFC4648] --
- not base64url-encoded) DER [ITU.X690.1994] PKIX certificate value.
- The PKIX certificate containing the key value MUST be the first
- certificate."""
+    """The \"x5c\" (X.509 certificate chain) parameter contains a chain of one or more PKIX
+     certificates [RFC5280].  The certificate chain is represented as a JSON array of certificate
+     value strings.  Each string in the array is a base64-encoded (Section 4 of [RFC4648] -- not
+     base64url-encoded) DER [ITU.X690.1994] PKIX certificate value. The PKIX certificate containing
+     the key value MUST be the first certificate."""
     y: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Y coordinate for the Elliptic Curve point."""
 
@@ -619,21 +642,23 @@ class JsonWebKey(_Model):
         super().__init__(*args, **kwargs)
 
 
-class JsonWebKeySet(_Model):
+class JsonWebKeySet(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """JsonWebKeySet.
 
-    :ivar keys_property: Array of JWK values.
+    :ivar keys_property: The value of the "keys" parameter is an array of JWK values.  By default,
+     the order of the JWK values within the array does not imply an order of preference among them,
+     although applications of JWK Sets can choose to assign a meaning to the order for their
+     purposes, if desired.
     :vartype keys_property: list[~azure.security.attestation.models.JsonWebKey]
     """
 
     keys_property: Optional[list["_models.JsonWebKey"]] = rest_field(
-        name="keys", visibility=["read", "create", "update", "delete", "query"]
+        name="keys", visibility=["read", "create", "update", "delete", "query"], original_tsp_name="keys"
     )
-    """The value of the \"keys\" parameter is an array of JWK values.  By
- default, the order of the JWK values within the array does not imply
- an order of preference among them, although applications of JWK Sets
- can choose to assign a meaning to the order for their purposes, if
- desired."""
+    """The value of the \"keys\" parameter is an array of JWK values.  By default, the order of the
+     JWK values within the array does not imply an order of preference among them, although
+     applications of JWK Sets can choose to assign a meaning to the order for their purposes, if
+     desired."""
 
     @overload
     def __init__(
@@ -653,7 +678,7 @@ class JsonWebKeySet(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OpenIDConfigurationResponse(_Model):
+class OpenIDConfigurationResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response to the OpenID metadata description document API.
 
     :ivar response_types_supported: Types supported in the OpenID metadata API.
@@ -710,20 +735,22 @@ class OpenIDConfigurationResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PolicyCertificatesModificationResult(_Model):
+class PolicyCertificatesModificationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of a policy certificate modification.
 
-    :ivar certificate_thumbprint: Hex encoded SHA1 Hash of the certificate.
+    :ivar certificate_thumbprint: Hex encoded SHA1 Hash of the binary representation certificate
+     which was added or removed.
     :vartype certificate_thumbprint: str
-    :ivar certificate_resolution: The result of the operation.
-    :vartype certificate_resolution: str or ~azure.security.attestation.models.CertificateModification
+    :ivar certificate_resolution: The result of the operation. Known values are: "IsPresent" and
+     "IsAbsent".
+    :vartype certificate_resolution: str or
+     ~azure.security.attestation.models.CertificateModification
     """
 
     certificate_thumbprint: Optional[str] = rest_field(
         name="x-ms-certificate-thumbprint", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Hex encoded SHA1 Hash of the binary representation certificate which was added
- or removed."""
+    """Hex encoded SHA1 Hash of the binary representation certificate which was added or removed."""
     certificate_resolution: Optional[Union[str, "_models.CertificateModification"]] = rest_field(
         name="x-ms-policycertificates-result", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -748,16 +775,17 @@ class PolicyCertificatesModificationResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PolicyCertificatesModifyResponse(_Model):
+class PolicyCertificatesModifyResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response to an attestation policy management API.
 
-    :ivar token: RFC7519 JSON Web Token with PolicyCertificatesModificationResult body.
+    :ivar token: An RFC7519 JSON Web Token structure whose body is a
+     PolicyCertificatesModificationResult object.
     :vartype token: str
     """
 
     token: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An RFC7519 JSON Web Token structure whose body is a
- PolicyCertificatesModificationResult object."""
+    """An RFC7519 JSON Web Token structure whose body is a PolicyCertificatesModificationResult
+     object."""
 
     @overload
     def __init__(
@@ -777,16 +805,17 @@ class PolicyCertificatesModifyResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PolicyCertificatesResponse(_Model):
+class PolicyCertificatesResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response to an attestation policy management API.
 
-    :ivar token: RFC7519 JSON Web Token containing PolicyCertificatesResults object.
+    :ivar token: An RFC7519 JSON Web Token structure containing a PolicyCertificatesResults object
+     which contains the certificates used to validate policy changes.
     :vartype token: str
     """
 
     token: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An RFC7519 JSON Web Token structure containing a PolicyCertificatesResults
- object which contains the certificates used to validate policy changes."""
+    """An RFC7519 JSON Web Token structure containing a PolicyCertificatesResults object which
+     contains the certificates used to validate policy changes."""
 
     @overload
     def __init__(
@@ -806,7 +835,7 @@ class PolicyCertificatesResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PolicyCertificatesResult(_Model):
+class PolicyCertificatesResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of a call to retrieve policy certificates.
 
     :ivar policy_certificates: SHA256 Hash of the binary representation certificate which was added
@@ -837,7 +866,7 @@ class PolicyCertificatesResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PolicyResponse(_Model):
+class PolicyResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response to an attestation policy operation.
 
     :ivar token: An RFC7519 JSON Web Token structure whose body is an PolicyResult object.
@@ -865,16 +894,18 @@ class PolicyResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PolicyResult(_Model):
+class PolicyResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of a policy certificate modification.
 
-    :ivar policy_resolution: The result of the operation.
+    :ivar policy_resolution: The result of the operation. Known values are: "Updated" and
+     "Removed".
     :vartype policy_resolution: str or ~azure.security.attestation.models.PolicyModification
     :ivar policy_token_hash: The SHA256 hash of the policy object modified.
     :vartype policy_token_hash: bytes
-    :ivar policy_signer: The certificate used to sign the policy object.
+    :ivar policy_signer: The certificate used to sign the policy object, if specified.
     :vartype policy_signer: ~azure.security.attestation.models.JsonWebKey
-    :ivar policy: JSON Web Token containing a StoredAttestationPolicy object.
+    :ivar policy: A JSON Web Token containing a StoredAttestationPolicy object with the attestation
+     policy.
     :vartype policy: str
     """
 
@@ -891,8 +922,7 @@ class PolicyResult(_Model):
     )
     """The certificate used to sign the policy object, if specified."""
     policy: Optional[str] = rest_field(name="x-ms-policy", visibility=["read", "create", "update", "delete", "query"])
-    """A JSON Web Token containing a StoredAttestationPolicy object with the
- attestation policy."""
+    """A JSON Web Token containing a StoredAttestationPolicy object with the attestation policy."""
 
     @overload
     def __init__(
@@ -915,21 +945,25 @@ class PolicyResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RuntimeData(_Model):
-    """Runtime data provided during attestation.
+class RuntimeData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Runtime data are a conduit for any information defined by the Trusted Execution Environment
+    (TEE) when actually running.
 
-    :ivar data: Runtime data passed into the TEE during attestation.
+    :ivar data: Runtime data are generated by the Trusted Execution Environment (TEE). For an SGX
+     quote (Coffeelake or Icelake), the SHA256 hash of the RuntimeData must match the lower 32 bytes
+     of the quote's "report data" attribute. For a SEV-SNP quote, the SHA256 hash of the RuntimeData
+     must match the quote's "report data" attribute.
     :vartype data: bytes
-    :ivar data_type: The type of data contained within the data field.
+    :ivar data_type: The type of data contained within the "data" field. Known values are: "Binary"
+     and "JSON".
     :vartype data_type: str or ~azure.security.attestation.models.DataType
     """
 
     data: Optional[bytes] = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
-    """Runtime data are generated by the Trusted Execution Environment (TEE). For an
- SGX quote (Coffeelake or Icelake), the SHA256 hash of the RuntimeData must
- match the lower 32 bytes of the quote's \"report data\" attribute. For a SEV-SNP
- quote, the SHA256 hash of the RuntimeData must match the quote's \"report data\"
- attribute."""
+    """Runtime data are generated by the Trusted Execution Environment (TEE). For an SGX quote
+     (Coffeelake or Icelake), the SHA256 hash of the RuntimeData must match the lower 32 bytes of
+     the quote's \"report data\" attribute. For a SEV-SNP quote, the SHA256 hash of the RuntimeData
+     must match the quote's \"report data\" attribute."""
     data_type: Optional[Union[str, "_models.DataType"]] = rest_field(
         name="dataType", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -955,16 +989,16 @@ class RuntimeData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SealedAttestationResponse(_Model):
+class SealedAttestationResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The sealed result of an attestation operation.
 
-    :ivar token: Sealed RFC 7519 JSON Web Token with AttestationResult body.
+    :ivar token: A sealed RFC 7519 JSON Web Token, the body of which is an AttestationResult
+     object.
     :vartype token: str
     """
 
     token: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """A sealed RFC 7519 JSON Web Token, the body of which is an AttestationResult
- object."""
+    """A sealed RFC 7519 JSON Web Token, the body of which is an AttestationResult object."""
 
     @overload
     def __init__(
@@ -984,7 +1018,7 @@ class SealedAttestationResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class StoredAttestationPolicy(_Model):
+class StoredAttestationPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """StoredAttestationPolicy.
 
     :ivar attestation_policy: Policy text to set as a sequence of UTF-8 encoded octets.
@@ -1014,20 +1048,25 @@ class StoredAttestationPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TcbBaseline(_Model):
-    """TEE specific Tcb baseline used in attestation.
+class TcbBaseline(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """TEE specific Tcb baseline used in attestation, and baseline details including baseline
+    identifier, release date and minimum required software version.
 
     :ivar tcb_identifier: The Tcb baseline Identifier used in attestation policy.
     :vartype tcb_identifier: str
-    :ivar tcb_evaluation_data_number: Monotonically increasing sequence number.
+    :ivar tcb_evaluation_data_number: A monotonically increasing sequence number changed when Intel
+     updates the content of the TCB evaluation data set. SGX TEE specific property.
     :vartype tcb_evaluation_data_number: int
-    :ivar tcb_release_date: Date and time when the Tcb is released.
+    :ivar tcb_release_date: Date and time when the Tcb is released. SGX TEE specific property.
     :vartype tcb_release_date: ~datetime.datetime
-    :ivar minimum_psw_linux_version: Minimum Linux PSW version required.
+    :ivar minimum_psw_linux_version: Minimum Linux PSW version required to support the
+     corresponding Tcb baseline. SGX TEE specific property.
     :vartype minimum_psw_linux_version: str
-    :ivar minimum_psw_windows_version: Minimum Windows PSW version required.
+    :ivar minimum_psw_windows_version: Minimum Windows PSW version required to support the
+     corresponding Tcb baseline. SGX TEE specific property.
     :vartype minimum_psw_windows_version: str
-    :ivar is_selected_tcb: Whether this Tcb baseline is used in attestation.
+    :ivar is_selected_tcb: The corresponding Tcb baseline is set in attestation policy and is used
+     in attestation request if set to true.
     :vartype is_selected_tcb: bool
     """
 
@@ -1038,8 +1077,8 @@ class TcbBaseline(_Model):
     tcb_evaluation_data_number: Optional[int] = rest_field(
         name="tcbEvaluationDataNumber", visibility=["read", "create", "update", "delete", "query"]
     )
-    """A monotonically increasing sequence number changed when Intel updates the
- content of the TCB evaluation data set. SGX TEE specific property."""
+    """A monotonically increasing sequence number changed when Intel updates the content of the TCB
+     evaluation data set. SGX TEE specific property."""
     tcb_release_date: Optional[datetime.datetime] = rest_field(
         name="tcbReleaseDate", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
     )
@@ -1047,18 +1086,18 @@ class TcbBaseline(_Model):
     minimum_psw_linux_version: Optional[str] = rest_field(
         name="minimumPswLinuxVersion", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Minimum Linux PSW version required to support the corresponding Tcb baseline.
- SGX TEE specific property."""
+    """Minimum Linux PSW version required to support the corresponding Tcb baseline. SGX TEE specific
+     property."""
     minimum_psw_windows_version: Optional[str] = rest_field(
         name="minimumPswWindowsVersion", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Minimum Windows PSW version required to support the corresponding Tcb baseline.
- SGX TEE specific property."""
+    """Minimum Windows PSW version required to support the corresponding Tcb baseline. SGX TEE
+     specific property."""
     is_selected_tcb: Optional[bool] = rest_field(
         name="isSelectedTcb", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The corresponding Tcb baseline is set in attestation policy and is used in
- attestation request if set to true."""
+    """The corresponding Tcb baseline is set in attestation policy and is used in attestation request
+     if set to true."""
 
     @overload
     def __init__(
@@ -1083,18 +1122,20 @@ class TcbBaseline(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TcbBaselineResult(_Model):
-    """Azure supported baseline details for a TEE type.
+class TcbBaselineResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A list of all Azure supported baseline details for the a TEE type along with an indication of
+    which one is in enforced for the attestation provider.
 
-    :ivar tcb_baselines: List of Azure supported baseline details for the TEE type.
+    :ivar tcb_baselines: A list of all Azure supported baseline details for the a TEE type along
+     with an indication of which one is in enforced for the attestation provider.
     :vartype tcb_baselines: list[~azure.security.attestation.models.TcbBaseline]
     """
 
     tcb_baselines: Optional[list["_models.TcbBaseline"]] = rest_field(
         name="tcbBaselines", visibility=["read", "create", "update", "delete", "query"]
     )
-    """A list of all Azure supported baseline details for the a TEE type along with an
- indication of which one is in enforced for the attestation provider."""
+    """A list of all Azure supported baseline details for the a TEE type along with an indication of
+     which one is in enforced for the attestation provider."""
 
     @overload
     def __init__(
@@ -1114,7 +1155,7 @@ class TcbBaselineResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TpmAttestationResponse(_Model):
+class TpmAttestationResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Attestation response for Trusted Platform Module (TPM) attestation.
 
     :ivar data: Protocol data containing attestation service response.
