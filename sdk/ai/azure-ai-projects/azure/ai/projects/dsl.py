@@ -301,16 +301,17 @@ class _PipelineContext:
                 if arguments_in_command:
                     command += " " + arguments_in_command
 
-            resources: Dict[str, Any] = {"instanceCount": 1}
-            if self.instance_type is not None:
-                resources["instanceType"] = self.instance_type
             job = CommandJob(
                 command=command,
                 code=code_dir.name,
                 environment_image_reference=self.image,
                 compute=self.compute_id,
                 user_assigned_identity_id=self.identity,
-                resources=JobResourceConfiguration(resources),
+                resources=(
+                    None
+                    if self.instance_type is None
+                    else JobResourceConfiguration({"instanceType": self.instance_type})
+                ),
                 inputs=bound_inputs,
                 outputs={
                     port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in outputs
@@ -375,7 +376,9 @@ class _Node(SimpleNamespace):
         object does not update the node.
         """
         resources = self._command_resources()
-        data: Dict[str, Any] = {"instanceCount": resources["instance_count"]}
+        data: Dict[str, Any] = {}
+        if "instance_count" in resources:
+            data["instanceCount"] = resources["instance_count"]
         if "instance_type" in resources:
             data["instanceType"] = resources["instance_type"]
         if "shm_size" in resources:
@@ -394,10 +397,7 @@ class _Node(SimpleNamespace):
             raise ValueError(f"Pipeline node '{self._name}' does not support resource fields {sorted(unsupported)}.")
         self._properties = value.properties
         self._shm_size = value.shm_size
-        self._write_resources(
-            1 if value.instance_count is None else value.instance_count,
-            value.instance_type or self._context.instance_type,
-        )
+        self._write_resources(value.instance_count, value.instance_type or self._context.instance_type)
 
     def set_resources(
         self,
@@ -428,7 +428,7 @@ class _Node(SimpleNamespace):
         if properties is not None:
             self._properties = properties
         self._write_resources(
-            resources["instance_count"] if instance_count is None else instance_count,
+            resources.get("instance_count") if instance_count is None else instance_count,
             resources.get("instance_type") if instance_type is None else instance_type,
         )
 
@@ -482,17 +482,22 @@ class _Node(SimpleNamespace):
     def _command_resources(self) -> Dict[str, Any]:
         if self._graph_node["type"] != "command":
             raise TypeError(f"Pipeline node '{self._name}' is not a command node and has no resources.")
-        return self._graph_node["resources"]
+        return self._graph_node.get("resources", {})
 
-    def _write_resources(self, instance_count: int, instance_type: Optional[str]) -> None:
-        resources: Dict[str, Any] = {"instance_count": instance_count}
+    def _write_resources(self, instance_count: Optional[int], instance_type: Optional[str]) -> None:
+        resources: Dict[str, Any] = {}
+        if instance_count is not None:
+            resources["instance_count"] = instance_count
         if instance_type is not None:
             resources["instance_type"] = instance_type
         if self._shm_size is not None:
             resources["shm_size"] = self._shm_size
         if self._properties:
             resources["properties"] = self._properties
-        self._graph_node["resources"] = resources
+        if resources:
+            self._graph_node["resources"] = resources
+        else:
+            self._graph_node.pop("resources", None)
 
 
 @overload
