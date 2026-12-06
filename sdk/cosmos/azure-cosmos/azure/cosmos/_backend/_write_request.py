@@ -20,6 +20,10 @@ from .partition_key_input import BindingPartitionKey
 from .request_settings import RequestSettings, reject_trigger_option, reject_unsupported_header
 
 
+DELETE_ALL = "delete_all_items_by_partition_key"
+_DELETES = ("delete_item", DELETE_ALL)
+
+
 @dataclass(frozen=True)
 class PreparedWrite:
     protocol_version: ClassVar[int] = 4
@@ -79,7 +83,7 @@ def validate_write_options(op, kwargs):
         for key in opts:
             reject_trigger_option(key)
             if key in _UNSUPPORTED or (
-                op in ("delete_item", "execute_item_batch") and key in ("no_response", "responsePayloadOnWriteDisabled")
+                op in (*_DELETES, "execute_item_batch") and key in ("no_response", "responsePayloadOnWriteDisabled")
             ) or (
                 op == "execute_item_batch" and key in ("max_item_count", "maxItemCount")
             ):
@@ -134,7 +138,7 @@ def prepare_write(container, op, kwargs, hook, default_timeout):
         link = target["_self"]
         if not isinstance(link, str):
             raise TypeError(f"{op} target _self must be a string.")
-    pk = kwargs.pop("partition_key") if op in ("patch_item", "delete_item") else options.pop("partitionKey", _EXTRACT)
+    pk = kwargs.pop("partition_key") if op in ("patch_item", *_DELETES) else options.pop("partitionKey", _EXTRACT)
     pk = normalized_key(pk)
     key = BindingPartitionKey("extract") if pk is _EXTRACT else binding_partition_key(pk)
     indexing = None
@@ -146,7 +150,7 @@ def prepare_write(container, op, kwargs, hook, default_timeout):
         if indexing is None:
             indexing = nested_indexing
     no_response = None
-    if op != "delete_item":
+    if op not in _DELETES:
         no_response = kwargs.pop("no_response")
         inherited = options.pop(
             "responsePayloadOnWriteDisabled", connection.connection_policy.ResponsePayloadOnWriteDisabled or None
@@ -175,7 +179,7 @@ def prepare_write(container, op, kwargs, hook, default_timeout):
     if op == "patch_item":
         payload = build_patch_operations_payload(operations, filter_predicate=predicate)
         body_bytes = serialize_body_to_bytes(payload, ensure_ascii=not compact, allow_nan=False)
-    elif op != "delete_item":
+    elif op not in _DELETES:
         require_item_body(body, op)
         if op == "create_item":
             body = build_create_document(body, generate_id=generate_id)

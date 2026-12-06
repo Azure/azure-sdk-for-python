@@ -13,7 +13,8 @@
 
 use super::_UnsupportedQueryFeatureError;
 use pyo3::exceptions::{
-    PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError, PyValueError,
+    PyAttributeError, PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError,
+    PyValueError,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
@@ -23,12 +24,13 @@ use std::sync::Arc;
 use azure_data_cosmos_driver::{
     diagnostics::DiagnosticsContext,
     error::{status_codes, CosmosError, CosmosStatus},
-    models::{CosmosResponse, ResponseBody},
+    models::{partition_key_range::PartitionKeyRange, CosmosResponse, ResponseBody},
 };
 
 use super::diagnostics::record_diagnostics;
 use super::driver_runner::ResponseTupleConverter;
 use super::errors::{_DriverResponseError, _DriverTransportError, ClientAuthenticationError};
+use super::feed_range::{FeedRangeFromPartitionKeyError, FeedRangeFromPartitionKeyPayload};
 
 /// Pick the response builder for a call that looks up the container before
 /// sending its request, with or without attempt details.
@@ -856,6 +858,182 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
     }
 }
 
+/// Turn the partition key ranges of a container into a response tuple. The
+/// body is `{"PartitionKeyRanges":[{"id", "minInclusive", "maxExclusive"}, ...]}`.
+pub(super) fn tuple_from_partition_key_ranges_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<Vec<PartitionKeyRange>>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match response_result {
+        Ok(Some(ranges)) => {
+            let body = partition_key_ranges_to_response_body(&ranges)?;
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
+        }
+        Ok(None) => Err(_DriverTransportError::new_err(
+            "Reading feed ranges failed: the container's partition ranges are not available",
+        )),
+        Err(cosmos_error) => {
+            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
+            {
+                Ok(raw_http_error)
+            } else {
+                Err(transport_error(py, "Reading feed ranges", &cosmos_error)?)
+            }
+        }
+    }
+}
+
+/// Turn the partition key ranges of a container into `(response tuple,
+/// attempt payload)`. Only errors have diagnostics here, and they may not cover
+/// every earlier lookup, so the payload is marked incomplete.
+pub(super) fn tuple_from_partition_key_ranges_result_with_attempts<'py>(
+    py: Python<'py>,
+    result: Result<Option<Vec<PartitionKeyRange>>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = result.as_ref().err().and_then(CosmosError::diagnostics);
+    with_attempt_diagnostics(
+        py,
+        tuple_from_partition_key_ranges_result(py, result),
+        diagnostics,
+        AttemptCoverage::Incomplete("metadata_diagnostics_unavailable"),
+    )
+}
+
+/// Turn the feed range worked out for a partition key into `(response tuple,
+/// attempt payload)`. Only service errors have diagnostics here, so the
+/// payload is marked incomplete.
+pub(super) fn tuple_from_feed_range_from_partition_key_result_with_attempts<'py>(
+    py: Python<'py>,
+    result: Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = match &result {
+        Err(FeedRangeFromPartitionKeyError::Cosmos(error)) => error.diagnostics(),
+        _ => None,
+    };
+    with_attempt_diagnostics(
+        py,
+        tuple_from_feed_range_from_partition_key_result(py, result),
+        diagnostics,
+        AttemptCoverage::Incomplete("metadata_diagnostics_unavailable"),
+    )
+}
+
+/// Turn the feed range worked out for a partition key into a response tuple.
+/// The body is `{"Range":{"min", "max", "isMinInclusive", "isMaxInclusive"}}`.
+/// Input errors raise `ValueError` or `AttributeError`.
+pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
+    py: Python<'py>,
+    response_result: Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match response_result {
+        Ok(payload) => {
+            let body = feed_range_to_response_body(&payload)?;
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
+        }
+        Err(FeedRangeFromPartitionKeyError::Validation(message)) => {
+            Err(PyValueError::new_err(message))
+        }
+        Err(FeedRangeFromPartitionKeyError::Attribute(message)) => {
+            Err(PyAttributeError::new_err(message))
+        }
+        Err(FeedRangeFromPartitionKeyError::Cosmos(cosmos_error)) => {
+            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
+            {
+                Ok(raw_http_error)
+            } else {
+                Err(transport_error(
+                    py,
+                    "Finding the feed range for the partition key",
+                    &cosmos_error,
+                )?)
+            }
+        }
+    }
+}
+
+/// Turn a feed-range subset check into a response tuple with an
+/// `{"IsSubset":true}` or `{"IsSubset":false}` body. An input error raises
+/// `ValueError`.
+pub(super) fn tuple_from_is_feed_range_subset_result<'py>(
+    py: Python<'py>,
+    result: Result<bool, String>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match result {
+        Ok(is_subset) => {
+            let body: &[u8] = if is_subset {
+                br#"{"IsSubset":true}"#
+            } else {
+                br#"{"IsSubset":false}"#
+            };
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), body, None)
+        }
+        Err(message) => Err(PyValueError::new_err(message)),
+    }
+}
+
+#[derive(Serialize)]
+struct PartitionKeyRangesEnvelope {
+    #[serde(rename = "PartitionKeyRanges")]
+    partition_key_ranges: Vec<PartitionKeyRangeWire>,
+}
+
+#[derive(Serialize)]
+struct PartitionKeyRangeWire {
+    id: String,
+    #[serde(rename = "minInclusive")]
+    min_inclusive: String,
+    #[serde(rename = "maxExclusive")]
+    max_exclusive: String,
+}
+
+#[derive(Serialize)]
+struct FeedRangeEnvelope<'a> {
+    #[serde(rename = "Range")]
+    range: FeedRangeWire<'a>,
+}
+
+#[derive(Serialize)]
+struct FeedRangeWire<'a> {
+    min: &'a str,
+    max: &'a str,
+    #[serde(rename = "isMinInclusive")]
+    is_min_inclusive: bool,
+    #[serde(rename = "isMaxInclusive")]
+    is_max_inclusive: bool,
+}
+
+/// Write the partition key ranges as
+/// `{"PartitionKeyRanges":[{"id", "minInclusive", "maxExclusive"}, ...]}`,
+/// the body Python reads for `read_feed_ranges`.
+fn partition_key_ranges_to_response_body(ranges: &[PartitionKeyRange]) -> PyResult<Vec<u8>> {
+    let partition_key_ranges = ranges
+        .iter()
+        .map(|range| PartitionKeyRangeWire {
+            id: range.id.clone(),
+            min_inclusive: range.min_inclusive.to_hex(),
+            max_exclusive: range.max_exclusive.to_hex(),
+        })
+        .collect();
+    serde_json::to_vec(&PartitionKeyRangesEnvelope {
+        partition_key_ranges,
+    })
+    .map_err(|e| PyRuntimeError::new_err(format!("Could not write the feed ranges: {e}")))
+}
+
+/// Write a feed range as `{"Range":{"min", "max", "isMinInclusive",
+/// "isMaxInclusive"}}`. The start of the range is always included.
+fn feed_range_to_response_body(payload: &FeedRangeFromPartitionKeyPayload) -> PyResult<Vec<u8>> {
+    serde_json::to_vec(&FeedRangeEnvelope {
+        range: FeedRangeWire {
+            min: payload.min.as_str(),
+            max: payload.max.as_str(),
+            is_min_inclusive: true,
+            is_max_inclusive: payload.is_max_inclusive,
+        },
+    })
+    .map_err(|e| PyRuntimeError::new_err(format!("Could not write the feed range: {e}")))
+}
+
 #[derive(Deserialize, Serialize)]
 struct OfferFeedBody {
     #[serde(rename = "Offers")]
@@ -1427,5 +1605,47 @@ mod tests {
             assert!(py_error.is_instance_of::<_DriverTransportError>(py));
             assert!(py_error.to_string().contains("Listing databases failed"));
         });
+    }
+
+    #[test]
+    fn read_feed_ranges_result_has_no_made_up_response_headers() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let ranges = vec![PartitionKeyRange::new(
+                "0".to_string(),
+                azure_data_cosmos_driver::models::EffectivePartitionKey::MIN,
+                azure_data_cosmos_driver::models::EffectivePartitionKey::MAX,
+            )];
+            let tuple = tuple_from_partition_key_ranges_result(py, Ok(Some(ranges))).unwrap();
+            let headers = tuple.get_item(2).unwrap();
+            assert!(headers.downcast::<PyDict>().unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn read_feed_ranges_fails_when_the_partition_ranges_are_missing() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let error = tuple_from_partition_key_ranges_result(py, Ok(None)).unwrap_err();
+            assert!(error.is_instance_of::<_DriverTransportError>(py));
+            assert!(error
+                .to_string()
+                .contains("the container's partition ranges are not available"));
+        });
+    }
+
+    #[test]
+    fn feed_range_body_has_the_expected_shape() {
+        let payload = FeedRangeFromPartitionKeyPayload {
+            min: "3C".to_string(),
+            max: "3CFF".to_string(),
+            is_max_inclusive: false,
+        };
+        let body = feed_range_to_response_body(&payload).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["Range"]["min"], "3C");
+        assert_eq!(json["Range"]["max"], "3CFF");
+        assert_eq!(json["Range"]["isMinInclusive"], true);
+        assert_eq!(json["Range"]["isMaxInclusive"], false);
     }
 }

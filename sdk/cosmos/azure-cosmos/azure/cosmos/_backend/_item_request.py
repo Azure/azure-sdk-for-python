@@ -151,7 +151,7 @@ def check_conditions(operation, conditions):
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
     for name, value in conditions:
-        if operation in ("create_item", "execute_item_batch") or name != allowed:
+        if operation in ("create_item", "execute_item_batch", "delete_all_items_by_partition_key") or name != allowed:
             raise TypeError(f"{operation}() does not support {name.title()} conditions.")
         if not isinstance(value, str):
             raise TypeError(f"An {name.title()} value must be a string.")
@@ -166,7 +166,8 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     """Translate the request controls shared by point reads and writes."""
     if started is None:
         started = time.monotonic()
-    feed = operation in ("query_items", "read_all_items")
+    change_feed = operation == "query_items_change_feed"
+    feed = operation in ("query_items", "read_all_items") or change_feed
     is_read = operation in ("read_item", "read_items") or feed
     supported = _OPTIONS if is_read else {
         key: value for key, value in _OPTIONS.items()
@@ -174,8 +175,14 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     }
     unsupported_headers = _NON_READ_HEADERS
     if feed:
-        supported = {k: v for k, v in supported.items() if k not in ("access_condition", "content_type")}
+        excluded = ("access_condition", "content_type")
+        if change_feed:
+            excluded += ("availability_strategy", "max_integrated_cache_staleness_in_ms")
+        supported = {k: v for k, v in supported.items() if k not in excluded}
         unsupported_headers = _READ_ALL_HEADERS if operation == "read_all_items" else _RESERVED_FEED_HEADERS
+        if change_feed:
+            # The change feed sends the caller's own headers as given.
+            unsupported_headers = frozenset()
     if operation == "read_items":
         supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
         unsupported_headers = (unsupported_headers - {"x-ms-max-item-count"}) | {

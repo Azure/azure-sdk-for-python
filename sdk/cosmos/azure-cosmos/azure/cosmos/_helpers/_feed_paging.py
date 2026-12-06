@@ -47,13 +47,23 @@ class FeedPageState:
             self.cursor = cursor
         return self.cursor
 
+    def failed_message(self):
+        if self.is_query:
+            return ("Query pager failed. Run the same query again. If you saved a continuation token "
+                    "after processing a page, resume from that token. Otherwise, restart from the beginning.")
+        return "read_all_items pager failed; call read_all_items again to start from the beginning."
+
+    def page_request(self):
+        """Return the prepared request and the continuation token for the next page."""
+        return self.config.prepared, self.token
+
+    def accepts(self, status_code):
+        return 200 <= status_code < 300
+
     @contextmanager
     def fetching(self):
         if self.failed:
-            if self.is_query:
-                raise RuntimeError("Query pager failed. Run the same query again. If you saved a continuation token "
-                                   "after processing a page, resume from that token. Otherwise, restart from the beginning.")
-            raise RuntimeError("read_all_items pager failed; call read_all_items again to start from the beginning.")
+            raise RuntimeError(self.failed_message())
         if not self.lock.acquire(blocking=False):
             raise RuntimeError(f"Concurrent use of a {self.config.operation} pager is not supported.")
         try:
@@ -162,7 +172,7 @@ def _fetch(state, deadline, **_tracing_options):
 
 
 _FETCH = {op: capture_item_caller(distributed_trace(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch))
-          for op in ("query_items", "read_all_items")}
+          for op in ("query_items", "read_all_items", "query_items_change_feed")}
 
 
 class FeedPageIterator:

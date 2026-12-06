@@ -110,12 +110,13 @@ class TestAllVersionsChangeFeedAsync:
                 mode=mode,
             )
             expected_change_feeds = []
-            actual_change_feeds = [item async for item in query_iterable]
+            pages = query_iterable.by_page()
+            actual_change_feeds = [item async for page in pages async for item in page]
         except Exception as e:
             if _is_all_versions_and_deletes_not_enabled(e):
                 pytest.skip("Change Feed 'All Versions and Deletes' capability is not enabled on this account.")
             raise
-        cont_token1 = created_collection.client_connection.last_response_headers[E_TAG]
+        cont_token1 = pages.continuation_token
         await assert_change_feed(expected_change_feeds, actual_change_feeds)
 
         ## Test change_feed for created items from cont_token1 (Save the new continuation token)
@@ -130,8 +131,9 @@ class TestAllVersionsChangeFeedAsync:
         )
 
         expected_change_feeds = [{CURRENT: {ID: f'doc{i}'}, METADATA: {OPERATION_TYPE: CREATE}} for i in range(4)]
-        actual_change_feeds = [item async for item in query_iterable]
-        cont_token2 = created_collection.client_connection.last_response_headers['etag']
+        pages = query_iterable.by_page()
+        actual_change_feeds = [item async for page in pages async for item in page]
+        cont_token2 = pages.continuation_token
         await assert_change_feed(expected_change_feeds, actual_change_feeds)
 
         ## Test change_feed for deleted items
@@ -163,8 +165,11 @@ class TestAllVersionsChangeFeedAsync:
             mode = mode,
             partition_key = 'pk1'
         )
-        empty_list = [item async for item in query_iterable]
-        pk_cont_token = created_collection.client_connection.last_response_headers[E_TAG]
+        pages = query_iterable.by_page()
+        async for page in pages:
+            async for _ in page:
+                pass
+        pk_cont_token = pages.continuation_token
         new_documents = [{partition_key: f'pk{i}', ID: f'doc{i}'} for i in range(4)]
         created_items = []
         for document in new_documents:
@@ -190,30 +195,30 @@ class TestAllVersionsChangeFeedAsync:
             created_collection.query_items_change_feed(
                 mode="test_invalid_mode",
             )
-        assert str(e.value) == "Invalid mode was used: 'test_invalid_mode'. Supported modes are ['LatestVersion', 'AllVersionsAndDeletes']."
+        assert str(e.value) == "mode must be LatestVersion or AllVersionsAndDeletes."
 
-        # Error if partition_key_range_id was used with FULL_FIDELITY_FEED
+        # Error if partition_key_range_id was used with AllVersionsAndDeletes mode
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(
                 partition_key_range_id="TestPartitionKeyRangeId",
                 mode=mode,
             )
-        assert str(e.value) == "'AllVersionsAndDeletes' mode is not supported if 'partition_key_range_id' was used. Please use 'feed_range' instead."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # Error if is_start_from_beginning was in invalid type
         with pytest.raises(TypeError) as e:
             created_collection.query_items_change_feed(
                 is_start_from_beginning="Now",
             )
-        assert str(e.value) == "'is_start_from_beginning' must be 'bool' type, but given 'str'."
+        assert str(e.value) == "is_start_from_beginning must be a bool."
 
-        # Error if is_start_from_beginning was used with FULL_FIDELITY_FEED
+        # Error if is_start_from_beginning was used with AllVersionsAndDeletes mode
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(
-                is_start_from_beginning="Now",
+                is_start_from_beginning=True,
                 mode=mode,
             )
-        assert str(e.value) == "'AllVersionsAndDeletes' mode is only supported if 'is_start_from_beginning' is 'False'. Please use 'is_start_from_beginning=False' or 'continuation' instead."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # Error if 'is_start_from_beginning' was used with 'start_time'
         with pytest.raises(ValueError) as e:
@@ -221,28 +226,27 @@ class TestAllVersionsChangeFeedAsync:
                 is_start_from_beginning=True,
                 start_time="Now",
             )
-        assert str(e.value) == "'is_start_from_beginning' and 'start_time' are exclusive, please only set one of them."
+        assert str(e.value) == "is_start_from_beginning and start_time are exclusive."
 
         # Error if 'start_time' was invalid value
         invalid_time = "Invalid value"
-        # TODO: previously it is throwing AttributeError, now has changed into ValueError, is it breaking change?
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(start_time=invalid_time)
-        assert str(e.value) == "'start_time' must be either 'Now' or 'Beginning', but given 'Invalid value'."
+        assert str(e.value) == "start_time must be Now, Beginning, or a datetime."
 
         # Error if 'start_time' was invalid type
         invalid_time = 1.2
-        with pytest.raises(AttributeError) as e:
+        with pytest.raises(TypeError) as e:
             created_collection.query_items_change_feed(start_time=invalid_time)
-        assert str(e.value) == "'float' object has no attribute 'lower'"
+        assert str(e.value) == "start_time must be a datetime, the string 'Now' or 'Beginning', or None."
 
-        # Error if start_time was used with FULL_FIDELITY_FEED
+        # Error if start_time was used with AllVersionsAndDeletes mode
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(
                 start_time=round_time(),
                 mode=mode,
             )
-        assert str(e.value) == "'AllVersionsAndDeletes' mode is only supported if 'start_time' is 'Now'. Please use 'start_time=\"Now\"' or 'continuation' instead."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
 if __name__ == '__main__':
     unittest.main()

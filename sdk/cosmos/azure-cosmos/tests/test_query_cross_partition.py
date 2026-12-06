@@ -89,26 +89,28 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertNotEqual(self.created_container.client_connection.last_response_headers['etag'], '')
 
         # Read change feed from beginning should return an empty list
-        iter_list = list(self.created_container.query_items_change_feed(
+        pages = self.created_container.query_items_change_feed(
             is_start_from_beginning=True,
             partition_key=partition_key
-        ))
+        ).by_page()
+        iter_list = [item for page in pages for item in page]
         self.assertEqual(len(iter_list), 0)
         self.assertTrue('etag' in self.created_container.client_connection.last_response_headers)
-        continuation1 = self.created_container.client_connection.last_response_headers['etag']
+        continuation1 = pages.continuation_token
         self.assertNotEqual(continuation1, '')
 
         # Create a document. Read change feed should return be able to read that document
         document_definition = {'pk': 'pk', 'id': 'doc1'}
         self.key_container.create_item(body=document_definition)
-        iter_list = list(self.created_container.query_items_change_feed(
+        pages = self.created_container.query_items_change_feed(
             is_start_from_beginning=True,
             partition_key=partition_key
-        ))
+        ).by_page()
+        iter_list = [item for page in pages for item in page]
         self.assertEqual(len(iter_list), 1)
         self.assertEqual(iter_list[0]['id'], 'doc1')
         self.assertTrue('etag' in self.created_container.client_connection.last_response_headers)
-        continuation2 = self.created_container.client_connection.last_response_headers['etag']
+        continuation2 = pages.continuation_token
         self.assertNotEqual(continuation2, '')
         self.assertNotEqual(continuation2, continuation1)
 
@@ -153,15 +155,16 @@ class TestCrossPartitionQuery(unittest.TestCase):
             self.assertEqual(actual_ids, 'doc2.doc3.')
 
         # verify reading change feed from the beginning
-        iter_list = list(self.created_container.query_items_change_feed(
+        pages = self.created_container.query_items_change_feed(
             is_start_from_beginning=True,
             partition_key=partition_key
-        ))
+        ).by_page()
+        iter_list = [item for page in pages for item in page]
         expected_ids = ['doc1', 'doc2', 'doc3']
         for i in range(0, len(expected_ids)):
             self.assertEqual(iter_list[i]['id'], expected_ids[i])
         self.assertTrue('etag' in self.created_container.client_connection.last_response_headers)
-        continuation3 = self.created_container.client_connection.last_response_headers['etag']
+        continuation3 = pages.continuation_token
 
         # verify reading empty change feed
         iter_list = list(self.created_container.query_items_change_feed(

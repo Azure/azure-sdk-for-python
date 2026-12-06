@@ -235,7 +235,9 @@ class FeedConfig:
                 _reject_options(operation, opts.keys() - _COMMON)
                 validate_read_all_headers(opts.get("initialHeaders"))
         count = take("max_item_count", "maxItemCount")
-        timeout = take("timeout", "timeout")
+        # A timeout keyword wins even when it is None, and None means the client's default.
+        timeout = options.pop("timeout", None)
+        timeout = kwargs.pop("timeout") if "timeout" in kwargs else timeout
         kwargs["timeout"] = self.client._default_timeout if timeout is None else timeout
         cache = take("max_integrated_cache_staleness_in_ms", "maxIntegratedCacheStaleness")
         if cache is not None:

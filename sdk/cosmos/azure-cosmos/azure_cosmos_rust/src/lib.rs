@@ -5,6 +5,7 @@ use pyo3::prelude::*;
 
 mod credential;
 mod driver_runtime;
+mod feed_range_subset;
 mod ffi;
 mod runtime;
 mod wire;
@@ -86,6 +87,23 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(wire::batch::execute_item_batch, m)?)?;
     m.add_function(wrap_pyfunction!(wire::batch::execute_item_batch_async, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        wire::batch::delete_all_items_by_partition_key,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        wire::batch::delete_all_items_by_partition_key_async,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(ffi::read_feed_ranges, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::read_feed_ranges_async, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::feed_range_from_partition_key, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        ffi::feed_range_from_partition_key_async,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(ffi::is_feed_range_subset, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::is_feed_range_subset_async, m)?)?;
     m.add_function(wrap_pyfunction!(wire::read_many::read_items, m)?)?;
     m.add_function(wrap_pyfunction!(wire::read_many::read_items_async, m)?)?;
     m.add(

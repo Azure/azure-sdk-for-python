@@ -77,7 +77,8 @@ class _Writes:
         self.fake_module = fake_module = SimpleNamespace(
             _DriverResponseError=_ResponseError, _DriverTransportError=ConnectionError,
         )
-        for op in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item"):
+        for op in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
+                   "delete_all_items_by_partition_key"):
             setattr(fake_module, op, self._send)
             setattr(fake_module, op + "_async", self._send_async)
         future = Future()
@@ -98,7 +99,7 @@ class _Writes:
             raise self.raise_on_send
         if self.reply is not None:
             return self.reply
-        if prepared.op == "delete_item":
+        if prepared.op in ("delete_item", "delete_all_items_by_partition_key"):
             return 204, 0, dict(HEADERS), b"", None
         body = b"" if prepared.settings.no_response else prepared.body_bytes
         if prepared.op == "patch_item" and body:
@@ -1082,3 +1083,49 @@ def test_acknowledged_write_returns_result_and_calls_hook(operation, status, bod
                      callback, time.monotonic() - 1, None, telemetry, "dbs/db/colls/orders")
     assert result == expected
     callback.assert_called_once_with({"etag": "saved"}, expected)
+
+
+@pytest.mark.parametrize("partition_key,expected", [
+    ("pk1", BindingPartitionKey("components", ("pk1",))),
+    (["a", 1], BindingPartitionKey("components", ("a", 1))),
+    (None, BindingPartitionKey("components", (None,))),
+])
+def test_delete_all_sends_only_the_partition_key(writes, partition_key, expected):
+    hook = Mock()
+    result = writes.call("delete_all_items_by_partition_key", partition_key, response_hook=hook)
+    assert result is None
+    [(prepared, _)] = writes.sent
+    assert prepared.op == "delete_all_items_by_partition_key"
+    assert prepared.partition_key == expected
+    assert prepared.body_bytes == b""
+    hook.assert_called_once()
+    assert hook.call_args.args[0]["etag"] == '"v2"'
+    assert hook.call_args.args[1] is None
+
+
+def test_delete_all_passes_session_token_throughput_bucket_and_excluded_regions(writes):
+    writes.call("delete_all_items_by_partition_key", "pk1", session_token="0:1#5", throughput_bucket=3,
+                excluded_locations=["East US"])
+    [(prepared, _)] = writes.sent
+    assert prepared.settings.session_token == "0:1#5"
+    assert prepared.settings.throughput_bucket == 3
+    assert prepared.settings.excluded_locations == ("East US",)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
+    {"no_response": True},
+    {"pre_trigger_include": "trigger1"},
+    {"post_trigger_include": "trigger1"},
+    {"request_options": {"responsePayloadOnWriteDisabled": True}},
+])
+def test_delete_all_rejects_options_that_do_not_apply(writes, kwargs):
+    with pytest.raises(TypeError):
+        writes.call("delete_all_items_by_partition_key", "pk1", **kwargs)
+    assert writes.nothing_sent
+
+
+def test_delete_all_requires_a_partition_key(writes):
+    with pytest.raises(TypeError):
+        writes.call("delete_all_items_by_partition_key")
+    assert writes.nothing_sent

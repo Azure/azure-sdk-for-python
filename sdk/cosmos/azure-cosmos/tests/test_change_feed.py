@@ -88,28 +88,28 @@ class TestChangeFeed:
         assert created_collection.client_connection.last_response_headers['etag'] !=''
 
         # Read change feed from beginning should return an empty list
-        query_iterable = created_collection.query_items_change_feed(
+        pages = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        )
-        iter_list = list(query_iterable)
+        ).by_page()
+        iter_list = [item for page in pages for item in page]
         assert len(iter_list) == 0
         assert 'etag' in created_collection.client_connection.last_response_headers
-        continuation1 = created_collection.client_connection.last_response_headers['etag']
+        continuation1 = pages.continuation_token
         assert continuation1 != ''
 
         # Create a document. Read change feed should return be able to read that document
         document_definition = {'pk': 'pk', 'id': 'doc1'}
         created_collection.create_item(body=document_definition)
-        query_iterable = created_collection.query_items_change_feed(
+        pages = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        )
-        iter_list = list(query_iterable)
+        ).by_page()
+        iter_list = [item for page in pages for item in page]
         assert len(iter_list) == 1
         assert iter_list[0]['id'] == 'doc1'
         assert 'etag' in created_collection.client_connection.last_response_headers
-        continuation2 = created_collection.client_connection.last_response_headers['etag']
+        continuation2 = pages.continuation_token
         assert continuation2 != ''
         assert continuation2 != continuation1
 
@@ -160,20 +160,20 @@ class TestChangeFeed:
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
-        query_iterable = created_collection.query_items_change_feed(
+        pages = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        )
+        ).by_page()
         expected_ids = 'doc1.doc2.doc3.'
         if "partition_key" in filter_param:
             expected_ids = 'doc1.doc2.'
-        it = query_iterable.__iter__()
         actual_ids = ''
-        for item in it:
-            actual_ids += item['id'] + '.'
+        for page in pages:
+            for item in page:
+                actual_ids += item['id'] + '.'
         assert actual_ids == expected_ids
         assert 'etag' in created_collection.client_connection.last_response_headers
-        continuation3 = created_collection.client_connection.last_response_headers['etag']
+        continuation3 = pages.continuation_token
 
         # verify reading empty change feed
         query_iterable = created_collection.query_items_change_feed(
@@ -268,13 +268,14 @@ class TestChangeFeed:
             for document in new_documents:
                 created_collection.create_item(body=document)
 
-            query_iterable = created_collection.query_items_change_feed(start_time="Beginning")
-            it = query_iterable.__iter__()
+            # A container with several partitions is read one feed range at a time.
             actual_ids = []
-            for item in it:
-                actual_ids.append(item['id'])
+            for feed_range in created_collection.read_feed_ranges():
+                query_iterable = created_collection.query_items_change_feed(
+                    feed_range=feed_range, start_time="Beginning")
+                actual_ids.extend(item['id'] for item in query_iterable)
 
-            assert actual_ids == expected_ids
+            assert sorted(actual_ids) == expected_ids
         finally:
             setup["key_db"].delete_container(created_collection.id)
 

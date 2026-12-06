@@ -1,8 +1,9 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Runs a transactional batch: a list of item operations on one partition key
-//! that all succeed or all fail.
+//! Writes scoped to one partition key: a transactional batch (a list of item
+//! operations that all succeed or all fail), and deleting every item that has
+//! the key.
 
 use std::sync::Arc;
 
@@ -96,30 +97,47 @@ fn validate_batch_partition_key(
     Ok(())
 }
 
-/// A batch and the partition it belongs to.
-struct BatchRequest {
+/// The write to run on one partition key.
+enum PartitionWrite {
+    /// A transactional batch. Holds the list of operations as JSON.
+    Batch(Vec<u8>),
+    /// Delete every item that has the partition key.
+    DeleteAll,
+}
+
+/// A write and the partition key it applies to.
+struct PartitionRequest {
     database: String,
     container: String,
     key: PartitionKey,
-    body: Vec<u8>,
+    write: PartitionWrite,
     modifiers: RequestHeadersAndOptions,
 }
 
-impl BatchRequest {
+impl PartitionRequest {
     /// Reads and checks the inputs from the prepared request.
-    fn extract(prepared: &Bound<'_, PyAny>, timeout_seconds: Option<f64>) -> PyResult<Self> {
-        crate::ffi::validate_prepared_operation(prepared, "execute_item_batch")?;
+    fn extract(
+        prepared: &Bound<'_, PyAny>,
+        timeout_seconds: Option<f64>,
+        operation: &'static str,
+    ) -> PyResult<Self> {
+        crate::ffi::validate_prepared_operation(prepared, operation)?;
         let (link, key, mut modifiers) = extract_item_operation_inputs(prepared)?;
         let (database, container) = parse_container_link(&link)?;
         let key = key.into_item_key()?.ok_or_else(|| {
-            PyValueError::new_err("execute_item_batch requires an explicit partition key")
+            PyValueError::new_err(format!("{operation} requires an explicit partition key"))
         })?;
         modifiers.remaining_binding_timeout = parse_remaining_timeout(timeout_seconds)?;
+        let write = if operation == DELETE_ALL {
+            PartitionWrite::DeleteAll
+        } else {
+            PartitionWrite::Batch(extract_body_bytes(prepared)?)
+        };
         Ok(Self {
             database,
             container,
             key,
-            body: extract_body_bytes(prepared)?,
+            write,
             modifiers,
         })
     }
@@ -166,18 +184,31 @@ impl BatchRequest {
                 }
             }
             remember_used_container(&driver, &self.database, &self.container, &container);
-            if let Err(error) =
-                validate_batch_partition_key(container.partition_key_definition(), &self.key)
-            {
-                return BatchResult::PartitionKeyMismatch(error);
-            }
+            let (operation, content_response) = match self.write {
+                PartitionWrite::Batch(body) => {
+                    if let Err(error) = validate_batch_partition_key(
+                        container.partition_key_definition(),
+                        &self.key,
+                    ) {
+                        return BatchResult::PartitionKeyMismatch(error);
+                    }
+                    (
+                        CosmosOperation::batch(container, self.key).with_body(body),
+                        Some(ContentResponseOnWrite::Enabled),
+                    )
+                }
+                PartitionWrite::DeleteAll => (
+                    CosmosOperation::delete_by_partition_key(container, self.key),
+                    None,
+                ),
+            };
             let operation = with_request_ids(
-                CosmosOperation::batch(container, self.key).with_body(self.body),
+                operation,
                 self.modifiers.activity_header,
                 self.modifiers.session_header,
             );
             let options = build_operation_options(
-                Some(ContentResponseOnWrite::Enabled),
+                content_response,
                 self.modifiers.excluded_regions_value,
                 self.modifiers.configured_driver_timeout_policy,
                 self.modifiers.availability_strategy,
@@ -203,7 +234,7 @@ pub(crate) fn execute_item_batch<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = BatchRequest::extract(prepared, timeout_seconds)?;
+    let request = PartitionRequest::extract(prepared, timeout_seconds, "execute_item_batch")?;
     run_prepared_driver_operation_sync(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -224,11 +255,56 @@ pub(crate) fn execute_item_batch_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = BatchRequest::extract(prepared, timeout_seconds)?;
+    let request = PartitionRequest::extract(prepared, timeout_seconds, "execute_item_batch")?;
     run_prepared_driver_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         "execute_item_batch",
+        move |driver| Ok(request.execute(driver)),
+        batch_converter(include_attempts),
+    )
+}
+
+const DELETE_ALL: &str = "delete_all_items_by_partition_key";
+
+/// Deletes every item that has the given partition key, and waits for the
+/// result. `timeout_seconds` is the time left for the whole call. With
+/// `include_attempts`, returns a pair (response, attempt diagnostics).
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+pub(crate) fn delete_all_items_by_partition_key<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'_, PyAny>,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let request = PartitionRequest::extract(prepared, timeout_seconds, DELETE_ALL)?;
+    run_prepared_driver_operation_sync(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        DELETE_ALL,
+        move |driver| Ok(request.execute(driver)),
+        batch_converter(include_attempts),
+    )
+}
+
+/// Same as `delete_all_items_by_partition_key`, but returns an awaitable.
+/// Input errors are raised right away.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+pub(crate) fn delete_all_items_by_partition_key_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'_, PyAny>,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    let request = PartitionRequest::extract(prepared, timeout_seconds, DELETE_ALL)?;
+    run_prepared_driver_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        DELETE_ALL,
         move |driver| Ok(request.execute(driver)),
         batch_converter(include_attempts),
     )
@@ -556,13 +632,30 @@ mod tests {
 
         /// A separate client reads the order using the current key definition.
         async fn order(&self, values: usize) -> Result<CosmosResponse, CosmosError> {
+            self.order_operation(values, false).await
+        }
+
+        /// A separate client creates the order using the current key definition.
+        async fn create_order(&self, values: usize) -> Result<CosmosResponse, CosmosError> {
+            self.order_operation(values, true).await
+        }
+
+        async fn order_operation(
+            &self,
+            values: usize,
+            create: bool,
+        ) -> Result<CosmosResponse, CosmosError> {
             let driver = new_driver(&self.emulator, &self.url).await;
             let container = driver
                 .resolve_container("sales", "orders", Default::default())
                 .await
                 .unwrap();
             let item = ItemReference::from_name(&container, key(values), "order-1");
-            let operation = CosmosOperation::read_item(item);
+            let operation = if create {
+                CosmosOperation::create_item(item).with_body(ORDER.as_bytes().to_vec())
+            } else {
+                CosmosOperation::read_item(item)
+            };
             driver
                 .execute_singleton_operation(operation, Default::default())
                 .await
@@ -578,11 +671,23 @@ mod tests {
         }
 
         async fn send(&self, values: usize, body: String) -> BatchResult {
-            let request = BatchRequest {
+            self.execute(values, PartitionWrite::Batch(body.into_bytes()))
+                .await
+        }
+
+        /// Delete every item with the key through the long-lived client.
+        async fn delete_all(&self, values: usize) -> BatchResult {
+            self.execute(values, PartitionWrite::DeleteAll).await
+        }
+
+        /// Sends the write and checks that it looked the container up again
+        /// only when the key length differs from the definition it had cached.
+        async fn execute(&self, values: usize, write: PartitionWrite) -> BatchResult {
+            let request = PartitionRequest {
                 database: "sales".into(),
                 container: "orders".into(),
                 key: key(values),
-                body: body.into_bytes(),
+                write,
                 modifiers: RequestHeadersAndOptions::for_tests(),
             };
             let expected = if values == self.cached_paths().await {
@@ -666,6 +771,35 @@ mod tests {
             succeeded(account.run(new_paths).await);
             assert!(account.order(new_paths).await.is_ok());
         }
+    }
+
+    #[tokio::test]
+    async fn delete_all_recovers_after_the_container_gets_a_new_key_definition() {
+        for (old_paths, new_paths) in [(2, 3), (3, 2)] {
+            let account = Account::new(old_paths).await;
+            account.recreate(new_paths);
+            account.create_order(new_paths).await.unwrap();
+            succeeded(account.delete_all(new_paths).await);
+            assert_eq!(
+                account
+                    .order(new_paths)
+                    .await
+                    .unwrap_err()
+                    .status()
+                    .status_code(),
+                StatusCode::NotFound,
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn delete_all_with_a_wrong_key_length_is_rejected_and_deletes_nothing() {
+        let account = Account::new(2).await;
+        account.create_order(2).await.unwrap();
+        for values in [1, 3] {
+            assert_eq!(rejected(account.delete_all(values).await), (false, None));
+        }
+        account.order(2).await.unwrap();
     }
 
     #[tokio::test]

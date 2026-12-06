@@ -154,10 +154,11 @@ def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
     if session and headers.get(HttpHeaders.SessionToken):
         # A batch has no single item's self link. Its headers identify the container.
         session.update_session(connection, {} if is_batch else item, headers)
-    if telemetry.operation not in ("upsert_item", "delete_item"):
+    deleted = telemetry.operation in ("delete_item", "delete_all_items_by_partition_key")
+    if telemetry.operation != "upsert_item" and not deleted:
         _remaining(deadline)
     if hook is not None:
-        if telemetry.operation == "delete_item":
+        if deleted:
             hook_body = None
         elif telemetry.operation in ("replace_item", "upsert_item", "execute_item_batch"):
             hook_body = data
@@ -170,7 +171,7 @@ def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
             raise TypeError(f"{telemetry.operation} response_hook must be synchronous.")
     if is_batch:
         return CosmosList(data, response_headers=headers)
-    return None if telemetry.operation == "delete_item" else item
+    return None if deleted else item
 
 
 class ItemOperationClient:
@@ -445,11 +446,10 @@ class ItemOperationClient:
             return await operation
 
     def _prepare_feed_page(self, state, deadline):
-        config = state.config
-        prepared = config.prepared
-        telemetry = ItemTelemetry(self._telemetry, config.tracing, prepared.container_link, prepared.op)
+        prepared, token = state.page_request()
+        telemetry = ItemTelemetry(self._telemetry, state.config.tracing, prepared.container_link, prepared.op)
         settings = replace(prepared.settings, timeout_seconds=_remaining(deadline),
-                           query=replace(prepared.settings.query, continuation=state.token))
+                           query=replace(prepared.settings.query, continuation=token))
         return replace(prepared, settings=settings), telemetry
 
     def fetch_feed_page(self, state, deadline):
@@ -468,7 +468,7 @@ class ItemOperationClient:
     def _feed_response(raw, telemetry, state):
         response = _Response(telemetry.response(raw))
         telemetry.log(response)
-        if not 200 <= response.status_code < 300:
+        if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()
             raise response.error(None, state.config.prepared.container_link, query=state.is_query)
         return response

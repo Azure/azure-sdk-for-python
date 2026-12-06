@@ -63,8 +63,6 @@ from . import http_constants, exceptions
 from ._auth_policy import CosmosBearerTokenCredentialPolicy
 from ._availability_strategy_config import validate_client_hedging_strategy, CrossRegionHedgingStrategy
 from ._base import _build_properties_cache
-from ._change_feed.change_feed_iterable import ChangeFeedIterable
-from ._change_feed.change_feed_state import ChangeFeedState
 from ._constants import _Constants as Constants
 from ._backend.item_client import ItemOperationClient
 from ._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
@@ -816,90 +814,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                             **kwargs)
 
 
-    def QueryItemsChangeFeed(
-        self,
-        collection_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
-        **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
-        """Queries documents change feed in a collection.
-
-        :param str collection_link: The link to the document collection.
-        :param dict options: The request options for the request.
-        :param response_hook: A callable invoked with the response metadata.
-        :type response_hook: Callable[[dict[str, str], dict[str, Any]]
-
-        :return:
-            Query Iterable of Documents.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-
-        partition_key_range_id = None
-        if options is not None and "partitionKeyRangeId" in options:
-            partition_key_range_id = options["partitionKeyRangeId"]
-
-        return self._QueryChangeFeed(collection_link, options, partition_key_range_id,response_hook=response_hook,
-                                     **kwargs)
-
-    def _QueryChangeFeed(
-        self,
-        collection_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        partition_key_range_id: Optional[str] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
-        **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
-        """Queries change feed of a resource in a collection.
-
-        :param str collection_link: The link to the document collection.
-        :param dict options: The request options for the request.
-        :param str partition_key_range_id: Specifies partition key range id.
-        :param response_hook: A callable invoked with the response metadata
-        :type response_hook: Callable[[dict[str, str], dict[str, Any]]
-
-        :return:
-            Query Iterable of Documents.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-        else:
-            options = dict(options)
-
-        path = base.GetPathFromLink(collection_link, http_constants.ResourceType.Document)
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-
-        def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-            if collection_link in self.__container_properties_cache:
-                # TODO: This will make deep copy. Check if this has any performance impact
-                new_options = dict(options)
-                new_options[Constants.ContainerRID] = self.__container_properties_cache[collection_link]["_rid"]
-                options = new_options
-            return self.__QueryFeed(
-                path,
-                http_constants.ResourceType.Document,
-                collection_id,
-                lambda r: r["Documents"],
-                lambda _, b: b,
-                None,
-                options,
-                partition_key_range_id,
-                response_hook=response_hook,
-                **kwargs)
-
-        return ItemPaged(
-            self,
-            options,
-            fetch_function=fetch_fn,
-            collection_link=collection_link,
-            page_iterator_class=ChangeFeedIterable
-        )
-
     def _ReadPartitionKeyRanges(
         self,
         collection_link: str,
@@ -1535,52 +1449,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         path = base.GetPathFromLink(conflict_link)
         conflict_id = base.GetResourceIdOrFullNameFromLink(conflict_link)
         return self.Read(path, http_constants.ResourceType.Conflict, conflict_id, None, options, **kwargs)
-
-    def DeleteAllItemsByPartitionKey(
-        self,
-        collection_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> None:
-        """Exposes an API to delete all items with a single partition key without the user having
-         to explicitly call delete on each record in the partition key.
-
-        :param str collection_link:
-            The link to the document collection.
-        :param dict options:
-            The request options for the request.
-
-        :rtype:
-            None
-        """
-        response_hook = kwargs.pop("response_hook", None)
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(collection_link)
-        # Specified url to perform background operation to delete all items by partition key
-        path = '{}{}/{}'.format(path, "operations", "partitionkeydelete")
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-        headers = base.GetHeaders(self, self.default_headers, "post", path, collection_id,
-                                  http_constants.ResourceType.PartitionKey, documents._OperationType.Delete, options)
-        request_params = RequestObject(http_constants.ResourceType.PartitionKey,
-                                       documents._OperationType.Delete,
-                                       headers,
-                                       options.get("partitionKey", None))
-        request_params.set_excluded_location_from_options(options)
-        request_params.set_availability_strategy(options, self.availability_strategy)
-        request_params.availability_strategy_executor = self.availability_strategy_executor
-        _, last_response_headers = self.__Post(
-            path=path,
-            request_params=request_params,
-            req_headers=headers,
-            body=None,
-            **kwargs
-        )
-        self._UpdateSessionIfRequired(headers, None, last_response_headers)
-        self.last_response_headers = last_response_headers
-        if response_hook:
-            response_hook(last_response_headers, None)
 
     def ReplaceTrigger(
         self,
@@ -2371,14 +2239,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             request_params.availability_strategy_executor = self.availability_strategy_executor
 
             base.set_session_token_header(self, headers, path, request_params, options, partition_key_range_id)
-
-            change_feed_state: Optional[ChangeFeedState] = options.get("changeFeedState")
-            if change_feed_state is not None:
-                feed_options = {}
-                if 'excludedLocations' in options:
-                    feed_options['excludedLocations'] = options['excludedLocations']
-                change_feed_state.populate_request_headers(self._routing_map_provider, headers, feed_options)
-                request_params.headers = headers
 
             result, get_response_headers = self.__Get(path, request_params, headers, **kwargs)
             self.last_response_headers = get_response_headers

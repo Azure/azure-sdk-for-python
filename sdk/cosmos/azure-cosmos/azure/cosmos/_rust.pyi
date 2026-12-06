@@ -61,6 +61,40 @@ def execute_item_batch_async(
     include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 
+def delete_all_items_by_partition_key(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def delete_all_items_by_partition_key_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+
+def read_feed_ranges(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> _Result: ...
+def read_feed_ranges_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def feed_range_from_partition_key(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> _Result: ...
+def feed_range_from_partition_key_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def is_feed_range_subset(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> _Result: ...
+def is_feed_range_subset_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+
 def _request_settings_schema() -> dict[str, list[str]]: ...
 def _create_runtime(options: Any = None) -> _CosmosRuntime: ...
 def _create_runtime_async(options: Any = None) -> Awaitable[_CosmosRuntime]: ...

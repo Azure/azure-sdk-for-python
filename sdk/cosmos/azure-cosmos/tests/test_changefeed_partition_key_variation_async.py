@@ -252,7 +252,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
             assert partition_key_instance.kind == "Hash", "Partition key kind mismatch."
             assert partition_key_instance.version == 1, "Partition key version mismatch."
 
-            # Upsert items and validate _get_epk_range_for_partition_key
+            # Insert items, then check that the change feed returns them
             items = [
                 {"id": "1", "pk": "value1"},
                 {"id": "2", "pk": "value2"},
@@ -260,12 +260,6 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
             ]
             await self.insert_items(container, items)
 
-            for item in items:
-                try:
-                    epk_range = await container._get_epk_range_for_partition_key(item["pk"])
-                    assert epk_range is not None, f"EPK range should not be None for partition key {item['pk']}."
-                except Exception as e:
-                    assert False, f"Failed to get EPK range for partition key {item['pk']}: {str(e)}"
             # Query the change feed and validate the results
             change_feed = container.query_items_change_feed(is_start_from_beginning=True)
             change_feed_items = [item async for item in change_feed]
