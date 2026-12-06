@@ -29,17 +29,16 @@ DEFAULT_THRESHOLD_STEPS_MS = 100
 
 
 class CrossRegionHedgingStrategy:
-    """Configuration for cross-region request hedging strategy.
+    """Settings for sending an additional request to another region.
 
-    :param config: Dictionary containing configuration values, defaults to None
-    :type config: Optional[Dict[str, Any]]
-    :raises ValueError: If configuration values are invalid
-    
-    The config dictionary can contain:
-    - threshold_ms: Time in ms before routing to alternate region (default: 500)
-    - threshold_steps_ms: Time interval between routing attempts (default: 100)
+    :param config: Set ``threshold_ms`` to the number of milliseconds to wait before
+        sending the additional request. The default is 500. Client and request
+        options do not support setting ``threshold_steps_ms``.
+    :type config: dict[str, Any] or None
+    :raises ValueError: A threshold is zero or negative.
     """
     def __init__(self, config: Optional[dict[str, Any]] = None) -> None:
+        self._explicit_threshold_steps = config is not None and "threshold_steps_ms" in config
         if config is None:
             self.threshold_ms = DEFAULT_THRESHOLD_MS
             self.threshold_steps_ms = DEFAULT_THRESHOLD_STEPS_MS
@@ -53,18 +52,34 @@ class CrossRegionHedgingStrategy:
             raise ValueError("threshold_steps_ms must be positive")
 
 
+THRESHOLD_STEPS_ERROR = "threshold_steps_ms is not supported; availability_strategy accepts threshold_ms only."
+
+
+def reject_threshold_steps(config: Any) -> None:
+    """Raise TypeError if threshold_steps_ms was given.
+
+    :param config: Availability strategy options or a previously constructed strategy.
+    :type config: Any
+    :raises TypeError: threshold_steps_ms was given.
+    """
+    if (
+        isinstance(config, dict) and "threshold_steps_ms" in config
+        # This module owns the strategy's explicit-option marker.
+        or isinstance(config, CrossRegionHedgingStrategy) and config._explicit_threshold_steps  # pylint: disable=protected-access
+    ):
+        raise TypeError(THRESHOLD_STEPS_ERROR)
+
+
 def _validate_request_hedging_strategy(
         config: Optional[Union[bool, dict[str, Any]]]
 ) -> Union[CrossRegionHedgingStrategy, bool, None]:
-    """Validate and create a CrossRegionHedgingStrategy for a request.
-    
-    :param config: Configuration for availability strategy. Can be:
-        - None: Returns None (no strategy, uses client default if available)
-        - True: Returns strategy with default values (threshold_ms=500, threshold_steps_ms=100)
-        - False: Returns False (explicitly disabled, overrides client configs)
-        - dict: Returns strategy with values from dict, using defaults for missing keys
-    :type config: Optional[Union[bool, Dict[str, Any]]]
-    :returns: Validated configuration object, False if explicitly disabled, or None
+    """Interpret a single request's hedging setting.
+
+    :param config: None inherits the client's setting. True enables hedging with the
+        client's threshold or the 500 ms default. False disables hedging for this
+        request. A dictionary supplies request-specific settings.
+    :type config: dict[str, Any] or bool or None
+    :returns: A strategy for a dictionary, or the original Boolean or None.
     :rtype: Union[CrossRegionHedgingStrategy, bool, None]
     """
     if isinstance(config, dict):
@@ -72,28 +87,3 @@ def _validate_request_hedging_strategy(
         return CrossRegionHedgingStrategy(config)
     # For bool and None, no validation needed as they are handled in the request object's `set_availability_strategy`
     return config
-
-
-def validate_client_hedging_strategy(
-        config: Union[bool, dict[str, Any]]
-) -> Union[CrossRegionHedgingStrategy, None]:
-    """Validate and create a CrossRegionHedgingStrategy for the client.
-
-    :param config: Configuration for availability strategy. Can be:
-        - True: Returns strategy with default values (threshold_ms=500, threshold_steps_ms=100)
-        - False: Returns False (default, explicitly disabled)
-        - dict: Returns strategy with values from dict, using defaults for missing keys
-    :type config: Union[bool, Dict[str, Any]]
-    :returns: Validated configuration object, False if explicitly disabled, or None
-    :rtype: Union[CrossRegionHedgingStrategy, None]
-    """
-
-    if isinstance(config, bool):
-        if config:
-            # True -> use default values
-            return CrossRegionHedgingStrategy()
-        # False -> nothing set by client, return None to allow request level override or default to no strategy
-        return None
-
-    # dict -> use values from dict
-    return CrossRegionHedgingStrategy(config)

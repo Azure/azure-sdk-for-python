@@ -74,6 +74,10 @@ class GlobalSecondaryIndexDefinition:
     """
 
     def __init__(self, source_container_id: str, definition: str):
+        if source_container_id is not None and not isinstance(source_container_id, str):
+            raise TypeError("source_container_id must be a string.")
+        if definition is not None and not isinstance(definition, str):
+            raise TypeError("definition must be a string.")
         if not source_container_id or not source_container_id.strip():
             raise ValueError("source_container_id cannot be None or empty.")
         if not definition or not definition.strip():

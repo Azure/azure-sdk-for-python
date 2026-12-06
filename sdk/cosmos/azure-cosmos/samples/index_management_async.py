@@ -7,7 +7,6 @@ import azure.cosmos.documents as documents
 from azure.cosmos.aio import CosmosClient
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.partition_key import PartitionKey
-import urllib3
 
 import asyncio
 import config
@@ -31,11 +30,6 @@ PARTITION_KEY = PartitionKey(path='/id', kind='Hash')
 # indexingDirective can be either 'Include', 'Exclude' or 'Default'
 
 
-# To run this Demo, please provide your own CA certs file or download one from
-#     http://curl.haxx.se/docs/caextract.html
-# Setup the certificate file in .pem format.
-# If you still get an SSLError, try disabling certificate verification and suppress warnings
-
 find_entity_by_id_query = {
         "query": "SELECT * FROM r WHERE r.id=@id",
         "parameters": [
@@ -44,10 +38,6 @@ find_entity_by_id_query = {
     }
 
 def obtain_client():
-    # Try to setup the cacert.pem
-    # connection_policy.SSLConfiguration.SSLCaCerts = CaCertPath
-    # Else, disable verification
-    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
     return CosmosClient(HOST, MASTER_KEY)
 
 
@@ -87,18 +77,6 @@ async def query_entities(parent, entity_type, id = None):
     if entities and len(entities) == 1:
         return entities[0]
     return None
-
-
-async def delete_container_if_exists(db, container_id):
-    try:
-        await db.delete_container(container_id)
-        print('Container with id \'{0}\' was deleted'.format(container_id))
-    except exceptions.CosmosResourceNotFoundError:
-        pass
-    except exceptions.CosmosHttpResponseError as e:
-        if e.status_code == 400:
-            print("Bad request for container link", container_id)
-        raise
 
 
 def print_dictionary_items(dict):
@@ -144,8 +122,6 @@ async def explicitly_exclude_from_index(db):
 
     """
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with default index policy (i.e. automatic = true)
         created_Container = await db.create_container(id=CONTAINER_ID, partition_key=PARTITION_KEY)
         print(created_Container)
@@ -191,8 +167,10 @@ async def explicitly_exclude_from_index(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def use_manual_indexing(db):
@@ -202,8 +180,6 @@ async def use_manual_indexing(db):
 
     """
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with manual (instead of automatic) indexing
         created_Container = await db.create_container(
             id=CONTAINER_ID,
@@ -253,8 +229,10 @@ async def use_manual_indexing(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def exclude_paths_from_index(db):
@@ -266,8 +244,6 @@ async def exclude_paths_from_index(db):
        This method demonstrates how to set excludedPaths within indexingPolicy
     """
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         doc_with_nested_structures = {
             "id" : "doc1",
             "foo" : "bar",
@@ -326,8 +302,10 @@ async def exclude_paths_from_index(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def range_scan_on_hash_index(db):
@@ -342,8 +320,6 @@ async def range_scan_on_hash_index(db):
        on RequestUnits charged for an operation and will likely result in queries being throttled sooner.
     """
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Force a range scan operation on a hash indexed path
         container_to_create = { "id" : CONTAINER_ID ,
                                 "indexingPolicy" :
@@ -386,8 +362,10 @@ async def range_scan_on_hash_index(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def use_range_indexes_on_strings(db):
@@ -395,7 +373,6 @@ async def use_range_indexes_on_strings(db):
 
     """
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
         # containers = query_entities(client, 'container', parent_link = database_link)
         # print(containers)
 
@@ -473,14 +450,14 @@ async def use_range_indexes_on_strings(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def perform_index_transformations(db):
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with default indexing policy
         created_Container = await db.create_container(id=CONTAINER_ID, partition_key=PARTITION_KEY)
         properties = await created_Container.read()
@@ -532,14 +509,14 @@ async def perform_index_transformations(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def perform_multi_orderby_query(db):
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with composite indexes
         indexing_policy = {
             "compositeIndexes": [
@@ -623,14 +600,14 @@ async def perform_multi_orderby_query(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def use_geospatial_indexing_policy(db):
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with geospatial indexes
         indexing_policy = {
             'includedPaths': [
@@ -671,14 +648,14 @@ async def use_geospatial_indexing_policy(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def use_vector_embedding_policy(db):
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with vector embedding policy and vector indexes
         indexing_policy = {
             "vectorIndexes": [
@@ -743,14 +720,14 @@ async def use_vector_embedding_policy(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def use_full_text_policy(db):
     try:
-        await delete_container_if_exists(db, CONTAINER_ID)
-
         # Create a container with full text policy and full text indexes
         indexing_policy = {
             "automatic": True,
@@ -815,17 +792,17 @@ async def use_full_text_policy(db):
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")
+        raise
     except exceptions.CosmosResourceNotFoundError:
         print("Entity doesn't exist")
+        raise
 
 
 async def run_sample():
-    try:
-        async with obtain_client() as client:
-            await fetch_all_databases(client)
-
-            # Create database if it doesn't exist already.
-            created_db = await client.create_database_if_not_exists(DATABASE_ID)
+    async with obtain_client() as client:
+        await fetch_all_databases(client)
+        created_db = await client.create_database(id=DATABASE_ID)
+        try:
             print(created_db)
 
             # 1. Exclude a document from the index
@@ -857,9 +834,8 @@ async def run_sample():
 
             # 11. Create and use a full text policy
             await use_full_text_policy(created_db)
-
-    except exceptions.AzureError as e:
-        raise e
+        finally:
+            await client.delete_database(created_db)
 
 if __name__ == '__main__':
     asyncio.run(run_sample())

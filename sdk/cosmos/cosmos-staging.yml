@@ -1,6 +1,5 @@
 # Variable 'ACCOUNT_HOST' was defined in the Variables tab
 # Variable 'ACCOUNT_KEY' was defined in the Variables tab
-# Variable 'AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER' was defined in the Variables tab
 # Agent Queue 'Azure Pipelines' was used with unrecognized Agent Specification, vmImage property must be specified to determine image - https://docs.microsoft.com/en-us/azure/devops/pipelines/agents/hosted?view=azure-devops&tabs=yaml#software
 name: $(date:yyyyMMdd)$(rev:.r)
 resources:
@@ -37,7 +36,7 @@ jobs:
       script: >-
         cd ./sdk/cosmos/azure-cosmos
 
-        azpysdk whl --pytest-args -k 'not cosmosEmulator and not cosmosMultiRegion and not cosmosCircuitBreaker and not cosmosCircuitBreakerMultiRegion and not semanticReranker' # cspell:ignore Reranker
+        azpysdk whl --pytest-args -k 'not cosmosEmulator and not cosmosMultiRegion and not cosmosCircuitBreaker and not cosmosGatewayV2 and not semanticReranker' # cspell:ignore Reranker
     env:
       ACCOUNT_KEY: $(ACCOUNT_KEY) # Maps the secret variable $(token) from my-var-group
   - task: AzurePowerShell@5

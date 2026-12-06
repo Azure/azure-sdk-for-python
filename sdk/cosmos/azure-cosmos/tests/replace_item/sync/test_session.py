@@ -1,0 +1,46 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Verify service-issued response tokens on a single-write account."""
+
+import uuid
+
+import pytest
+
+from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos.http_constants import HttpHeaders
+from config.clients import create_data_client
+from config.settings import TestSettings
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
+class TestSession:
+    def test_session_response_tokens(self):
+        with CosmosClient(TestSettings.host, TestSettings.masterKey) as setup, create_data_client() as client:
+            db = setup.create_database("replace_item_session_" + uuid.uuid4().hex)
+            try:
+                db.create_container("orders", PartitionKey("/pk"))
+                orders = client.get_database_client(db.id).get_container_client("orders")
+                item = {"id": "order", "pk": "customer"}
+                orders.upsert_item(item)
+                orders.replace_item("order", dict(item, status="approved"))
+                created = orders.create_item(dict(item, id="second"))
+                token = created.get_response_headers()[HttpHeaders.SessionToken]
+                assert token
+                for _ in range(2):
+                    read = orders.read_item("second", "customer")
+                    assert read.get_response_headers()[HttpHeaders.SessionToken] == token
+
+                batch = orders.execute_item_batch([
+                    ("create", (dict(item, id="third"),)),
+                    ("replace", ("second", dict(item, id="second", status="approved"))),
+                    ("read", ("order",)),
+                    ("upsert", (dict(item, id="fourth"),)),
+                ], "customer")
+                batch_token = batch.get_response_headers()[HttpHeaders.SessionToken]
+                assert batch_token and batch_token != token
+                orders.delete_item("order", "customer")
+                delete_token = orders.last_response_headers[HttpHeaders.SessionToken]
+                assert delete_token and delete_token != batch_token
+            finally:
+                setup.delete_database(db.id)

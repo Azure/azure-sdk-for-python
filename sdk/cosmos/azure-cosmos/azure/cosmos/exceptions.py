@@ -62,6 +62,26 @@ class CosmosHttpResponseError(HttpResponseError):
         return " , ".join(parts)
 
 
+def _cross_partition_disabled_error() -> CosmosHttpResponseError:
+    """Return the error for a query that needs to read more than one partition
+    when cross-partition queries are turned off.
+
+    The text matches the service's message, so code that checks the message
+    works the same either way.
+
+    :return: An HTTP 400 error.
+    :rtype: ~azure.cosmos.exceptions.CosmosHttpResponseError
+    """
+    return CosmosHttpResponseError(
+        status_code=400,
+        message=(
+            "Cross partition query is required but disabled. Please set "
+            "x-ms-documentdb-query-enablecrosspartition to true, specify "
+            "x-ms-documentdb-partitionkey, or revise your query to avoid this exception."
+        ),
+    )
+
+
 class CosmosResourceNotFoundError(ResourceNotFoundError, CosmosHttpResponseError):
     """An HTTP error response with status code 404."""
 
@@ -139,12 +159,6 @@ class _InternalCosmosException:
         self.headers = headers
         self.reason = reason
 
-def _partition_range_is_gone(e):
-    if (e.status_code == _StatusCode.GONE
-            and e.sub_status == _SubStatusCodes.PARTITION_KEY_RANGE_GONE):
-        return True
-    return False
-
 def _container_recreate_exception(e) -> bool:
     is_bad_request = e.status_code == _StatusCode.BAD_REQUEST
     is_collection_rid_mismatch = e.sub_status == _SubStatusCodes.COLLECTION_RID_MISMATCH
@@ -153,6 +167,3 @@ def _container_recreate_exception(e) -> bool:
     is_throughput_not_found = e.sub_status == _SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND
 
     return (is_bad_request and is_collection_rid_mismatch) or (is_not_found and is_throughput_not_found)
-
-def _is_partition_split_or_merge(e):
-    return e.status_code == _StatusCode.GONE and e.sub_status == _SubStatusCodes.COMPLETING_SPLIT

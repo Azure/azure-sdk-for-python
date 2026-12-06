@@ -2,7 +2,6 @@ from Configurations import Configurations
 from ConflictWorker import ConflictWorker
 from Worker import Worker
 from multiprocessing.pool import ThreadPool
-import azure.cosmos.documents as documents
 from azure.cosmos import CosmosClient
 
 class MultiMasterScenario(object):
@@ -10,32 +9,28 @@ class MultiMasterScenario(object):
         self.account_endpoint = Configurations.ENDPOINT
         self.account_key = Configurations.ACCOUNT_KEY
 
-        self.regions = Configurations.REGIONS.split(';')
+        self.regions = [region.strip() for region in Configurations.REGIONS.split(';') if region.strip()]
+        if len(set(region.lower() for region in self.regions)) != len(self.regions) or len(self.regions) < 2:
+            raise ValueError("Configure at least two distinct write regions for this sample.")
 
         self.database_name = Configurations.DATABASE_NAME
-        self.manual_collection_name = Configurations.MANUAL_COLLECTION_NAME
         self.lww_collection_name = Configurations.LWW_COLLECTION_NAME
-        self.udp_collection_name = Configurations.UDP_COLLECTION_NAME
         self.basic_collection_name = Configurations.BASIC_COLLECTION_NAME
 
         self.workers = []
-        self.conflict_worker = ConflictWorker(self.database_name, self.basic_collection_name, self.manual_collection_name, self.lww_collection_name, self.udp_collection_name)
+        self.conflict_worker = ConflictWorker(self.database_name, self.basic_collection_name, self.lww_collection_name)
         self.pool = ThreadPool(processes = len(self.regions))
 
         for region in self.regions:
-            connection_policy = documents.ConnectionPolicy()
-            connection_policy.UseMultipleWriteLocations = True
-            connection_policy.PreferredLocations = [region]
-
             client = CosmosClient(
                 url=self.account_endpoint,
                 credential=self.account_key,
-                consistency_level=documents.ConsistencyLevel.Session,
-                connection_policy=connection_policy)
+                read_consistency_strategy="Session",
+                preferred_locations=[region])
 
-            self.workers.append(Worker(client, self.database_name, self.basic_collection_name))
+            self.workers.append(Worker(client, region, self.database_name, self.basic_collection_name))
 
-            self.conflict_worker.add_client(client)
+            self.conflict_worker.add_client(client, region)
 
     def initialize_async(self):
         self.conflict_worker.initialize_async()
@@ -76,26 +71,10 @@ class MultiMasterScenario(object):
 
         print("####################################################")
 
-    def run_manual_conflict_async(self):
-        print("\n####################################################")
-        print("Manual Conflict Resolution")
-        print("####################################################")
-
-        self.conflict_worker.run_manual_conflict_async()
-        print("####################################################")
-
     def run_LWW_async(self):
         print("\n####################################################")
         print("LWW Conflict Resolution")
         print("####################################################")
 
         self.conflict_worker.run_LWW_conflict_async()
-        print("####################################################")
-
-    def run_UDP_async(self):
-        print("\n####################################################")
-        print("UDP Conflict Resolution")
-        print("####################################################")
-
-        self.conflict_worker.run_UDP_async()
         print("####################################################")
