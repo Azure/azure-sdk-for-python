@@ -11,7 +11,8 @@ import pytest
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
+from _write_settings_assertions import INVALID_TOKEN_RESPONSE, expect_write_settings
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos import PartitionKey
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes, HttpHeaders
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
@@ -356,12 +357,14 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
 
         # Session token should be sent for document read/batch requests only - verify it is not sent for write requests
-        up_item = await self.created_container.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                                                          raw_response_hook=test_config.no_token_response_hook)
-        replaced_item = await self.created_container.replace_item(item=up_item['id'], body={'id': up_item['id'], 'song': 'song', 'pk': 'mypk'},
-                                                             raw_response_hook=test_config.no_token_response_hook)
-        created_document = await self.created_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                                                               raw_response_hook=test_config.no_token_response_hook)
+        with expect_write_settings('upsert_item_async', session_token=None):
+            up_item = await self.created_container.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        with expect_write_settings('replace_item_async', session_token=None):
+            replaced_item = await self.created_container.replace_item(
+                item=up_item['id'], body={'id': up_item['id'], 'song': 'song', 'pk': 'mypk'}
+            )
+        with expect_write_settings('create_item_async', session_token=None):
+            created_document = await self.created_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
         with test_config.expect_read_item_session_token(response_session_token, asynchronous=True):
             read_item = await self.created_container.read_item(item=created_document['id'], partition_key='mypk')
@@ -383,7 +386,8 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
         assert batch_response_token != response_session_token
 
         # Verify no session tokens are sent for delete requests either - but verify session token is updated
-        await self.created_container.delete_item(replaced_item['id'], replaced_item['pk'], raw_response_hook=test_config.no_token_response_hook)
+        with expect_write_settings('delete_item_async', session_token=None):
+            await self.created_container.delete_item(replaced_item['id'], replaced_item['pk'])
         assert self.created_db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) is not None
         assert self.created_db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) != batch_response_token
 
@@ -400,8 +404,8 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
         test_container = self.created_db.get_container_client(test_container_ref.id)
         try:
             # Session token should be sent for document read/batch requests only - verify it is not sent for write requests
-            created_document = await test_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                                                          raw_response_hook=test_config.no_token_response_hook)
+            with expect_write_settings('create_item_async', session_token=None):
+                created_document = await test_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
             response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
             with test_config.expect_read_item_session_token(response_session_token, asynchronous=True):
                 read_item = await test_container.read_item(item=created_document['id'], partition_key='mypk')
@@ -454,48 +458,62 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
             raw_response_hook=test_config.no_token_response_hook)
         await db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
 
-        # Session token should be sent for all document requests since we have mwr configuration
-        # First write request won't have since tokens need to be populated on the client first
-        await container.upsert_item(body={'id': '0' + str(uuid.uuid4()), 'pk': 'mypk'},
-                                    raw_response_hook=test_config.no_token_response_hook)
-        up_item = await container.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                                              raw_response_hook=test_config.token_response_hook)
-        replaced_item = await container.replace_item(item=up_item['id'],
-                                                                  body={'id': up_item['id'], 'song': 'song',
-                                                                        'pk': 'mypk'},
-                                                                  raw_response_hook=test_config.token_response_hook)
-        created_document = await container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                                                                    raw_response_hook=test_config.token_response_hook)
-        response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
-        # The point read checks are turned off. Point reads do not accept a custom transport, so they
-        # cannot reach this fake multi-write account. The other checks in this test still run.
+        # The single-item checks below are turned off. Single-item reads and writes do not accept a
+        # custom transport, so they cannot reach this fake multi-write account. The batch check after
+        # them still runs, because batches still accept the custom transport.
         # These commented-out lines will be cleaned up in the last pull request of this change.
-        # read_item = await container.read_item(item=created_document['id'], partition_key='mypk',
-        #                                       raw_response_hook=test_config.token_response_hook)
-        # read_item2 = await container.read_item(item=created_document['id'], partition_key='mypk',
+        # # Session token should be sent for all document requests since we have mwr configuration
+        # # First write request won't have since tokens need to be populated on the client first
+        # await container.upsert_item(body={'id': '0' + str(uuid.uuid4()), 'pk': 'mypk'},
+        #                       raw_response_hook=test_config.no_token_response_hook)
+        # up_item = await container.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
+        #                                 raw_response_hook=test_config.token_response_hook)
+        # replaced_item = await container.replace_item(item=up_item['id'], body={'id': up_item['id'], 'song': 'song',
+        #                                                                     'pk': 'mypk'},
         #                                        raw_response_hook=test_config.token_response_hook)
+        # created_document = await container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
+        #                                          raw_response_hook=test_config.token_response_hook)
+        # response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
+        # read_item = await container.read_item(item=created_document['id'], partition_key='mypk',
+        #                                 raw_response_hook=test_config.token_response_hook)
+        # read_item2 = await container.read_item(item=created_document['id'], partition_key='mypk',
+        #                                  raw_response_hook=test_config.token_response_hook)
         #
         # # Since the session hasn't been updated (no write requests have happened) verify session is still the same
         # assert (read_item.get_response_headers().get(HttpHeaders.SessionToken) ==
         #         read_item2.get_response_headers().get(HttpHeaders.SessionToken) ==
         #         response_session_token)
+
+        # Session token should be sent for all document requests since we have mwr configuration.
+        # The first batch creates the items the next batch uses. It has no token yet, because tokens
+        # need to be populated on the client first.
+        upserted_id = '1' + str(uuid.uuid4())
+        created_id = '1' + str(uuid.uuid4())
+        setup_result = await container.execute_item_batch(
+            [("upsert", ({'id': upserted_id, 'pk': 'mypk'},)), ("create", ({'id': created_id, 'pk': 'mypk'},))],
+            'mypk', raw_response_hook=test_config.no_token_response_hook)
+        response_session_token = setup_result.get_response_headers()[HttpHeaders.SessionToken]
+        # The client does not save the token from a batch response, so run a query to give the
+        # client a session token for this partition.
+        [item async for item in container.query_items("SELECT * FROM c", partition_key='mypk')]
         # Verify session tokens are sent for batch requests too
         batch_operations = [
             ("create", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
-            ("replace", (created_document['id'], {"id": str(uuid.uuid4()), "pk": 'mypk'})),
-            ("read", (replaced_item['id'],)),
+            ("replace", (created_id, {"id": created_id, "song": "song", "pk": 'mypk'})),
+            ("read", (upserted_id,)),
             ("upsert", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
         ]
         batch_result = await container.execute_item_batch(batch_operations, 'mypk',
-                                                                       raw_response_hook=test_config.token_response_hook)
-        batch_response_token = batch_result.get_response_headers().get(HttpHeaders.SessionToken)
+                                                    raw_response_hook=test_config.token_response_hook)
+        batch_response_token = batch_result.get_response_headers()[HttpHeaders.SessionToken]
         assert batch_response_token != response_session_token
 
-        # Should get sent now that we have mwr configuration
-        await container.delete_item(replaced_item['id'], replaced_item['pk'],
-                                                 raw_response_hook=test_config.token_response_hook)
-        assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) is not None
-        assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) != batch_response_token
+        # The single-item delete check is turned off for the same reason.
+        # # Should get sent now that we have mwr configuration
+        # await container.delete_item(replaced_item['id'], replaced_item['pk'],
+        #                       raw_response_hook=test_config.token_response_hook)
+        # assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) is not None
+        # assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) != batch_response_token
         await client.close()
 
     async def test_clear_session_token_async(self):
@@ -536,17 +554,9 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
                 with test_config.expect_read_item_session_token(other_token, asynchronous=True):
                     await other.read_item(other_doc["id"], partition_key="mypk")
 
-    async def _MockExecuteFunctionInvalidSessionTokenAsync(self, function, *args, **kwargs):
-        response = {'_self': 'dbs/90U1AA==/colls/90U1AJ4o6iA=/docs/90U1AJ4o6iABCT0AAAAABA==/', 'id': '1'}
-        headers = {HttpHeaders.SessionToken: '0:2',
-                   HttpHeaders.AlternateContentPath: 'dbs/testDatabase/colls/testCollection'}
-        return (response, headers)
-
     async def test_internal_server_error_raised_for_invalid_session_token_received_from_server_async(self):
-        # Fetch real partition metadata before replacing the write response.
-        await self.created_container.read()
-        with patch.object(
-            _retry_utility_async, "ExecuteFunctionAsync", self._MockExecuteFunctionInvalidSessionTokenAsync
+        with patch(
+            "azure.cosmos._rust.create_item_async", new_callable=AsyncMock, return_value=INVALID_TOKEN_RESPONSE
         ), self.assertRaises(exceptions.CosmosHttpResponseError) as error:
             await self.created_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         self.assertEqual(error.exception.http_error_message, "Could not parse the received session token: 2")

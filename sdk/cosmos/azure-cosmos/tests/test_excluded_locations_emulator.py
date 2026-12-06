@@ -8,6 +8,7 @@ import pytest
 from typing import Callable, List, Mapping, Any
 
 from azure.core.rest import HttpRequest
+from azure.cosmos import CosmosClient
 from _fault_injection_transport import FaultInjectionTransport, ERROR_WITH_COUNTER
 from azure.cosmos.container import ContainerProxy
 from test_excluded_locations import (L1, L2, read_item_test_data,
@@ -107,10 +108,13 @@ class TestExcludedLocationsEmulator:
             )
             container: ContainerProxy = initialized_objects["col"]
 
-            # create an item
             id_value: str = str(uuid.uuid4())
             document_definition = {'id': id_value, 'pk': id_value}
-            container.create_item(body=document_definition)
+            # Item writes do not accept a custom transport, so create the item
+            # with a separate client. The delete below still uses the test transport.
+            with CosmosClient(HOST, KEY) as setup_client:
+                setup_client.get_database_client(DATABASE_ID).get_container_client(
+                    SINGLE_PARTITION_CONTAINER_ID).create_item(body=document_definition)
 
             # API call: delete_all_items_by_partition_key
             if request_excluded_locations is None:

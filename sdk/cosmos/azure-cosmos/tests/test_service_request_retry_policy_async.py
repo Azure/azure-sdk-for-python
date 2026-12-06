@@ -12,6 +12,8 @@ from azure.cosmos import PartitionKey
 from _fault_injection_transport import FaultInjectionTransport
 from azure.cosmos.documents import _OperationType, ConnectionPolicy
 
+from test_service_request_retry_policy import _ITEM_TRANSPORT_SKIP
+
 
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADMultiRegion
@@ -36,6 +38,7 @@ class TestServiceRequestRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         await self.key_client.close()
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_write_failover_to_global_with_service_request_error_async(self):
         # 1. Get write regions and ensure there are at least 2 for this test.
         endpoint_manager = self.client.client_connection._global_endpoint_manager

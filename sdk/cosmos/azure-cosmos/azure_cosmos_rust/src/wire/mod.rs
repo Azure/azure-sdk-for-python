@@ -11,11 +11,15 @@ pub(crate) mod partition_key_input;
 mod request;
 mod response;
 pub(crate) mod settings;
-pub(crate) use container_metadata::driver_setup_error;
+pub(crate) use container_metadata::{
+    driver_setup_error, forget_used_containers, refresh_container_if_recreated,
+    refresh_container_if_recreated_async,
+};
 pub use errors::{_DriverResponseError, _DriverTransportError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use request::{
-    extract_item_operation_inputs, extract_required_item_id, RequestHeadersAndOptions,
+    extract_body_bytes, extract_create_item_id, extract_item_operation_inputs,
+    extract_required_item_id, RequestHeadersAndOptions,
 };
 
 /// Cancels a running task when this guard is dropped, for example when an async

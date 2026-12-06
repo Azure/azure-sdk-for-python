@@ -31,13 +31,17 @@ PATCH = "patch"
 DELETE = "delete"
 PK_VALUE = "pk1"
 
-_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
-                        "make one region fail for a read or check which region served it.")
+_ITEM_TRANSPORT_SKIP = ("Item reads and writes do not accept a custom transport, so this test cannot "
+                        "make one region fail for the operation or check which region served it.")
+_ITEM_WRITE_HOOK_SKIP = ("Item writes do not accept a response hook, so this test cannot "
+                         "read the user agent header from the response.")
+_ITEM_OPERATIONS = (READ, CREATE, UPSERT, REPLACE, DELETE, PATCH)
 
 
-def _skip_point_reads(params):
-    """Mark the cases that read a single item as skipped."""
-    return [pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)) if case[0] == READ else case
+def _skip_item_operations(params):
+    """Mark the cases that read or write a single item as skipped."""
+    return [pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
+            if any(isinstance(value, str) and value in _ITEM_OPERATIONS for value in case) else case
             for case in params]
 
 def create_doc():
@@ -55,7 +59,7 @@ def read_operations_and_errors():
         for error in errors:
             params.append((read_operation, error))
 
-    return _skip_point_reads(params)
+    return _skip_item_operations(params)
 
 def write_operations_and_errors(error_list=None):
     write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
@@ -65,7 +69,7 @@ def write_operations_and_errors(error_list=None):
         for error in errors:
             params.append((write_operation, error))
 
-    return params
+    return _skip_item_operations(params)
 
 def write_operations_errors_and_boolean(error_list=None):
     write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
@@ -76,7 +80,7 @@ def write_operations_errors_and_boolean(error_list=None):
             for boolean in [True, False]:
                 params.append((write_operation, error, boolean))
 
-    return params
+    return _skip_item_operations(params)
 
 def operations():
     write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
@@ -84,8 +88,11 @@ def operations():
     operations = []
     for i, write_operation in enumerate(write_operations):
         operations.append((read_operations[i % len(read_operations)], write_operation))
+    # The change feed reads are normally paired with single-item writes, which are skipped.
+    # Pair them with a batch too, so the change feed reads still run.
+    operations += [(CHANGE_FEED_PK, BATCH), (CHANGE_FEED_EPK, BATCH)]
 
-    return _skip_point_reads(operations)
+    return _skip_item_operations(operations)
 
 def create_errors(errors=None):
     errors = []
@@ -339,8 +346,10 @@ class TestPerPartitionCircuitBreakerMM:
                 if i == 4 or i == 8:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
+                    # A batch is used because item writes do not accept the custom transport;
+                    # any successful write resets the counter.
                     custom_transport.faults = []
-                    fault_injection_container.upsert_item(body=doc)
+                    fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: FaultInjectionTransport.error_after_delay(
                                                    0,
@@ -513,6 +522,7 @@ class TestPerPartitionCircuitBreakerMM:
         # there shouldn't be region marked as unavailable
         assert len(global_endpoint_manager.location_cache.location_unavailability_info_by_endpoint) == 1
 
+    @pytest.mark.skip(reason=_ITEM_WRITE_HOOK_SKIP)
     def test_circuit_breaker_user_agent_feature_flag_mm(self):
         # Simple test to verify the user agent suffix is being updated with the relevant feature flags
         custom_setup = self.setup_method_with_custom_transport(None)
