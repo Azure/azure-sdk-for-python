@@ -1,0 +1,752 @@
+# ------------------------------------
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+# ------------------------------------
+"""Python function authoring for Foundry command components and pipeline jobs."""
+
+import ast
+import base64
+import inspect
+import json
+import textwrap
+from contextvars import ContextVar
+from dataclasses import dataclass
+from functools import wraps
+from os import PathLike
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_type_hints, overload
+
+from ._component_source import _ComponentSource, _RUNNER_NAME, _source_for_component, _stage_component_source
+from .models import (
+    AssetTypes,
+    CommandJob,
+    Input,
+    InputOutputModes,
+    JobResourceConfiguration,
+    PipelineJob,
+    QueueSettings,
+)
+from .models import Output as _JobOutput
+
+# Keep Input available for explicit imports without documenting the same model twice in Sphinx.
+__all__ = ["Output", "component", "dynamic", "pipeline"]
+
+_DYNAMIC_PROPERTY = "azureml.pipelines.dynamic"
+_DYNAMIC_EXECUTOR_MODULE = "azure.ai.projects._dynamic_executor"
+
+
+@dataclass(frozen=True)
+class Output:
+    """A writable file or folder output in a Python component signature.
+
+    The parameter name becomes the output asset name. Outputs are read-write mounted
+    unless ``mode`` is specified.
+    """
+
+    type: Union[str, AssetTypes]
+    mode: Optional[Union[str, InputOutputModes]] = None
+
+
+@dataclass(frozen=True)
+class _Port:
+    name: str
+    type: str
+    conversion: str
+    mode: Optional[Union[str, InputOutputModes]] = None
+
+
+@dataclass(frozen=True)
+class _InputRef:
+    owner: object
+    name: str
+    type: str
+
+
+@dataclass(frozen=True)
+class _DynamicInputRef(_InputRef):
+    """A pipeline input inside a running @dynamic function, carrying its resolved value."""
+
+    value: Any
+
+    def result(self) -> Any:
+        """Return the value this input resolved to when the dynamic node started.
+
+        :return: The converted primitive value, or the local path of a uri_file or uri_folder input.
+        :rtype: Any
+        """
+        return self.value
+
+
+@dataclass(frozen=True)
+class _OutputRef:
+    owner: object
+    node: str
+    name: str
+    type: str
+    mode: Union[str, InputOutputModes]
+
+
+_ACTIVE_PIPELINE: ContextVar[Optional["_PipelineContext"]] = ContextVar("foundry_pipeline", default=None)
+_DATA_PORT_TYPES = (AssetTypes.URI_FILE, AssetTypes.URI_FOLDER)
+_PRIMITIVES: Dict[Any, Tuple[str, str]] = {
+    str: ("string", "str"),
+    int: ("integer", "int"),
+    float: ("number", "float"),
+    bool: ("boolean", "bool"),
+}
+
+
+def _component_ports(func: Callable[..., Any]) -> Tuple[List[_Port], List[_Port]]:
+    inputs: List[_Port] = []
+    outputs: List[_Port] = []
+    annotations = get_type_hints(func)
+    for parameter in inspect.signature(func).parameters.values():
+        if parameter.kind not in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY):
+            raise TypeError(f"Component '{func.__name__}' supports only named parameters.")
+        annotation = annotations.get(parameter.name, parameter.annotation)
+        if isinstance(annotation, Output):
+            if annotation.type not in _DATA_PORT_TYPES:
+                raise ValueError(f"Component output '{parameter.name}' must be a uri_file or uri_folder.")
+            if parameter.default is not inspect.Parameter.empty:
+                raise TypeError(f"Component output '{parameter.name}' cannot have a default.")
+            outputs.append(
+                _Port(
+                    parameter.name,
+                    annotation.type,
+                    "str",
+                    annotation.mode if annotation.mode is not None else InputOutputModes.READ_WRITE_MOUNT,
+                )
+            )
+        elif isinstance(annotation, Input):
+            if annotation.type not in _DATA_PORT_TYPES or annotation.path or annotation.value or annotation.mode:
+                raise ValueError(
+                    f"Component input '{parameter.name}' supports only Input(type='uri_file') "
+                    "or Input(type='uri_folder')."
+                )
+            inputs.append(_Port(parameter.name, annotation.type, "str"))
+        elif annotation in _PRIMITIVES:
+            component_type, conversion = _PRIMITIVES[annotation]
+            inputs.append(_Port(parameter.name, component_type, conversion))
+        else:
+            raise TypeError(f"Component parameter '{parameter.name}' needs a primitive, Input, or Output annotation.")
+    return inputs, outputs
+
+
+def _function_script(func: Callable[..., Any], inputs: List[_Port], outputs: List[_Port]) -> str:
+    try:
+        source_file = inspect.getsourcefile(func)
+        if source_file is None:
+            raise OSError("no source file")
+        function_tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
+        module_tree = ast.parse(Path(source_file).read_text(encoding="utf-8"))
+    except (OSError, TypeError, SyntaxError) as error:
+        raise ValueError(f"Component '{func.__name__}' must be defined in a readable Python source file.") from error
+
+    if len(function_tree.body) != 1 or not isinstance(function_tree.body[0], ast.FunctionDef):
+        raise TypeError(f"Component '{func.__name__}' must be a synchronous Python function.")
+    definition = function_tree.body[0]
+    if definition.name != func.__name__:
+        raise ValueError(f"Component '{func.__name__}' must be defined by its original function name.")
+
+    free_vars = inspect.getclosurevars(func)
+    if free_vars.nonlocals:
+        raise ValueError(
+            f"Component '{func.__name__}' cannot capture enclosing variables: {sorted(free_vars.nonlocals)}."
+        )
+    globals_needed = set(free_vars.globals)
+    imports: List[str] = []
+    for statement in module_tree.body:
+        if isinstance(statement, ast.Import):
+            names = {alias.asname or alias.name.split(".")[0] for alias in statement.names}
+        elif isinstance(statement, ast.ImportFrom):
+            names = {alias.asname or alias.name for alias in statement.names}
+        else:
+            continue
+        if names & globals_needed:
+            imports.append(ast.unparse(statement))
+            globals_needed -= names
+    if globals_needed:
+        raise ValueError(
+            f"Component '{func.__name__}' uses unsupported module globals: {sorted(globals_needed)}. "
+            "Import dependencies at module scope or inside the function."
+        )
+
+    definition.decorator_list = []
+    definition.returns = None
+    for parameter in definition.args.posonlyargs + definition.args.args + definition.args.kwonlyargs:
+        parameter.annotation = None
+    definition.args.defaults = []
+    definition.args.kw_defaults = [None] * len(definition.args.kwonlyargs)
+
+    arguments: List[str] = []
+    for index, port in enumerate(inputs + outputs, start=1):
+        value = f"sys.argv[{index}]"
+        if port.conversion == "bool":
+            value = f"({value} == 'True')"
+        elif port.conversion != "str":
+            value = f"{port.conversion}({value})"
+        arguments.append(f"{port.name}={value}")
+
+    return "\n".join(
+        ["import sys", *imports, "", ast.unparse(definition), "", "if __name__ == '__main__':"]
+        + [f"    {definition.name}({', '.join(arguments)})", ""]
+    )
+
+
+class _PipelineContext:
+    def __init__(self, compute_id: str, image: str, identity: str, instance_type: Optional[str]) -> None:
+        self.compute_id = compute_id
+        self.image = image
+        self.identity = identity
+        self.instance_type = instance_type
+        self.jobs: Dict[str, Dict[str, Any]] = {}
+        self.code_dirs: List[TemporaryDirectory] = []
+        self.code_dirs_by_root: Dict[Path, TemporaryDirectory] = {}
+
+    def _source_command(self, source: _ComponentSource, function: str, ports: List[_Port], is_dynamic: bool) -> str:
+        if is_dynamic:
+            settings = {
+                "compute_id": self.compute_id,
+                "image": self.image,
+                "identity": self.identity,
+                "instance_type": self.instance_type,
+            }
+            encoded = base64.urlsafe_b64encode(json.dumps(settings, sort_keys=True).encode("utf-8")).decode("ascii")
+            return f"python -m {_DYNAMIC_EXECUTOR_MODULE} {encoded} {source.module} {function}"
+        port_spec = ",".join(f"{port.name}:{port.conversion}" for port in ports) or "-"
+        return f"python {_RUNNER_NAME} {source.module} {function} {port_spec}"
+
+    def add(  # pylint: disable=too-many-statements
+        self,
+        func: Callable[..., Any],
+        inputs: List[_Port],
+        outputs: List[_Port],
+        arguments: Dict[str, Any],
+        source: Optional[_ComponentSource],
+        pipeline_context: Optional["_PipelineContext"] = None,
+        is_dynamic: bool = False,
+    ) -> SimpleNamespace:
+        name = func.__name__
+        suffix = 2
+        while name in self.jobs:
+            name = f"{func.__name__}_{suffix}"
+            suffix += 1
+
+        bound_inputs: Dict[str, Input] = {}
+        for port in inputs:
+            value = arguments[port.name]
+            if isinstance(value, _InputRef):
+                if value.owner is not self or value.type != port.type:
+                    raise ValueError(f"Component input '{port.name}' has an incompatible pipeline input.")
+                serialized = f"${{{{parent.inputs.{value.name}}}}}"
+            elif isinstance(value, _OutputRef):
+                if value.owner is not self or value.type != port.type:
+                    raise ValueError(f"Component input '{port.name}' has an incompatible node output.")
+                serialized = f"${{{{parent.jobs.{value.node}.outputs.{value.name}}}}}"
+            elif port.type in _DATA_PORT_TYPES:
+                raise TypeError(f"Component input '{port.name}' needs a pipeline input or node data output.")
+            elif type(value) in _PRIMITIVES and _PRIMITIVES[type(value)][1] == port.conversion:
+                serialized = str(value)
+            else:
+                raise TypeError(f"Component input '{port.name}' has an incompatible primitive value.")
+            input_type = port.type if port.type in _DATA_PORT_TYPES else AssetTypes.LITERAL
+            bound_inputs[port.name] = Input(type=input_type, value=serialized)
+
+        if pipeline_context is not None:
+            node: Dict[str, Any] = {
+                "type": "pipeline",
+                "component": {
+                    "name": name,
+                    "version": "1",
+                    "type": "pipeline",
+                    "inputs": {port.name: {"type": port.type} for port in inputs},
+                    "outputs": {port.name: {"type": port.type} for port in outputs},
+                    "jobs": pipeline_context.jobs,
+                },
+                "inputs": {
+                    port_name: {"job_input_type": "literal", "value": value.value}
+                    for port_name, value in bound_inputs.items()
+                },
+                "outputs": {port.name: {"job_output_type": port.type, "mode": port.mode} for port in outputs},
+            }
+            if pipeline_context.compute_id != self.compute_id:
+                node["compute"] = pipeline_context.compute_id
+        else:
+            arguments_in_command = " ".join(
+                [f'"${{{{inputs.{port.name}}}}}"' for port in inputs]
+                + [f'"${{{{outputs.{port.name}}}}}"' for port in outputs]
+            )
+            if source is None:
+                code_dir = TemporaryDirectory(prefix="foundry-component-")
+                self.code_dirs.append(code_dir)
+                (Path(code_dir.name) / "component.py").write_text(
+                    _function_script(func, inputs, outputs), encoding="utf-8"
+                )
+                command = "python component.py " + arguments_in_command
+            else:
+                shared_code_dir = self.code_dirs_by_root.get(source.root)
+                if shared_code_dir is None:
+                    # pylint: disable-next=consider-using-with
+                    code_dir = TemporaryDirectory(prefix="foundry-component-source-")
+                    self.code_dirs.append(code_dir)
+                    self.code_dirs_by_root[source.root] = code_dir
+                    _stage_component_source(source.root, Path(code_dir.name))
+                else:
+                    code_dir = shared_code_dir
+                if not (Path(code_dir.name) / source.relative_file).is_file():
+                    raise ValueError(f"Component '{func.__name__}' source file is excluded by its code ignore rules.")
+                command = self._source_command(source, func.__name__, inputs + outputs, is_dynamic)
+                if arguments_in_command:
+                    command += " " + arguments_in_command
+
+            job = CommandJob(
+                command=command,
+                code=code_dir.name,
+                environment_image_reference=self.image,
+                compute=self.compute_id,
+                user_assigned_identity_id=self.identity,
+                resources=(
+                    None
+                    if self.instance_type is None
+                    else JobResourceConfiguration({"instanceType": self.instance_type})
+                ),
+                inputs=bound_inputs,
+                outputs={
+                    port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in outputs
+                },
+            )
+            node = PipelineJob._command_node(name, job, self.compute_id)  # pylint: disable=protected-access
+            if is_dynamic:
+                node["component"]["properties"] = {_DYNAMIC_PROPERTY: "true"}
+        for port in inputs:
+            if port.type not in _DATA_PORT_TYPES:
+                node["component"]["inputs"][port.name]["type"] = port.type
+        self.jobs[name] = node
+        return _Node(
+            self,
+            name,
+            SimpleNamespace(
+                **{
+                    port.name: _OutputRef(
+                        self, name, port.name, port.type, port.mode or InputOutputModes.READ_WRITE_MOUNT
+                    )
+                    for port in outputs
+                }
+            ),
+        )
+
+
+class _Node(SimpleNamespace):
+    """A pipeline node returned by calling a component inside ``@pipeline``.
+
+    Like azure-ai-ml pipeline nodes, runtime configuration is set on the node rather than passed as
+    component inputs: ``node.compute``, ``node.resources``, ``node.set_resources(...)``,
+    ``node.queue_settings`` and ``node.set_queue_settings(...)``.
+    """
+
+    def __init__(self, context: _PipelineContext, name: str, outputs: SimpleNamespace) -> None:
+        super().__init__(outputs=outputs)
+        self._context = context
+        self._name = name
+        self._properties: Optional[Dict[str, Any]] = None
+        self._shm_size: Optional[str] = None
+
+    @property
+    def _graph_node(self) -> Dict[str, Any]:
+        return self._context.jobs[self._name]
+
+    @property
+    def compute(self) -> str:
+        """Compute resource ID for this node; defaults to the pipeline's ``compute_id``."""
+        return self._graph_node.get("compute", self._context.compute_id)
+
+    @compute.setter
+    def compute(self, value: str) -> None:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Node compute must be a non-empty compute resource ID.")
+        self._graph_node["compute"] = value
+
+    @property
+    def resources(self) -> JobResourceConfiguration:
+        """A copy of this command node's resources.
+
+        Assign ``node.resources`` or call :meth:`set_resources` to change them; mutating the returned
+        object does not update the node.
+        """
+        resources = self._command_resources()
+        data: Dict[str, Any] = {}
+        if "instance_count" in resources:
+            data["instanceCount"] = resources["instance_count"]
+        if "instance_type" in resources:
+            data["instanceType"] = resources["instance_type"]
+        if "shm_size" in resources:
+            data["shmSize"] = resources["shm_size"]
+        if "properties" in resources:
+            data["properties"] = resources["properties"]
+        return JobResourceConfiguration(data)
+
+    @resources.setter
+    def resources(self, value: JobResourceConfiguration) -> None:
+        if not isinstance(value, JobResourceConfiguration):
+            raise TypeError("Node resources must be a JobResourceConfiguration.")
+        self._command_resources()
+        unsupported = set(value.as_dict()) - {"instanceCount", "instanceType", "shmSize", "properties"}
+        if unsupported:
+            raise ValueError(f"Pipeline node '{self._name}' does not support resource fields {sorted(unsupported)}.")
+        self._properties = value.properties
+        self._shm_size = value.shm_size
+        self._write_resources(value.instance_count, value.instance_type or self._context.instance_type)
+
+    def set_resources(
+        self,
+        *,
+        instance_count: Optional[int] = None,
+        instance_type: Optional[str] = None,
+        shm_size: Optional[str] = None,
+        properties: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Update the given resource fields of this command node, keeping the others.
+
+        Values are sent to the service as given; the service decides which apply to the node's compute.
+        Pass ``properties={}`` to send no properties.
+
+        :keyword instance_count: Number of instances.
+        :paramtype instance_count: int
+        :keyword instance_type: Instance type, such as ``"Singularity.D4_v3"``.
+        :paramtype instance_type: str
+        :keyword shm_size: Size of the container's shared memory block, such as ``"2g"``.
+        :paramtype shm_size: str
+        :keyword properties: Additional resource properties, such as
+            ``{"AISuperComputer": {"SLATier": "Premium"}}`` for a Singularity virtual cluster.
+        :paramtype properties: dict[str, any]
+        """
+        resources = self._command_resources()
+        if shm_size is not None:
+            self._shm_size = shm_size
+        if properties is not None:
+            self._properties = properties
+        self._write_resources(
+            resources.get("instance_count") if instance_count is None else instance_count,
+            resources.get("instance_type") if instance_type is None else instance_type,
+        )
+
+    @property
+    def queue_settings(self) -> Optional[QueueSettings]:
+        """A copy of this command node's queue settings, or None when unset.
+
+        ``priority`` is not a typed attribute of :class:`~azure.ai.projects.models.QueueSettings`;
+        read it with ``settings.get("priority")``.
+        """
+        self._command_resources()
+        data = self._graph_node.get("queue_settings")
+        if not data:
+            return None
+        mapping: Dict[str, Any] = {}
+        if "job_tier" in data:
+            mapping["jobTier"] = data["job_tier"]
+        if "priority" in data:
+            mapping["priority"] = data["priority"]
+        return QueueSettings(mapping)
+
+    @queue_settings.setter
+    def queue_settings(self, value: Optional[QueueSettings]) -> None:
+        self._command_resources()
+        self._graph_node.pop("queue_settings", None)
+        if value is None:
+            return
+        if not isinstance(value, QueueSettings):
+            raise TypeError("Node queue_settings must be a QueueSettings.")
+        self.set_queue_settings(job_tier=value.job_tier, priority=value.get("priority"))
+
+    def set_queue_settings(self, *, job_tier: Optional[str] = None, priority: Optional[str] = None) -> None:
+        """Update the given queue settings of this command node, keeping the others.
+
+        Values are sent to the service as given, like azure-ai-ml ``set_queue_settings``.
+
+        :keyword job_tier: Job tier, such as ``"Premium"``.
+        :paramtype job_tier: str
+        :keyword priority: Job priority, such as ``"high"``.
+        :paramtype priority: str
+        """
+        self._command_resources()
+        settings = dict(self._graph_node.get("queue_settings") or {})
+        if job_tier is not None:
+            settings["job_tier"] = job_tier
+        if priority is not None:
+            settings["priority"] = priority
+        if settings:
+            self._graph_node["queue_settings"] = settings
+
+    def _command_resources(self) -> Dict[str, Any]:
+        if self._graph_node["type"] != "command":
+            raise TypeError(f"Pipeline node '{self._name}' is not a command node and has no resources.")
+        return self._graph_node.get("resources", {})
+
+    def _write_resources(self, instance_count: Optional[int], instance_type: Optional[str]) -> None:
+        resources: Dict[str, Any] = {}
+        if instance_count is not None:
+            resources["instance_count"] = instance_count
+        if instance_type is not None:
+            resources["instance_type"] = instance_type
+        if self._shm_size is not None:
+            resources["shm_size"] = self._shm_size
+        if self._properties:
+            resources["properties"] = self._properties
+        if resources:
+            self._graph_node["resources"] = resources
+        else:
+            self._graph_node.pop("resources", None)
+
+
+@overload
+def component(
+    func: Callable[..., Any], *, code: Optional[Union[str, PathLike[str]]] = None
+) -> Callable[..., SimpleNamespace]: ...
+
+
+@overload
+def component(
+    func: None = None, *, code: Optional[Union[str, PathLike[str]]] = None
+) -> Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]: ...
+
+
+def component(
+    func: Optional[Callable[..., Any]] = None, *, code: Optional[Union[str, PathLike[str]]] = None
+) -> Union[Callable[..., SimpleNamespace], Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]]:
+    """Decorate a Python function to create a command node when invoked inside a pipeline.
+
+    With ``code``, snapshot that directory and import the original module at runtime.
+    Otherwise, package the function body as a standalone script. Code-backed components
+    require the authoring SDK and their other imports in the container image.
+
+    The returned node exposes ``outputs`` plus azure-ai-ml style runtime settings:
+    ``node.compute``, ``node.resources`` (a :class:`~azure.ai.projects.models.JobResourceConfiguration`)
+    and ``node.set_resources(instance_count=..., instance_type=..., properties=...)``. Unset values
+    default to the enclosing ``@pipeline`` keywords.
+
+    :param func: The Python function to decorate, or None to create a decorator.
+    :type func: callable or None
+    :keyword code: Source directory to include with the component.
+    :paramtype code: str or os.PathLike or None
+    :return: A callable that adds the function as a pipeline node.
+    :rtype: callable
+    """
+
+    def decorate(source_func: Callable[..., Any]) -> Callable[..., SimpleNamespace]:
+        inputs, outputs = _component_ports(source_func)
+        source = _source_for_component(source_func, code) if code is not None else None
+        input_names = {port.name for port in inputs}
+        input_signature = inspect.Signature(
+            [
+                parameter
+                for parameter in inspect.signature(source_func).parameters.values()
+                if parameter.name in input_names
+            ]
+        )
+
+        @wraps(source_func)
+        def invoke(**kwargs: Any) -> SimpleNamespace:
+            context = _ACTIVE_PIPELINE.get()
+            if context is None:
+                raise RuntimeError(f"Component '{source_func.__name__}' must be called inside a @pipeline function.")
+            bound = input_signature.bind(**kwargs)
+            bound.apply_defaults()
+            return context.add(source_func, inputs, outputs, dict(bound.arguments), source)
+
+        return invoke
+
+    return decorate(func) if func is not None else decorate
+
+
+command_component = component
+
+
+@overload
+def dynamic(func: Callable[..., Any], *, code: Union[str, PathLike[str]] = ".") -> Callable[..., SimpleNamespace]: ...
+
+
+@overload
+def dynamic(
+    func: None = None, *, code: Union[str, PathLike[str]] = "."
+) -> Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]: ...
+
+
+def dynamic(
+    func: Optional[Callable[..., Any]] = None, *, code: Union[str, PathLike[str]] = "."
+) -> Union[Callable[..., SimpleNamespace], Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]]:
+    """Decorate a Python function whose pipeline steps are decided when the pipeline runs.
+
+    Calling it inside a ``@pipeline`` adds a dynamic command node. When that node runs, the
+    function is called with the node's resolved inputs; each input's ``result()`` returns its
+    value. Components the function calls become a Pipeline component that the service runs in
+    place of the dynamic node. Those components inherit the enclosing pipeline's compute, image,
+    identity, and instance type.
+
+    The ``code`` directory is snapshotted and must contain the function and the components it
+    calls. The container image must provide ``azure-ai-projects``.
+    Dynamic functions cannot declare outputs.
+
+    :param func: The Python function to decorate, or None to create a decorator.
+    :type func: callable or None
+    :keyword code: Source directory containing the function, relative to its source file.
+        Defaults to the source file's directory.
+    :paramtype code: str or os.PathLike
+    :return: A callable that adds the function as a dynamic pipeline node.
+    :rtype: callable
+    """
+
+    def decorate(source_func: Callable[..., Any]) -> Callable[..., SimpleNamespace]:
+        inputs, outputs = _component_ports(source_func)
+        if outputs:
+            raise TypeError(f"Dynamic function '{source_func.__name__}' cannot declare outputs.")
+        source = _source_for_component(source_func, code)
+        input_signature = inspect.signature(source_func)
+
+        @wraps(source_func)
+        def invoke(**kwargs: Any) -> SimpleNamespace:
+            context = _ACTIVE_PIPELINE.get()
+            if context is None:
+                raise RuntimeError(
+                    f"Dynamic function '{source_func.__name__}' must be called inside a @pipeline function."
+                )
+            bound = input_signature.bind(**kwargs)
+            bound.apply_defaults()
+            return context.add(source_func, inputs, [], dict(bound.arguments), source, is_dynamic=True)
+
+        return invoke
+
+    return decorate(func) if func is not None else decorate
+
+
+def pipeline(  # pylint: disable=too-many-statements
+    *,
+    compute_id: str,
+    environment_image_reference: str,
+    user_assigned_identity_id: str,
+    instance_type: Optional[str] = None,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Decorate a pipeline builder; calling it returns a native Foundry PipelineJob.
+
+    Compute, image, identity, and instance type are inherited by each command node.
+    Resource settings are sent as given and are not inferred from the compute type.
+    Calling it inside another pipeline adds a nested Pipeline component and returns
+    parent-owned output references instead of a standalone job. A different nested
+    compute resource ID is retained on that Pipeline node.
+
+    :keyword compute_id: Compute resource ID inherited by the pipeline nodes.
+    :paramtype compute_id: str
+    :keyword environment_image_reference: Container image inherited by the pipeline nodes.
+    :paramtype environment_image_reference: str
+    :keyword user_assigned_identity_id: Identity resource ID inherited by the pipeline nodes.
+    :paramtype user_assigned_identity_id: str
+    :keyword instance_type: Instance type inherited by the pipeline nodes. Omit it to let the
+        service choose, for example on an attached AKS cluster.
+    :paramtype instance_type: str or None
+    :return: A decorator for a pipeline builder function.
+    :rtype: callable
+    """
+
+    def decorate(func: Callable[..., Any]) -> Callable[..., Any]:  # pylint: disable=too-many-statements
+        signature = inspect.signature(func)
+        annotations = get_type_hints(func)
+
+        @wraps(func)
+        def build(  # pylint: disable=too-many-branches,too-many-statements
+            *args: Any, **kwargs: Any
+        ) -> Union[PipelineJob, SimpleNamespace]:
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            parent = _ACTIVE_PIPELINE.get()
+            context = _PipelineContext(
+                compute_id, environment_image_reference, user_assigned_identity_id, instance_type
+            )
+            if parent is not None:
+                context.code_dirs_by_root.update(parent.code_dirs_by_root)
+            job_inputs: Dict[str, Input] = {}
+            input_ports: List[_Port] = []
+            references: Dict[str, _InputRef] = {}
+            for name, value in bound.arguments.items():
+                annotation = annotations.get(name, signature.parameters[name].annotation)
+                if isinstance(annotation, Input):
+                    if annotation.type != AssetTypes.URI_FILE or (
+                        parent is None and (not isinstance(value, Input) or value.type != AssetTypes.URI_FILE)
+                    ):
+                        raise TypeError(f"Pipeline input '{name}' requires Input(type='uri_file', path=...).")
+                    if parent is None:
+                        if not value.path or "://" not in value.path:
+                            raise ValueError(
+                                f"Pipeline input '{name}' requires a remote URI; local files are not supported."
+                            )
+                        job_inputs[name] = value
+                    port_type: str = AssetTypes.URI_FILE
+                    conversion = "str"
+                elif annotation in _PRIMITIVES and (
+                    parent is not None or type(value) is annotation  # pylint: disable=unidiomatic-typecheck
+                ):
+                    if parent is None:
+                        job_inputs[name] = Input(type=AssetTypes.LITERAL, value=str(value))
+                    port_type, conversion = _PRIMITIVES[annotation]
+                else:
+                    raise TypeError(f"Pipeline input '{name}' needs a matching primitive or uri_file Input value.")
+                input_ports.append(_Port(name, port_type, conversion))
+                references[name] = _InputRef(context, name, port_type)
+
+            token = _ACTIVE_PIPELINE.set(context)
+            job: Optional[Union[PipelineJob, SimpleNamespace]] = None
+            try:
+                try:
+                    result = func(**references)
+                finally:
+                    _ACTIVE_PIPELINE.reset(token)
+                job_outputs: Dict[str, Dict[str, Any]] = {}
+                output_ports: List[_Port] = []
+                if result is not None:
+                    if not isinstance(result, dict):
+                        raise TypeError("Pipeline outputs must be returned as a dictionary of node outputs.")
+                    for name, value in result.items():
+                        if not isinstance(value, _OutputRef) or value.owner is not context:
+                            raise TypeError(f"Pipeline output '{name}' must reference an output from this pipeline.")
+                        node_output = context.jobs[value.node]["outputs"][value.name]
+                        if "path" in node_output or "value" in node_output:
+                            raise ValueError(
+                                f"Node output '{value.node}.{value.name}' cannot bind to multiple pipeline outputs."
+                            )
+                        binding = f"${{{{parent.outputs.{name}}}}}"
+                        if parent is None:
+                            node_output["path"] = binding
+                        else:
+                            context.jobs[value.node]["outputs"][value.name] = {
+                                "job_output_type": AssetTypes.LITERAL,
+                                "value": binding,
+                            }
+                        job_outputs[name] = {"jobOutputType": value.type, "mode": value.mode}
+                        output_ports.append(_Port(name, value.type, "str", value.mode))
+
+                if parent is None:
+                    job = PipelineJob(
+                        display_name=func.__name__,
+                        compute_id=compute_id,
+                        settings={"default_compute": compute_id, "force_rerun": True},
+                        inputs=job_inputs,
+                        outputs=job_outputs,
+                        jobs=context.jobs,
+                    )
+                    job._component_code_dirs = context.code_dirs  # pylint: disable=protected-access
+                else:
+                    node = parent.add(
+                        func, input_ports, output_ports, dict(bound.arguments), None, pipeline_context=context
+                    )
+                    parent.code_dirs.extend(context.code_dirs)
+                    parent.code_dirs_by_root.update(context.code_dirs_by_root)
+                    job = node
+                return job
+            finally:
+                if job is None:
+                    for directory in context.code_dirs:
+                        directory.cleanup()
+
+        return build
+
+    return decorate
