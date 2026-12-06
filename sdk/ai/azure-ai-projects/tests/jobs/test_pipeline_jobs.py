@@ -1679,6 +1679,63 @@ def test_dsl_adds_singularity_sla_tier_only_for_virtual_clusters(
             directory.cleanup()
 
 
+def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
+    vc = "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/virtualClusters/vc"
+    aks = "/subscriptions/test/resourceGroups/test/providers/Microsoft.CognitiveServices/accounts/test/attachedAksClusters/aks"
+    premium = {"AISuperComputer": {"SLATier": "Premium"}}
+
+    @dsl.component
+    def write(text: str, result: dsl.Output(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(result).write_text(text, encoding="utf-8")
+
+    @dsl.pipeline(
+        compute_id=vc,
+        environment_image_reference="example.azurecr.io/train:latest",
+        user_assigned_identity_id="/subscriptions/test/identities/hello",
+        instance_type="Singularity.D4_v3",
+    )
+    def workflow(text: str):
+        default = write(text=text)
+        scaled = write(text=text)
+        scaled.set_resources(instance_count=2)
+        tiered = write(text=text)
+        tiered.set_resources(instance_type="Singularity.D8_v3", properties={"AISuperComputer": {"SLATier": "Basic"}})
+        moved = write(text=text)
+        moved.compute = aks
+        moved.resources = JobResourceConfiguration({"instanceCount": 3, "instanceType": "Standard_D8ds_v5"})
+        assert moved.compute == aks
+        assert moved.resources.instance_count == 3
+        assert default.compute == vc
+        return {"result": default.outputs.result}
+
+    job = workflow(text="hello")
+    try:
+        nodes = job.jobs
+        assert "compute" not in nodes["write"]
+        assert nodes["write"]["resources"] == {
+            "instance_count": 1,
+            "instance_type": "Singularity.D4_v3",
+            "properties": premium,
+        }
+        assert nodes["write_2"]["resources"] == {
+            "instance_count": 2,
+            "instance_type": "Singularity.D4_v3",
+            "properties": premium,
+        }
+        assert nodes["write_3"]["resources"] == {
+            "instance_count": 1,
+            "instance_type": "Singularity.D8_v3",
+            "properties": {"AISuperComputer": {"SLATier": "Basic"}},
+        }
+        assert nodes["write_4"]["compute"] == aks
+        assert nodes["write_4"]["resources"] == {"instance_count": 3, "instance_type": "Standard_D8ds_v5"}
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
 def test_dsl_repeated_component_calls_get_distinct_nodes() -> None:
     @dsl.component
     def write(text: str, result: dsl.Output(type="uri_file", mode="Upload")) -> None:
