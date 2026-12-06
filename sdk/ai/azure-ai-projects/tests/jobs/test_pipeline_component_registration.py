@@ -60,7 +60,7 @@ def _author_job() -> PipelineJob:
         Path(message).write_text(text, encoding="utf-8")
 
     @pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference=_IMAGE,
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
@@ -526,7 +526,7 @@ def _author_greeting_job(greeting: str) -> PipelineJob:
             Path(message).write_text("hello again", encoding="utf-8")
 
     @pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference=_IMAGE,
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",

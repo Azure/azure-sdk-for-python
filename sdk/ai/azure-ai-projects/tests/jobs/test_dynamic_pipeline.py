@@ -55,7 +55,7 @@ def creates_nothing(shards: int) -> None:
 
 
 @pipeline(
-    compute_id={_COMPUTE!r},
+    default_compute={_COMPUTE!r},
     environment_image_reference={_IMAGE!r},
     user_assigned_identity_id={_IDENTITY!r},
     instance_type="Singularity.D4_v3",

@@ -21,7 +21,7 @@ _SINGULARITY_PROPERTIES = {"AISuperComputer": {"SLATier": "Premium"}}
 
 
 @pipeline(
-    compute_id=os.environ["JOB_COMPUTE_ID"],
+    default_compute=os.environ["JOB_COMPUTE_ID"],
     environment_image_reference=os.environ["JOB_ENVIRONMENT_IMAGE"],
     user_assigned_identity_id=os.environ["JOB_NODE_UAI_RESOURCE_ID"],
     instance_type=os.environ["JOB_INSTANCE_TYPE"],

@@ -50,7 +50,7 @@ from azure.ai.projects._component_source import _RUNNER_NAME, _stage_component_s
 _ENDPOINT = "https://fake-account.services.ai.azure.com/api/projects/fake-project"
 _COMPUTE = "/subscriptions/test/resourceGroups/test/providers/Microsoft.CognitiveServices/accounts/test/computes/cpu"
 _DSL_RUNTIME = {
-    "compute_id": _COMPUTE,
+    "default_compute": _COMPUTE,
     "environment_image_reference": "example.azurecr.io/train:latest",
     "user_assigned_identity_id": "/subscriptions/test/identities/hello",
     "instance_type": "Singularity.D4_v3",
@@ -1192,7 +1192,7 @@ def test_dsl_nested_pipeline_preserves_compute(
     def write(text: str, message: dsl.Output(type="uri_file")) -> None:
         Path(message).write_text(text, encoding="utf-8")
 
-    @dsl.pipeline(**{**_DSL_RUNTIME, "compute_id": inner_compute})
+    @dsl.pipeline(**{**_DSL_RUNTIME, "default_compute": inner_compute})
     def text_subgraph(text: str):
         return {"message": write(text=text).outputs.message}
 
@@ -1640,7 +1640,7 @@ async def test_dsl_async_upload_failure_cleans_code_without_put(monkeypatch: pyt
 
 
 @pytest.mark.parametrize(
-    "compute_id, instance_type, expected_resources",
+    "default_compute, instance_type, expected_resources",
     [
         (
             "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/virtualClusters/vc",
@@ -1656,7 +1656,7 @@ async def test_dsl_async_upload_failure_cleans_code_without_put(monkeypatch: pyt
     ],
 )
 def test_dsl_sends_only_the_resources_it_was_given(
-    compute_id: str, instance_type: Optional[str], expected_resources: Optional[dict]
+    default_compute: str, instance_type: Optional[str], expected_resources: Optional[dict]
 ) -> None:
     @dsl.component
     def write(text: str, result: dsl.Output(type="uri_file")) -> None:
@@ -1665,7 +1665,7 @@ def test_dsl_sends_only_the_resources_it_was_given(
         Path(result).write_text(text, encoding="utf-8")
 
     settings = {
-        "compute_id": compute_id,
+        "default_compute": default_compute,
         "environment_image_reference": "example.azurecr.io/train:latest",
         "user_assigned_identity_id": "/subscriptions/test/identities/hello",
     }
@@ -1696,7 +1696,7 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
         Path(result).write_text(text, encoding="utf-8")
 
     @dsl.pipeline(
-        compute_id=vc,
+        default_compute=vc,
         environment_image_reference="example.azurecr.io/train:latest",
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
@@ -1839,7 +1839,7 @@ def test_dsl_repeated_component_calls_get_distinct_nodes() -> None:
         Path(result).write_text(text, encoding="utf-8")
 
     @dsl.pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference="example.azurecr.io/train:latest",
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
@@ -1878,7 +1878,7 @@ def test_dsl_typed_primitives_and_remote_file_input(tmp_path: Path) -> None:
             Path(result).write_text(Path(source).read_text(encoding="utf-8") * count + str(scale), encoding="utf-8")
 
     @dsl.pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference="example.azurecr.io/train:latest",
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
@@ -1951,7 +1951,7 @@ def test_dsl_folder_handoff_with_pipeline_file_input_and_output(tmp_path: Path) 
         Path(receipt).write_text(" ".join(words).upper() + "\n", encoding="utf-8")
 
     @dsl.pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference="example.azurecr.io/train:latest",
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
@@ -2004,7 +2004,7 @@ def test_dsl_rejects_unsupported_module_globals_and_outside_calls() -> None:
         Path(result).write_text(_COMPUTE, encoding="utf-8")
 
     @dsl.pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference="example.azurecr.io/train:latest",
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
@@ -2257,7 +2257,7 @@ def test_dsl_source_runner_converts_primitive_ports(tmp_path: Path, monkeypatch:
     writer = importlib.import_module(module_name).write
 
     @dsl.pipeline(
-        compute_id=_COMPUTE,
+        default_compute=_COMPUTE,
         environment_image_reference="example.azurecr.io/train:latest",
         user_assigned_identity_id="/subscriptions/test/identities/hello",
         instance_type="Singularity.D4_v3",
