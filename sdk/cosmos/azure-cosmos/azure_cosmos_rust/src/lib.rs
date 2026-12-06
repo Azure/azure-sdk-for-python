@@ -38,6 +38,11 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ffi::patch_item_async, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::read_item, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::read_item_async, m)?)?;
+    m.add_function(wrap_pyfunction!(wire::refresh_container_if_recreated, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        wire::refresh_container_if_recreated_async,
+        m
+    )?)?;
     m.add(
         "_DriverResponseError",
         m.py().get_type_bound::<wire::_DriverResponseError>(),

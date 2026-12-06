@@ -50,6 +50,17 @@ impl DriverHandle {
     pub(crate) fn driver(&self) -> Arc<CosmosDriver> {
         Arc::clone(&self.driver)
     }
+
+    #[cfg(test)]
+    pub(crate) fn for_tests(driver: Arc<CosmosDriver>) -> Self {
+        Self { driver }
+    }
+}
+
+impl Drop for DriverHandle {
+    fn drop(&mut self) {
+        crate::wire::forget_used_containers(&self.driver);
+    }
 }
 
 /// Read the client settings from Python first, so the driver can be created

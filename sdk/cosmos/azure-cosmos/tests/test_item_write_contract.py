@@ -1101,9 +1101,9 @@ def test_invalid_partition_keys_are_rejected_before_sending(writes, value):
     ("upsert_item", 200, b'{"id":"order"}', {"id": "order"}),
 ])
 def test_acknowledged_write_returns_result_and_calls_hook(operation, status, body, expected):
-    telemetry = Mock(operation=operation, response=lambda raw: raw)
+    diagnostics_log = Mock(operation=operation)
     callback = Mock(return_value=None)
     result = _finish((status, 0, {"etag": "saved"}, body, None), SimpleNamespace(),
-                     callback, time.monotonic() - 1, None, telemetry, "dbs/db/colls/orders")
+                     callback, time.monotonic() - 1, None, diagnostics_log, "dbs/db/colls/orders")
     assert result == expected
     callback.assert_called_once_with({"etag": "saved"}, expected)
