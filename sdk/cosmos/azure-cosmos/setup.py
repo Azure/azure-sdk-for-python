@@ -66,11 +66,11 @@ setup(
     url="https://github.com/Azure/azure-sdk-for-python",
     project_urls={
         "Repository": "https://github.com/Azure/azure-sdk-for-python",
-        "Changelog": "https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/CHANGELOG.md",
+        "Changelog": "https://github.com/Azure/azure-sdk-for-python/blob/azure-cosmos_5.0.0b1/sdk/cosmos/azure-cosmos/CHANGELOG.md",
     },
     keywords="azure, azure sdk",
     classifiers=[
-        "Development Status :: 5 - Production/Stable",
+        "Development Status :: 4 - Beta",
         "Intended Audience :: Developers",
         "Natural Language :: English",
         "Programming Language :: Python",

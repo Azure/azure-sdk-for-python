@@ -340,9 +340,11 @@ and fail if an update or validation step fails, rather than leave a partially
 updated version.
 
 Until that integration is available, the release owner must keep all four
-version files and the stability classifiers aligned explicitly. The SDK's
-existing build validation still rejects disagreements; it does not update
-the files. Complete the version update before starting builds.
+version files aligned. For the planned v5 preview, set all four to `5.0.0b1`
+on the preview branch. The build checks that the versions match; it does not
+update them or check the classifiers. Set `Development Status :: 4 - Beta`
+in both `pyproject.toml` and `setup.py` before building. It is the `b1` in
+the version, not the classifier, that tells pip this is a prerelease.
 
 ### What happens if someone changes only one file?
 
@@ -401,6 +403,12 @@ one file, so we link to the changelog instead: the `Changelog` entry in
 the same README-only description and the same links, so both files describe
 the same page.
 
+For the v5 preview, keep the latest changelog from `main` and add one
+`5.0.0b1` entry above it. Link that entry directly to the customer migration
+guide; a link to the PR is not a substitute for upgrade instructions. In
+both metadata files, point `Changelog` at `CHANGELOG.md` in the preview's
+release tag (`azure-cosmos_5.0.0b1`), not at `main`, which carries the v4
+notes. Verify that both the changelog and guide links resolve before publishing.
 
 <a id="what-the-sdk-owned-build-helper-does"></a>
 
@@ -2564,6 +2572,64 @@ Building the wheels is only the first part of the pipeline. Next, the team
 needs to check the SDK's behavior and distinguish saved build outputs from
 files approved for publication.
 
+### Three pipelines check a Cosmos pull request
+
+A **pull request** is a proposal to change the source code. When someone
+opens one that changes `sdk/cosmos/`, up to three pipelines can report on it.
+They start in different ways and check different things:
+
+| Pipeline name | Defined in | When it runs | What it checks for Cosmos |
+|---|---|---|---|
+| **python - pullrequest** | `eng/pipelines/pullrequest.yml` | Automatically, on pull requests to `main` and other branches listed in the file | Only the spelling check (cspell) reads the changed Cosmos files. Its tests and its Pylint, MyPy and other code checks run on other packages, not on `azure-cosmos`: it lists `sdk/cosmos/` under `ExcludePaths`, because it cannot start the emulator. |
+| **python - cosmos - ci** | `sdk/cosmos/ci.yml` | Automatically, when a pull request or a push to `main` (or another branch listed in the file) changes `sdk/cosmos/` or `sdk/core/` | Builds the wheels and the source archive, runs the Analyze checks (including Pylint, MyPy and spelling) on `azure-cosmos`, then runs the emulator, Rust, offline Python, telemetry and Toxiproxy tests described below. |
+| **python - cosmos - tests** | `sdk/cosmos/tests.yml` | Only when someone comments `/azp run python - cosmos - tests` on the pull request (`trigger: none`) | Runs the tests against real Cosmos DB accounts in Azure. |
+
+So a green **python - pullrequest** result says nothing about Cosmos
+behaviour. The Cosmos results come from the other two pipelines.
+
+The **Build and test with public Rust and public packages** checkbox appears
+when queuing **python - cosmos - ci** by hand. It is off by default and is
+not needed for a normal pull request. Section 18 explains when to turn it on.
+
+#### What the live-account pipeline runs
+
+Each job in **python - cosmos - tests** runs one group of tests chosen by a
+**test marker**, a label in `pytest.ini` such as `cosmosQuery`. The job first
+builds a separate SDK package with test-only controls, called test probes
+(see [Follow one Standard job](#follow-one-standard-job)). It then installs
+that package and runs the marked tests.
+
+There are two kinds of jobs:
+
+- **Fixed-account jobs** (`fixed-account-platform-matrix.json`) use shared
+  Cosmos accounts that already exist. Each job picks one with
+  `AccountSelector`.
+- **Provisioned-account jobs** (`live-platform-matrix.json`) create a new
+  account for the run and remove it afterwards. Most of them sign in with
+  Microsoft Entra ID instead of an account key
+  (`COSMOS_TEST_DATA_AUTH_MODE: aad`).
+
+| Test marker | What the account is set up to test | Kind | OS and Python |
+|---|---|---|---|
+| `cosmosLong` | General live-account tests | Fixed | Windows 3.10, 3.12 |
+| `cosmosMultiRegion` | Several regions, writes in each | Fixed | Windows 3.10, 3.12, 3.14 |
+| `cosmosQuery` | Queries | Fixed | Linux 3.10 |
+| `cosmosSearchQuery` | Full-text and vector search | Fixed | macOS 3.11 |
+| `cosmosSplit` | Partition splits | Fixed | Linux 3.13, 3.14 |
+| `cosmosCircuitBreaker` | Circuit breaker, writes in several regions | Fixed | Linux 3.13 |
+| `cosmosCircuitBreakerMultiRegion` | Circuit breaker, one write region and several read regions | Fixed | Linux 3.10 |
+| `cosmosPerPartitionAutomaticFailover` | Per-partition automatic failover | Fixed | Linux 3.13 |
+| `cosmosGatewayV2` | Gateway V2 | Fixed | Linux 3.13 |
+| `cosmosAADLong`, `cosmosAADQuery` | The same areas, signed in with Entra ID | Provisioned | Linux 3.12 |
+| `cosmosAADSplit`, `cosmosAADCircuitBreaker`, `cosmosAADPerPartitionAutomaticFailover` | The same areas, signed in with Entra ID | Provisioned | Linux 3.13 |
+| `cosmosAADCircuitBreakerMultiRegion` | The same area, signed in with Entra ID | Provisioned | Linux 3.10 |
+| `cosmosAADMultiRegion` | The same area, signed in with Entra ID | Provisioned | Linux 3.12 |
+| `cosmosGSI` | Global secondary indexes | Provisioned | Linux 3.13 |
+
+The `cosmosQuery` and `cosmosSearchQuery` jobs also run the extra Rust,
+offline Python and telemetry checks. See
+[Where Linux and macOS run extra checks](#where-linux-and-macos-run-extra-checks).
+
 ### How the pipeline organizes and runs the SDK tests
 
 Alpha Bank might run its customer app on Python 3.10 today and Python 3.14
@@ -2586,8 +2652,8 @@ The job name also says which installation arrangement it checks. For example:
 These are different ways to check the same SDK, not different SDK packages.
 The same three arrangements exist for every Python version above.
 
-For a **pull request**, a proposal to change the source code, the pipeline
-uses the five Standard jobs. Runs that are not for a pull request use the
+For a pull request, the pipeline uses the five Standard jobs. Runs that
+are not for a pull request use the
 internal configuration: five Standard, five Special and five Dependency
 Checks jobs, making **15 test jobs**. These counts describe the Cosmos
 emulator tests; the package-build jobs described earlier are separate.
@@ -2615,12 +2681,13 @@ Toxiproxy and cancellation tests, because those have their own groups.
 | **Emulator Functional Tests and Dependency Checks** | Check normal SDK operations against the emulator: creating, reading, querying, updating and deleting resources. The copied functional tests selected for emulator testing run here. |
 | **SDK Fault-Injection Tests** | Use SDK test controls to deliberately create failures, then check retries, timeouts, errors and recovery. Copied tests that inject failures belong here rather than in the normal functional group. |
 | **Prepare Supplemental Test Environment** | Check that the separate test package has the controls needed by the remaining tests. This step does not rebuild the package. |
-| **Rust Unit Tests - Default Features and Clippy** | Run Clippy, the Rust code checker, then test individual pieces of Rust code without the test-only controls enabled. |
-| **Rust Unit Tests - Test Probes** | Run the Rust tests with the test-only controls enabled. |
+| **Rust Unit Tests and Clippy - Without Test Probes** | Run Clippy, the Rust code checker, then test individual pieces of Rust code without the test-only controls enabled. |
+| **Rust Unit Tests - With Test Probes** | Run the Rust tests with the test-only controls enabled. |
 | **Python Unit Tests** | Test individual pieces of Python behaviour without needing a database. |
 | **Native Cancellation Tests** | Cancel an operation and check that its Rust work stops and the client remains usable afterward. |
 | **Telemetry Unit Tests** | Check records of what operations did, along with counts and timings, without sending them to a live monitoring account. |
 | **Network Fault Tests - Toxiproxy** | Use Toxiproxy, a program placed between the SDK and emulator, to disrupt actual network connections and check how the SDK responds. |
+| **Build and Test With Public Rust** | Runs only when the pipeline is queued with `RunPublicRustBuild` turned on, and only in the Python 3.13 job. Builds the SDK and the published source archive with public Rust and PyPI, as an external contributor or customer would. See [section 18](#a-supported-build-procedure-for-external-contributors). |
 
 The normal functional group does not also run the SDK fault-injection,
 cancellation or Toxiproxy groups. They have their own selections.
@@ -2643,9 +2710,9 @@ installation method. The Python groups reuse the separate test package;
 the Rust steps compile and run their selected Rust tests.
 
 So there are two reasons for repetition: checking five Python versions,
-and checking two installation methods. Testing source installation here
-does not mean source archives are published for customers; section 17
-explains that separate release decision.
+and checking two installation methods. The source installation uses the
+same `.tar.gz` that is published to PyPI, but builds it with Microsoft
+Rust. Section 17 explains how it is checked with public Rust.
 
 The Special and Dependency Checks jobs keep the customer-package,
 functional and SDK fault-injection checks, using their own installation
@@ -2694,10 +2761,42 @@ completed pipeline runs.
 
 #### Which file runs each step
 
+Each Cosmos pipeline file hands most of the work to a shared template owned
+by Central. The Cosmos files add their own steps at fixed points: before the
+tests, after the tests, or per job. This is the order of calls:
+
+```text
+sdk/cosmos/ci.yml  (python - cosmos - ci)
+    -> eng/pipelines/templates/stages/archetype-sdk-client.yml   build wheels and sdist, then test jobs
+         before the tests: prepare-test-probes.yml
+                           eng/common/.../cosmos-emulator.yml    start the emulator
+         after the tests:  emulator-probe-tests.yml
+                           rust-tests.yml -> rust-native-tests.yml, rust-offline-tests.yml
+                           telemetry-tests.yml
+                           toxiproxy-tests.yml
+                           public-rust-build.yml                 only with RunPublicRustBuild
+
+sdk/cosmos/tests.yml  (python - cosmos - tests)
+    -> eng/pipelines/templates/stages/archetype-sdk-tests.yml    live-account test jobs
+         before the tests: prepare-test-probes.yml
+                           pipeline/resolve-test-account-steps.yml   fixed-account jobs only
+         after the tests:  rust-native-tests.yml, rust-offline-tests.yml,
+                           telemetry-tests.yml                   selected Linux/macOS jobs only
+```
+
+**python - pullrequest** (`eng/pipelines/pullrequest.yml`) also uses
+`archetype-sdk-client.yml`, but it calls none of the Cosmos files.
+
 | File (from the repository root) | What it does |
 |---|---|
+| `eng/pipelines/templates/stages/archetype-sdk-client.yml` | Central's shared build-and-test pipeline. Builds the packages, runs the Analyze checks, creates the test jobs from a matrix file, and runs the release stage. |
+| `eng/pipelines/templates/stages/archetype-sdk-tests.yml` | Central's shared live-test pipeline. Creates the jobs, and for provisioned-account jobs creates and removes the Azure accounts. |
+| `eng/common/pipelines/templates/steps/cosmos-emulator.yml` | Shared step that starts the Cosmos emulator on the Windows test jobs. |
 | `sdk/cosmos/ci.yml` | Selects the customer-package checks and adds the Cosmos test steps. |
+| `sdk/cosmos/cosmos-emulator-public-matrix.json`, `cosmos-emulator-internal-matrix.json` | List the emulator test jobs: the five Standard jobs for pull requests, or all 15 jobs otherwise. |
 | `sdk/cosmos/tests.yml` | Runs the live-account tests. Two jobs also run Rust, offline Python and telemetry checks. |
+| `sdk/cosmos/fixed-account-platform-matrix.json`, `live-platform-matrix.json` | List the live-test jobs: fixed-account jobs and provisioned-account jobs. |
+| `sdk/cosmos/pipeline/resolve-test-account-steps.yml` | In fixed-account jobs, picks the shared account named by `AccountSelector` and passes its details to the tests. |
 | `sdk/cosmos/templates/prepare-test-probes.yml` | Builds and checks the separate test package. When it starts from the customer wheel, it reuses that wheel's QueryPlanInterop files. |
 | `sdk/cosmos/templates/emulator-probe-tests.yml` | Saves the customer-package results and runs functional and fault-injection tests separately for each installation method. |
 | `sdk/cosmos/templates/rust-tests.yml` | Checks the test package in Windows Standard jobs, then runs the Rust, offline Python and native cancellation tests. |
@@ -2705,6 +2804,7 @@ completed pipeline runs.
 | `sdk/cosmos/templates/rust-offline-tests.yml` | Runs Python tests that do not need a database and publishes the results. |
 | `sdk/cosmos/templates/telemetry-tests.yml` | Runs the telemetry tests with the separate test package and publishes the results. |
 | `sdk/cosmos/templates/toxiproxy-tests.yml` | Runs the network-fault tests in each Standard job and fails if their results are missing. |
+| `sdk/cosmos/templates/public-rust-build.yml` | Builds with public Rust and checks the published source archive, when `RunPublicRustBuild` is turned on. |
 
 The package keeps technical terms in `sdk/cosmos/azure-cosmos/cspell.json`,
 without changing the root dictionary. The SDK templates use file-local
@@ -2734,8 +2834,36 @@ changes must be available in the branch that the pipeline actually builds.
 
 ### The release route processes and publishes approved outputs
 
+For the first v5 preview, `main` continues to service v4. A push to
+`users/dibahl/python-sdk-with-rust-driver` does not start the Cosmos release
+pipeline automatically. Queue an approved internal run on the preview commit
+with `RunPublicRustBuild` enabled. Verify the wheels and the build from the
+source archive, then publish the artifacts from that same run.
+
+**How customers can use v4 and try v5 side by side.** Both versions install
+the same `azure-cosmos` package and use the same `azure.cosmos` import. One
+Python environment can hold only one version. On Windows, for example, use
+two virtual environments and run each app with its own Python interpreter.
+The commands below use Python 3.13 and do not require activating either
+environment.
+
+```powershell
+# Install stable v4. The upper limit keeps this environment on v4 even after v5 becomes stable.
+py -3.13 -m venv .venv-v4
+.\.venv-v4\Scripts\python.exe -m pip install "azure-cosmos>=4,<5"
+.\.venv-v4\Scripts\python.exe -c "import azure.cosmos; print(azure.cosmos.__version__)"
+
+# After the preview is published to PyPI, install that exact version in a separate environment.
+py -3.13 -m venv .venv-v5
+.\.venv-v5\Scripts\python.exe -m pip install "azure-cosmos==5.0.0b1"
+.\.venv-v5\Scripts\python.exe -c "import azure.cosmos; print(azure.cosmos.__version__)"
+```
+
+The first version check prints the installed `4.x` version; the second
+prints `5.0.0b1`. The exact preview version does not require `--pre`.
+
 Before publication, Central must confirm that the tooling handles every
-approved platform wheel, plus any selected source archive, under one
+approved platform wheel, plus the source archive, under one
 `azure-cosmos` version.
 
 The release plan also calls for approved signing of Windows and macOS native
@@ -3047,9 +3175,11 @@ For this installation path, the customer does not need Cargo, `rustc`,
 Maturin, `rustup`, `msrustup`, `cibuildwheel`, or a separate Rust driver
 installation.
 
-The intended completed wheel also supplies its matching QueryPlanInterop
-library. Customers should not need an extra manual download to use a feature
-their wheel promises to include.
+The official wheels do not include the QueryPlanInterop library yet; the
+pipeline does not supply it
+([section 11](#11-how-queryplaninterop-reaches-the-wheel-and-the-running-sdk)).
+Queries still work: the driver uses its built-in Rust planner, then asks the
+gateway. Customers do not need an extra download.
 
 The customer still needs compatible Python and platform versions, an installer
 that understands the tags, and any required operating-system runtime libraries
@@ -3383,13 +3513,14 @@ The SDK package builder delegates internal sdist creation to Maturin.
 `pyproject.toml` explicitly includes `azure_cosmos_package_builder.py`, the toolchain file, and setup
 scripts in that archive.
 
-The shared build can request this archive with `enable_sdist: true`.
-**Generating an sdist as a build output does not
-decide whether we publish it or promise customers that source installation
-works.**
+The shared build tool creates the archive by default: `enable_sdist`
+defaults to `True` in `eng\tools\azure-sdk-tools\ci_tools\build.py`.
+**Creating an archive proves only that it was created, not that customers
+can install from it.**
 
-Internal documentation builds use the archive's README and source files, so
-we retain archive generation.
+The pipeline uses the archive in three places: the documentation build
+unpacks it to read the README and source files (`azpysdk\sphinx.py`), the
+emulator test jobs install from it, and the release publishes it.
 
 **For the preview we also publish it.** The shared publishing steps in
 `eng\pipelines\templates\stages\release-artifact.yml` and
@@ -3461,7 +3592,8 @@ The Microsoft conda channel builds `azure-cosmos` from the PyPI source archive
 4.16.3 in `eng\pipelines\templates\stages\conda-sdk-client.yml`, so the
 preview does not affect it. **It breaks only when someone moves that pin to
 a Rust version.** Then it needs per-platform conda packages, because the
-current recipe is `noarch: python`, which is wrong for a compiled extension.
+current recipe, `conda\conda-recipes\azure-cosmos\meta.yaml`, is
+`noarch: python`, which is wrong for a compiled extension.
 It does not need a public PyPI archive: a conda build can name a trusted
 release artifact through `download_uri`.
 

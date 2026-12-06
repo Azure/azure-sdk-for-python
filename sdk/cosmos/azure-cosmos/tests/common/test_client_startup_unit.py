@@ -3,6 +3,8 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+# A test passes the misspelled keyword "preferred_locatons" on purpose.
+# cspell:ignore locatons
 """Offline tests for creating, starting and closing a CosmosClient.
 
 Terms used in this file:

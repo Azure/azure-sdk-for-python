@@ -10,7 +10,7 @@ backend-path = ["."]
 # stops if they differ.
 [project]
 name = "azure-cosmos"
-version = "4.17.2"
+version = "5.0.0b1"
 description = "Microsoft Azure Cosmos Client Library for Python"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,7 +19,7 @@ authors = [{ name = "Microsoft Corporation", email = "askdocdb@microsoft.com" }]
 maintainers = [{ name = "Microsoft", email = "askdocdb@microsoft.com" }]
 keywords = ["azure", "azure sdk"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Natural Language :: English",
     "Programming Language :: Python",
@@ -42,7 +42,7 @@ aio = ["azure-core[aio]>=1.30.0"]
 [project.urls]
 Homepage = "https://github.com/Azure/azure-sdk-for-python"
 Repository = "https://github.com/Azure/azure-sdk-for-python"
-Changelog = "https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/CHANGELOG.md"
+Changelog = "https://github.com/Azure/azure-sdk-for-python/blob/azure-cosmos_5.0.0b1/sdk/cosmos/azure-cosmos/CHANGELOG.md"
 
 # Wheels: one per platform, for Python 3.10 and newer. Windows x64 and ARM64,
 # Linux (glibc) x86_64 and aarch64, macOS arm64.

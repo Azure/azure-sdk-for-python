@@ -64,10 +64,10 @@ If you need a Cosmos DB SQL API account, you can create one with this [Azure CLI
 az cosmosdb create --resource-group <resource-group-name> --name <cosmos-account-name>
 ```
 
-### Install the package
+### Install the v5 preview
 
 ```bash
-pip install azure-cosmos
+python -m pip install --upgrade "azure-cosmos>=5.0.0b1,<5.1"
 ```
 
 pip installs a prebuilt wheel on Windows (x64 and ARM64), Linux with glibc

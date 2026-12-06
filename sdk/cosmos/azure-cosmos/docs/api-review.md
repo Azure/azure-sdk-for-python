@@ -1,5 +1,7 @@
 # Python Cosmos DB SDK - Public API changes for review
 
+<!-- cspell:ignore vnext updsert -->
+
 This document covers customer-visible API changes. **v4** is the previous
 major release of the Azure Cosmos DB Python SDK. **vNext** is the release
 under review.
@@ -130,7 +132,8 @@ The table covers changes across APIs. For client settings, see
 ## Rules shared across APIs
 
 These rules apply across the API, on both the sync and async clients. API
-sections don't repeat them. The examples use the shop's `orders` container.
+sections don't repeat them. The examples use a customer app that stores orders
+in the `orders` container.
 
 <a id="unsupported-settings"></a>
 <a id="options-that-dont-apply"></a>
@@ -257,7 +260,7 @@ argument.
 
 ### Timeouts
 
-The shop's checkout page waits at most 10 seconds for an order to be saved.
+The customer app's checkout page waits at most 10 seconds for an order to be saved.
 `timeout` sets that limit for the whole call, in seconds, including retries.
 Set it on the client as a default, or on one call. `None` uses the client's
 default. On an item call, `timeout` also covers any container lookup the SDK
@@ -265,7 +268,7 @@ needs before the request.
 
 ```python
 client = CosmosClient(url, credential=key, timeout=10)
-orders = client.get_database_client("shop").get_container_client("orders")
+orders = client.get_database_client("sales").get_container_client("orders")
 orders.create_item(order, timeout=5)  # This call gets 5 seconds.
 ```
 
@@ -309,17 +312,8 @@ write was already stored.
 Pass `response_hook` to the operation, not to
 [`CosmosClient(...)`](#cosmosclient-construction).
 
-A regular function such as `lambda h, b: log_charge(h, b)` is different: if it
-returns a coroutine, the SDK raises `TypeError` after receiving the response.
-A successful write is not rolled back. Don't retry a write solely because its
-response hook failed.
-
-Where v4 passed `None` as the result, vNext passes an empty `dict` or
-`CosmosDict`: after an item write with `no_response=True`, and after a read
-of an unchanged item (304). Check `if not result` instead of
-`if result is None`. Where the hook's arguments changed, the API section says
-so. For listings and queries, see
-[page-hook timing and errors](#database-list-response-hooks).
+If a regular hook returns a coroutine, vNext raises `TypeError` **after**
+the response arrives. Don't retry a write solely because its hook failed.
 
 <a id="success-responses-expose-selected-headers"></a>
 
@@ -340,17 +334,35 @@ Lookups ignore case in both versions, so
 
 ### Logging
 
-| What changed | Why |
-|---|---|
-| With `enable_diagnostics_logging=True`, the SDK logs one INFO record per call, or per page for listings and queries, including service errors. Its `diagnostics` field holds the same summary as `x-ms-cosmos-sdk-diagnostics`. With `logging_enable=True` alone, the same record is logged at DEBUG. The logger is the client's `logger`, or `azure.cosmos.diagnostics` if none is given | A call summary replaces v4's logs of client settings, HTTP requests and responses |
+When logging is enabled, vNext logs one summary per call instead of logging
+client settings and individual HTTP requests and responses as v4 did. For
+example, a `read_item` that retries produces one entry for the read, not one
+per attempt. Listings and queries produce one entry per page. Service errors
+are logged when diagnostics are available.
+
+Set `enable_diagnostics_logging=True` to log summaries at `INFO`. With only
+`logging_enable=True`, the same summaries are logged at `DEBUG`. The entry's
+`diagnostics` field contains the same summary as the
+`x-ms-cosmos-sdk-diagnostics` response header. Entries go to the `logger`
+passed to the client, or to `azure.cosmos.diagnostics` by default.
 
 <a id="request-attempt-spans-retain-customer-tracing-attributes"></a>
 
 ### Tracing span names
 
-| What changed | Why |
-|---|---|
-| `network_span_namer` raises `TypeError` on the constructor, `from_connection_string` and every call, even as `None`. In v4 it worked only when azure-core tracing was turned on; with tracing off (the default), it raised `TypeError` on the constructor and on calls. Spans for each request keep the name `cosmosdb.request` | There is no replacement for renaming spans. To label them, set `tracing_attributes` on the client |
+With tracing enabled, v4 passed the outgoing HTTP request to the app's
+`network_span_namer` function and used the text it returned to name the
+request's entry in the trace (its *span*). In vNext, the Rust driver sends
+the Python tracing code a summary of each request attempt, not the HTTP
+request itself. Python cannot pass that request to the function, so remove
+`network_span_namer` from client creation (including `from_connection_string`)
+and individual calls. Passing it raises `TypeError`, even if its value is `None`.
+
+In vNext, request spans are named `cosmosdb.request`. To find checkout
+requests, for example, set `tracing_attributes={"app.feature": "checkout"}`
+on the checkout call, or on a client used only for checkout. This adds a
+label; it does not rename the span. If a dashboard or alert filtered by a
+custom name such as `checkout-db`, change its filter to `app.feature = checkout`.
 
 <a id="sdk-set-headers"></a>
 
@@ -382,82 +394,27 @@ comes first. A named option set to `None` counts as not set, so the header is
 used. For example, `max_item_count=2` with
 `initial_headers={"x-ms-max-item-count": "5"}` returns pages of 2 items.
 
-**Session token.** On item calls, an `x-ms-session-token` header in
-`initial_headers` is used like `session_token`; if both are set,
-`session_token` wins. On `DatabaseProxy.read` the header had no visible
-effect.
-
-In v4, `initial_headers` was not sent at all, so these headers also kept the
-SDK's values. Other custom headers in `initial_headers` are now sent.
-
 <a id="conditional-requests"></a>
 
 ### Conditions (`If-Match` and `If-None-Match`)
 
-A condition asks the service to run a call only if the resource's ETag
-matches (If-Match) or no longer matches (If-None-Match) a given value. The
-rule is: if vNext accepts a condition, the service checks it; for `upsert_item`,
-only when the item already exists. Anywhere else, the condition raises
-`TypeError` before any request is sent, instead of being silently ignored.
+An ETag identifies a version of a resource. Both vNext clients raise
+`TypeError` before sending a request if the call does not support the
+condition. In v4, the call could succeed without checking the condition:
+for example, `read_item` with a stale `If-Match` still returned the item.
 
-| Call | If-Match | If-None-Match |
+| Call | Accepted condition | What the app sees |
 |---|---|---|
-| `DatabaseProxy.read`, `ContainerProxy.read`, `read_item` | `TypeError` | Accepted. An unchanged resource returns an empty result |
-| `replace_item`, `upsert_item`, `patch_item`, `delete_item`, `replace_container`, `delete_container`, `delete_database` | Accepted. A changed resource raises `CosmosAccessConditionFailedError` | `TypeError` |
-| Every other call, including creates, `create_*_if_not_exists`, listings, queries, `read_items`, `read_all_items`, the change feed, `execute_item_batch`, `delete_all_items_by_partition_key` and throughput calls | `TypeError` | `TypeError` |
+| `DatabaseProxy.read`, `ContainerProxy.read`, `read_item` | `If-None-Match` | If the ETag still matches, the read returns an empty result (304 Not Modified). If the resource has changed, the read returns its current contents. |
+| `replace_item`, `upsert_item`, `patch_item`, `delete_item`, `replace_container`, `delete_container`, `delete_database` | `If-Match` | If the resource exists but its ETag has changed, the write raises `CosmosAccessConditionFailedError` (412) and leaves the resource unchanged. |
+| Other operations in this review, including creates, queries and listings | Neither | Remove the caller-supplied condition. For [batches](#containerproxyexecute_item_batch), set `if_match_etag` on individual `upsert`, `replace`, `patch` or `delete` entries, not on `execute_item_batch` itself. |
 
-**Why some conditions raise `TypeError`.** For one of two reasons:
+If the item does not exist, `upsert_item` creates it even with `If-Match`.
+Use `replace_item` if a missing item must not be created.
 
-- The service ignored them. For example, a read with a stale If-Match still
-  returned the resource, and a write with If-None-Match and the current ETag
-  still ran. `replace_container` with If-None-Match and the current ETag
-  still replaced the container when the request changed a setting, such as
-  `default_ttl`. It answered 304 only when nothing changed.
-- They cannot give the promised result. `create_container_if_not_exists` and
-  `create_database_if_not_exists` make two requests, so a condition would
-  apply to only one of them. The change feed resumes from `continuation`
-  instead.
-
-**Upsert.** If-Match on `upsert_item` is checked only when an item with that
-ID exists. If none exists, the upsert creates the item even when the ETag is
-stale or is `*` (`MatchConditions.IfPresent`).
-
-**Ways to give a condition.** Every form below is checked, on both clients:
-
-- `etag` with `match_condition`
-- the `if_match` or `if_none_match` keyword
-- `access_condition`, or `accessCondition` in `request_options` or `feed_options`
-- an `If-Match` or `If-None-Match` header in `initial_headers`, or in the
-  `initialHeaders` of `request_options` or `feed_options`, in any capitalization
-- an `If-Match` or `If-None-Match` key in `request_options` or `feed_options`
-
-The same condition given more than once is accepted when every copy has the
-same value. The value that is checked is the value the request uses,
-whichever form it came from, so other headers or options cannot remove it. A condition keyword (`etag`, `match_condition`, `if_match`,
-`if_none_match` or `access_condition`) set to `None` counts as not set, on
-every call. Inside `request_options` or `feed_options`, an `accessCondition`
-key follows the rule for other keys there: a call that does not support it
-raises `TypeError`, even for `None`. An incomplete condition keeps its own error on calls that accept a condition:
-for example, `etag` without `match_condition` raises `ValueError` on
-`read_item`.
-
-**Batches.** These rules cover the arguments of the `execute_item_batch` call
-itself. A condition on one entry of the batch is a separate setting, given as
-`if_match_etag` in the entry's options. It is accepted on `upsert`, `replace`,
-`patch` and `delete` entries; anywhere else it raises `TypeError`. See
-[batches](#containerproxyexecute_item_batch).
-
-**Changes from v4**
-
-| What changed | Why |
-|---|---|
-| A condition on a call in the `TypeError` cells raises. v4 accepted it, and the service ignored it. For example, `IfMissing` on an existing item still upserted it, and `IfMissing`, or `IfModified` with the current ETag, still replaced, patched or deleted it | A condition that is silently ignored looks like a check but isn't one. To create only, use `create_item`. To guard against changes since the read, use `IfNotModified` with the ETag; on an upsert, a missing item is still created |
-| `etag` or `match_condition` given alone raises `TypeError` on calls in the `TypeError` cells. v4 raised `ValueError` ("'etag' specified without 'match_condition'."). Given together, v4 didn't check them: `read_items`, `read_all_items` and `query_items` ran unconditionally. On `execute_item_batch` and `delete_all_items_by_partition_key`, v4 warned that they were ignored, yet still sent `If-Match` for the partition-key delete, and a batch with an outdated ETag still ran | Same reason. For a batch, put the condition on each entry |
-| `create_container(match_condition=MatchConditions.IfMissing)` raises `TypeError` before sending. v4 sent it; the container was created, but the call then failed with `KeyError` because the response had no body | The service does not check conditions on a create |
-| A condition in `initial_headers` is honored where the call accepts conditions. v4 did not send `initial_headers` | Every form of a condition follows the same rule |
-| An empty condition, such as `if_match=""`, raises `ValueError` before sending. v4 sent the call without the condition | A call the app meant to protect must not run unprotected |
-| A condition in `feed_options` is used even when `request_options` is also given. v4 ignored `feed_options` then, and a delete with an outdated ETag removed the item | Same reason |
-| Different values for the same condition, or If-Match together with If-None-Match, raise `TypeError`. In v4, one value replaced the other without an error | The call cannot tell which condition the app meant |
+The same rules apply whether the caller supplies the condition as a keyword,
+a header or in an options dictionary. Conflicting conditions raise `TypeError`.
+An empty ETag on a supported condition raises `ValueError`.
 
 <a id="priority"></a>
 
@@ -473,12 +430,12 @@ itself. A condition on one entry of the batch is a separate setting, given as
 
 ### `CosmosClient(...)`
 
-The shop app creates one client when it starts and uses it for every order
+The customer app creates one client when it starts and uses it for every order
 request:
 
 ```python
 client = CosmosClient(
-    "https://shop.documents.azure.com",
+    endpoint,
     credential=key,
     preferred_locations=["East US"],
     read_consistency_strategy="Session",
@@ -520,7 +477,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 <a id="read-consistency-strategy"></a>
 
 **Choosing how reads see recent writes.** With
-`read_consistency_strategy="Session"` on the client, the shop's reads of
+`read_consistency_strategy="Session"` on the client, the app's reads of
 `order-42` use Session unless a read passes another value. `"Default"` on one
 read uses the account's default for that read only. Leaving it out, or passing
 `None`, on both the client and the read also uses the account default.
@@ -708,7 +665,7 @@ def get_database_client(
 
 ## Account and database operations
 
-<a id="cosmosclientcreate_database"></a>
+
 
 ### `CosmosClient.create_database`
 
@@ -1407,7 +1364,7 @@ if not latest:
 
 **Hedging: one extra region, one delay.**
 
-The shop's account has more than one region. If reading an order from the
+The customer's Cosmos DB account has more than one region. If reading an order from the
 nearest region is slow, `availability_strategy={"threshold_ms": 100}` lets the
 SDK send the same read to a second region after 100 milliseconds and use
 whichever answer arrives first. This is called hedging. It is available
@@ -1837,7 +1794,7 @@ async def delete_item(
 
 ### `ContainerProxy.delete_all_items_by_partition_key`
 
-Customer `customer-17` closes their account, and the shop must remove every
+Customer `customer-17` closes their account, and the app must remove every
 order they placed. In `sales/orders`, partitioned by `/customerId`:
 
 ```python
@@ -2105,6 +2062,7 @@ Nothing is sent until the app starts reading the result.
 |---|---|
 | A missing container raises `CosmosResourceNotFoundError` (404) when the app starts reading the result, not on the call. v4 raised it on the call on the sync client, and only when reading started on the async client | Both clients now behave the same. Put the `try` around the loop or `list(...)` |
 | `force_refresh` must be `True` or `False`. A string such as `"false"` raises `TypeError` on the call. v4 accepted any value and treated everything except `True` as `False` | v4 silently ignored a value it didn't understand |
+| If the refresh request fails, `force_refresh=True` returns the ranges the client already holds, with no error. v4 raised the error | A short service or network problem doesn't break the client. If no ranges are held, the call raises as before |
 | Only `force_refresh` and `timeout` are accepted. Other keywords, including `response_hook`, `headers`, `session_token`, `priority` and `tracing_attributes`, raise `TypeError` before iteration. In v4 a misspelled keyword raised `TypeError` during iteration if the ranges had to be fetched, but was ignored when the lookup used cached ranges | v4 called `response_hook` only when it fetched ranges from the service |
 | Calling `by_page()` again on the same result returns copies of the first ranges without asking the service again. v4 got the ranges again. To get the ranges again, call `read_feed_ranges()` again | One result holds one set of ranges |
 | Passing a continuation token, as in `by_page("abc")`, raises `ValueError` when reading starts. v4 ignored the token and returned all ranges | All ranges come back at once, so there is nothing to resume |
@@ -2295,7 +2253,7 @@ On the async client it had to be awaited: `await container.is_system_key`.
 
 ### User and permission APIs removed in vNext
 
-In v4, the shop could give a store manager read access to the `orders`
+In v4, the customer app could give a store manager read access to the `orders`
 container and nothing else. The customer app created a Cosmos user `store-7`
 with `create_user`, gave it a read permission on `orders` with
 `create_permission`, and handed the manager the permission's resource token.
@@ -2327,7 +2285,7 @@ see [`CosmosClient` construction](#cosmosclient-construction).
 <a id="containerproxyget_conflict"></a>
 <a id="containerproxydelete_conflict"></a>
 
-Suppose the shop's account accepts writes in two regions, and a cashier in each
+Suppose the customer's Cosmos DB account accepts writes in two regions, and a cashier in each
 region changes the same order at the same moment. The service backend must keep
 one version. By default, the last write wins. If the `orders` container uses
 the `Custom` conflict-resolution policy, the service backend runs a merge
@@ -2360,7 +2318,7 @@ these methods ship. vNext can't register a merge procedure either; see
 script and why `container.scripts` is gone. This section lists every v4 script
 method, and what changes for item calls that ran triggers.
 
-Suppose the shop has a trigger `stampCreatedAt` that adds a `createdAt` field,
+Suppose the `orders` container has a trigger `stampCreatedAt` that adds a `createdAt` field,
 and a UDF `tax` that doubles a total. In v4 the customer app wrote
 `orders.upsert_item(order, pre_trigger_include="stampCreatedAt")`. In vNext
 that call raises before anything is sent, so the app must set `createdAt`
