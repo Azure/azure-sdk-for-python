@@ -34,13 +34,14 @@ from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async  # type: ignore
 from azure.cosmos._change_feed.change_feed_utils import validate_kwargs
 
+from ._helpers._feed_paging import feed_pager
 from ._cosmos_client_connection_async import CosmosClientConnection
 from ._scripts import ScriptsProxy
 from .. import _utils as utils
 from .._availability_strategy_config import _validate_request_hedging_strategy
 from .._backend._item_telemetry import capture_item_caller
 from .._base import (_build_properties_cache, _deserialize_throughput, _replace_throughput,
-                     build_options as _build_options, GenerateGuidId, validate_cache_staleness_value)
+                     build_options as _build_options)
 from .._change_feed.feed_range_internal import FeedRangeInternalEpk
 
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
@@ -381,15 +382,31 @@ class ContainerProxy:
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """List all the items in the container.
 
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
+        Metadata and pages are fetched lazily. All arguments are keyword-only.
+        The iterator keeps its place across partitions. Continue using
+        the same iterator: continuation tokens and resuming a new iterator are
+        not supported. A new enumeration starts from the beginning. To save
+        progress and resume later, use ``query_items`` to select all items instead.
+        Unsupported settings raise ``TypeError``. Query metrics are
+        not accepted, including an explicit ``populate_query_metrics=None``.
+
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword float timeout: Time limit in seconds for each page fetch, including the container
+            lookup, query planning and any empty pages the SDK reads first. Must be finite and at least
+            one second. Time your code spends between pages does not count.
+        :keyword int max_item_count: Requested page size, not a total result limit.
+            Use a positive integer, -1 for a service-selected size, or None for the default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword response_hook: Called once per fetched public page with independent
+            headers and a deep copy of the Documents envelope. Callback failures
+            make the iterator unusable; a new enumeration starts from the beginning.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
@@ -402,14 +419,13 @@ class ContainerProxy:
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :raises TypeError: ``availability_strategy`` was passed, even as ``None`` or ``False``.
+            This option is not supported here.
         :returns: An AsyncItemPaged of items (dicts).
         :rtype: AsyncItemPaged[dict[str, Any]]
         """
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
             kwargs['session_token'] = session_token
         if initial_headers is not None:
@@ -418,26 +434,14 @@ class ContainerProxy:
             kwargs['priority'] = priority
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
 
-        feed_options = _build_options(kwargs)
+        if response_hook is not None:
+            kwargs["response_hook"] = response_hook
         if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-        if max_integrated_cache_staleness_in_ms:
-            validate_cache_staleness_value(max_integrated_cache_staleness_in_ms)
-            feed_options["maxIntegratedCacheStaleness"] = max_integrated_cache_staleness_in_ms
-        response_hook = kwargs.pop("response_hook", None)
-        if response_hook and hasattr(response_hook, "clear"):
-            response_hook.clear()
-        if self.container_link in self.__get_client_container_caches():
-            feed_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        kwargs["containerProperties"] = self._get_properties_with_options
-
-        items = self.client_connection.ReadItems(
-            collection_link=self.container_link, feed_options=feed_options, response_hook=response_hook, **kwargs
-        )
-        return items
+            kwargs["max_item_count"] = max_item_count
+        if max_integrated_cache_staleness_in_ms is not None:
+            kwargs["max_integrated_cache_staleness_in_ms"] = max_integrated_cache_staleness_in_ms
+        return feed_pager(self, kwargs, "read_all_items")
 
     @capture_item_caller
     @distributed_trace_async
@@ -510,6 +514,7 @@ class ContainerProxy:
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
+            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -525,6 +530,7 @@ class ContainerProxy:
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -534,10 +540,12 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -576,11 +584,13 @@ class ContainerProxy:
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
+            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
+            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
-        :returns: An Iterable of items (dicts).
+        :returns: An async iterable of query results; pages are fetched during iteration.
         :rtype: CosmosAsyncItemPaged
 
         .. admonition:: Example:
@@ -607,6 +617,7 @@ class ContainerProxy:
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
+            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             feed_range: dict[str, Any],
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
@@ -622,6 +633,7 @@ class ContainerProxy:
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -631,10 +643,12 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword list[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -670,9 +684,11 @@ class ContainerProxy:
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
+            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
+            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :returns: An Iterable of items (dicts).
         :rtype: CosmosAsyncItemPaged
@@ -701,6 +717,7 @@ class ContainerProxy:
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
+            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -715,6 +732,7 @@ class ContainerProxy:
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -724,10 +742,12 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -762,9 +782,11 @@ class ContainerProxy:
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
+            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
+            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :returns: An Iterable of items (dicts).
         :rtype: CosmosAsyncItemPaged
@@ -791,22 +813,39 @@ class ContainerProxy:
     def query_items(
         self,
         *args: Any,
+        enable_cross_partition_query: Optional[bool] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
+
+        Iteration keeps its query plan across pages. Save a page's continuation
+        token after consuming that page, and resume with the same query,
+        parameters and scope. Queries scoped to one complete partition key return
+        the service's continuation tokens unchanged; broader queries return
+        continuation tokens made by the SDK.
+        ``continuation_token_limit`` is sent to the service; for example,
+        ``1`` requests a 1,024-byte limit on service tokens. It does not limit
+        the size of the SDK's own tokens for broader queries. The SDK does not
+        shorten tokens or reject them because of their size.
+        Some query shapes can be read to the end but cannot be resumed; for them, reading
+        the page iterator's continuation token raises ``ValueError``.
+        Unrecognized keywords and options that are not supported for queries raise ``TypeError``. A query shape the
+        SDK cannot run raises ``RuntimeError``.
 
         You can use any value for the container name in the FROM clause, but
         often the container name is used. In the examples below, the container
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param Any args: args
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
-        :keyword bool enable_cross_partition_query: Allows sending of more than one request to
-            execute the query in the Azure Cosmos DB service.
-            More than one request is necessary if the query is not scoped to single partition key value.
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
+            If omitted or None, queries without a partition key or feed range enable this automatically.
+            Explicit False is preserved. True does not override the supplied partition scope.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -823,9 +862,7 @@ class ContainerProxy:
             Each parameter is a dict() with 'name' and 'value' keys.
             Ignored if no query is provided.
         :paramtype parameters: [list[dict[str, object]]]
-        :keyword partition_key: Partition key at which the query request is targeted. If the partition key is set to
-            None, it will perform a cross partition query. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :keyword partition_key: Partition key to query. Omit it or pass ``None`` to leave the query unscoped by key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used
             by FullTextScore in hybrid search queries. When set to "Global" (default), BM25 statistics are computed
@@ -846,9 +883,11 @@ class ContainerProxy:
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
+            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
+            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :returns: An Iterable of items (dicts).
         :rtype: CosmosAsyncItemPaged
@@ -869,75 +908,13 @@ class ContainerProxy:
                 :dedent: 0
                 :caption: Parameterized query to get all products that have been discontinued:
         """
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         original_positional_arg_names = ["query"]
         utils.add_args_to_kwargs(original_positional_arg_names, args, kwargs)
-        feed_options = _build_options(kwargs)
-
-        # Update 'feed_options' from 'kwargs'
-        if utils.valid_key_value_exist(kwargs, "max_item_count"):
-            feed_options["maxItemCount"] = kwargs.pop("max_item_count")
-        if utils.valid_key_value_exist(kwargs, "populate_query_metrics"):
-            feed_options["populateQueryMetrics"] = kwargs.pop("populate_query_metrics")
-        if utils.valid_key_value_exist(kwargs, "populate_index_metrics"):
-            feed_options["populateIndexMetrics"] = kwargs.pop("populate_index_metrics")
-        if utils.valid_key_value_exist(kwargs, "populate_query_advice"):
-            feed_options["populateQueryAdvice"] = kwargs.pop("populate_query_advice")
-        if utils.valid_key_value_exist(kwargs, "enable_scan_in_query"):
-            feed_options["enableScanInQuery"] = kwargs.pop("enable_scan_in_query")
-        if utils.valid_key_value_exist(kwargs, "max_integrated_cache_staleness_in_ms"):
-            max_integrated_cache_staleness_in_ms = kwargs.pop("max_integrated_cache_staleness_in_ms")
-            validate_cache_staleness_value(max_integrated_cache_staleness_in_ms)
-            feed_options["maxIntegratedCacheStaleness"] = max_integrated_cache_staleness_in_ms
-        if utils.valid_key_value_exist(kwargs, "continuation_token_limit"):
-            feed_options["responseContinuationTokenLimitInKb"] = kwargs.pop("continuation_token_limit")
-        if utils.valid_key_value_exist(kwargs, "full_text_score_scope"):
-            scope = kwargs.pop("full_text_score_scope")
-            if scope not in ("Local", "Global"):
-                raise ValueError(f"full_text_score_scope must be 'Local' or 'Global', got '{scope}'")
-            feed_options["fullTextScoreScope"] = scope
-
-        # populate availability_strategy
-        if (Constants.Kwargs.AVAILABILITY_STRATEGY in feed_options
-                and feed_options[Constants.Kwargs.AVAILABILITY_STRATEGY] is not None):
-            feed_options[Constants.Kwargs.AVAILABILITY_STRATEGY] =\
-                _validate_request_hedging_strategy(feed_options.pop(Constants.Kwargs.AVAILABILITY_STRATEGY))
-
-        feed_options["correlatedActivityId"] = GenerateGuidId()
-
-        # Set query with 'query' and 'parameters' from kwargs
-        query_str = kwargs.pop("query", None)
-        parameters = kwargs.pop("parameters", None)
-        if parameters is not None:
-            query = {"query": query_str, "parameters": parameters}
-        else:
-            query = query_str
-
-        # Set method to get/cache container properties
-        kwargs["containerProperties"] = self._get_properties_with_options
-
-        utils.verify_exclusive_arguments(["feed_range", "partition_key"], **kwargs)
-        # If 'partition_key' is provided, set 'partitionKey' in 'feed_options'
-        if utils.valid_key_value_exist(kwargs, "partition_key"):
-            feed_options["partitionKey"] = self._set_partition_key(kwargs["partition_key"])
-        # If 'partition_key' or 'feed_range' is not provided, set 'enableCrossPartitionQuery' to True
-        elif not utils.valid_key_value_exist(kwargs, "feed_range"):
-            feed_options["enableCrossPartitionQuery"] = True
-        kwargs.pop("partition_key", None)
-
-        # Set 'response_hook'
-        response_hook = kwargs.pop("response_hook", None)
-        if response_hook and hasattr(response_hook, "clear"):
-            response_hook.clear()
-
-        items = self.client_connection.QueryItems(
-            database_or_container_link=self.container_link,
-            query=query,
-            options=feed_options,
-            partition_key=feed_options.get("partitionKey"),
-            response_hook=response_hook,
-            **kwargs
-        )
-        return items
+        if enable_cross_partition_query is not None:
+            kwargs["enable_cross_partition_query"] = enable_cross_partition_query
+        return feed_pager(self, kwargs, "query_items")
 
     @overload
     def query_items_change_feed(

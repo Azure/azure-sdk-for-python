@@ -101,6 +101,14 @@ _NON_READ_HEADERS = frozenset({
     "x-ms-documentdb-populatequerymetrics", "x-ms-documentdb-populatequotainfo", "x-ms-cosmos-query-version",
     "x-ms-documentdb-responsecontinuationtokenlimitinkb", "x-ms-cosmos-supported-query-features",
 })
+_RESERVED_FEED_HEADERS = frozenset({
+    "x-ms-continuation", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+    "x-ms-documentdb-query-enablecrosspartition", "x-ms-documentdb-isquery", "x-ms-cosmos-is-query-plan-request",
+    "x-ms-start-epk", "x-ms-end-epk", "x-ms-cosmos-query-version", "x-ms-cosmos-supported-query-features",
+    "x-ms-documentdb-responsecontinuationtokenlimitinkb",
+})
+_READ_ALL_HEADERS = (_RESERVED_FEED_HEADERS | (_NON_READ_HEADERS - {"x-ms-max-item-count"})
+                     | {"if-match", "if-none-match", "x-ms-cosmos-correlated-activityid"})
 
 
 def _add_headers(headers, conditions, raw, operation, unsupported_headers):
@@ -118,6 +126,11 @@ def _add_headers(headers, conditions, raw, operation, unsupported_headers):
                 conditions.append((name, value))
         else:
             headers[name] = str(value)
+
+
+def validate_read_all_headers(raw):
+    if raw is not None:
+        _add_headers({}, [], raw, "read_all_items", _READ_ALL_HEADERS)
 
 
 def _add_condition(conditions, value):
@@ -153,12 +166,16 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     """Translate the request controls shared by point reads and writes."""
     if started is None:
         started = time.monotonic()
-    is_read = operation in ("read_item", "read_items")
+    feed = operation in ("query_items", "read_all_items")
+    is_read = operation in ("read_item", "read_items") or feed
     supported = _OPTIONS if is_read else {
         key: value for key, value in _OPTIONS.items()
         if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
     }
     unsupported_headers = _NON_READ_HEADERS
+    if feed:
+        supported = {k: v for k, v in supported.items() if k not in ("access_condition", "content_type")}
+        unsupported_headers = _READ_ALL_HEADERS if operation == "read_all_items" else _RESERVED_FEED_HEADERS
     if operation == "read_items":
         supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
         unsupported_headers = (unsupported_headers - {"x-ms-max-item-count"}) | {
@@ -186,7 +203,7 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
-    conditions = []
+    conditions: list[tuple[str, Any]] = []
     nested_headers = options.pop("initialHeaders", None)
     if nested_headers is not None:
         _add_headers(headers, conditions, nested_headers, operation, unsupported_headers)
@@ -226,8 +243,8 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
-    if operation == "read_items" and conditions:
-        raise TypeError("read_items does not support conditional headers.")
+    if (operation == "read_items" or feed) and conditions:
+        raise TypeError(f"{operation} does not support conditional headers.")
     if is_read:
         condition = check_conditions(operation, conditions)
     else:

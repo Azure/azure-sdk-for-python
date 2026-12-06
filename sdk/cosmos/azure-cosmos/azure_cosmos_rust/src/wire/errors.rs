@@ -37,6 +37,18 @@ mod response_error {
 /// Raised when looking up container details fails with an error response.
 /// `args[0]` holds the error response tuple.
 pub use response_error::_DriverResponseError;
+
+#[allow(unexpected_cfgs)]
+mod unsupported_query_error {
+    pyo3::create_exception!(
+        azure_cosmos_rust,
+        _UnsupportedQueryFeatureError,
+        pyo3::exceptions::PyRuntimeError,
+        "The query uses a feature this SDK cannot run."
+    );
+}
+pub use unsupported_query_error::_UnsupportedQueryFeatureError;
+
 #[allow(unexpected_cfgs)]
 mod authentication_error {
     pyo3::import_exception!(azure.core.exceptions, ClientAuthenticationError);

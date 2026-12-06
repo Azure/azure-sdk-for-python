@@ -54,6 +54,7 @@ fn result_diagnostics(
 /// records the driver kept.
 #[derive(Clone, Copy)]
 pub(super) enum AttemptCoverage {
+    Complete,
     /// A part of the operation is missing, such as a container lookup.
     /// The reason is included in `incomplete_reasons`.
     Incomplete(&'static str),
@@ -112,6 +113,7 @@ fn covered_attempt_payload(
             let payload =
                 super::diagnostics::attempt_payload(py, &diagnostics).and_then(|payload| {
                     let reasons = match coverage {
+                        AttemptCoverage::Complete => Vec::new(),
                         AttemptCoverage::Incomplete(reason) => vec![reason],
                     };
                     payload.set_item("complete", reasons.is_empty())?;
@@ -135,6 +137,7 @@ pub(super) fn with_error_attempt_diagnostics(
 ) -> PyErr {
     let payload = covered_attempt_payload(py, diagnostics, coverage);
     if (error.is_instance_of::<_DriverTransportError>(py)
+        || error.is_instance_of::<super::_UnsupportedQueryFeatureError>(py)
         || error.is_instance_of::<_DriverResponseError>(py)
         || error.is_instance_of::<PyTimeoutError>(py)
         || error.is_instance_of::<PyValueError>(py)
@@ -369,6 +372,49 @@ fn backend_response_tuple_from_success<'py>(
             "unexpected feed response body for point operation: got {} item(s)",
             items.len()
         ))),
+    }
+}
+
+pub(super) fn feed_result_diagnostics(
+    result: &Result<Option<CosmosResponse>, CosmosError>,
+) -> Option<Arc<DiagnosticsContext>> {
+    match result {
+        Ok(Some(response)) => Some(response.diagnostics()),
+        Ok(None) => None,
+        Err(error) => error.diagnostics(),
+    }
+}
+
+pub(super) fn tuple_from_item_feed_result<'py>(
+    py: Python<'py>,
+    result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match result {
+        Ok(Some(response)) => backend_response_tuple_from_success(py, response, true),
+        Ok(None) => backend_response_tuple(
+            py,
+            200,
+            0,
+            PyDict::new_bound(py),
+            br#"{"Documents":[]}"#,
+            None,
+        ),
+        Err(error) if error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE => Err(
+            super::_UnsupportedQueryFeatureError::new_err(error.to_string()),
+        ),
+        Err(error) => {
+            restore_credential_exception(py, &error)?;
+            if let Some(response) = error.response() {
+                return backend_response_tuple_from_success(py, response.clone(), true);
+            }
+            if error.status().status_code() == azure_core::http::StatusCode::BadRequest
+                && error.status() != status_codes::CLIENT_BAD_REQUEST
+                && error.status() != status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS
+            {
+                return Err(PyValueError::new_err(error.to_string()));
+            }
+            tuple_from_result(py, Err(error))
+        }
     }
 }
 

@@ -27,7 +27,7 @@ import logging
 import os
 from urllib.parse import urlparse
 import uuid
-from typing import Callable, Any, Dict, Iterable, Mapping, NoReturn, Optional, Sequence, Tuple, Union, cast
+from typing import Callable, Any, Dict, Iterable, Mapping, Optional, Tuple, Union
 from typing_extensions import TypedDict
 from urllib3.util.retry import Retry
 
@@ -53,27 +53,11 @@ from .._base import _build_properties_cache
 from .. import documents
 from .._change_feed.aio.change_feed_iterable import ChangeFeedIterable
 from .._change_feed.change_feed_state import ChangeFeedState
-from .._change_feed.feed_range_internal import FeedRangeInternalEpk
-from .._routing.feed_range_continuation import (
-    _FeedRangePaginationState,
-    _MAX_CONSECUTIVE_NO_PROGRESS_PAGES,
-    _apply_feedrange_request_headers,
-    _build_scope_from_overlaps,
-    _count_page_items_from_partial_result,
-    _decode_token,
-    _derive_initial_feedranges,
-    _increment_explode_iterations_or_raise,
-    _normalize_max_item_count,
-    _should_bridge_legacy_continuation,
-    _update_no_progress_page_count,
-    _validate_token_identity,
-    _write_query_outbound_continuation,
-)
 from ..documents import ConnectionPolicy, DatabaseAccount
 from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
 from .._query_advisor import get_query_advice_info
-from .._cosmos_responses import CosmosDict, CosmosAsyncItemPaged
+from .._cosmos_responses import CosmosDict
 from .. import http_constants, exceptions
 from . import _query_iterable_async as query_iterable
 from .. import _runtime_constants as runtime_constants
@@ -87,10 +71,8 @@ from .. import _utils
 from ..partition_key import (
     _Undefined,
     _PartitionKeyKind,
-    _SequentialPartitionKeyType,
     _return_undefined_or_empty_partition_key,
     _Empty,
-    _build_partition_key_from_properties, PartitionKeyType
 )
 from ._auth_policy_async import AsyncCosmosBearerTokenCredentialPolicy
 from .._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
@@ -1881,8 +1863,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.PartitionKeyRange
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadDatabases(
@@ -1934,7 +1915,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadContainers(
@@ -1994,111 +1975,11 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
 
 
-
-    def ReadItems(
-        self,
-        collection_link: str,
-        feed_options: Optional[Mapping[str, Any]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Reads all documents in a collection.
-
-        :param str collection_link: The link to the document collection.
-        :param dict feed_options: The additional options for the operation.
-        :param response_hook: A callable invoked with the response metadata.
-        :type response_hook: Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]
-        :return: Query Iterable of Documents.
-        :rtype: query_iterable.QueryIterable
-
-        """
-        if feed_options is None:
-            feed_options = {}
-
-        return self.QueryItems(collection_link, None, feed_options, response_hook=response_hook, **kwargs)
-
-    def QueryItems(
-        self,
-        database_or_container_link: str,
-        query: Optional[Union[str, dict[str, Any]]],
-        options: Optional[Mapping[str, Any]] = None,
-        partition_key: Optional[PartitionKeyType] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
-        **kwargs: Any
-    ) -> CosmosAsyncItemPaged:
-        """Queries documents in a collection.
-
-        :param str database_or_container_link:
-            The link to the database when using partitioning, otherwise link to the document collection.
-        :param (str or dict) query: the query to be used
-        :param dict options: The request options for the request.
-        :param str partition_key: Partition key for the query(default value None)
-        :param response_hook: A callable invoked with the response metadata.
-        :type response_hook: Callable[[Mapping[str, Any], dict[str, Any]], None], None]
-        :return:
-            Query Iterable of Documents.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        database_or_container_link = base.TrimBeginningAndEndingSlashes(database_or_container_link)
-
-        if options is None:
-            options = {}
-
-        if base.IsDatabaseLink(database_or_container_link):
-            return CosmosAsyncItemPaged(
-                self,
-                query,
-                options,
-                database_link=database_or_container_link,
-                partition_key=partition_key,
-                page_iterator_class=query_iterable.QueryIterable
-            )
-
-        path = base.GetPathFromLink(database_or_container_link, http_constants.ResourceType.Document)
-        collection_id = base.GetResourceIdOrFullNameFromLink(database_or_container_link)
-
-        # Shared dict for header capture — overwritten each page fetch
-        response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
-
-        async def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-            await kwargs["containerProperties"](options)
-            new_options = dict(options)
-            new_options[Constants.ContainerRID] = self.__container_properties_cache[database_or_container_link]["_rid"]
-            return (
-                await self.__QueryFeed(
-                    path,
-                    http_constants.ResourceType.Document,
-                    collection_id,
-                    lambda r: r["Documents"],
-                    lambda _, b: b,
-                    query,
-                    new_options,
-                    response_hook=response_hook,
-                    response_headers=response_headers,
-                    **kwargs
-                ),
-                self.last_response_headers,
-            )
-
-        return CosmosAsyncItemPaged(
-            self,
-            query,
-            options,
-            fetch_function=fetch_fn,
-            collection_link=database_or_container_link,
-            page_iterator_class=query_iterable.QueryIterable,
-            response_hook=response_hook,
-            raw_response_hook=kwargs.get('raw_response_hook'),
-            resource_type=http_constants.ResourceType.Document,
-            response_headers=response_headers
-        )
 
     def QueryItemsChangeFeed(
         self,
@@ -2225,12 +2106,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self,
-            query,
-            options,
-            fetch_function=fetch_fn,
-            page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.Offer
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadUsers(
@@ -2292,8 +2168,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.User
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadPermissions(
@@ -2355,8 +2230,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.Permission
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadStoredProcedures(
@@ -2418,8 +2292,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.StoredProcedure
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadTriggers(
@@ -2481,8 +2354,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.Trigger
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadUserDefinedFunctions(
@@ -2545,8 +2417,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.UserDefinedFunction
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadConflicts(
@@ -2607,42 +2478,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             )
 
         return AsyncItemPaged(
-            self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable,
-            resource_type=http_constants.ResourceType.Conflict
-        )
-
-    async def QueryFeed(
-        self,
-        path: str,
-        collection_id: str,
-        query: Optional[Union[str, dict[str, Any]]],
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None,
-        **kwargs: Any
-    ) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-        """Query Feed for Document Collection resource.
-
-        :param str path: Path to the document collection.
-        :param str collection_id: Id of the document collection.
-        :param (str or dict) query:
-        :param dict options: The request options for the request.
-        :param str partition_key_range_id: Partition key range id.
-        :return: Tuple of (result, headers).
-        :rtype: tuple of (dict, dict)
-        """
-        return (
-            await self.__QueryFeed(
-                path,
-                http_constants.ResourceType.Document,
-                collection_id,
-                lambda r: r["Documents"],
-                lambda _, b: b,
-                query,
-                options,
-                partition_key_range_id,
-                **kwargs
-            ),
-            self.last_response_headers,
+            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     async def __QueryFeed(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
@@ -2656,8 +2492,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         options: Optional[Mapping[str, Any]] = None,
         partition_key_range_id: Optional[str] = None,
         response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
-        is_query_plan: bool = False,
-        response_headers: Optional[CaseInsensitiveDict] = None,
         **kwargs: Any
     ) -> list[dict[str, Any]]:
         """Query for more than one Azure Cosmos resources.
@@ -2674,10 +2508,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             Specifies partition key range id.
         :param response_hook: A callable invoked with the response metadata.
         :type response_hook: Callable[[Mapping[str, Any], dict[str, Any]], None]
-        :param bool is_query_plan:
-            Specifies if the call is to fetch query plan
-        :param response_headers: Optional dict to capture response headers from the most recent page fetch.
-        :type response_headers: Optional[CaseInsensitiveDict]
         :returns: A list of the queried resources.
         :rtype: list
         :raises SystemError: If the query compatibility mode is undefined.
@@ -2737,14 +2567,9 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                 return []
 
         initial_headers = self.default_headers.copy()
-        container_property_func = kwargs.pop("containerProperties", None)
-        container_property = None
-        if container_property_func:
-            container_property = await container_property_func(options) # get properties with feed options
-
         # Copy to make sure that default_headers won't be changed.
         if query is None:
-            op_type = documents._OperationType.QueryPlan if is_query_plan else documents._OperationType.ReadFeed
+            op_type = documents._OperationType.ReadFeed
             # Query operations will use ReadEndpoint even though it uses GET(for feed requests)
             headers = base.GetHeaders(self, initial_headers, "get", path, id_, resource_type, op_type,
                                       options, partition_key_range_id)
@@ -2775,17 +2600,13 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             if internal_headers_capture is not None:
                 _capture_internal_headers(last_response_headers)
             self._UpdateSessionIfRequired(headers, result, last_response_headers)
-            if response_headers is not None:
-                response_headers.clear()
-                response_headers.update(last_response_headers)
             if response_hook:
                 response_hook(self.last_response_headers, result)
             return __GetBodiesFromQueryResult(result)
 
         query = self.__CheckAndUnifyQueryFormat(query)
 
-        if not is_query_plan:
-            initial_headers[http_constants.HttpHeaders.IsQuery] = "true"
+        initial_headers[http_constants.HttpHeaders.IsQuery] = "true"
 
         if (self._query_compatibility_mode in (CosmosClientConnection._QueryCompatibilityMode.Default,
                                                 CosmosClientConnection._QueryCompatibilityMode.Query)):
@@ -2805,330 +2626,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         request_params.set_excluded_location_from_options(options)
         request_params.set_availability_strategy(options, self.availability_strategy)
         request_params.availability_strategy_max_concurrency = self.availability_strategy_max_concurrency
-        if not is_query_plan:
-            await base.set_session_token_header_async(self, req_headers, path, request_params, options,
-                                                      partition_key_range_id)
-
-        # Check if the overlapping ranges can be populated
-        feed_range_epk = None
-        if "feed_range" in kwargs:
-            feed_range = kwargs.pop("feed_range")
-            feed_range_epk = FeedRangeInternalEpk.from_json(feed_range).get_normalized_range()
-        elif options.get("partitionKey") is not None and container_property is not None:
-            partition_key_value = options["partitionKey"]
-            partition_key_obj = _build_partition_key_from_properties(container_property)
-            # Only HPK prefixes require EPK routing; complete keys keep the normal PartitionKey request path.
-            if partition_key_obj._is_prefix_partition_key(partition_key_value):
-                req_headers.pop(http_constants.HttpHeaders.PartitionKey, None)
-                partition_key_value = cast(_SequentialPartitionKeyType, partition_key_value)
-                feed_range_epk = partition_key_obj._get_epk_range_for_prefix_partition_key(partition_key_value)
-
-        if feed_range_epk is not None:
-            if id_ is None:
-                raise ValueError("resource_id is required for feed_range continuation.")
-            # The None-check above already narrows ``id_`` to ``str`` for the
-            # rest of this block. Bind it to a clearly-named local so the
-            # feed_range helpers below read as ``resource_id_str`` instead
-            # of the generic ``id_``.
-            resource_id_str: str = id_
-            # Decode and validate inbound continuation for this request.
-            # ``None`` means start from the beginning of the requested
-            # feed range.
-            page_size_hint = _normalize_max_item_count(options.get("maxItemCount"))
-            # Single shared copy of options for routing-map lookups in this call.
-            # ``get_overlapping_ranges`` does not mutate options; copying once
-            # avoids per-iteration ``dict(options)`` allocations.
-            routing_options = dict(options)
-            inbound_serialized_continuation = options.get("continuation")
-            inbound_token_payload = _decode_token(inbound_serialized_continuation)
-            legacy_bridge_in_use = False
-            # Cache for the input scope's single-partition classification.
-            # We compute it at most once per __QueryFeed call so inbound
-            # bridge-detection, mid-page checkpoint, and end-of-page outbound
-            # writer all agree even if the PK range cache refreshes mid-call.
-            cached_is_single_partition: Optional[bool] = None
-
-            async def _is_input_scope_single_partition() -> bool:
-                """Return True when the caller input range currently maps to one physical partition.
-
-                Result is cached for the duration of this __QueryFeed call.
-
-                :returns: True if the input scope maps to a single physical partition.
-                :rtype: bool
-                """
-                nonlocal cached_is_single_partition
-                if cached_is_single_partition is None:
-                    scope_overlaps = await self._routing_map_provider.get_overlapping_ranges(
-                        resource_id_str, [feed_range_epk], routing_options
-                    )
-                    cached_is_single_partition = (
-                        len(_derive_initial_feedranges(feed_range_epk, scope_overlaps)) == 1
-                    )
-                return cached_is_single_partition
-
-            if inbound_serialized_continuation and inbound_token_payload is None:
-                scope_is_single_partition = await _is_input_scope_single_partition()
-                if _should_bridge_legacy_continuation(
-                    inbound_serialized_continuation,
-                    inbound_token_payload,
-                    scope_is_single_partition,
-                ):
-                    legacy_bridge_in_use = True
-                    # Hot path: legacy is the normal inbound shape for currently
-                    # single-partition feed-range queries. The bridge wires the
-                    # string into the internal pagination queue; the outbound
-                    # token format on the next page is unchanged.
-                    _LOGGER.debug(
-                        "Bridging inbound legacy continuation into internal pagination state; "
-                        "outbound token format will remain unchanged (legacy single-string)."
-                    )
-                else:
-                    _LOGGER.warning(
-                        "Feed-range query continuation token is not in the supported structured format; "
-                        "restarting this feed_range query from the beginning."
-                    )
-            if inbound_token_payload is not None:
-                _validate_token_identity(
-                    inbound_token_payload,
-                    resource_id_str,
-                    query,
-                    feed_range_epk,
-                )
-                pagination_state = _FeedRangePaginationState.from_inbound(
-                    inbound_token_payload, page_size_hint
-                )
-            elif legacy_bridge_in_use and inbound_serialized_continuation:
-                pagination_state = _FeedRangePaginationState.from_single_feedrange_with_continuation(
-                    feed_range_epk,
-                    inbound_serialized_continuation,
-                    page_size_hint,
-                )
-            else:
-                first_overlaps = await self._routing_map_provider.get_overlapping_ranges(
-                    resource_id_str, [feed_range_epk], routing_options
-                )
-                all_feedranges = _derive_initial_feedranges(feed_range_epk, first_overlaps)
-                if not all_feedranges:
-                    # The input feed_range overlaps no current physical
-                    # partition. Fall through to the regular __Post path
-                    # below so cross-partition gating can still surface
-                    # (e.g. an empty ``partition_key=[]`` prefix with
-                    # ``enableCrossPartitionQuery=False`` must raise
-                    # ``BAD_REQUEST``).
-                    pagination_state = None
-                else:
-                    pagination_state = _FeedRangePaginationState.from_derived_feedranges(
-                        all_feedranges,
-                        page_size_hint,
-                        )
-
-            if pagination_state is not None:
-                results: dict[str, Any] = {}
-                feedrange_response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
-                consecutive_no_progress_pages = 0
-
-                async def _checkpoint_and_reraise(error: Exception) -> NoReturn:
-                    # Intentionally broad: stamp the latest resumable checkpoint
-                    # for any mid-page failure, then re-raise the original error.
-                    self.last_response_headers = feedrange_response_headers
-                    try:
-                        single_partition_scope_for_outbound = await _is_input_scope_single_partition()
-                        _write_query_outbound_continuation(
-                            feedrange_response_headers,
-                            pagination_state,
-                            resource_id_str,
-                            query,
-                            feed_range_epk,
-                            single_partition_scope_for_outbound,
-                        )
-                    except Exception as continuation_write_error:  # pylint: disable=broad-exception-caught
-                        _LOGGER.warning(
-                            "Failed to write continuation while handling query POST failure: %s",
-                            continuation_write_error,
-                        )
-                    if internal_headers_capture is not None:
-                        _capture_internal_headers(feedrange_response_headers)
-                    raise error
-
-                # This feed_range pagination loop is duplicated nearly
-                # verbatim in the sync sibling file. Any change here must
-                # be applied to the twin in the same commit; prefer landing
-                # shared behavior in _routing/feed_range_continuation.py
-                # rather than inline.
-                while pagination_state.can_issue_request():
-                    head_feedrange = pagination_state.head_range
-                    if head_feedrange is None:
-                        break
-
-                    # Wrap all mid-page work that can raise (routing lookups,
-                    # scope build/explode, backend POST, and result merge) so
-                    # we always stamp a resumable checkpoint into
-                    # last_response_headers[Continuation] before re-raising.
-                    # Post-result accounting below is pure local bookkeeping
-                    # and is intentionally left outside this try.
-                    try:
-                        # Look up the live routing map for the current feedrange.
-                        # Doing this every iteration is what makes the token
-                        # split-safe.
-                        overlapping = await self._routing_map_provider.get_overlapping_ranges(
-                            resource_id_str, [head_feedrange], routing_options
-                        )
-                        overlapping, partition_scope = _build_scope_from_overlaps(
-                            overlapping, head_feedrange
-                        )
-
-                        # If routing returns multiple overlaps, the head sub-range now spans a split
-                        # that occurred after the token was created. Re-slice and re-resolve until
-                        # each head maps to one partition. See
-                        # ``_FeedRangePaginationState.explode_on_multi_overlap`` for details.
-                        explode_iterations = 0
-                        while pagination_state.explode_on_multi_overlap(overlapping):
-                            # Splitting the head invalidates the per-call
-                            # single-partition classification: the input scope
-                            # now overlaps >= 2 physical partitions. Drop the
-                            # cached answer so the outbound writer (and the
-                            # mid-page checkpoint writer) re-evaluate and emit
-                            # the structured envelope instead of a legacy
-                            # single-string that would silently lose tail
-                            # entries from the exploded queue.
-                            cached_is_single_partition = None
-                            explode_iterations = _increment_explode_iterations_or_raise(explode_iterations)
-                            head_feedrange = pagination_state.head_range
-                            if head_feedrange is None:
-                                break
-                            overlapping = await self._routing_map_provider.get_overlapping_ranges(
-                                resource_id_str, [head_feedrange], routing_options
-                            )
-                            overlapping, partition_scope = _build_scope_from_overlaps(
-                                overlapping, head_feedrange
-                            )
-
-                        head_feedrange = pagination_state.head_range
-                        if head_feedrange is None:
-                            continue
-
-                        # Populate request headers for this single backend POST.
-                        # The shared helper handles partition routing (PKR id +
-                        # optional EPK filter), page-size cap, and continuation
-                        # set/clear so the same rules apply to sync and async.
-                        _apply_feedrange_request_headers(
-                            req_headers,
-                            overlapping,
-                            partition_scope,
-                            head_feedrange,
-                            pagination_state.page_size_hint,
-                            pagination_state.head_bc,
-                        )
-                        # Use the session token for this specific partition so we don't
-                        # send a compound token covering all partitions.
-                        await base.set_session_token_header_async(
-                            self, req_headers, path, request_params, options, overlapping[0]["id"]
-                        )
-
-                        backend_query_result, backend_response_headers = await self.__Post(
-                            path,
-                            request_params,
-                            query,
-                            req_headers,
-                            **kwargs
-                        )
-                        feedrange_response_headers = backend_response_headers
-                        self.last_response_headers = feedrange_response_headers
-                        if internal_headers_capture is not None:
-                            _capture_internal_headers(backend_response_headers)
-                        self._UpdateSessionIfRequired(req_headers, backend_query_result, backend_response_headers)
-                        if response_headers is not None:
-                            response_headers.clear()
-                            response_headers.update(backend_response_headers)
-
-                        # Merge results, falling back to a plain extend if the
-                        # aggregating merge raises (it can on aggregated queries
-                        # during splits).
-                        try:
-                            results = base._merge_query_results(results, backend_query_result, query)
-                        except ValueError as merge_error:
-                            base._raise_query_merge_value_error(merge_error)
-                        except (TypeError, KeyError) as merge_error:
-                            _LOGGER.warning(
-                                "Falling back to non-aggregate merge after aggregate merge failure: %s",
-                                merge_error,
-                            )
-                            results_docs = results.get("Documents") if results else None
-                            partial_docs = backend_query_result.get("Documents") if backend_query_result else None
-                            if isinstance(results_docs, list) and isinstance(partial_docs, list):
-                                results_docs.extend(partial_docs)
-                            elif not results and backend_query_result:
-                                # Preserve already-accumulated rows: only seed from
-                                # fallback payload when no prior merged result exists.
-                                results = backend_query_result
-                    except Exception as mid_page_error:  # pylint: disable=broad-exception-caught
-                        await _checkpoint_and_reraise(mid_page_error)
-
-                    previous_feedrange = pagination_state.head_range
-                    previous_backend_continuation = pagination_state.head_bc
-                    page_items_returned = _count_page_items_from_partial_result(backend_query_result, query)
-                    if response_hook:
-                        response_hook(backend_response_headers, backend_query_result)
-                    pagination_state.apply_post_result(
-                        page_items_returned,
-                        backend_response_headers.get(http_constants.HttpHeaders.Continuation),
-                    )
-                    consecutive_no_progress_pages = _update_no_progress_page_count(
-                        consecutive_no_progress_pages,
-                        page_items_returned,
-                        previous_feedrange,
-                        previous_backend_continuation,
-                        pagination_state.head_range,
-                        pagination_state.head_bc,
-                    )
-                    if (
-                        consecutive_no_progress_pages >= _MAX_CONSECUTIVE_NO_PROGRESS_PAGES
-                        and consecutive_no_progress_pages % _MAX_CONSECUTIVE_NO_PROGRESS_PAGES == 0
-                    ):
-                        # Warning-only: do not fail fast here.
-                        current_head = pagination_state.head_range
-                        head_min = current_head.min if current_head else "<none>"
-                        head_max = current_head.max if current_head else "<none>"
-                        _LOGGER.warning(
-                            "Feed-range query has returned 0 items for %s consecutive continuation pages "
-                            "with the same continuation token and partition key range [%s, %s); continuing scan.",
-                            consecutive_no_progress_pages,
-                            head_min,
-                            head_max,
-                        )
-
-                    # maxItemCount is a per-request hint. Return this SDK page
-                    # after the first non-empty logical result instead of filling
-                    # an exact target count by issuing extra backend requests.
-                    if page_items_returned > 0:
-                        break
-
-                # Pagination loop is done — write the final outbound
-                # continuation (or clear the header if the queue is fully
-                # drained) so the caller's ``by_page`` loop terminates.
-                single_partition_scope_for_outbound = await _is_input_scope_single_partition()
-                _write_query_outbound_continuation(
-                    feedrange_response_headers,
-                    pagination_state,
-                    resource_id_str,
-                    query,
-                    feed_range_epk,
-                    single_partition_scope_for_outbound,
-                )
-                # End feed_range pagination block.
-                self.last_response_headers = feedrange_response_headers
-                # if the prefix partition query has results lets return it
-                if results:
-                    if self.last_response_headers.get(http_constants.HttpHeaders.IndexUtilization) is not None:
-                        index_metrics_raw = self.last_response_headers[http_constants.HttpHeaders.IndexUtilization]
-                        self.last_response_headers[http_constants.HttpHeaders.IndexUtilization] = (
-                            _utils.get_index_metrics_info(index_metrics_raw))
-                    if self.last_response_headers.get(http_constants.HttpHeaders.QueryAdvice) is not None:
-                        query_advice_raw = self.last_response_headers[http_constants.HttpHeaders.QueryAdvice]
-                        self.last_response_headers[http_constants.HttpHeaders.QueryAdvice] = (
-                            get_query_advice_info(query_advice_raw))
-                    return __GetBodiesFromQueryResult(results)
-                return []
+        await base.set_session_token_header_async(self, req_headers, path, request_params, options,
+                                                  partition_key_range_id)
 
         result, last_response_headers = await self.__Post(path, request_params, query, req_headers, **kwargs)
         self.last_response_headers = last_response_headers
@@ -3145,9 +2644,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         if self.last_response_headers.get(http_constants.HttpHeaders.QueryAdvice) is not None:
             query_advice_raw = self.last_response_headers[http_constants.HttpHeaders.QueryAdvice]
             self.last_response_headers[http_constants.HttpHeaders.QueryAdvice] = get_query_advice_info(query_advice_raw)
-        if response_headers is not None:
-            response_headers.clear()
-            response_headers.update(last_response_headers)
         if response_hook:
             response_hook(self.last_response_headers, result)
 
@@ -3350,44 +2846,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         container = await self.ReadContainer(container_link, options=None)
         # Only cache Container Properties that will not change in the lifetime of the container
         self._set_container_properties_cache(container_link, _build_properties_cache(container, container_link))
-
-    async def _GetQueryPlanThroughGateway(self, query: str, resource_link: str,
-                                          excluded_locations: Optional[Sequence[str]] = None,
-                                          **kwargs) -> list[dict[str, Any]]:
-        supported_query_features = (documents._QueryFeature.Aggregate + "," +
-                                    documents._QueryFeature.CompositeAggregate + "," +
-                                    documents._QueryFeature.Distinct + "," +
-                                    documents._QueryFeature.MultipleOrderBy + "," +
-                                    documents._QueryFeature.OffsetAndLimit + "," +
-                                    documents._QueryFeature.OrderBy + "," +
-                                    documents._QueryFeature.Top + "," +
-                                    documents._QueryFeature.NonStreamingOrderBy + "," +
-                                    documents._QueryFeature.HybridSearch + "," +
-                                    documents._QueryFeature.CountIf + "," +
-                                    documents._QueryFeature.WeightedRankFusion)
-
-        options = {
-            "contentType": runtime_constants.MediaTypes.Json,
-            "isQueryPlanRequest": True,
-            "supportedQueryFeatures": supported_query_features,
-            "queryVersion": http_constants.Versions.QueryVersion,
-        }
-        if excluded_locations is not None:
-            options["excludedLocations"] = excluded_locations
-        path = base.GetPathFromLink(resource_link, http_constants.ResourceType.Document)
-        resource_id = base.GetResourceIdOrFullNameFromLink(resource_link)
-
-        return await self.__QueryFeed(
-            path,
-            http_constants.ResourceType.Document,
-            resource_id,
-            lambda r: cast(list[dict[str, Any]], r),
-            None,
-            query,
-            options,
-            is_query_plan=True,
-            **kwargs
-        )
 
     async def DeleteAllItemsByPartitionKey(
         self,

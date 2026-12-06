@@ -94,6 +94,10 @@ impl DriverHandle {
         Arc::clone(&self.driver)
     }
 
+    pub(crate) fn cache_key(&self) -> &str {
+        &self.key
+    }
+
     fn release(&self) {
         if !self.released.swap(true, Ordering::AcqRel) {
             release_cached_driver(&self.key, Some(&self.driver));

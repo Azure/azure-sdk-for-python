@@ -25,63 +25,21 @@ import time
 
 from azure.core.paging import PageIterator  # type: ignore
 from azure.cosmos._constants import _Constants, TimeoutScope
-from azure.cosmos._execution_context import execution_dispatcher
+from azure.cosmos._execution_context.base_execution_context import _DefaultQueryExecutionContext
 from azure.cosmos import exceptions
 
 # pylint: disable=protected-access
 
 
-class QueryIterable(PageIterator):  # pylint: disable=too-many-instance-attributes
-    """Represents an iterable object of the query results.
+class QueryIterable(PageIterator):
+    """Fetch pages of databases, containers, and other metadata."""
 
-    QueryIterable is a wrapper for query execution context.
-    """
-
-    def __init__(
-        self,
-        client,
-        query,
-        options,
-        fetch_function=None,
-        collection_link=None,
-        database_link=None,
-        partition_key=None,
-        continuation_token=None,
-        resource_type=None,
-        response_hook=None,
-        raw_response_hook=None,
-    ):
-        """Instantiates a QueryIterable for non-client side partitioning queries.
-
-        _ProxyQueryExecutionContext will be used as the internal query execution
-        context.
-
-        :param CosmosClient client: Instance of document client.
-        :param (str or dict) query:
-        :param dict options: The request options for the request.
-        :param method fetch_function:
-        :param str resource_type: The type of the resource being queried
-        :param str resource_link: If this is a Document query/feed collection_link is required.
-
-        Example of `fetch_function`:
-
-        >>> def result_fn(result):
-        >>>     return result['Databases']
-
-        """
+    def __init__(self, client, options, fetch_function, continuation_token=None):
         self._client = client
-        self.retry_options = client.connection_policy.RetryOptions
-        self._query = query
         self._options = options
         if continuation_token:
             options['continuation'] = continuation_token
-        self._fetch_function = fetch_function
-        self._collection_link = collection_link
-        self._database_link = database_link
-        self._partition_key = partition_key
-        self._ex_context = execution_dispatcher._ProxyQueryExecutionContext(
-            self._client, self._collection_link, self._query, self._options, self._fetch_function,
-            response_hook, raw_response_hook, resource_type)
+        self._ex_context = _DefaultQueryExecutionContext(client, options, fetch_function)
 
         super(QueryIterable, self).__init__(self._fetch_next, self._unpack, continuation_token=continuation_token)
 
