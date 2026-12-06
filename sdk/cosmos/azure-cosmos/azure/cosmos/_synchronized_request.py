@@ -59,7 +59,7 @@ def _request_body_from_data(data):
 
     :param Union[str, unicode, file-like stream object, dict, list, None] data:
     :returns: The serialized or unchanged request body.
-    :rtype: Union[str, bytes, file-like stream object, None]
+    :rtype: Union[str, file-like stream object, None]
 
     """
     if data is None or isinstance(data, str) or _is_readable_stream(data):
@@ -285,9 +285,7 @@ def SynchronizedRequest(
     :rtype: tuple of (dict dict)
     """
     request.data = _request_body_from_data(request_data)
-    if isinstance(request.data, (bytes, bytearray)):
-        request.headers[http_constants.HttpHeaders.ContentLength] = len(request.data)
-    elif request.data and isinstance(request.data, str):
+    if request.data and isinstance(request.data, str):
         # Use UTF-8 byte length, not str length (code-point count), so the
         # header matches the bytes the transport actually writes for any
         # non-ASCII payload.

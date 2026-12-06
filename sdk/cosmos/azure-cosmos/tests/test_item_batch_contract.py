@@ -171,6 +171,7 @@ def test_batch_per_entry_conditions_are_not_consumed(batch):
     (("delete", ("a",), {}, {}), ValueError, "index 1"),
     (("create", ([1, 2],)), TypeError, "index 1"), (("upsert", ("order",)), TypeError, "index 1"),
     (("replace", ("a", '{"id":"a"}')), TypeError, "index 1"),
+    (("replace", ("a", None)), TypeError, "replace body at batch index 1 must be a mapping"),
     (("delete", ("a",), {"filter_predicate": "ignored"}), TypeError, "index 1"),
     (("delete", ("a",), {"if_match_etags": "typo"}), TypeError, "index 1"),
 ])
@@ -204,7 +205,12 @@ def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
 
 @pytest.mark.parametrize("options,error", [
     ({"etag": "etag"}, TypeError), ({"match_condition": MatchConditions.IfModified}, TypeError),
+    ({"match_condition": MatchConditions.IfNotModified}, TypeError),
     ({"retry_write": 0}, TypeError), ({"connection_timeout": 2}, TypeError),
+    ({"max_item_count": 1}, TypeError), ({"max_item_count": False}, TypeError),
+    ({"request_options": {}, "feed_options": {"populate_query_metrics": False}}, TypeError),
+    ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError),
+    ({"response_hook": object()}, TypeError),
     ({"populate_query_metrics": None}, TypeError), ({"request_options": {"populateQueryMetrics": True}}, TypeError),
     ({"max_item_count": None}, TypeError), ({"request_options": {"maxItemCount": None}}, TypeError),
     ({"request_options": {}, "feed_options": {"max_item_count": 1}}, TypeError),
@@ -225,6 +231,18 @@ def test_unsupported_options_do_not_dispatch(batch, options, error):
     with pytest.raises(error):
         batch.call(**options)
     batch.acquire.assert_not_called()
+
+
+@pytest.mark.parametrize("options,name", [
+    ({"max_item_count": 1}, "max_item_count"), ({"retry_write": 0}, "retry_write"),
+    ({"request_options": {}, "feed_options": {"populate_query_metrics": False}}, "populate_query_metrics"),
+    ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, "availability_strategy"),
+    ({"match_condition": MatchConditions.IfNotModified}, "match_condition"),
+])
+def test_unsupported_option_error_names_the_option(batch, options, name):
+    """The error tells the caller which option to remove."""
+    with pytest.raises(TypeError, match=name):
+        batch.call(**options)
 
 
 @pytest.mark.parametrize("form", ["request_options", "initial_headers"])
@@ -270,6 +288,8 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
         batch.call(response_hook=hook)
     assert caught.value.status_code == status
     assert caught.value.response.body() == body
+    assert caught.value.response.text() == caught.value.http_error_message == body.decode()
+    assert caught.value.headers == HEADERS
     if status == 413:
         assert caught.value.error.code == "RequestEntityTooLarge"
         assert caught.value.message.startswith("(RequestEntityTooLarge)")
@@ -294,12 +314,24 @@ def test_invalid_response_is_not_a_batch_outcome(batch, results):
     batch.send.assert_called_once()
 
 
+@pytest.mark.parametrize("index", [0, 1])
+@pytest.mark.parametrize("value", [-400, 100, 999, False, "-1", [], {}])
+def test_invalid_status_code_names_its_position(batch, index, value):
+    """An unreadable status code raises an error that names the operation's position."""
+    results = [{"statusCode": 201}, {"statusCode": 201}]
+    results[index] = {"statusCode": value}
+    batch.send.return_value = _reply(results)
+    with pytest.raises(RuntimeError, match=f"invalid statusCode at index {index}"):
+        batch.call([("read", ("a",))] * 2)
+    batch.send.assert_called_once()
+
+
 @pytest.mark.parametrize("count", [1, 3])
 def test_all_minus_one_is_a_public_bad_request(batch, count):
     """A response where every status is -1 raises a 400 error."""
     batch.send.return_value = _reply([{"statusCode": -1, "requestCharge": 0}] * count)
     hook = Mock()
-    with pytest.raises(CosmosHttpResponseError) as caught:
+    with pytest.raises(CosmosHttpResponseError, match="rejected the whole transactional batch") as caught:
         batch.call([("read", ("a",))] * count, response_hook=hook)
     assert type(caught.value) is CosmosHttpResponseError
     assert caught.value.status_code == 400
@@ -396,16 +428,17 @@ def test_batch_span_reports_transaction_separately_from_request(batch, spans, fa
         assert ITEM["id"] not in repr(span.attributes) and "private-bank" not in repr(span.attributes)
 
 
-def test_bad_diagnostics_do_not_replace_batch_result(batch, spans):
-    """Unreadable diagnostics do not hide a successful result."""
-    batch.send.return_value = (batch.send.return_value, {"schema_version": 99})
+@pytest.mark.parametrize("payload", [{"schema_version": 99}, None], ids=["malformed", "missing"])
+def test_bad_diagnostics_do_not_replace_batch_result(batch, spans, payload):
+    """Unreadable or missing diagnostics do not hide a successful result."""
+    batch.send.return_value = (batch.send.return_value, payload)
     assert batch.call(tracing_options={"enabled": True})[0]["statusCode"] == 201
     batch.send.assert_called_once()
     [operation] = spans[1].get_finished_spans()
     assert "azure.cosmosdb.operation.request_count" not in operation.attributes
 
 
-@pytest.mark.parametrize("failure", ["invalid-json", "hook", "metadata", "transport"])
+@pytest.mark.parametrize("failure", ["invalid-json", "hook", "metadata", "transport", "unavailable", "only-424"])
 def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, failure):
     """The batch span is marked as failed whenever the call raises."""
     trace, exporter = spans
@@ -413,6 +446,12 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
     if failure == "invalid-json":
         batch.send.return_value = _reply(b"invalid")
         expected = json.JSONDecodeError
+    elif failure == "unavailable":
+        batch.send.return_value = _reply(b'{"message":"busy"}', 503)
+        expected = CosmosHttpResponseError
+    elif failure == "only-424":
+        batch.send.return_value = _reply([{"statusCode": 424}], 207)
+        expected = RuntimeError
     elif failure == "hook":
         hook.side_effect = ValueError("hook failed")
         expected = ValueError
@@ -443,6 +482,62 @@ def test_disabled_tracing_does_not_request_batch_attempts(batch, spans):
         assert batch.call(tracing_options={"enabled": False})[0]["statusCode"] == 201
     assert "include_attempts" not in batch.send.call_args.kwargs
     assert [span.name for span in exporter.get_finished_spans()] == ["checkout"]
+
+
+def test_failed_batch_still_reports_its_requests(batch, spans):
+    """When a batch fails, tracing still shows the request that was sent."""
+    trace, exporter = spans
+    failure = _DriverResponseError(_reply(b'{"message":"busy"}', 503))
+    failure._cosmos_attempt_payload = {
+        "schema_version": 2, "request_count": 1, "retained_request_count": 1, "complete": True,
+        "incomplete_reasons": [], "status_code": 503,
+        "attempts": [{"start_ns": 10, "end_ns": 20, "failed": True, "driver_status_code": 503,
+                      "request_charge": 0, "execution_context": "main"}],
+    }
+    batch.send.side_effect = failure
+    with trace.get_tracer("test").start_as_current_span("checkout"):
+        with pytest.raises(CosmosHttpResponseError):
+            batch.call(tracing_options={"enabled": True})
+    attempt, operation, _ = exporter.get_finished_spans()
+    assert attempt.name == "cosmosdb.request" and attempt.parent == operation.context
+    assert operation.status.status_code == trace.StatusCode.ERROR
+
+
+def test_unsampled_parent_does_not_request_batch_attempts(batch, spans):
+    """A parent span that is not being recorded does not ask for per-request details."""
+    trace, _ = spans
+    parent = trace.NonRecordingSpan(trace.SpanContext(1, 1, is_remote=False))
+    with trace.use_span(parent):
+        assert batch.call(tracing_options={"enabled": True})[0]["statusCode"] == 201
+    assert "include_attempts" not in batch.send.call_args.kwargs
+
+
+def test_batch_without_time_limit_sends_none_and_keeps_driver_timeout(batch):
+    """With no time limit, none is sent, and a timeout from the connection is raised unchanged."""
+    batch.connection.item_client._default_timeout = None
+    failure = TimeoutError("connection timed out")
+    batch.send.side_effect = failure
+    with pytest.raises(TimeoutError) as caught:
+        batch.call(timeout=None)
+    assert caught.value is failure
+    assert "timeout_seconds" not in batch.send.call_args.kwargs
+
+
+def test_batch_with_tracing_off_does_not_import_opentelemetry(batch, monkeypatch):
+    """Turning tracing off keeps the tracing library from loading."""
+    import builtins
+
+    real_import = builtins.__import__
+    imported = []
+
+    def recording(name, *args, **kwargs):
+        if name.startswith("opentelemetry"):
+            imported.append(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", recording)
+    assert batch.call(tracing_options={"enabled": False})[0]["statusCode"] == 201
+    assert imported == []
 
 
 @pytest.mark.parametrize("timeout", [None, 10])

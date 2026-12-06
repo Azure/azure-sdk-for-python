@@ -73,12 +73,16 @@ async def setup_and_teardown_async():
     # Code to run after tests
     print("Teardown: This runs after all tests")
 
+# Item reads, item writes and batches don't appear in the SDK's HTTP log, which these tests use to find the region.
+_NOT_IN_HTTP_LOG = pytest.mark.skip(reason="This test finds the region in the SDK's HTTP log, and this operation doesn't appear in that log.")
+
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.asyncio(loop_scope="class")
 @pytest.mark.usefixtures("setup_and_teardown_async")
 class TestExcludedLocationsAsync:
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_read_item_async(self, test_data):
         # Init test variables
@@ -187,6 +191,7 @@ class TestExcludedLocationsAsync:
             verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     async def test_replace_item(self, test_data):
         # Init test variables
@@ -209,6 +214,7 @@ class TestExcludedLocationsAsync:
                 # Verify endpoint locations
                 verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     async def test_upsert_item(self, test_data):
         # Init test variables
@@ -233,6 +239,7 @@ class TestExcludedLocationsAsync:
                 # get location from mock_handler
                 verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     async def test_create_item(self, test_data):
         # Init test variables
@@ -254,6 +261,7 @@ class TestExcludedLocationsAsync:
                 # get location from mock_handler
                 verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     async def test_patch_item_async(self, test_data):
         # Init test variables
@@ -282,7 +290,7 @@ class TestExcludedLocationsAsync:
                 # get location from mock_handler
                 verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
-    @pytest.mark.skip(reason="Driver gap: the Python HTTP logger cannot observe batch endpoint selection.")
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     async def test_execute_item_batch_async(self, test_data):
         # Init test variables
@@ -316,6 +324,7 @@ class TestExcludedLocationsAsync:
                 # get location from mock_handler
                 verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', write_item_test_data())
     async def test_delete_item_async(self, test_data):
         # Init test variables

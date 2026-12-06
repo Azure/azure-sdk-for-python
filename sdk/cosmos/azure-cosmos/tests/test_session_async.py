@@ -356,6 +356,10 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.get_container_client(container=self.created_container).read(raw_response_hook=test_config.no_token_response_hook)
         await self.key_db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
 
+        # Read the container first so the SDK knows its partition key and passes the session token itself.
+        # Otherwise the token is added after the point this test can check.
+        await self.created_container.read()
+
         # Session token should be sent for document read/batch requests only - verify it is not sent for write requests
         with expect_write_settings('upsert_item_async', session_token=None):
             up_item = await self.created_container.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
@@ -404,6 +408,8 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
         # Data-plane proxy for data operations
         test_container = self.created_db.get_container_client(test_container_ref.id)
         try:
+            # Read the container first so the SDK knows its partition key and passes the session token itself.
+            await test_container.read()
             # Session token should be sent for document read/batch requests only - verify it is not sent for write requests
             with expect_write_settings('create_item_async', session_token=None):
                 created_document = await test_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
@@ -521,6 +527,9 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
 
         container = self.created_container
         other = self.created_db.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        # Read both containers first so the SDK knows their partition keys and passes the session token itself.
+        await container.read()
+        await other.read()
         for address in ("id", "saved_rid", "saved_name"):
             with self.subTest(address=address):
                 doc = await container.create_item({"id": uuid.uuid4().hex, "pk": "mypk"})

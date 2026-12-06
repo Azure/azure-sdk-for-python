@@ -18,7 +18,7 @@ use azure_data_cosmos_driver::{
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 
 use super::{
-    container_metadata::{metadata_error, metadata_error_with_attempts},
+    container_metadata::{metadata_error, metadata_error_with_attempts, remember_used_container},
     deadline::{parse_remaining_timeout, with_operation_timeout},
     driver_runner::{
         run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
@@ -165,6 +165,7 @@ impl BatchRequest {
                     Err(error) => return BatchResult::ContainerLookupFailed(error),
                 }
             }
+            remember_used_container(&driver, &self.database, &self.container, &container);
             if let Err(error) =
                 validate_batch_partition_key(container.partition_key_definition(), &self.key)
             {
@@ -621,6 +622,26 @@ mod tests {
             BatchResult::PartitionKeyMismatch(error) => panic!("key rejected: {error}"),
             BatchResult::ContainerLookupFailed(error) => panic!("lookup failed: {error}"),
         }
+    }
+
+    #[tokio::test]
+    async fn container_read_refreshes_a_container_used_only_for_batches() {
+        let account = Account::new(2).await;
+        succeeded(account.run(2).await);
+        account.recreate(2);
+        assert!(
+            crate::wire::container_metadata::refresh_used_container(
+                account.driver.clone(),
+                "sales".into(),
+                "orders".into(),
+                "rid-from-container-read".into(),
+                None,
+                None,
+            )
+            .await
+        );
+        succeeded(account.run(2).await);
+        assert!(account.order(2).await.is_ok());
     }
 
     fn rejected(result: BatchResult) -> (bool, Option<u16>) {

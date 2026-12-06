@@ -5,7 +5,7 @@
 //! subsequent call consumes its cursor to advance the same plan by one page.
 
 use super::{
-    container_metadata::{metadata_error, metadata_error_with_attempts},
+    container_metadata::{metadata_error, metadata_error_with_attempts, remember_used_container},
     deadline::{parse_remaining_timeout, with_operation_timeout},
     driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     partition_key_input::extract_partition_key,
@@ -97,10 +97,10 @@ impl Request {
         ))
     }
 
-    async fn page(self, driver: &CosmosDriver) -> PyResult<Page> {
+    async fn page(self, driver: &Arc<CosmosDriver>) -> PyResult<Page> {
         let mut progress = match self {
             Self::Next(progress) => progress,
-            Self::First(database, container, items, settings) => {
+            Self::First(database, container_name, items, settings) => {
                 let options = build_operation_options(
                     None,
                     settings.excluded_regions_value,
@@ -112,12 +112,13 @@ impl Request {
                     settings.custom_headers,
                 );
                 let container = match driver
-                    .resolve_container(&database, &container, Default::default())
+                    .resolve_container(&database, &container_name, Default::default())
                     .await
                 {
                     Ok(container) => container,
                     Err(error) => return Ok(Page::LookupFailed(error)),
                 };
+                remember_used_container(driver, &database, &container_name, &container);
                 let width = container.partition_key_definition().paths().len();
                 if width == 0 || items.iter().any(|(key, _)| key.len() != width) {
                     return Err(PyValueError::new_err(
@@ -311,7 +312,11 @@ mod tests {
 
     async fn seeded_driver(
         faults: Vec<Arc<FaultInjectionRule>>,
-    ) -> (Arc<CosmosDriver>, Arc<Requests>) {
+    ) -> (
+        Arc<CosmosDriver>,
+        Arc<Requests>,
+        Arc<InMemoryEmulatorHttpClient>,
+    ) {
         pyo3::prepare_freethreaded_python();
         let url = Url::parse("https://read-many.emulator.local").unwrap();
         let observed = Arc::new(Requests::default());
@@ -359,12 +364,45 @@ mod tests {
                 .await
                 .unwrap();
         }
-        (driver, observed)
+        (driver, observed, emulator)
+    }
+
+    #[tokio::test]
+    async fn container_read_refreshes_a_container_used_only_for_read_many() {
+        let (driver, _, emulator) = seeded_driver(Vec::new()).await;
+        let read = || {
+            Request::First(
+                "db".into(),
+                "c".into(),
+                vec![(PartitionKey::from("P"), "a".into())],
+                RequestHeadersAndOptions::for_tests(),
+            )
+        };
+        assert!(matches!(read().page(&driver).await.unwrap(), Page::More(_)));
+        emulator
+            .store()
+            .create_container("db", "c", PartitionKeyDefinition::from("/new"));
+        assert!(
+            crate::wire::container_metadata::refresh_used_container(
+                driver.clone(),
+                "db".into(),
+                "c".into(),
+                "rid-from-container-read".into(),
+                None,
+                None,
+            )
+            .await
+        );
+        let container = driver
+            .resolve_container("db", "c", Default::default())
+            .await
+            .unwrap();
+        assert_eq!(container.partition_key_definition().paths(), &["/new"]);
     }
 
     #[tokio::test]
     async fn read_many_reuses_one_plan_and_sends_cache_age_on_each_data_request() {
-        let (driver, observed) = seeded_driver(Vec::new()).await;
+        let (driver, observed, _) = seeded_driver(Vec::new()).await;
         for (ids, method, found) in [
             (vec!["a"], Method::Get, vec!["a"]),
             (
@@ -461,7 +499,7 @@ mod tests {
                 .with_hit_limit(1)
                 .build(),
             );
-            let (driver, _) = seeded_driver(vec![rule.clone()]).await;
+            let (driver, _, _) = seeded_driver(vec![rule.clone()]).await;
             let mut request = Request::First(
                 "db".into(),
                 "c".into(),

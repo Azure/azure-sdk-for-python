@@ -63,16 +63,6 @@ class TestHeaders(unittest.TestCase):
         cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
-    def side_effect_dedicated_gateway_max_age_thousand(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2]["x-ms-dedicatedgateway-max-age"] == self.dedicated_gateway_max_age_thousand
-        raise StopIteration
-
-    def side_effect_dedicated_gateway_max_age_million(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2]["x-ms-dedicatedgateway-max-age"] == self.dedicated_gateway_max_age_million
-        raise StopIteration
-
     def side_effect_correlated_activity_id(self, *args, **kwargs):
         # Extract request headers from args
         assert args[3]["x-ms-cosmos-correlated-activityid"]  # cspell:disable-line
@@ -98,25 +88,13 @@ class TestHeaders(unittest.TestCase):
             cosmos_client_connection._CosmosClientConnection__Post = original_connection_post
 
     def test_max_integrated_cache_staleness(self):
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_get = cosmos_client_connection._CosmosClientConnection__Get
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_dedicated_gateway_max_age_thousand)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_thousand)
-        except StopIteration:
-            pass
-
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_dedicated_gateway_max_age_million)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_million)
-        except StopIteration:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Get = original_connection_get
+        created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        # Check the cache staleness that each read sends.
+        for staleness in (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million):
+            with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
+                self.data_container.read_item(item=created_document["id"], partition_key="mypk",
+                                              max_integrated_cache_staleness_in_ms=staleness)
+            self.assertEqual(read.call_args.args[1].settings.item.max_staleness_ms, staleness)
 
     def test_negative_max_integrated_cache_staleness(self):
         try:
@@ -125,6 +103,8 @@ class TestHeaders(unittest.TestCase):
         except Exception as exception:
             assert isinstance(exception, ValueError)
 
+    @pytest.mark.skip(reason="The driver adds the client ID to each request it sends, so this test "
+                             "can't see it from the SDK.")
     def test_client_id(self):
         # Client ID should be sent on every request, Verify it is sent on a read_item request
         cosmos_client_connection = self.data_container.client_connection

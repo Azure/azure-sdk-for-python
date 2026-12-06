@@ -14,7 +14,7 @@ from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
-from azure.cosmos.partition_key import NonePartitionKeyValue
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Undefined
 
 pytestmark = pytest.mark.cosmosEmulator
 
@@ -172,6 +172,14 @@ def test_wrong_partition_rejected_without_hook(read):
     ([], {"initial_headers": {"If-None-Match": "version"}}, TypeError),
     ([], {"feed_options": {"initialHeaders": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}}, TypeError),
     ([], {"response_hook": AsyncMock()}, TypeError),
+    ("ab", {}, TypeError), ([("a",)], {}, TypeError), ([("a", "p", "extra")], {}, TypeError),
+    ([(3, "p")], {}, TypeError), ([("a", float("inf"))], {}, ValueError), ([("a", [object()])], {}, TypeError),
+    ([], {"timeout": 0.5}, ValueError), ([], {"timeout": float("nan")}, ValueError), ([], {"timeout": True}, TypeError),
+    ([], {"response_hook": False}, TypeError), ([], {"max_concurrency": 0}, TypeError),
+    ([], {"max_concurrency": 1}, TypeError), ([], {"request_options": {"maxConcurrency": 1}}, TypeError),
+    ([], {"max_item_count": 0}, ValueError), ([], {"max_integrated_cache_staleness_in_ms": -1}, ValueError),
+    ([], {"initial_headers": {"x-ms-continuation": "token"}}, TypeError),
+    ([], {"initial_headers": {"If-Match": "version"}}, TypeError),
 ])
 def test_invalid_input_rejected_before_backend(read, items, kwargs, error):
     """Invalid items or options raise an error before anything is sent."""
@@ -193,6 +201,24 @@ def test_request_options_cannot_mask_unsupported_feed_options(read, options, mes
     with pytest.raises(TypeError, match=message):
         call([], request_options={}, feed_options=options)
     send.assert_not_called()
+
+
+def test_no_response_error_uses_the_public_option_name(read):
+    """The error names the public option, not the internal setting behind it."""
+    call, _ = read
+    with pytest.raises(TypeError, match="'no_response' option") as caught:
+        call([], feed_options={"responsePayloadOnWriteDisabled": True})
+    assert "responsePayloadOnWriteDisabled" not in str(caught.value)
+
+
+def test_hook_that_is_falsy_is_still_called(read):
+    """A hook object that tests as False is still called once."""
+    call, send = read
+    send.return_value = page([])
+    hook = Mock()
+    hook.__bool__ = Mock(return_value=False)
+    call([("a", "p")], response_hook=hook)
+    hook.assert_called_once()
 
 
 def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
@@ -237,6 +263,104 @@ def test_options_reach_all_pages_and_do_not_mutate_input(read):
         assert settings.priority == "High" and settings.throughput_bucket == 2
 
 
+@pytest.mark.parametrize("kwargs,expected", [
+    ({"feed_options": {"maxIntegratedCacheStaleness": 500}}, 500),
+    ({"max_integrated_cache_staleness_in_ms": 0}, None),
+    ({"max_integrated_cache_staleness_in_ms": None}, None), ({}, None),
+])
+def test_cache_staleness_reaches_every_page(read, kwargs, expected):
+    """The cache staleness limit is sent on every page as a setting, never as a raw header."""
+    call, send = read
+    send.side_effect = [page([], cursor=object()), page([])]
+    call([("a", "p")], **kwargs)
+    for entry in send.call_args_list:
+        assert entry.args[1].settings.item.max_staleness_ms == expected
+        assert "x-ms-dedicatedgateway-max-age" not in {key.lower() for key in entry.args[1].headers}
+
+
+@pytest.mark.parametrize("value", [None, "Default", "Session", "LatestCommitted", "GlobalStrong"])
+def test_read_consistency_strategy_reaches_every_page(read, value):
+    """The read consistency strategy is sent on every page."""
+    call, send = read
+    send.side_effect = [page([], cursor=object()), page([])]
+    call([("a", "p")], read_consistency_strategy=value)
+    assert [entry.args[1].settings.read_consistency_strategy for entry in send.call_args_list] == [value] * 2
+
+
+@pytest.mark.parametrize("value,expected", [(None, None), ({"threshold_ms": 25}, (True, 25)), (True, (True, 500))])
+def test_availability_strategy_values(read, value, expected):
+    """None leaves hedging off, a threshold is used as given, and True without a client setting uses 500 ms."""
+    call, send = read
+    send.return_value = page([])
+    call([("a", "p")], availability_strategy=value)
+    hedging = send.call_args.args[1].settings.hedging
+    assert (None if hedging is None else (hedging.enabled, hedging.threshold_ms)) == expected
+
+
+def test_omitted_options_are_not_sent(read):
+    """Options the caller leaves out are not set on the request."""
+    call, send = read
+    send.return_value = page([])
+    call([("a", "p")])
+    settings = send.call_args.args[1].settings
+    assert settings.read_consistency_strategy is None and settings.excluded_locations is None
+    assert settings.priority is None and settings.throughput_bucket is None
+
+
+@pytest.mark.parametrize("key,sent,doc", [
+    (None, (None,), {"pk": None}), (NullPartitionKeyValue, (None,), {"pk": None}),
+    (NonePartitionKeyValue, (Ellipsis,), {}), ({}, (Ellipsis,), {}), (_Undefined(), (Ellipsis,), {}),
+    (False, (False,), {"pk": False}), (0, (0,), {"pk": 0}),
+])
+def test_single_path_key_values_match_their_documents(read, key, sent, doc):
+    """Null, missing, False and 0 keys are sent as different values and each matches its own document."""
+    call, send = read
+    send.return_value = page([{"id": "a", **doc}])
+    assert call([("a", key)]) == [{"id": "a", **doc}]
+    assert send.call_args.args[1].read_many_items[0].partition_key.values == sent
+
+
+@pytest.mark.parametrize("key,other", [(False, 0), (0, False)])
+def test_false_and_zero_are_different_keys(read, key, other):
+    """A document whose key is 0 does not match a request for False, and the other way round."""
+    call, send = read
+    send.return_value = page([{"id": "a", "pk": other}])
+    with pytest.raises(CosmosHttpResponseError, match="outside the requested"):
+        call([("a", key)])
+
+
+@pytest.mark.parametrize("path,doc", [("/a-b", {"a-b": "p"}), ("/naïve", {"naïve": "p"})])
+def test_partition_key_paths_with_special_characters(read, path, doc):
+    """Partition key paths with a dash or a non-ASCII letter still match the returned documents."""
+    call, send = read
+    send.return_value = page([{"id": "a", **doc}], paths=(path,))
+    assert call([("a", "p")]) == [{"id": "a", **doc}]
+
+
+def test_first_page_failure_raises_once_without_hook(read):
+    """A failure on the first page raises, is not retried by the SDK, and does not call the hook."""
+    call, send = read
+    body = json.dumps({"code": "Failed", "message": "Injected service failure"}).encode()
+    send.return_value = (None, ("/pk",), (503, 0, {}, body, None))
+    hook = Mock()
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        call([("a", "p")], response_hook=hook)
+    assert caught.value.status_code == 503
+    assert send.call_count == 1
+    hook.assert_not_called()
+
+
+def test_container_lookup_failure_raises_a_service_error(read_with_proxy):
+    """If the container lookup fails, the caller gets the service's status code."""
+    call, send, proxy = read_with_proxy
+    binding, _ = proxy.client_connection.item_client._acquire.return_value
+    send.side_effect = binding._DriverResponseError((404, 0, {}, b'{"message":"missing container"}', None))
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        call([("a", "p")])
+    assert caught.value.status_code == 404
+    assert send.call_count == 1
+
+
 @pytest.mark.parametrize("status", [429, 503])
 def test_late_failure_preserves_headers_without_partial_results(read, status):
     """A failure on a later page raises with its message and headers and returns no partial results."""
@@ -250,6 +374,7 @@ def test_late_failure_preserves_headers_without_partial_results(read, status):
         call([("a", "p")], response_hook=hook)
     assert caught.value.status_code == status and "Injected service failure" in str(caught.value)
     assert {name: caught.value.headers[name] for name in headers} == headers
+    assert send.call_count == 2
     hook.assert_not_called()
 
 
