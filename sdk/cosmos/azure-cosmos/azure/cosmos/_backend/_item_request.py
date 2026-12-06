@@ -138,7 +138,7 @@ def check_conditions(operation, conditions):
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
     for name, value in conditions:
-        if operation == "create_item" or name != allowed:
+        if operation in ("create_item", "execute_item_batch") or name != allowed:
             raise TypeError(f"{operation}() does not support {name.title()} conditions.")
         if not isinstance(value, str):
             raise TypeError(f"An {name.title()} value must be a string.")
@@ -153,12 +153,18 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     """Translate the request controls shared by point reads and writes."""
     if started is None:
         started = time.monotonic()
-    is_read = operation == "read_item"
+    is_read = operation in ("read_item", "read_items")
     supported = _OPTIONS if is_read else {
         key: value for key, value in _OPTIONS.items()
         if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
     }
     unsupported_headers = _NON_READ_HEADERS
+    if operation == "read_items":
+        supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
+        unsupported_headers = (unsupported_headers - {"x-ms-max-item-count"}) | {
+            "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+            "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
+        }
     if not is_read:
         unsupported_headers = unsupported_headers | {"x-ms-dedicatedgateway-max-age"}
         if operation == "create_item":
@@ -220,6 +226,8 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
+    if operation == "read_items" and conditions:
+        raise TypeError("read_items does not support conditional headers.")
     if is_read:
         condition = check_conditions(operation, conditions)
     else:
@@ -237,7 +245,7 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     priority = named("priorityLevel", "x-ms-cosmos-priority-level")
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
-    if not is_read and type(priority) is str:
+    if operation != "read_item" and type(priority) is str:
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket = named("throughputBucket", "x-ms-cosmos-throughput-bucket")
     max_age = named("maxIntegratedCacheStaleness", "x-ms-dedicatedgateway-max-age")

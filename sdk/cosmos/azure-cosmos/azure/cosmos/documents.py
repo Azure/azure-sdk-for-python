@@ -389,7 +389,6 @@ class _OperationType:
     SqlQuery: Literal["SqlQuery"] = "SqlQuery"
     Update: Literal["Update"] = "Update"
     Upsert: Literal["Upsert"] = "Upsert"
-    Batch: Literal["Batch"] = "Batch"
 
     @staticmethod
     def IsWriteOperation(operationType: str) -> bool:
@@ -401,7 +400,6 @@ class _OperationType:
             _OperationType.Replace,
             _OperationType.Upsert,
             _OperationType.Update,
-            _OperationType.Batch,
             _OperationType.Patch
         )
 

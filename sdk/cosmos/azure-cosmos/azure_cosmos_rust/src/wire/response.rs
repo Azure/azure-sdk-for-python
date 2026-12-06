@@ -198,7 +198,7 @@ pub(super) fn tuple_from_result<'py>(
     response_result: Result<CosmosResponse, CosmosError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     match response_result {
-        Ok(response) => backend_response_tuple_from_success(py, response),
+        Ok(response) => backend_response_tuple_from_success(py, response, false),
         Err(cosmos_error) => {
             if let Some(raw_http_error) =
                 backend_response_tuple_from_cosmos_error(py, &cosmos_error)?
@@ -316,6 +316,7 @@ fn backend_response_tuple<'py>(
 fn backend_response_tuple_from_success<'py>(
     py: Python<'py>,
     response: azure_data_cosmos_driver::models::CosmosResponse,
+    item_feed: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let status = response.status();
     let (status_code, sub_status) = status_code_and_sub_status(status);
@@ -331,7 +332,11 @@ fn backend_response_tuple_from_success<'py>(
             status_code,
             sub_status,
             response_headers,
-            b"",
+            if item_feed {
+                b"{\"Documents\":[]}"
+            } else {
+                b""
+            },
             Some(diagnostics.as_str()),
         ),
         ResponseBody::Bytes(body) => backend_response_tuple(
@@ -342,10 +347,50 @@ fn backend_response_tuple_from_success<'py>(
             body.as_ref(),
             Some(diagnostics.as_str()),
         ),
+        ResponseBody::Items(items) if item_feed => {
+            let mut body = Vec::from(b"{\"Documents\":[".as_slice());
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    body.push(b',');
+                }
+                body.extend_from_slice(item.as_ref());
+            }
+            body.extend_from_slice(b"]}");
+            backend_response_tuple(
+                py,
+                status_code,
+                sub_status,
+                response_headers,
+                &body,
+                Some(&diagnostics),
+            )
+        }
         ResponseBody::Items(items) => Err(PyRuntimeError::new_err(format!(
             "unexpected feed response body for point operation: got {} item(s)",
             items.len()
         ))),
+    }
+}
+
+pub(super) fn read_many_page<'py>(
+    py: Python<'py>,
+    result: Result<CosmosResponse, CosmosError>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = result_diagnostics(&result);
+    let tuple = match result {
+        Ok(response) => backend_response_tuple_from_success(py, response, true),
+        Err(error) => tuple_from_result(py, Err(error)),
+    };
+    if include_attempts {
+        with_attempt_diagnostics(
+            py,
+            tuple,
+            diagnostics,
+            AttemptCoverage::Incomplete("metadata_diagnostics_unavailable"),
+        )
+    } else {
+        tuple
     }
 }
 

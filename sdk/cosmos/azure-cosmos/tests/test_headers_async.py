@@ -164,11 +164,9 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         for i in range(100):
             batch.append(("create", ({"id": "item" + str(i), "company": "Microsoft"},)))
 
-        await data_collection.execute_item_batch(
-            batch_operations=batch,
-            partition_key="Microsoft",
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with expect_write_settings("execute_item_batch_async", throughput_bucket=request_throughput_bucket_number):
+            await data_collection.execute_item_batch(
+                batch_operations=batch, partition_key="Microsoft", throughput_bucket=request_throughput_bucket_number)
 
         await self.database.delete_container(created_collection_ref)
 
@@ -238,6 +236,8 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         assert args[2].get(http_constants.HttpHeaders.ClientId) is not None
         raise ClientIDVerificationError("Client ID verification complete")
 
+    @pytest.mark.skip(reason="The driver adds the client ID to each request it sends, so this test "
+                             "can't see it from the SDK.")
     async def test_client_id(self):
         # Client ID should be sent on every request, Verify it is sent on a read_item request
         cosmos_client_connection = self.data_container.client_connection

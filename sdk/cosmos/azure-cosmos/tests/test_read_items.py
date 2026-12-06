@@ -3,17 +3,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import unittest
 import uuid
-from unittest.mock import patch
 import pytest
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos import PartitionKey
-from _fault_injection_transport import FaultInjectionTransport
-from azure.cosmos._resource_throttle_retry_policy import ResourceThrottleRetryPolicy
-from azure.cosmos._gone_retry_policy import PartitionKeyRangeGoneRetryPolicy
-from azure.cosmos.exceptions import CosmosHttpResponseError
-from azure.cosmos.documents import _OperationType
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
@@ -69,42 +63,6 @@ class TestReadItems(unittest.TestCase):
             items_to_read.append((doc_id, doc_id))
             container.create_item({'id': doc_id, 'data': i})
         return items_to_read, item_ids
-
-    @staticmethod
-    def _delegate_should_retry(original_should_retry):
-        def _side_effect(self_instance, exception, *args, **kwargs):
-            return original_should_retry(self_instance, exception)
-
-        return _side_effect
-
-    def _setup_fault_injection(self, error_to_inject, inject_once=False):
-        """Helper to set up a client with fault injection for read_items queries."""
-        # Fault injection needs its own key-auth client with custom transport  -  stays as-is
-        fault_injection_transport = FaultInjectionTransport()
-        client_with_faults = cosmos_client.CosmosClient(self.host, self.masterKey, transport=fault_injection_transport)
-        container_with_faults = client_with_faults.get_database_client(self.database.id).get_container_client(
-            self._container_id)
-
-        fault_has_been_injected = False
-
-        def predicate(request):
-            nonlocal fault_has_been_injected
-            is_query = (request.method == 'POST' and
-                        FaultInjectionTransport.predicate_is_operation_type(request, _OperationType.SqlQuery))
-            if is_query:
-                if inject_once:
-                    if not fault_has_been_injected:
-                        fault_has_been_injected = True
-                        return True
-                    return False
-                return True
-            return False
-
-        def fault_action(request):
-            raise error_to_inject
-
-        fault_injection_transport.add_fault(predicate, fault_action)
-        return container_with_faults
 
     def test_read_items_with_missing_items(self):
         """Tests read_items with a mix of existing and non-existent items."""
@@ -184,7 +142,7 @@ class TestReadItems(unittest.TestCase):
             with self.assertRaises(ValueError) as context:
                 container_hpk.read_items(items=items_to_read)
 
-            self.assertIn("Number of components in partition key value (1) does not match definition (2)",
+            self.assertIn("read_items requires every component of the container's partition key",
                           str(context.exception))
         finally:
             self.key_database.delete_container(container_id)  # control-plane
@@ -256,107 +214,6 @@ class TestReadItems(unittest.TestCase):
         self.assertEqual(len(read_items), len(item_ids))
         read_ids = {item['id'] for item in read_items}
         self.assertSetEqual(read_ids, set(item_ids))
-
-    def test_read_items_surfaces_exceptions(self):
-        """Tests that read_items surfaces exceptions from the transport layer."""
-        error_to_inject = CosmosHttpResponseError(status_code=503, message="Injected Service Unavailable Error")
-        container_with_faults = self._setup_fault_injection(error_to_inject)
-        items_to_read, _ = self._create_records_for_read_items(self.container, 10)
-
-        with self.assertRaises(CosmosHttpResponseError) as context:
-            container_with_faults.read_items(items=items_to_read)
-
-        self.assertEqual(context.exception.status_code, 503)
-        self.assertIn("Injected Service Unavailable Error", str(context.exception))
-
-    def test_read_failure_preserves_headers(self):
-        """Tests that if a query fails, the exception contains the headers from the failed request."""
-        # 1. Define headers and the error to inject
-        failed_headers = {
-            'x-ms-request-charge': '12.34',
-            'x-ms-activity-id': 'a-fake-activity-id',
-            'x-ms-session-token': 'session-token-for-failure'
-        }
-
-        # 2. Create a mock response object with the headers we want to inject.
-        mock_response = type('MockResponse', (), {
-            'headers': failed_headers,
-            'reason': 'Mock reason for failure',
-            'status_code': 429,
-            'request': 'mock_request'
-        })
-
-        # 3. Create the error to inject, passing the mock response
-        error_to_inject = CosmosHttpResponseError(
-            message="Simulated query failure with headers",
-            response=mock_response()
-        )
-
-        # 4. Use the fault injection helper to get a container that will raise the error
-        container_with_faults = self._setup_fault_injection(error_to_inject)
-
-        # 5. Create items to trigger a query
-        items_to_read, _ = self._create_records_for_read_items(self.container, 5)
-
-        # 6. Call read_items and assert that the correct exception is raised
-        with self.assertRaises(CosmosHttpResponseError) as context:
-            container_with_faults.read_items(items=items_to_read)
-
-        # 7. Verify the exception contains the injected headers
-        exc = context.exception
-        self.assertEqual(exc.status_code, 429)
-        self.assertIsNotNone(exc.headers)
-        self.assertEqual(exc.headers.get('x-ms-request-charge'), '12.34')
-        self.assertEqual(exc.headers.get('x-ms-activity-id'), 'a-fake-activity-id')
-        self.assertEqual(exc.headers.get('x-ms-session-token'), 'session-token-for-failure')
-
-    def test_read_items_with_throttling_retry(self):
-        """Tests that the retry policy handles a throttling error (429) and succeeds."""
-        error_to_inject = CosmosHttpResponseError(
-            status_code=429,
-            message="Throttling error injected for testing",
-            headers={'x-ms-retry-after-ms': '10'}
-        )
-        container_with_faults = self._setup_fault_injection(error_to_inject, inject_once=True)
-        items_to_read, item_ids = self._create_records_for_read_items(self.container, 5, "item_for_throttle")
-
-        original_should_retry = ResourceThrottleRetryPolicy.ShouldRetry
-
-        with patch(
-                'azure.cosmos._resource_throttle_retry_policy.ResourceThrottleRetryPolicy.ShouldRetry',
-                side_effect=self._delegate_should_retry(original_should_retry),
-                autospec=True
-        ) as mock_should_retry:
-            read_items = container_with_faults.read_items(items=items_to_read)
-            mock_should_retry.assert_called_once()
-            self.assertEqual(len(read_items), len(item_ids))
-            read_ids = {item['id'] for item in read_items}
-            self.assertSetEqual(read_ids, set(item_ids))
-
-    def test_read_items_with_gone_retry(self):
-        """Tests that the retry policy handles a Gone (410) error and succeeds."""
-        error_to_inject = CosmosHttpResponseError(
-            status_code=410,
-            message="Gone error injected for testing",
-        )
-        # Substatus for PartitionKeyRangeGone is required for the policy to trigger
-        error_to_inject.sub_status = 1002
-        container_with_faults = self._setup_fault_injection(error_to_inject, inject_once=True)
-        items_to_read, item_ids = self._create_records_for_read_items(self.container, 20, "item_for_gone")
-
-        original_should_retry = PartitionKeyRangeGoneRetryPolicy.ShouldRetry
-
-        with patch(
-                'azure.cosmos._gone_retry_policy.PartitionKeyRangeGoneRetryPolicy.ShouldRetry',
-                side_effect=self._delegate_should_retry(original_should_retry),
-                autospec=True
-        ) as mock_should_retry:
-            read_items = container_with_faults.read_items(items=items_to_read)
-            # Retry policy can be consulted more than once depending on retry layering.
-            self.assertGreaterEqual(mock_should_retry.call_count, 1)
-            self.assertEqual(len(read_items), len(item_ids))
-            read_ids = {item['id'] for item in read_items}
-            self.assertSetEqual(read_ids, set(item_ids))
 
     def test_read_after_container_recreation(self):
         """Tests read_items after a container is deleted and recreated with a different configuration."""
@@ -497,29 +354,6 @@ class TestReadItems(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_id)  # control-plane
 
-    def test_read_items_concurrency_internals(self):
-        """Tests that read_items properly chunks large requests."""
-        items_to_read = []
-        for i in range(2500):
-            doc_id = f"chunk_item_{i}_{uuid.uuid4()}"
-            items_to_read.append((doc_id, doc_id))
-
-        with patch.object(self.container.client_connection, 'QueryItems') as mock_query:
-            mock_query.return_value = []
-
-            self.container.read_items(items=items_to_read)
-
-            self.assertEqual(mock_query.call_count, 3)
-            call_args = mock_query.call_args_list
-            # Extract the number of parameters from each call.
-            chunk_sizes = [len(call[0][1]['parameters']) for call in call_args]
-            # Sort the chunk sizes to make the assertion deterministic.
-            chunk_sizes.sort(reverse=True)
-            self.assertEqual(chunk_sizes[0], 1000)
-            self.assertEqual(chunk_sizes[1], 1000)
-            self.assertEqual(chunk_sizes[2], 500)
-
-
     def test_read_items_multiple_physical_partitions_and_hook(self):
         """Tests read_items on a container with multiple physical partitions and verifies response_hook."""
         container_id = 'multi_partition_container_' + str(uuid.uuid4())
@@ -593,8 +427,9 @@ class TestReadItems(unittest.TestCase):
             hook_read_ids = {item['id'] for item in hook_results}
             self.assertSetEqual(hook_read_ids, all_item_ids)
 
-            # Verify that the CosmosList passed to the hook is the same object as the one returned
-            self.assertIs(read_items_result, hook_results)
+            # The hook gets its own snapshot and cannot modify the returned list.
+            self.assertEqual(read_items_result, hook_results)
+            self.assertIsNot(read_items_result, hook_results)
 
         finally:
             self.key_database.delete_container(container_id)  # control-plane

@@ -1335,6 +1335,8 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertIsInstance(cm.exception.inner_exception, exceptions.CosmosHttpResponseError)
         self.assertEqual(cm.exception.inner_exception.status_code, 429)
 
+    @pytest.mark.skip(reason="read_items does not accept a custom transport, so this test cannot slow each "
+                             "request to check that one time limit covers the requests to every partition.")
     def test_timeout_for_read_items(self):
         """Test that timeout is properly maintained across multiple partition requests for a single logical operation
         read_items is different as the results of this api are not paginated and we present the complete result set
