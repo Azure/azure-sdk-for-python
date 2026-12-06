@@ -218,7 +218,7 @@ class _PipelineContext:
         port_spec = ",".join(f"{port.name}:{port.conversion}" for port in ports) or "-"
         return f"python {_RUNNER_NAME} {source.module} {function} {port_spec}"
 
-    def add(  # pylint: disable=too-many-statements
+    def add(  # pylint: disable=too-many-statements,too-many-branches
         self,
         func: Callable[..., Any],
         inputs: List[_Port],
@@ -227,6 +227,7 @@ class _PipelineContext:
         source: Optional[_ComponentSource],
         pipeline_context: Optional["_PipelineContext"] = None,
         is_dynamic: bool = False,
+        display_name: Optional[str] = None,
     ) -> SimpleNamespace:
         name = func.__name__
         suffix = 2
@@ -323,6 +324,10 @@ class _PipelineContext:
         for port in inputs:
             if port.type not in _DATA_PORT_TYPES:
                 node["component"]["inputs"][port.name]["type"] = port.type
+        if display_name is not None:
+            # The portal graph labels nodes by their node display name, so default it to the component's.
+            node["component"]["display_name"] = display_name
+            node["display_name"] = display_name
         self.jobs[name] = node
         return _Node(
             self,
@@ -342,8 +347,8 @@ class _Node(SimpleNamespace):
     """A pipeline node returned by calling a component inside ``@pipeline``.
 
     Like azure-ai-ml pipeline nodes, runtime configuration is set on the node rather than passed as
-    component inputs: ``node.compute``, ``node.resources``, ``node.set_resources(...)``,
-    ``node.queue_settings`` and ``node.set_queue_settings(...)``.
+    component inputs: ``node.display_name``, ``node.compute``, ``node.resources``,
+    ``node.set_resources(...)``, ``node.queue_settings`` and ``node.set_queue_settings(...)``.
     """
 
     def __init__(self, context: _PipelineContext, name: str, outputs: SimpleNamespace) -> None:
@@ -356,6 +361,22 @@ class _Node(SimpleNamespace):
     @property
     def _graph_node(self) -> Dict[str, Any]:
         return self._context.jobs[self._name]
+
+    @property
+    def display_name(self) -> Optional[str]:
+        """Display name of this node; defaults to the component's ``display_name``, or None when unset.
+
+        :rtype: str or None
+        """
+        return self._graph_node.get("display_name")
+
+    @display_name.setter
+    def display_name(self, value: Optional[str]) -> None:
+        if value is None:
+            self._graph_node.pop("display_name", None)
+            return
+        _check_display_name(value)
+        self._graph_node["display_name"] = value
 
     @property
     def compute(self) -> str:
@@ -502,18 +523,27 @@ class _Node(SimpleNamespace):
 
 @overload
 def component(
-    func: Callable[..., Any], *, code: Optional[Union[str, PathLike[str]]] = None
+    func: Callable[..., Any],
+    *,
+    code: Optional[Union[str, PathLike[str]]] = None,
+    display_name: Optional[str] = None,
 ) -> Callable[..., SimpleNamespace]: ...
 
 
 @overload
 def component(
-    func: None = None, *, code: Optional[Union[str, PathLike[str]]] = None
+    func: None = None,
+    *,
+    code: Optional[Union[str, PathLike[str]]] = None,
+    display_name: Optional[str] = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]: ...
 
 
 def component(
-    func: Optional[Callable[..., Any]] = None, *, code: Optional[Union[str, PathLike[str]]] = None
+    func: Optional[Callable[..., Any]] = None,
+    *,
+    code: Optional[Union[str, PathLike[str]]] = None,
+    display_name: Optional[str] = None,
 ) -> Union[Callable[..., SimpleNamespace], Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]]:
     """Decorate a Python function to create a command node when invoked inside a pipeline.
 
@@ -521,8 +551,11 @@ def component(
     Otherwise, package the function body as a standalone script. Code-backed components
     require the authoring SDK and their other imports in the container image.
 
+    ``command_component`` is an alias of ``component``, matching the azure-ai-ml / mldesigner name.
+
     The returned node exposes ``outputs`` plus azure-ai-ml style runtime settings:
-    ``node.compute``, ``node.resources`` (a :class:`~azure.ai.projects.models.JobResourceConfiguration`)
+    ``node.display_name``, ``node.compute``, ``node.resources``
+    (a :class:`~azure.ai.projects.models.JobResourceConfiguration`)
     and ``node.set_resources(instance_count=..., instance_type=..., properties=...)``. Unset values
     default to the enclosing ``@pipeline`` keywords.
 
@@ -530,9 +563,13 @@ def component(
     :type func: callable or None
     :keyword code: Source directory to include with the component.
     :paramtype code: str or os.PathLike or None
+    :keyword display_name: Display name of the component, also used as the default display name of
+        each node created from it. Defaults to None, which shows the node name.
+    :paramtype display_name: str or None
     :return: A callable that adds the function as a pipeline node.
     :rtype: callable
     """
+    _check_display_name(display_name)
 
     def decorate(source_func: Callable[..., Any]) -> Callable[..., SimpleNamespace]:
         inputs, outputs = _component_ports(source_func)
@@ -553,7 +590,7 @@ def component(
                 raise RuntimeError(f"Component '{source_func.__name__}' must be called inside a @pipeline function.")
             bound = input_signature.bind(**kwargs)
             bound.apply_defaults()
-            return context.add(source_func, inputs, outputs, dict(bound.arguments), source)
+            return context.add(source_func, inputs, outputs, dict(bound.arguments), source, display_name=display_name)
 
         return invoke
 
@@ -561,6 +598,11 @@ def component(
 
 
 command_component = component
+
+
+def _check_display_name(display_name: Optional[str]) -> None:
+    if display_name is not None and (not isinstance(display_name, str) or not display_name.strip()):
+        raise ValueError("display_name must be a non-empty string or None.")
 
 
 @overload
@@ -626,6 +668,7 @@ def pipeline(  # pylint: disable=too-many-statements
     environment_image_reference: str,
     user_assigned_identity_id: str,
     instance_type: Optional[str] = None,
+    display_name: Optional[str] = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorate a pipeline builder; calling it returns a native Foundry PipelineJob.
 
@@ -644,9 +687,13 @@ def pipeline(  # pylint: disable=too-many-statements
     :keyword instance_type: Instance type inherited by the pipeline nodes. Omit it to let the
         service choose, for example on an attached AKS cluster.
     :paramtype instance_type: str or None
+    :keyword display_name: Display name of the pipeline job, or of the nested Pipeline component and its
+        default node display name. Defaults to the function name for a pipeline job.
+    :paramtype display_name: str or None
     :return: A decorator for a pipeline builder function.
     :rtype: callable
     """
+    _check_display_name(display_name)
 
     def decorate(func: Callable[..., Any]) -> Callable[..., Any]:  # pylint: disable=too-many-statements
         signature = inspect.signature(func)
@@ -726,7 +773,7 @@ def pipeline(  # pylint: disable=too-many-statements
 
                 if parent is None:
                     job = PipelineJob(
-                        display_name=func.__name__,
+                        display_name=display_name or func.__name__,
                         compute_id=compute_id,
                         settings={"default_compute": compute_id, "force_rerun": True},
                         inputs=job_inputs,
@@ -736,7 +783,13 @@ def pipeline(  # pylint: disable=too-many-statements
                     job._component_code_dirs = context.code_dirs  # pylint: disable=protected-access
                 else:
                     node = parent.add(
-                        func, input_ports, output_ports, dict(bound.arguments), None, pipeline_context=context
+                        func,
+                        input_ports,
+                        output_ports,
+                        dict(bound.arguments),
+                        None,
+                        pipeline_context=context,
+                        display_name=display_name,
                     )
                     parent.code_dirs.extend(context.code_dirs)
                     parent.code_dirs_by_root.update(context.code_dirs_by_root)
