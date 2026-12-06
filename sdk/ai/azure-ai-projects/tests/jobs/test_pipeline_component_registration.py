@@ -569,3 +569,46 @@ def test_explicit_component_version_is_kept_when_code_changes(monkeypatch: pytes
         job.jobs["hello_world"]["component"]["version"] = "2.0.0"
         versions += _submit_job(job, monkeypatch).versions
     assert versions == ["2.0.0", "2.0.0"]
+
+
+def _author_metadata_job(**metadata: Any) -> PipelineJob:
+    @component(**metadata)
+    def hello_world(message: ComponentOutput(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(message).write_text("hello", encoding="utf-8")
+
+    @pipeline(
+        default_compute=_COMPUTE,
+        environment_image_reference=_IMAGE,
+        user_assigned_identity_id="/subscriptions/test/identities/hello",
+    )
+    def workflow():
+        return {"message": hello_world().outputs.message}
+
+    return workflow()
+
+
+def test_component_metadata_is_registered_under_component_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    metadata = {
+        "name": "greeting_writer",
+        "version": "3",
+        "description": "Write a greeting",
+        "tags": {"team": "training"},
+        "is_deterministic": False,
+    }
+    scenario = _submit_job(_author_metadata_job(**metadata), monkeypatch)
+    assert scenario.versions == ["3"]
+    spec = scenario.registrations[0]["properties"]["componentSpec"]
+    assert {key: spec[key] for key in metadata} == metadata
+    assert scenario.component_prefix.endswith("/components/greeting_writer/versions/")
+    assert "hello_world" in scenario.submissions[-1]["jobs"]
+
+
+def test_component_name_without_version_still_derives_content_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    named = _submit_job(_author_metadata_job(name="greeting_writer"), monkeypatch)
+    renamed = _submit_job(_author_metadata_job(name="greeting_writer_v2"), monkeypatch)
+    assert named.component_prefix.endswith("/components/greeting_writer/versions/")
+    assert re.fullmatch(r"[0-9a-f]{16}", named.versions[0])
+    assert re.fullmatch(r"[0-9a-f]{16}", renamed.versions[0])
+    assert named.versions != renamed.versions

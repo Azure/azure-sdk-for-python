@@ -9,6 +9,7 @@ import base64
 import inspect
 import json
 import textwrap
+from copy import deepcopy
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
@@ -530,6 +531,14 @@ def component(
     *,
     code: Optional[Union[str, PathLike[str]]] = None,
     display_name: Optional[str] = None,
+    name: Optional[str] = None,
+    version: Optional[str] = None,
+    description: Optional[str] = None,
+    tags: Optional[Dict[str, str]] = None,
+    is_deterministic: Optional[bool] = None,
+    resources: Optional[Union[JobResourceConfiguration, Dict[str, Any]]] = None,
+    environment: Any = None,
+    distribution: Any = None,
 ) -> Callable[..., SimpleNamespace]: ...
 
 
@@ -539,6 +548,14 @@ def component(
     *,
     code: Optional[Union[str, PathLike[str]]] = None,
     display_name: Optional[str] = None,
+    name: Optional[str] = None,
+    version: Optional[str] = None,
+    description: Optional[str] = None,
+    tags: Optional[Dict[str, str]] = None,
+    is_deterministic: Optional[bool] = None,
+    resources: Optional[Union[JobResourceConfiguration, Dict[str, Any]]] = None,
+    environment: Any = None,
+    distribution: Any = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]: ...
 
 
@@ -547,6 +564,14 @@ def component(
     *,
     code: Optional[Union[str, PathLike[str]]] = None,
     display_name: Optional[str] = None,
+    name: Optional[str] = None,
+    version: Optional[str] = None,
+    description: Optional[str] = None,
+    tags: Optional[Dict[str, str]] = None,
+    is_deterministic: Optional[bool] = None,
+    resources: Optional[Union[JobResourceConfiguration, Dict[str, Any]]] = None,
+    environment: Any = None,
+    distribution: Any = None,
 ) -> Union[Callable[..., SimpleNamespace], Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]]:
     """Decorate a Python function to create a command node when invoked inside a pipeline.
 
@@ -569,10 +594,53 @@ def component(
     :keyword display_name: Display name of the component, also used as the default display name of
         each node created from it. Defaults to None, which shows the node name.
     :paramtype display_name: str or None
+    :keyword name: Name of the registered component. Defaults to the function name. Node names
+        still default to the function name.
+    :paramtype name: str or None
+    :keyword version: Version of the registered component. Defaults to a version derived from the
+        component's content.
+    :paramtype version: str or None
+    :keyword description: Description of the component.
+    :paramtype description: str or None
+    :keyword tags: Tags of the component.
+    :paramtype tags: dict[str, str] or None
+    :keyword is_deterministic: Whether the component is deterministic, sent as the component's
+        ``is_deterministic`` field. Defaults to None, which leaves the service default.
+    :paramtype is_deterministic: bool or None
+    :keyword resources: Default resources of each node created from the component, applied as
+        ``node.resources = resources`` for a
+        :class:`~azure.ai.projects.models.JobResourceConfiguration` or as
+        ``node.set_resources(**resources)`` for a dictionary. ``node.set_resources(...)`` on a node
+        still overrides them.
+    :paramtype resources: ~azure.ai.projects.models.JobResourceConfiguration or dict[str, any] or None
+    :keyword environment: Not supported; Foundry runs every component with the pipeline's
+        ``environment_image_reference``. Any value other than None raises ValueError.
+    :paramtype environment: any
+    :keyword distribution: Not supported. Any value other than None raises ValueError.
+    :paramtype distribution: any
     :return: A callable that adds the function as a pipeline node.
     :rtype: callable
+    :raises ValueError: If ``environment`` or ``distribution`` is set.
     """
     _check_display_name(display_name)
+    if environment is not None:
+        raise ValueError(
+            "Component environment is not supported; Foundry uses the single pipeline-level image set by "
+            "@pipeline(environment_image_reference=...)."
+        )
+    if distribution is not None:
+        raise ValueError("Component distribution is not supported for Foundry command components.")
+    component_fields = {
+        key: value
+        for key, value in (
+            ("name", name),
+            ("version", version),
+            ("description", description),
+            ("tags", tags),
+            ("is_deterministic", is_deterministic),
+        )
+        if value is not None
+    }
 
     def decorate(source_func: Callable[..., Any]) -> Callable[..., SimpleNamespace]:
         inputs, outputs = _component_ports(source_func)
@@ -593,7 +661,13 @@ def component(
                 raise RuntimeError(f"Component '{source_func.__name__}' must be called inside a @pipeline function.")
             bound = input_signature.bind(**kwargs)
             bound.apply_defaults()
-            return context.add(source_func, inputs, outputs, dict(bound.arguments), source, display_name=display_name)
+            node = context.add(source_func, inputs, outputs, dict(bound.arguments), source, display_name=display_name)
+            node._graph_node["component"].update(deepcopy(component_fields))  # pylint: disable=protected-access
+            if isinstance(resources, JobResourceConfiguration):
+                node.resources = JobResourceConfiguration(deepcopy(resources.as_dict()))
+            elif resources is not None:
+                node.set_resources(**deepcopy(resources))
+            return node
 
         return invoke
 

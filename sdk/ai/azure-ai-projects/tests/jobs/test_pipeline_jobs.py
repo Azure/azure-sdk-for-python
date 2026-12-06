@@ -2419,3 +2419,111 @@ def test_dsl_pipeline_accepts_and_ignores_experiment_name() -> None:
     job = outer()
     assert job.experiment_name is None
     assert "experimentName" not in job.as_dict()
+
+
+def test_dsl_command_component_maps_azure_ml_metadata_to_component_spec() -> None:
+    @dsl.command_component(
+        name="custom_writer",
+        version="3",
+        description="Write a greeting",
+        tags={"team": "training"},
+        is_deterministic=False,
+    )
+    def write(text: str, result: dsl.Output(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(result).write_text(text, encoding="utf-8")
+
+    @dsl.component
+    def plain(text: str) -> None:
+        print(text)
+
+    @dsl.pipeline(**_DSL_RUNTIME)
+    def workflow(text: str):
+        write(text=text)
+        write(text=text)
+        plain(text=text)
+
+    job = workflow(text="hello")
+    try:
+        nodes = job.as_dict()["jobs"]
+        assert set(nodes) == {"write", "write_2", "plain"}
+        for node_name in ("write", "write_2"):
+            spec = nodes[node_name]["component"]
+            assert spec["name"] == "custom_writer"
+            assert spec["version"] == "3"
+            assert spec["description"] == "Write a greeting"
+            assert spec["tags"] == {"team": "training"}
+            assert spec["is_deterministic"] is False
+        assert nodes["plain"]["component"]["name"] == "plain"
+        assert not {"version", "description", "tags", "is_deterministic"} & nodes["plain"]["component"].keys()
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+@pytest.mark.parametrize(
+    "unsupported, message",
+    [
+        ({"environment": "azureml:train-env:1"}, "environment_image_reference"),
+        ({"environment": {"image": "example.azurecr.io/other:latest"}}, "environment_image_reference"),
+        ({"distribution": {"type": "pytorch"}}, "distribution"),
+    ],
+)
+def test_dsl_command_component_rejects_environment_and_distribution(unsupported: dict, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        dsl.command_component(**unsupported)
+
+    with pytest.raises(ValueError, match=message):
+
+        @dsl.component(**unsupported)
+        def write(text: str) -> None:
+            print(text)
+
+
+def test_dsl_command_component_resources_default_each_node_and_nodes_override() -> None:
+    premium = {"AISuperComputer": {"SLATier": "Premium"}}
+
+    @dsl.component(resources={"instance_count": 2, "instance_type": "Singularity.D8_v3", "properties": premium})
+    def write(text: str) -> None:
+        print(text)
+
+    @dsl.component(resources=JobResourceConfiguration({"instanceCount": 4, "shmSize": "2g"}))
+    def train(text: str) -> None:
+        print(text)
+
+    @dsl.pipeline(**_DSL_RUNTIME)
+    def workflow(text: str):
+        write(text=text)
+        overridden = write(text=text)
+        overridden.set_resources(instance_count=1, properties={"AISuperComputer": {"SLATier": "Basic"}})
+        train(text=text)
+        resized = train(text=text)
+        resized.set_resources(instance_type="Singularity.D16_v3")
+
+    job = workflow(text="hello")
+    try:
+        nodes = job.as_dict()["jobs"]
+        assert nodes["write"]["resources"] == {
+            "instance_count": 2,
+            "instance_type": "Singularity.D8_v3",
+            "properties": premium,
+        }
+        assert nodes["write_2"]["resources"] == {
+            "instance_count": 1,
+            "instance_type": "Singularity.D8_v3",
+            "properties": {"AISuperComputer": {"SLATier": "Basic"}},
+        }
+        assert nodes["train"]["resources"] == {
+            "instance_count": 4,
+            "instance_type": "Singularity.D4_v3",
+            "shm_size": "2g",
+        }
+        assert nodes["train_2"]["resources"] == {
+            "instance_count": 4,
+            "instance_type": "Singularity.D16_v3",
+            "shm_size": "2g",
+        }
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
