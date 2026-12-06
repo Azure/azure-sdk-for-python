@@ -2269,3 +2269,230 @@ async fn backup_limit_stops_read_when_less_than_a_second_is_left() {
             .is_err());
     });
 }
+
+/// Records the path of every request sent to the emulator.
+#[derive(Debug, Default)]
+struct AllRequests(Mutex<Vec<String>>);
+
+impl RequestObserver for AllRequests {
+    fn on_request(&self, request: &Request) {
+        self.0.lock().unwrap().push(request.url().path().to_owned());
+    }
+}
+
+/// An emulator with "db/orders" keyed on `/PK`, and a driver connected to it.
+async fn orders_on_pk() -> (
+    Arc<InMemoryEmulatorHttpClient>,
+    Arc<CosmosDriver>,
+    Arc<AllRequests>,
+) {
+    pyo3::prepare_freethreaded_python();
+    let url = Url::parse("https://recreate.emulator.local").unwrap();
+    let requests = Arc::new(AllRequests::default());
+    let emulator = Arc::new(
+        InMemoryEmulatorHttpClient::new(
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
+        )
+        .with_request_observer(requests.clone()),
+    );
+    emulator.store().create_database("db");
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/PK"));
+    let driver = connect(emulator.runtime_builder(), account(url)).await;
+    (emulator, driver, requests)
+}
+
+#[tokio::test]
+async fn reading_a_container_sends_nothing_when_items_never_used_it() {
+    let (_emulator, driver, requests) = orders_on_pk().await;
+    let sent_before = requests.0.lock().unwrap().len();
+
+    let replaced = crate::wire::container_metadata::refresh_used_container(
+        driver,
+        "db".into(),
+        "orders".into(),
+        "some-other-rid".into(),
+        None,
+        None,
+    )
+    .await;
+
+    assert!(!replaced);
+    assert_eq!(requests.0.lock().unwrap().len(), sent_before);
+}
+
+#[tokio::test]
+async fn reading_a_recreated_container_updates_the_key_path_for_writes() {
+    let (emulator, driver, _requests) = orders_on_pk().await;
+    let first = create_order(
+        &driver,
+        "first",
+        br#"{"id":"first","PK":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&first), 201);
+
+    // Same name, new partition key path.
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/partkey"));
+    let replaced = crate::wire::container_metadata::refresh_used_container(
+        driver.clone(),
+        "db".into(),
+        "orders".into(),
+        "rid-from-container-read".into(),
+        None,
+        None,
+    )
+    .await;
+    assert!(replaced);
+
+    let second = create_order(
+        &driver,
+        "second",
+        br#"{"id":"second","partkey":"B"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&second), 201);
+}
+
+#[tokio::test]
+async fn a_released_driver_forgets_the_containers_it_used() {
+    let (emulator, driver, requests) = orders_on_pk().await;
+    let first = create_order(
+        &driver,
+        "first",
+        br#"{"id":"first","PK":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&first), 201);
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/partkey"));
+
+    crate::wire::forget_used_containers(&driver);
+    let sent_before = requests.0.lock().unwrap().len();
+    let replaced = crate::wire::container_metadata::refresh_used_container(
+        driver,
+        "db".into(),
+        "orders".into(),
+        "rid-from-container-read".into(),
+        None,
+        None,
+    )
+    .await;
+
+    assert!(!replaced);
+    assert_eq!(requests.0.lock().unwrap().len(), sent_before);
+}
+
+#[tokio::test]
+async fn closing_a_client_forgets_the_containers_its_driver_used() {
+    let (emulator, driver, requests) = orders_on_pk().await;
+    let first = create_order(
+        &driver,
+        "first",
+        br#"{"id":"first","PK":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&first), 201);
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/partkey"));
+
+    // A client holds its driver through a handle. Dropping the handle clears the record.
+    drop(crate::runtime::DriverHandle::for_tests(driver.clone()));
+    let sent_before = requests.0.lock().unwrap().len();
+    let replaced = crate::wire::container_metadata::refresh_used_container(
+        driver,
+        "db".into(),
+        "orders".into(),
+        "rid-from-container-read".into(),
+        None,
+        None,
+    )
+    .await;
+
+    assert!(!replaced);
+    assert_eq!(requests.0.lock().unwrap().len(), sent_before);
+}
+
+#[tokio::test]
+async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
+    use azure_data_cosmos_driver::fault_injection::{
+        CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+        FaultInjectionRuleBuilder, FaultOperationType,
+    };
+
+    pyo3::prepare_freethreaded_python();
+    let url = Url::parse("https://recreate-write.emulator.local").unwrap();
+    let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
+    ));
+    emulator.store().create_database("db");
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/PK"));
+    // The service answers a write that uses the old key path with 400 and
+    // sub-status 1001. The emulator leaves out the sub-status, so this rule adds it.
+    let key_mismatch = Arc::new(
+        FaultInjectionRuleBuilder::new(
+            "key path changed",
+            FaultInjectionResultBuilder::new()
+                .with_custom_response(
+                    CustomResponseBuilder::new(azure_core::http::StatusCode::BadRequest)
+                        .with_sub_status(1001)
+                        .build(),
+                )
+                .build(),
+        )
+        .with_condition(
+            FaultInjectionConditionBuilder::new()
+                .with_operation_type(FaultOperationType::CreateItem)
+                .build(),
+        )
+        .with_hit_limit(1)
+        .build(),
+    );
+    key_mismatch.disable();
+    let driver = emulator
+        .runtime_builder_with_fault_rules(vec![key_mismatch.clone()])
+        .build()
+        .await
+        .unwrap()
+        .create_driver(
+            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                .build(),
+        )
+        .await
+        .unwrap();
+    let first = create_order(
+        &driver,
+        "first",
+        br#"{"id":"first","PK":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&first), 201);
+
+    // Same name, new partition key path, and no refresh before the next write.
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/partkey"));
+    key_mismatch.enable();
+    let second = create_order(
+        &driver,
+        "second",
+        br#"{"id":"second","partkey":"B"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+
+    assert_eq!(key_mismatch.hit_count(), 1);
+    assert_eq!(status_of(&second), 201);
+}

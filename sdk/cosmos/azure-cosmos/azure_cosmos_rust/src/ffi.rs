@@ -661,7 +661,7 @@ pub(crate) fn patch_item<'py>(
         body_bytes,
         "patch_item",
         true,
-        move |item_ref, body| patch_operation(item_ref, body, precondition),
+        move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
     )
 }
 
@@ -877,6 +877,6 @@ pub(crate) fn patch_item_async<'py>(
         body_bytes,
         "patch_item",
         true,
-        move |item_ref, body| patch_operation(item_ref, body, precondition),
+        move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
     )
 }

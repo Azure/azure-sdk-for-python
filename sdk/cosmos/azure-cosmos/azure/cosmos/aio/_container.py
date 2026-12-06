@@ -209,11 +209,16 @@ class ContainerProxy:
             request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
         if populate_quota_info is not None:
             request_options["populateQuotaInfo"] = populate_quota_info
+        # Copied before the read, which may change the options while sending.
+        refresh_options = dict(request_options)
         container = await self.client_connection.ReadContainer(self.container_link, options=request_options, **kwargs)
         _normalize_gsi_container_properties(container)
         # Only cache Container Properties that will not change in the lifetime of the container
         self.client_connection._set_container_properties_cache(self.container_link,  # pylint: disable=protected-access
                                                                _build_properties_cache(container, self.container_link))
+        # If the container was deleted and created again, item operations must use its new settings.
+        await self.client_connection.item_client.refresh_recreated_container_async(
+            self.container_link, container.get("_rid"), refresh_options)
         return container
     @distributed_trace_async
     async def create_item(

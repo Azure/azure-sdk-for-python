@@ -11,7 +11,10 @@ pub(crate) mod partition_key_input;
 mod request;
 mod response;
 pub(crate) mod settings;
-pub(crate) use container_metadata::metadata_error;
+pub(crate) use container_metadata::{
+    forget_used_containers, metadata_error, refresh_container_if_recreated,
+    refresh_container_if_recreated_async,
+};
 pub use errors::{_DriverResponseError, _DriverTransportError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use request::{
