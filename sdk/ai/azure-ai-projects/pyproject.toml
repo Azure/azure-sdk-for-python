@@ -47,7 +47,6 @@ dynamic = [
 
 [project.optional-dependencies]
 yaml = ["pyyaml>=6.0"]
-dynamic = ["mlflow-skinny>=2.0", "azureml-mlflow>=1.50"]
 
 [project.urls]
 repository = "https://aka.ms/azsdk/azure-ai-projects-v2/python/code"

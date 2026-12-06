@@ -585,7 +585,7 @@ def dynamic(
     identity, and instance type.
 
     The ``code`` directory is snapshotted and must contain the function and the components it
-    calls. The container image must provide ``azure-ai-projects`` with its ``dynamic`` extra.
+    calls. The container image must provide ``azure-ai-projects``.
     Dynamic functions cannot declare outputs.
 
     :param func: The Python function to decorate, or None to create a decorator.

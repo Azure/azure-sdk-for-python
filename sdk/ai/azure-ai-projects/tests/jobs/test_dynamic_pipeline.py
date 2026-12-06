@@ -204,51 +204,59 @@ def test_register_rejects_unexpected_component_id() -> None:
         _dynamic_executor._register(operations, {"type": "pipeline", "jobs": {}}, "run-1")
 
 
-def _install_mlflow(monkeypatch: pytest.MonkeyPatch, status: int) -> List[Dict[str, Any]]:
-    requests: List[Dict[str, Any]] = []
-    credentials = types.SimpleNamespace(host="https://region.api.azureml.ms/mlflow/v2.0/subscriptions/s")
-    run = types.SimpleNamespace(info=types.SimpleNamespace(run_id="run-1", experiment_id="exp-1"))
-    mlflow = types.ModuleType("mlflow")
-    mlflow.active_run = lambda: run  # type: ignore[attr-defined]
-    tracking = types.ModuleType("mlflow.tracking")
-    tracking.MlflowClient = lambda: types.SimpleNamespace(  # type: ignore[attr-defined]
-        _tracking_client=types.SimpleNamespace(store=types.SimpleNamespace(get_host_creds=lambda: credentials))
-    )
-    rest_utils = types.ModuleType("mlflow.utils.rest_utils")
+_TRACKING_ENV = {
+    "MLFLOW_TRACKING_URI": "azureml://region.api.azureml.ms/mlflow/v1.0/subscriptions/s/workspaces/a@p@AML?",
+    "MLFLOW_TRACKING_TOKEN": "run-token",
+    "MLFLOW_EXPERIMENT_ID": "exp-1",
+    "MLFLOW_RUN_ID": "run-1",
+}
 
-    def http_request(**kwargs: Any) -> Any:
-        requests.append({**kwargs, "host": kwargs["host_creds"].host})
-        return types.SimpleNamespace(status_code=status)
 
-    rest_utils.http_request = http_request  # type: ignore[attr-defined]
-    for name, module in {
-        "mlflow": mlflow,
-        "mlflow.tracking": tracking,
-        "mlflow.utils": types.ModuleType("mlflow.utils"),
-        "mlflow.utils.rest_utils": rest_utils,
-    }.items():
-        monkeypatch.setitem(sys.modules, name, module)
+def _install_run_history(monkeypatch: pytest.MonkeyPatch, status: int) -> List[Any]:
+    for name, value in _TRACKING_ENV.items():
+        monkeypatch.setenv(name, value)
+    requests: List[Any] = []
+
+    class _Response:
+        def __enter__(self) -> Any:
+            return types.SimpleNamespace(status=status)
+
+        def __exit__(self, *_: Any) -> None:
+            return None
+
+    def urlopen(request: Any, timeout: float) -> Any:
+        requests.append(request)
+        if status != 200:
+            raise _dynamic_executor.HTTPError(request.full_url, status, "error", {}, None)  # type: ignore[arg-type]
+        return _Response()
+
+    monkeypatch.setattr(_dynamic_executor, "urlopen", urlopen)
     return requests
 
 
-def test_run_history_property_is_patched_through_mlflow_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests = _install_mlflow(monkeypatch, 200)
+def test_run_history_property_is_patched_with_the_run_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    requests = _install_run_history(monkeypatch, 200)
     _dynamic_executor._write_run_history({"azureml.pipelines.dynamicSubPipelineComponentId": "/x/1"})
-    assert requests == [
-        {
-            "host_creds": requests[0]["host_creds"],
-            "host": "https://region.api.azureml.ms/history/v1.0/subscriptions/s",
-            "endpoint": "/experimentids/exp-1/runs/run-1",
-            "method": "PATCH",
-            "json": {"runId": "run-1", "properties": {"azureml.pipelines.dynamicSubPipelineComponentId": "/x/1"}},
-        }
-    ]
+    [request] = requests
+    assert request.get_method() == "PATCH"
+    assert request.full_url == (
+        "https://region.api.azureml.ms/history/v1.0/subscriptions/s/workspaces/a@p@AML"
+        "/experimentids/exp-1/runs/run-1"
+    )
+    assert request.get_header("Authorization") == "Bearer run-token"
+    assert json.loads(request.data) == {
+        "runId": "run-1",
+        "properties": {"azureml.pipelines.dynamicSubPipelineComponentId": "/x/1"},
+    }
 
 
-def test_run_history_failure_and_missing_mlflow_raise(monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_mlflow(monkeypatch, 403)
+def test_run_history_failure_and_missing_environment_raise(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_run_history(monkeypatch, 403)
     with pytest.raises(RuntimeError, match="HTTP 403"):
         _dynamic_executor._write_run_history({"key": "value"})
-    monkeypatch.setitem(sys.modules, "mlflow", None)
-    with pytest.raises(ImportError, match=r"azure-ai-projects\[dynamic\]"):
+    monkeypatch.delenv("MLFLOW_EXPERIMENT_ID")
+    with pytest.raises(RuntimeError, match="MLFLOW_EXPERIMENT_ID"):
+        _dynamic_executor._write_run_history({"key": "value"})
+    monkeypatch.delenv("MLFLOW_TRACKING_TOKEN")
+    with pytest.raises(RuntimeError, match="run token"):
         _dynamic_executor._write_run_history({"key": "value"})
