@@ -15,6 +15,7 @@ import os
 from threading import Lock, Thread
 import time
 from types import SimpleNamespace
+from weakref import WeakValueDictionary
 
 from azure.core.exceptions import ODataV4Format, ServiceRequestError, ServiceResponseError
 from azure.core.utils import CaseInsensitiveDict
@@ -197,11 +198,17 @@ class ItemOperationClient:
         if isinstance(options.get("connection_verify"), str):
             self._custom_transport = "connection_verify"
         self._lock = Lock()
+        self._metadata_locks = WeakValueDictionary()
         self._acquisition = None
         self._binding = None
         self._handle = None
         self._bridge = None
         self._closed = False
+
+    def metadata_lock(self, link, candidate):
+        """Coalesce concurrent cold reads across proxies without retaining unused locks."""
+        with self._lock:
+            return self._metadata_locks.setdefault(link, candidate)
 
     def _acquire(self, connection, loop):
         from .. import _rust  # Load the extension only when an item operation needs it.
@@ -318,8 +325,13 @@ class ItemOperationClient:
         timeout = options.get("timeout")
         if timeout is None:
             timeout = self._default_timeout
+        deadline = options.get("_resource_deadline")
         remaining = None
-        if timeout is not None:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+        elif timeout is not None:
             started = options.get(_Constants.OperationStartTime, time.time())
             remaining = started + timeout - time.time()
             if remaining <= 0:
@@ -407,7 +419,8 @@ class ItemOperationClient:
         raw = await self._send_raw_async(connection, prepared, deadline, session, telemetry, path)
         return _finish(raw, connection, hook, deadline, session, telemetry, path)
 
-    async def _send_raw_async(self, connection, prepared, deadline, session, telemetry, path, *, feed_state=None, **options):
+    async def _send_raw_async(self, connection, prepared, deadline, session, telemetry, path, *,
+                              feed_state=None, enforce_timeout=False, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
         with _map_errors(binding, deadline, telemetry, session, path):
@@ -427,7 +440,7 @@ class ItemOperationClient:
             else:
                 send = getattr(binding, prepared.op + "_async")
                 operation = send(handle, prepared, **options, **telemetry.request_options(remaining))
-            if (feed_state is not None or prepared.op == "read_items") and remaining is not None:
+            if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
                 return await asyncio.wait_for(operation, remaining)
             return await operation
 

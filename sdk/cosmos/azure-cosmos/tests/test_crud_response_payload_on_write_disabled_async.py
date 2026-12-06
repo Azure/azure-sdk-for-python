@@ -1789,9 +1789,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             id='composite_index_spatial_index' + str(uuid.uuid4()),
             indexing_policy=indexing_policy,
             partition_key=PartitionKey(path='/id', kind='Hash'),
-            headers={"Foo": "bar"},
-            user_agent="blah",
-            user_agent_overwrite=True,
+            initial_headers={"Foo": "bar"},
             logging_enable=True,
         )
         # TODO: check on why custom logger was used for container read.

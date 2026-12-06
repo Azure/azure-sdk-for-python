@@ -435,6 +435,36 @@ pub(crate) fn validate_custom_header(name: &str) -> PyResult<()> {
     Ok(())
 }
 
+/// Build a settings object with every field set to `None`, for tests.
+#[cfg(test)]
+pub(crate) fn test_settings(py: Python<'_>) -> Bound<'_, PyAny> {
+    use pyo3::types::PyDict;
+    let namespace = py
+        .import_bound("types")
+        .unwrap()
+        .getattr("SimpleNamespace")
+        .unwrap();
+    let groups = _request_settings_schema();
+    let root = PyDict::new_bound(py);
+    for name in CORE_FIELDS {
+        root.set_item(name, py.None()).unwrap();
+    }
+    root.set_item("protocol_version", 4).unwrap();
+    for (attribute, name) in [
+        ("item", "ItemSettings"),
+        ("query", "QuerySettings"),
+        ("resource", "ResourceSettings"),
+    ] {
+        let members = PyDict::new_bound(py);
+        for field in &groups[name] {
+            members.set_item(field, py.None()).unwrap();
+        }
+        root.set_item(attribute, namespace.call((), Some(&members)).unwrap())
+            .unwrap();
+    }
+    namespace.call((), Some(&root)).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

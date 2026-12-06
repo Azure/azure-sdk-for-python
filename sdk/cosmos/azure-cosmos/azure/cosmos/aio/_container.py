@@ -34,13 +34,16 @@ from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async  # type: ignore
 from azure.cosmos._change_feed.change_feed_utils import validate_kwargs
 
+from .._helpers._resource_conditions import check_conditions, IF_NONE_MATCH
+from .._backend._resource_request import budget, locked_async, resource_options, request_async as resource_request
+from .._helpers._resource_throughput import throughput_operation_async as throughput_operation
 from ._helpers._feed_paging import feed_pager
 from ._cosmos_client_connection_async import CosmosClientConnection
 from ._scripts import ScriptsProxy
 from .. import _utils as utils
 from .._availability_strategy_config import _validate_request_hedging_strategy
 from .._backend._item_telemetry import capture_item_caller
-from .._base import (_build_properties_cache, _deserialize_throughput, _replace_throughput,
+from .._base import (_build_properties_cache,
                      build_options as _build_options)
 from .._change_feed.feed_range_internal import FeedRangeInternalEpk
 
@@ -116,7 +119,8 @@ class ContainerProxy:
 
     async def _get_properties(self, **kwargs: Any) -> dict[str, Any]:
         if self.container_link not in self.client_connection._container_properties_cache:
-            async with self.container_cache_lock:
+            lock = self.client_connection.item_client.metadata_lock(self.container_link, self.container_cache_lock)
+            async with locked_async(lock, kwargs.get("_resource_deadline")):
                 if self.container_link not in self.client_connection._container_properties_cache:
                     await self.read(**kwargs)
         return self.client_connection._container_properties_cache[self.container_link]
@@ -169,7 +173,9 @@ class ContainerProxy:
 
         return partition_key._get_epk_range_for_partition_key(partition_key_value)
 
+    @capture_item_caller
     @distributed_trace_async
+    @check_conditions(IF_NONE_MATCH)
     async def read(
         self,
         *,
@@ -177,48 +183,60 @@ class ContainerProxy:
         populate_quota_info: Optional[bool] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
+        response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Read the container properties.
 
-        :keyword bool populate_partition_key_range_statistics: Enable returning partition key
-            range statistics in response headers.
-        :keyword bool populate_quota_info: Enable returning collection storage quota information in response headers.
+        All optional arguments must be passed by keyword. Session/query-metrics
+        options are rejected.
+        Unsupported settings raise ``TypeError``.
+        The response hook receives independent copies of the response headers
+        and container properties, including nested values.
+
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword bool populate_partition_key_range_statistics: Include partition key range
+            statistics in the returned container properties.
+        :keyword bool populate_quota_info: Include collection storage quota and usage response headers.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
+        :keyword response_hook: A response hook invoked after success with copied headers and properties,
+            or ``None`` for the properties when the container is not modified (HTTP 304).
+            Must be synchronous; non-callable values and async hooks are rejected before sending the request.
+        :paramtype response_hook: Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be retrieved.
             This includes if the container does not exist.
-        :returns: Dict representing the retrieved container.
-        :rtype: dict[str, Any]
+        :raises TypeError: A positional argument, retired option, unsupported setting, or invalid hook is supplied.
+            ``no_response`` and ``max_item_count`` are rejected for any value, including inside
+            ``request_options`` or ``feed_options``: this reads one resource's properties.
+        :returns: Container properties with response headers available through ``get_response_headers()``.
+        :rtype: ~azure.cosmos.CosmosDict
         """
-        session_token = kwargs.get('session_token')
-        if session_token is not None:
-            warnings.warn(
-                "The 'session_token' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-
         if priority is not None:
             kwargs['priority'] = priority
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
-        request_options = _build_options(kwargs)
+        kwargs['response_hook'] = response_hook
+        if read_consistency_strategy is not None:
+            kwargs['read_consistency_strategy'] = read_consistency_strategy
+        request_options = resource_options(kwargs)
         if populate_partition_key_range_statistics is not None:
             request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
         if populate_quota_info is not None:
             request_options["populateQuotaInfo"] = populate_quota_info
-        # Copied before the read, which may change the options while sending.
-        refresh_options = dict(request_options)
-        container = await self.client_connection.ReadContainer(self.container_link, options=request_options, **kwargs)
+        _, deadline = budget(self.client_connection, kwargs, request_options)
+        kwargs["_resource_deadline"] = deadline
+        refresh_options = dict(request_options, _resource_deadline=deadline)
+        container = await resource_request(self.client_connection, "read_container", self.container_link,
+                                  None, request_options, kwargs)
+        if not container:
+            return container
         _normalize_gsi_container_properties(container)
-        # Only cache Container Properties that will not change in the lifetime of the container
         self.client_connection._set_container_properties_cache(self.container_link,  # pylint: disable=protected-access
                                                                _build_properties_cache(container, self.container_link))
-        # If the container was deleted and created again, item operations must use its new settings.
         await self.client_connection.item_client.refresh_recreated_container_async(
             self.container_link, container.get("_rid"), refresh_options)
         return container
@@ -1473,7 +1491,9 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @capture_item_caller
     @distributed_trace_async
+    @check_conditions()
     async def get_throughput(
             self,
             *,
@@ -1482,42 +1502,42 @@ class ContainerProxy:
     ) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
 
-        If no ThroughputProperties already exists for the container, an exception is raised.
+        This reads dedicated container throughput, not shared database throughput.
+        Missing dedicated throughput raises CosmosResourceNotFoundError. If the
+        container was deleted and created again with the same name, the SDK reads
+        the container once more to get its new identity and repeats the offer lookup.
+        Unsupported options and an invalid response hook raise before any request is sent.
+        The result retains the final offer-response headers; callback changes do
+        not change the returned throughput or the customer app's input options.
 
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[dict[str, str], list[dict[str, Any]]], None]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be retrieved.
+        :raises TypeError: An unsupported option was supplied, or the response hook or an
+            options dictionary is invalid.
         :returns: ThroughputProperties for the container.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        throughput_properties: list[dict[str, Any]]
-        properties = await self._get_properties()
-        link = properties["_self"]
-        query_spec = {
-            "query": "SELECT * FROM root r WHERE r.resource=@link",
-            "parameters": [{"name": "@link", "value": link}],
-        }
-        options: Dict[str, Any] = {Constants.ContainerRID: properties["_rid"]}
-        throughput_properties = [throughput async for throughput in
-                                 self.client_connection.QueryOffers(query_spec, options, **kwargs)]
+        return await throughput_operation(self, None, response_hook, kwargs)
 
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, throughput_properties)
-
-        return _deserialize_throughput(throughput=throughput_properties)
-
+    @capture_item_caller
     @distributed_trace_async
+    @check_conditions()
     async def replace_throughput(
         self,
         throughput: Union[int, ThroughputProperties],
         *,
         response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> ThroughputProperties:
         """Replace the container's throughput.
 
-        If no ThroughputProperties already exist for the container, an exception is raised.
+        This changes dedicated container throughput, not shared database capacity.
+        Missing dedicated throughput raises CosmosResourceNotFoundError. A stale
+        container identity can be refreshed once during offer lookup, before the
+        write. Write failures are not replayed. Unsupported inputs fail before
+        requests, and callback mutation cannot change the returned settings.
 
         :param throughput: The throughput to be set.
         :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]
@@ -1525,26 +1545,14 @@ class ContainerProxy:
         :paramtype response_hook: Callable[[Mapping[str, Any], CosmosDict], None]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be updated.
+        :raises TypeError: A request option is unsupported, such as `priority` or `throughput_bucket`,
+            or the response hook or an options dictionary is invalid.
+        :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
+            or neither a manual value nor a maximum autoscale throughput was set.
         :returns: ThroughputProperties for the container, updated with new throughput.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        throughput_properties: list[dict[str, Any]]
-        properties = await self._get_properties()
-        link = properties["_self"]
-        query_spec = {
-            "query": "SELECT * FROM root r WHERE r.resource=@link",
-            "parameters": [{"name": "@link", "value": link}],
-        }
-        options: Dict[str, Any] = {Constants.ContainerRID: properties["_rid"]}
-        throughput_properties = [throughput async for throughput in
-                                 self.client_connection.QueryOffers(query_spec, options, **kwargs)]
-
-        new_offer = throughput_properties[0].copy()
-        _replace_throughput(throughput=throughput, new_throughput_properties=new_offer)
-        data = await self.client_connection.ReplaceOffer(offer_link=throughput_properties[0]["_self"],
-                                                         offer=throughput_properties[0], response_hook=response_hook, **kwargs)
-
-        return ThroughputProperties(offer_throughput=data["content"]["offerThroughput"], properties=data)
+        return await throughput_operation(self, throughput, response_hook, kwargs, replace=True)
 
     @distributed_trace
     def list_conflicts(

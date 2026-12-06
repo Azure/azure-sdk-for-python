@@ -729,9 +729,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
             id='composite_index_spatial_index' + str(uuid.uuid4()),
             indexing_policy=indexing_policy,
             partition_key=PartitionKey(path='/id', kind='Hash'),
-            headers={"Foo": "bar"},
-            user_agent="blah",
-            user_agent_overwrite=True,
+            initial_headers={"Foo": "bar"},
             logging_enable=True,
         )
         # TODO: logger was passed into read previously
@@ -965,7 +963,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
 
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)
 
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="Manual and autoscale"):
             collection.replace_throughput(new_throughput)
 
     def _MockExecuteFunction(self, function, *args, **kwargs):

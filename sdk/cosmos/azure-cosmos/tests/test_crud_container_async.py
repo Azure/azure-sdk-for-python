@@ -797,9 +797,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
             id='composite_index_spatial_index' + str(uuid.uuid4()),
             indexing_policy=indexing_policy,
             partition_key=PartitionKey(path='/id', kind='Hash'),
-            headers={"Foo": "bar"},
-            user_agent="blah",
-            user_agent_overwrite=True,
+            initial_headers={"Foo": "bar"},
             logging_enable=True,
         )
         # TODO: Check why custom logger was previously used for container read
@@ -1029,7 +1027,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)
 
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="Manual and autoscale"):
             await collection.replace_throughput(new_throughput)
 
     async def _mock_execute_function(self, function, *args, **kwargs):

@@ -18,7 +18,7 @@ from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_fault_injection_transport_async import TestFaultInjectionTransportAsync
 
 from test_cosmos_http_logging_policy import create_logger, L1, L2, CONFIG, \
-    get_locations_list, FilterStatusCode, _ACTIVITY_ID_LOG_SKIP
+    assert_logged_regions, FilterStatusCode, _ACTIVITY_ID_LOG_SKIP
 
 try:
     from unittest.mock import Mock
@@ -121,37 +121,18 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         assert "Read" == messages_request.operation_type
         assert elapsed_time is not None
         assert "Response headers" in messages_response.message
-        # Verify we only have a total of 6 logged messages: 4 from databaseaccount read and 2 from create database
-        assert len(self.mock_handler_diagnostic.messages) == 6
-        # Test if we can log into from creating a database
-        # The request to create database should follow the databaseaccount read request immediately
-        messages_request = self.mock_handler_diagnostic.messages[4]
-        messages_response = self.mock_handler_diagnostic.messages[5]
-        elapsed_time = messages_response.duration
-        assert "dbs" == messages_request.resource_type
-        assert messages_request.verb == "POST"
-        assert 201 == messages_response.status_code
-        assert messages_request.operation_type == "Create"
-        assert elapsed_time is not None
-        assert "Response headers" in messages_response.message
+        creates = [m for m in self.mock_handler_diagnostic.messages if
+                   getattr(m, "operation_type", None) == "create_database"]
+        record, = creates
+        assert record.status_code == 201 and record.diagnostics
 
         self.mock_handler_diagnostic.reset()
         # now test in case of an error
-        try:
+        with pytest.raises(CosmosHttpResponseError):
             await self.client_diagnostic.create_database(id=database_id)
-        except:
-            pass
-        assert all(m.levelname == 'INFO' for m in self.mock_handler_diagnostic.messages)
-        messages_request = self.mock_handler_diagnostic.messages[0]
-        messages_response = self.mock_handler_diagnostic.messages[1]
-        elapsed_time = messages_response.duration
-        assert "dbs" == messages_request.resource_type
-        assert messages_request.operation_type == "Create"
-        assert 'Request headers:' in messages_request.msg
-        assert 'A body is sent with the request' in messages_request.msg
-        assert messages_response.status_code == 409
-        assert elapsed_time is not None
-        assert "Response headers" in messages_response.msg
+        record, = self.mock_handler_diagnostic.messages
+        assert record.levelno == logging.INFO and record.status_code == 409
+        assert record.operation_type == "create_database" and record.diagnostics
 
         # delete database
         await self.client_diagnostic.delete_database(database_id)
@@ -240,25 +221,10 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         )
         mock_handler.reset()
 
-        # Read the container. Its request log includes the client settings.
-        container = initialized_objects["col"]
-        await container.read()
+        # Account operations still use the HTTP policy that records client settings.
+        await initialized_objects["client"]._get_database_account()
 
-        # Verify endpoint locations
-        messages_split = mock_handler.messages[1].message.split("\n")
-        for message in messages_split:
-            if "Preferred Regions:" in message:
-                locations = get_locations_list(message)
-                assert all_locations == locations
-            elif "Excluded Regions:" in message:
-                locations = get_locations_list(message)
-                assert client_excluded_locations == locations
-            elif "Account Read Regions:" in message:
-                locations = get_locations_list(message)
-                assert all_locations == locations
-            elif "Account Write Regions:" in message:
-                locations = get_locations_list(message)
-                assert all_locations == locations
+        assert_logged_regions(mock_handler.messages, all_locations, client_excluded_locations)
         await initialized_objects["client"].close()
 
     @pytest.mark.skip(reason=_ACTIVITY_ID_LOG_SKIP)
@@ -319,19 +285,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         mock_handler = test_config.MockHandler()
         logger = create_logger("test_logger_fault_injection_async", mock_handler)
 
-        # Set up FaultInjectionTransportAsync to fail reads of the test container with a 502 error.
-        # Item operations do not use the custom transport, so the test reads the container instead.
-        container_id = CONFIG.TEST_SINGLE_PARTITION_CONTAINER_ID
         custom_transport = FaultInjectionTransportAsync()
-        predicate = lambda r: (
-            FaultInjectionTransportAsync.predicate_is_resource_type(r, "colls")
-            and FaultInjectionTransportAsync.predicate_is_operation_type(r, "Read")
-            and container_id in r.url)
-        custom_transport.add_fault(predicate, lambda r: FaultInjectionTransportAsync.error_after_delay(
-            1000,
-            CosmosHttpResponseError(
-                status_code=502,
-                message="Some random reverse proxy error.")))
 
         # Initialize the client with the custom transport and logger
         initialized_objects = await TestFaultInjectionTransportAsync.setup_method_with_custom_transport(
@@ -339,7 +293,6 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             default_endpoint=CONFIG.host,
             key=CONFIG.masterKey,
             database_id=CONFIG.TEST_DATABASE_ID,
-            container_id=container_id,
             preferred_locations=[L1, L2],
             excluded_locations=[],
             multiple_write_locations=True,
@@ -347,10 +300,11 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         )
         mock_handler.reset()
 
-        # Read the container, which should trigger the injected 502 error
-        container = initialized_objects["col"]
+        custom_transport.add_fault(FaultInjectionTransportAsync.predicate_is_database_account_call,
+                                   lambda r: FaultInjectionTransportAsync.error_after_delay(
+                                       1000, CosmosHttpResponseError(status_code=502, message="Proxy error.")))
         try:
-            await container.read()
+            await initialized_objects["client"]._get_database_account()
             pytest.fail("Expected exception not thrown")
         except CosmosHttpResponseError as cosmosError:
             # Verify that the logger captured the 502 error and was called from on_exception

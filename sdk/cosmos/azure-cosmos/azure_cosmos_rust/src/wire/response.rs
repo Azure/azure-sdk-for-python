@@ -11,11 +11,13 @@
 //! with an attempt payload, and an exception carries that payload in an
 //! attribute.
 
+use super::_UnsupportedQueryFeatureError;
 use pyo3::exceptions::{
     PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError, PyValueError,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use azure_data_cosmos_driver::{
@@ -201,7 +203,7 @@ pub(super) fn tuple_from_result<'py>(
     response_result: Result<CosmosResponse, CosmosError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     match response_result {
-        Ok(response) => backend_response_tuple_from_success(py, response, false),
+        Ok(response) => backend_response_tuple_from_success(py, response),
         Err(cosmos_error) => {
             if let Some(raw_http_error) =
                 backend_response_tuple_from_cosmos_error(py, &cosmos_error)?
@@ -212,7 +214,7 @@ pub(super) fn tuple_from_result<'py>(
             } else if matches!(u16::from(cosmos_error.status().status_code()), 400 | 412) {
                 local_error_tuple(py, &cosmos_error)
             } else {
-                Err(transport_error(py, &cosmos_error)?)
+                Err(transport_error(py, "Request", &cosmos_error)?)
             }
         }
     }
@@ -225,8 +227,8 @@ pub(super) fn tuple_from_result<'py>(
 /// as `ServiceRequestError`; otherwise it reports `ServiceResponseError`.
 /// One failed connection on the last attempt does not prove that earlier
 /// attempts were not sent.
-fn transport_error(py: Python<'_>, error: &CosmosError) -> PyResult<PyErr> {
-    let exception = _DriverTransportError::new_err(format!("Request failed: {error}"));
+fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyResult<PyErr> {
+    let exception = _DriverTransportError::new_err(format!("{operation} failed: {error}"));
     if error.diagnostics().is_some_and(|d| {
         let attempts = d.requests();
         !attempts.is_empty()
@@ -319,7 +321,6 @@ fn backend_response_tuple<'py>(
 fn backend_response_tuple_from_success<'py>(
     py: Python<'py>,
     response: azure_data_cosmos_driver::models::CosmosResponse,
-    item_feed: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let status = response.status();
     let (status_code, sub_status) = status_code_and_sub_status(status);
@@ -335,11 +336,7 @@ fn backend_response_tuple_from_success<'py>(
             status_code,
             sub_status,
             response_headers,
-            if item_feed {
-                b"{\"Documents\":[]}"
-            } else {
-                b""
-            },
+            b"",
             Some(diagnostics.as_str()),
         ),
         ResponseBody::Bytes(body) => backend_response_tuple(
@@ -350,24 +347,6 @@ fn backend_response_tuple_from_success<'py>(
             body.as_ref(),
             Some(diagnostics.as_str()),
         ),
-        ResponseBody::Items(items) if item_feed => {
-            let mut body = Vec::from(b"{\"Documents\":[".as_slice());
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    body.push(b',');
-                }
-                body.extend_from_slice(item.as_ref());
-            }
-            body.extend_from_slice(b"]}");
-            backend_response_tuple(
-                py,
-                status_code,
-                sub_status,
-                response_headers,
-                &body,
-                Some(&diagnostics),
-            )
-        }
         ResponseBody::Items(items) => Err(PyRuntimeError::new_err(format!(
             "unexpected feed response body for point operation: got {} item(s)",
             items.len()
@@ -385,12 +364,19 @@ pub(super) fn feed_result_diagnostics(
     }
 }
 
+/// Turn one page of an item query or item feed into a response tuple. The
+/// items are put in a `{"Documents":[...]}` body, and an empty result becomes
+/// `{"Documents":[]}`. A query that uses an unsupported feature raises
+/// `_UnsupportedQueryFeatureError`. Other errors are handled the same way as
+/// for every other feed page.
 pub(super) fn tuple_from_item_feed_result<'py>(
     py: Python<'py>,
-    result: Result<Option<CosmosResponse>, CosmosError>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    match result {
-        Ok(Some(response)) => backend_response_tuple_from_success(py, response, true),
+    match response_result {
+        Ok(Some(response)) => {
+            backend_response_tuple_from_named_feed_success(py, response, b"Documents")
+        }
         Ok(None) => backend_response_tuple(
             py,
             200,
@@ -399,13 +385,17 @@ pub(super) fn tuple_from_item_feed_result<'py>(
             br#"{"Documents":[]}"#,
             None,
         ),
-        Err(error) if error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE => Err(
-            super::_UnsupportedQueryFeatureError::new_err(error.to_string()),
-        ),
+        Err(error) if error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE => {
+            Err(_UnsupportedQueryFeatureError::new_err(error.to_string()))
+        }
         Err(error) => {
             restore_credential_exception(py, &error)?;
             if let Some(response) = error.response() {
-                return backend_response_tuple_from_success(py, response.clone(), true);
+                return backend_response_tuple_from_named_feed_success(
+                    py,
+                    response.clone(),
+                    b"Documents",
+                );
             }
             if error.status().status_code() == azure_core::http::StatusCode::BadRequest
                 && error.status() != status_codes::CLIENT_BAD_REQUEST
@@ -425,7 +415,7 @@ pub(super) fn read_many_page<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let diagnostics = result_diagnostics(&result);
     let tuple = match result {
-        Ok(response) => backend_response_tuple_from_success(py, response, true),
+        Ok(response) => backend_response_tuple_from_named_feed_success(py, response, b"Documents"),
         Err(error) => tuple_from_result(py, Err(error)),
     };
     if include_attempts {
@@ -644,9 +634,410 @@ fn response_headers_dict<'py>(
     Ok(out)
 }
 
+/// Pick the response builder for a call that returns one response, with or
+/// without attempt details.
+pub(super) fn response_converter(
+    include_attempts: bool,
+) -> ResponseTupleConverter<PyResult<Result<CosmosResponse, CosmosError>>> {
+    if include_attempts {
+        |py, result| tuple_from_result_with_attempts(py, result?)
+    } else {
+        |py, result| tuple_from_result(py, result?)
+    }
+}
+
+/// Returns `(response tuple, attempt payload)`. When the result becomes an
+/// exception, the payload is put on the exception instead.
+pub(super) fn tuple_from_result_with_attempts<'py>(
+    py: Python<'py>,
+    response_result: Result<CosmosResponse, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = result_diagnostics(&response_result);
+    with_attempt_diagnostics(
+        py,
+        tuple_from_result(py, response_result),
+        diagnostics,
+        AttemptCoverage::Complete,
+    )
+}
+
+/// Return `_UnsupportedQueryFeatureError` when the query uses a feature the
+/// SDK does not support.
+fn unsupported_query_error<T>(result: &Result<T, CosmosError>) -> Option<PyErr> {
+    match result {
+        Err(error) if error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE => {
+            Some(_UnsupportedQueryFeatureError::new_err(error.to_string()))
+        }
+        _ => None,
+    }
+}
+
+/// Turn one page of a database list into a response tuple with a
+/// `{"Databases":[...]}` body. Errors are handled the same way as for every
+/// other feed page.
+pub(super) fn tuple_from_database_feed_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    tuple_from_named_feed_result(py, response_result, "Listing databases", b"Databases")
+}
+
+/// Turn one page of a database list into `(response tuple, attempt payload)`.
+pub(super) fn tuple_from_database_feed_result_with_attempts<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = feed_result_diagnostics(&response_result);
+    with_attempt_diagnostics(
+        py,
+        tuple_from_database_feed_result(py, response_result),
+        diagnostics,
+        AttemptCoverage::Complete,
+    )
+}
+
+/// Turn one page of a database query into a response tuple with a
+/// `{"Databases":[...]}` body. A query that uses an unsupported feature raises
+/// `_UnsupportedQueryFeatureError`.
+pub(super) fn tuple_from_query_databases_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    if let Some(error) = unsupported_query_error(&response_result) {
+        return Err(error);
+    }
+    tuple_from_named_feed_result(py, response_result, "Querying databases", b"Databases")
+}
+
+/// Turn one page of a database query into `(response tuple, attempt
+/// payload)`.
+pub(super) fn tuple_from_query_databases_result_with_attempts<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = feed_result_diagnostics(&response_result);
+    with_attempt_diagnostics(
+        py,
+        tuple_from_query_databases_result(py, response_result),
+        diagnostics,
+        AttemptCoverage::Complete,
+    )
+}
+
+/// Turn one page of a container list into a response tuple with a
+/// `{"DocumentCollections":[...]}` body.
+pub(super) fn tuple_from_container_feed_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    tuple_from_named_feed_result(
+        py,
+        response_result,
+        "Listing containers",
+        b"DocumentCollections",
+    )
+}
+
+/// Turn one page of a container list into `(response tuple, attempt
+/// payload)`.
+pub(super) fn tuple_from_container_feed_result_with_attempts<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = feed_result_diagnostics(&response_result);
+    with_attempt_diagnostics(
+        py,
+        tuple_from_container_feed_result(py, response_result),
+        diagnostics,
+        AttemptCoverage::Complete,
+    )
+}
+
+/// Turn one page of a container query into a response tuple with a
+/// `{"DocumentCollections":[...]}` body. A query that uses an unsupported
+/// feature raises `_UnsupportedQueryFeatureError`.
+pub(super) fn tuple_from_query_containers_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    if let Some(error) = unsupported_query_error(&response_result) {
+        return Err(error);
+    }
+    tuple_from_named_feed_result(
+        py,
+        response_result,
+        "Querying containers",
+        b"DocumentCollections",
+    )
+}
+
+/// Turn one page of a container query into `(response tuple, attempt
+/// payload)`.
+pub(super) fn tuple_from_query_containers_result_with_attempts<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let diagnostics = feed_result_diagnostics(&response_result);
+    with_attempt_diagnostics(
+        py,
+        tuple_from_query_containers_result(py, response_result),
+        diagnostics,
+        AttemptCoverage::Complete,
+    )
+}
+
+/// Turn one feed page into a response tuple. The items are put in a JSON
+/// object under `envelope_name`, and an empty result becomes an empty list.
+/// The checks for errors run in this order:
+///
+/// 1. An error that comes with a service response, a credential error, or a
+///    503 error created from a service response: handled the same way as for
+///    an operation that returns one response.
+/// 2. An operation time-out becomes `TimeoutError`.
+/// 3. A 400 error created in the SDK with no sub-status, or for a partition
+///    key with too many values (sub-status 20101), becomes a response tuple
+///    with the error message as its body. Point operations report the same
+///    partition key error this way.
+/// 4. Any other 400 error created in the SDK becomes `ValueError`.
+/// 5. Anything else becomes `_DriverTransportError` with the text
+///    "`<operation_description>` failed: ...".
+fn tuple_from_named_feed_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<CosmosResponse>, CosmosError>,
+    operation_description: &str,
+    envelope_name: &[u8],
+) -> PyResult<Bound<'py, PyTuple>> {
+    match response_result {
+        Ok(Some(response)) => {
+            backend_response_tuple_from_named_feed_success(py, response, envelope_name)
+        }
+        Ok(None) => {
+            let empty_body =
+                named_feed_response_body_to_vec(ResponseBody::NoPayload, envelope_name)?;
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &empty_body, None)
+        }
+        Err(cosmos_error) => {
+            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
+            {
+                Ok(raw_http_error)
+            } else if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
+                Err(timeout)
+            } else if cosmos_error.status() == status_codes::CLIENT_BAD_REQUEST
+                || cosmos_error.status() == status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS
+            {
+                tuple_from_result(py, Err(cosmos_error))
+            } else if let Some(validation) = feed_validation_error(&cosmos_error) {
+                Err(validation)
+            } else {
+                Err(transport_error(py, operation_description, &cosmos_error)?)
+            }
+        }
+    }
+}
+
+/// Turn all pages of a throughput (offer) query into one response tuple with
+/// an `{"Offers":[...]}` body. Several pages are joined into one list, and no
+/// pages becomes `{"Offers":[]}`. An error without a service response becomes
+/// `_DriverTransportError`.
+pub(super) fn tuple_from_offer_feed_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Vec<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match response_result {
+        Ok(responses) => backend_response_tuple_from_offer_feed_success(py, responses),
+        Err(cosmos_error) => {
+            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
+            {
+                Ok(raw_http_error)
+            } else {
+                Err(transport_error(py, "Throughput lookup", &cosmos_error)?)
+            }
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct OfferFeedBody {
+    #[serde(rename = "Offers")]
+    offers: Vec<Box<serde_json::value::RawValue>>,
+}
+
+/// Join the throughput (offer) pages into one `{"Offers":[...]}` body. The
+/// headers and diagnostics text come from the last page; the request charges
+/// are not added up. Each offer's JSON is copied as it is.
+fn backend_response_tuple_from_offer_feed_success<'py>(
+    py: Python<'py>,
+    mut responses: Vec<CosmosResponse>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let Some(last) = responses.pop() else {
+        return backend_response_tuple(
+            py,
+            200,
+            0,
+            PyDict::new_bound(py),
+            br#"{"Offers":[]}"#,
+            None,
+        );
+    };
+    if responses.is_empty() {
+        return backend_response_tuple_from_named_feed_success(py, last, b"Offers");
+    }
+    let (status_code, sub_status) = status_code_and_sub_status(last.status());
+    let response_headers = response_headers_dict(py, last.headers())?;
+    let mut body = OfferFeedBody { offers: Vec::new() };
+    let mut diagnostics = String::new();
+    for response in responses.into_iter().chain(std::iter::once(last)) {
+        diagnostics = record_response_diagnostics(py, response.diagnostics());
+        let bytes = named_feed_response_body_to_vec(response.into_body(), b"Offers")?;
+        let page: OfferFeedBody = serde_json::from_slice(&bytes).map_err(|error| {
+            PyValueError::new_err(format!("Invalid get_throughput page: {error}"))
+        })?;
+        body.offers.extend(page.offers);
+    }
+    let bytes = serde_json::to_vec(&body).map_err(|error| {
+        PyValueError::new_err(format!("Invalid get_throughput result: {error}"))
+    })?;
+    backend_response_tuple(
+        py,
+        status_code,
+        sub_status,
+        response_headers,
+        &bytes,
+        Some(&diagnostics),
+    )
+}
+
+/// Build the response tuple for a successful feed page. A list of items is
+/// put in a JSON object under `envelope_name` (`Documents`, `Databases`,
+/// `Offers`, or `DocumentCollections`), the field Python reads the rows from.
+fn backend_response_tuple_from_named_feed_success<'py>(
+    py: Python<'py>,
+    response: azure_data_cosmos_driver::models::CosmosResponse,
+    envelope_name: &[u8],
+) -> PyResult<Bound<'py, PyTuple>> {
+    let status = response.status();
+    let (status_code, sub_status) = status_code_and_sub_status(status);
+    let diagnostics = record_response_diagnostics(py, response.diagnostics());
+    let response_headers = response_headers_dict(py, response.headers())?;
+    match response.into_body() {
+        // A body that is already bytes is passed to Python without a copy.
+        ResponseBody::Bytes(body) => backend_response_tuple(
+            py,
+            status_code,
+            sub_status,
+            response_headers,
+            body.as_ref(),
+            Some(diagnostics.as_str()),
+        ),
+        body => {
+            let body_vec = named_feed_response_body_to_vec(body, envelope_name)?;
+            backend_response_tuple(
+                py,
+                status_code,
+                sub_status,
+                response_headers,
+                &body_vec,
+                Some(diagnostics.as_str()),
+            )
+        }
+    }
+}
+
+/// Put feed items in a JSON object under `envelope_name`, for example
+/// `{"Documents":[...]}`. No body becomes an empty list. A body that is
+/// already bytes is copied as it is.
+fn named_feed_response_body_to_vec(body: ResponseBody, envelope_name: &[u8]) -> PyResult<Vec<u8>> {
+    match body {
+        ResponseBody::NoPayload => {
+            let mut out = Vec::with_capacity(envelope_name.len() + 7);
+            out.extend_from_slice(b"{\"");
+            out.extend_from_slice(envelope_name);
+            out.extend_from_slice(b"\":[]}");
+            Ok(out)
+        }
+        ResponseBody::Bytes(b) => Ok(b.to_vec()),
+        ResponseBody::Items(items) => {
+            let item_bytes = items.iter().map(|item| item.len()).sum::<usize>();
+            let separators = items.len().saturating_sub(1);
+            let mut out = Vec::with_capacity(envelope_name.len() + 7 + item_bytes + separators);
+            out.extend_from_slice(b"{\"");
+            out.extend_from_slice(envelope_name);
+            out.extend_from_slice(b"\":[");
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(b',');
+                }
+                out.extend_from_slice(item.as_ref());
+            }
+            out.extend_from_slice(b"]}");
+            Ok(out)
+        }
+    }
+}
+
+/// Return `ValueError` for a 400 error created in the SDK (one that has no
+/// service response). Return `None` for any other error.
+fn feed_validation_error(error: &CosmosError) -> Option<PyErr> {
+    if error.response().is_none()
+        && error.status().status_code() == azure_core::http::StatusCode::BadRequest
+    {
+        Some(PyValueError::new_err(error.to_string()))
+    } else {
+        None
+    }
+}
+
+/// Build the response tuple for a feed error that comes with a service
+/// response, with the same rules as for single-response operations.
+/// A list of items in the error's body is put under `Documents`.
+fn backend_response_tuple_from_feed_error<'py>(
+    py: Python<'py>,
+    error: &CosmosError,
+) -> PyResult<Option<Bound<'py, PyTuple>>> {
+    restore_credential_exception(py, error)?;
+    let response = match error.response() {
+        Some(r) => r,
+        None => return synthetic_terminal_error_tuple(py, error),
+    };
+
+    let diagnostics = record_response_diagnostics(py, response.diagnostics());
+    Ok(Some(backend_response_tuple_from_feed_error_parts(
+        py,
+        response.status(),
+        response.headers(),
+        response.body().clone(),
+        diagnostics.as_str(),
+    )?))
+}
+
+/// Build the response tuple for a feed error from its status, headers, body,
+/// and diagnostics text. A list of items in the body is put under
+/// `Documents`.
+fn backend_response_tuple_from_feed_error_parts<'py>(
+    py: Python<'py>,
+    status: CosmosStatus,
+    driver_headers: &azure_data_cosmos_driver::models::CosmosResponseHeaders,
+    body: ResponseBody,
+    diagnostics: &str,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let (status_code, sub_status) = status_code_and_sub_status(status);
+    let response_headers = response_headers_dict(py, driver_headers)?;
+    let body_vec = named_feed_response_body_to_vec(body, b"Documents")?;
+    backend_response_tuple(
+        py,
+        status_code,
+        sub_status,
+        response_headers,
+        &body_vec,
+        Some(diagnostics),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use azure_core::Bytes;
+    use azure_data_cosmos_driver::models::CosmosResponseHeaders;
 
     #[test]
     fn errors_created_in_the_sdk_keep_status_and_message() {
@@ -679,6 +1070,362 @@ mod tests {
                 assert!(!headers.contains("x-ms-request-charge").unwrap());
                 assert!(!headers.contains("x-ms-activity-id").unwrap());
             }
+        });
+    }
+    /// Create one item, read it, then create it again. Returns the create
+    /// response, the read response, and the 409 conflict error.
+    async fn create_read_and_conflict() -> (CosmosResponse, CosmosResponse, CosmosError) {
+        use azure_data_cosmos_driver::{
+            in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
+            models::{
+                AccountReference, CosmosOperation, ItemReference, PartitionKey,
+                PartitionKeyDefinition,
+            },
+            options::{
+                BinaryEncodingOptions, ContentResponseOnWrite, DriverOptions,
+                OperationOptionsBuilder,
+            },
+        };
+        use std::sync::Arc;
+
+        let url = azure_core::http::Url::parse("https://telemetry.emulator.local").unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
+        ));
+        emulator.store().create_database("sales");
+        emulator.store().create_container(
+            "sales",
+            "orders",
+            PartitionKeyDefinition::from("/customerId"),
+        );
+        let runtime = emulator.runtime_builder().build().await.unwrap();
+        let driver = runtime
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                    .with_operation_options(
+                        OperationOptionsBuilder::new()
+                            .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
+                            .with_content_response_on_write(ContentResponseOnWrite::Enabled)
+                            .build(),
+                    )
+                    .build(),
+            )
+            .await
+            .unwrap();
+        let container = driver
+            .resolve_container("sales", "orders", Default::default())
+            .await
+            .unwrap();
+        let create = || {
+            CosmosOperation::create_item(ItemReference::from_name(
+                &container,
+                PartitionKey::from("customer-17"),
+                "order-17",
+            ))
+            .with_body(br#"{"id":"order-17","customerId":"customer-17"}"#.to_vec())
+        };
+        let response = driver
+            .execute_singleton_operation(create(), Default::default())
+            .await
+            .unwrap();
+        let read = driver
+            .execute_singleton_operation(
+                CosmosOperation::read_item(ItemReference::from_name(
+                    &container,
+                    PartitionKey::from("customer-17"),
+                    "order-17",
+                )),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+        let error = driver
+            .execute_singleton_operation(create(), Default::default())
+            .await
+            .unwrap_err();
+        assert_eq!(u16::from(error.status().status_code()), 409);
+        assert!(error.response().is_some());
+        (response, read, error)
+    }
+
+    #[test]
+    fn database_feed_items_use_databases_envelope() {
+        let body = named_feed_response_body_to_vec(
+            ResponseBody::Items(vec![
+                Bytes::from_static(br#"{"id":"db-1"}"#),
+                Bytes::from_static(br#"{"id":"db-2"}"#),
+            ]),
+            b"Databases",
+        )
+        .expect("database feed items should serialize");
+
+        assert_eq!(body, br#"{"Databases":[{"id":"db-1"},{"id":"db-2"}]}"#);
+    }
+
+    #[tokio::test]
+    async fn database_feed_attempt_envelope_preserves_results_and_errors() {
+        pyo3::prepare_freethreaded_python();
+        let (_, read, conflict) = create_read_and_conflict().await;
+        let diagnostics = read.diagnostics();
+        Python::with_gil(|py| {
+            for result in [Ok(Some(read)), Err(conflict), Ok(None)] {
+                let expected_count = match &result {
+                    Ok(Some(response)) => Some(response.diagnostics().request_count()),
+                    Err(error) => error.diagnostics().map(|d| d.request_count()),
+                    Ok(None) => None,
+                };
+                let ordinary = tuple_from_database_feed_result(py, result.clone()).unwrap();
+                let envelope = tuple_from_database_feed_result_with_attempts(py, result).unwrap();
+                assert!(envelope.get_item(0).unwrap().eq(ordinary).unwrap());
+                let payload = envelope.get_item(1).unwrap();
+                if let Some(count) = expected_count {
+                    assert_eq!(
+                        payload
+                            .get_item("request_count")
+                            .unwrap()
+                            .extract::<usize>()
+                            .unwrap(),
+                        count
+                    );
+                } else {
+                    assert!(payload.is_none());
+                }
+            }
+            for status in [
+                CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout),
+                CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout)
+                    .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value()),
+            ] {
+                let error = CosmosError::builder()
+                    .with_status(status)
+                    .with_diagnostics(diagnostics.clone())
+                    .build();
+                let ordinary = tuple_from_database_feed_result(py, Err(error.clone())).unwrap_err();
+                let recorded =
+                    tuple_from_database_feed_result_with_attempts(py, Err(error)).unwrap_err();
+                assert!(ordinary.get_type_bound(py).is(&recorded.get_type_bound(py)));
+                assert_eq!(ordinary.to_string(), recorded.to_string());
+                assert_eq!(
+                    recorded
+                        .value_bound(py)
+                        .getattr("_cosmos_attempt_payload")
+                        .unwrap()
+                        .get_item("request_count")
+                        .unwrap()
+                        .extract::<usize>()
+                        .unwrap(),
+                    diagnostics.request_count()
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn database_feed_service_errors_preserve_wire_tuple_fields() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for status_code in [
+                azure_core::http::StatusCode::Forbidden,
+                azure_core::http::StatusCode::NotFound,
+                azure_core::http::StatusCode::TooManyRequests,
+            ] {
+                let status = CosmosStatus::new(status_code).with_sub_status(1002);
+                let mut headers = CosmosResponseHeaders::default();
+                headers.continuation = Some("error-continuation".to_string());
+                headers.retry_after_ms = Some(17);
+                let tuple = backend_response_tuple_from_feed_error_parts(
+                    py,
+                    status,
+                    &headers,
+                    ResponseBody::Bytes(Bytes::from_static(
+                        br#"{"code":"SyntheticError","message":"database feed failed"}"#,
+                    )),
+                    "synthetic diagnostics",
+                )
+                .expect("service error should map to a Python backend tuple");
+
+                assert_eq!(
+                    tuple.get_item(0).unwrap().extract::<u16>().unwrap(),
+                    u16::from(status_code)
+                );
+                assert_eq!(tuple.get_item(1).unwrap().extract::<u16>().unwrap(), 1002);
+                let tuple_headers = tuple.get_item(2).unwrap();
+                let tuple_headers = tuple_headers.downcast::<PyDict>().unwrap();
+                assert_eq!(
+                    tuple_headers
+                        .get_item("x-ms-continuation")
+                        .unwrap()
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "error-continuation"
+                );
+                assert_eq!(
+                    tuple_headers
+                        .get_item("x-ms-retry-after-ms")
+                        .unwrap()
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "17"
+                );
+                assert_eq!(
+                    tuple.get_item(3).unwrap().extract::<Vec<u8>>().unwrap(),
+                    br#"{"code":"SyntheticError","message":"database feed failed"}"#
+                );
+                assert_eq!(
+                    tuple.get_item(4).unwrap().extract::<String>().unwrap(),
+                    "synthetic diagnostics"
+                );
+            }
+        });
+    }
+
+    #[tokio::test]
+    async fn metadata_query_attempt_envelope_preserves_results_and_errors() {
+        pyo3::prepare_freethreaded_python();
+        let (_, read, conflict) = create_read_and_conflict().await;
+        let diagnostics = read.diagnostics();
+        Python::with_gil(|py| {
+            for (convert, convert_with_attempts) in [
+                tuple_from_query_databases_result,
+                tuple_from_query_containers_result,
+            ]
+            .into_iter()
+            .zip([
+                tuple_from_query_databases_result_with_attempts,
+                tuple_from_query_containers_result_with_attempts,
+            ]) {
+                for result in [Ok(Some(read.clone())), Err(conflict.clone()), Ok(None)] {
+                    let exhausted = matches!(&result, Ok(None));
+                    let ordinary = convert(py, result.clone()).unwrap();
+                    let envelope = convert_with_attempts(py, result).unwrap();
+                    assert!(envelope.get_item(0).unwrap().eq(ordinary).unwrap());
+                    assert_eq!(envelope.len(), 2);
+                    assert_eq!(envelope.get_item(1).unwrap().is_none(), exhausted);
+                }
+                for status in [
+                    status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE,
+                    CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout),
+                    CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout)
+                        .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value()),
+                ] {
+                    for include_diagnostics in [false, true] {
+                        let mut builder = CosmosError::builder()
+                            .with_status(status)
+                            .with_message("metadata query failed");
+                        if include_diagnostics {
+                            builder = builder.with_diagnostics(diagnostics.clone());
+                        }
+                        let error = builder.build();
+                        let ordinary = convert(py, Err(error.clone())).unwrap_err();
+                        let recorded = convert_with_attempts(py, Err(error)).unwrap_err();
+                        assert!(ordinary.get_type_bound(py).is(&recorded.get_type_bound(py)));
+                        assert_eq!(ordinary.to_string(), recorded.to_string());
+                        let payload = recorded.value_bound(py).getattr("_cosmos_attempt_payload");
+                        if include_diagnostics {
+                            assert_eq!(
+                                payload
+                                    .unwrap()
+                                    .get_item("request_count")
+                                    .unwrap()
+                                    .extract::<usize>()
+                                    .unwrap(),
+                                diagnostics.request_count()
+                            );
+                        } else {
+                            assert!(payload.is_err());
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn unsupported_query_feature_raises_unsupported_query_error() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for convert in [
+                tuple_from_item_feed_result,
+                tuple_from_query_databases_result,
+                tuple_from_query_containers_result,
+            ] {
+                let error = CosmosError::builder()
+                    .with_status(status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE)
+                    .with_message("unsupported query feature: ORDER BY")
+                    .build();
+                let py_error = convert(py, Err(error)).unwrap_err();
+                assert!(py_error.is_instance_of::<_UnsupportedQueryFeatureError>(py));
+            }
+        });
+    }
+
+    #[tokio::test]
+    async fn container_feed_attempt_envelope_preserves_results_and_errors() {
+        pyo3::prepare_freethreaded_python();
+        let (_, read, conflict) = create_read_and_conflict().await;
+        let diagnostics = read.diagnostics();
+        Python::with_gil(|py| {
+            for result in [Ok(Some(read)), Err(conflict), Ok(None)] {
+                let exhausted = matches!(&result, Ok(None));
+                let ordinary = tuple_from_container_feed_result(py, result.clone()).unwrap();
+                let envelope = tuple_from_container_feed_result_with_attempts(py, result).unwrap();
+                assert_eq!(envelope.len(), 2);
+                assert!(envelope.get_item(0).unwrap().eq(ordinary).unwrap());
+                assert_eq!(envelope.get_item(1).unwrap().is_none(), exhausted);
+            }
+            for status in [
+                CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout),
+                CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout)
+                    .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value()),
+            ] {
+                for include_diagnostics in [false, true] {
+                    let mut builder = CosmosError::builder().with_status(status);
+                    if include_diagnostics {
+                        builder = builder.with_diagnostics(diagnostics.clone());
+                    }
+                    let error = builder.build();
+                    let ordinary =
+                        tuple_from_container_feed_result(py, Err(error.clone())).unwrap_err();
+                    let recorded =
+                        tuple_from_container_feed_result_with_attempts(py, Err(error)).unwrap_err();
+                    assert!(ordinary.get_type_bound(py).is(&recorded.get_type_bound(py)));
+                    assert_eq!(ordinary.to_string(), recorded.to_string());
+                    let payload = recorded.value_bound(py).getattr("_cosmos_attempt_payload");
+                    if include_diagnostics {
+                        assert_eq!(
+                            payload
+                                .unwrap()
+                                .get_item("request_count")
+                                .unwrap()
+                                .extract::<usize>()
+                                .unwrap(),
+                            diagnostics.request_count()
+                        );
+                    } else {
+                        assert!(payload.is_err());
+                    }
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn responseless_database_feed_error_surfaces_transport_error() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let error = CosmosError::builder()
+                .with_status(CosmosStatus::new(
+                    azure_core::http::StatusCode::RequestTimeout,
+                ))
+                .with_message("database feed transport failed")
+                .build();
+
+            let py_error = tuple_from_database_feed_result(py, Err(error)).unwrap_err();
+
+            assert!(py_error.is_instance_of::<_DriverTransportError>(py));
+            assert!(py_error.to_string().contains("Listing databases failed"));
         });
     }
 }

@@ -96,3 +96,11 @@ pub(super) fn with_timeout_error<T>(
             .map_err(|error| PyTimeoutError::new_err(format!("{message}: {error}")))
     }
 }
+
+/// Same as `with_operation_timeout`, with a message that names a feed page.
+pub(super) fn with_page_timeout<T>(
+    timeout: Option<Duration>,
+    operation: impl Future<Output = T>,
+) -> impl Future<Output = PyResult<T>> {
+    with_timeout_error(timeout, operation, "Page operation timed out")
+}

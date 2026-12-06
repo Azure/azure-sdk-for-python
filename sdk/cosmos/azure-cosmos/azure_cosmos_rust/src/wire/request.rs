@@ -480,10 +480,56 @@ pub(crate) fn extract_item_id(body: &[u8]) -> PyResult<String> {
         .ok_or_else(|| PyValueError::new_err("body has no string `id` field"))
 }
 
+/// Read the database ID and request settings. Database calls have no
+/// container link or partition key. `error_message` is raised when the ID is
+/// missing.
+pub(crate) fn extract_database_prepared_inputs<'py>(
+    prepared: &Bound<'py, PyAny>,
+    error_message: &'static str,
+) -> PyResult<(String, RequestHeadersAndOptions)> {
+    let database_id = extract_required_item_id(prepared, error_message)?;
+    let modifiers = super::settings::extract_settings(prepared)?;
+    Ok((database_id, modifiers))
+}
+
+/// Read the database ID and request settings for listing or querying
+/// containers.
+pub(crate) fn extract_container_feed_prepared_inputs<'py>(
+    prepared: &Bound<'py, PyAny>,
+) -> PyResult<(String, RequestHeadersAndOptions)> {
+    let link: String = prepared.getattr("container_link")?.extract()?;
+    let database_id = parse_database_link(&link)?;
+    let modifiers = super::settings::extract_settings(prepared)?;
+    Ok((database_id, modifiers))
+}
+
+/// Read the database ID, container ID and request settings for reading,
+/// replacing or deleting a container.
+pub(crate) fn extract_container_point_prepared_inputs<'py>(
+    prepared: &Bound<'py, PyAny>,
+) -> PyResult<(String, String, RequestHeadersAndOptions)> {
+    let link: String = prepared.getattr("container_link")?.extract()?;
+    let (database_id, container_id) = parse_container_link(&link)?;
+    let modifiers = super::settings::extract_settings(prepared)?;
+    Ok((database_id, container_id, modifiers))
+}
+
+/// Parse `dbs/<db>` into a database name.
+pub(super) fn parse_database_link(link: &str) -> PyResult<String> {
+    let mut parts = link.split('/');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some("dbs"), Some(db), None) if !db.is_empty() => Ok(db.to_string()),
+        _ => Err(PyValueError::new_err(format!(
+            "database link must be 'dbs/<db>', got {link:?}"
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::partition_key_input::partition_key_from_json;
     use super::*;
+    use pyo3::types::PyDict;
 
     fn empty_request(py: Python<'_>) -> Bound<'_, PyAny> {
         py.import_bound("types")
@@ -858,5 +904,34 @@ mod tests {
                 "{error}"
             );
         }
+    }
+    #[test]
+    fn database_input_extraction_does_not_require_container_fields() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let attributes = PyDict::new_bound(py);
+            attributes.set_item("protocol_version", 4).unwrap();
+            attributes
+                .set_item("settings", crate::wire::settings::test_settings(py))
+                .unwrap();
+            attributes
+                .set_item("headers", PyDict::new_bound(py))
+                .unwrap();
+            attributes.set_item("item_id", "db1").unwrap();
+            let prepared = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call((), Some(&attributes))
+                .unwrap();
+
+            let (database_id, modifiers) =
+                extract_database_prepared_inputs(&prepared, "database id required")
+                    .expect("database extraction must succeed");
+
+            assert_eq!(database_id, "db1");
+            assert!(modifiers.custom_headers.is_empty());
+        });
     }
 }
