@@ -4,6 +4,7 @@
 
 ### Features Added
 
+* Added AzureML-style `dsl.parallel_run_function` and `dsl.RunFunction` authoring for a single `uri_folder` input and an optional `uri_file` append output. Pipeline submission resolves local task code and registers parallel components before sending `componentId` nodes on both sync and async surfaces. Registration and runtime execution require backend support; successful registration does not establish runtime availability.
 * Support integration of external Agents (in preview). See new `ExternalAgentDefinition` class.
 * New Agent tool in preview `FabricIQPreviewTool`.
 * New Agent tool in preview `ToolboxSearchPreviewTool`.

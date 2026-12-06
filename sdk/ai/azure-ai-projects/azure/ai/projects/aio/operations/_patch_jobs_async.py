@@ -55,6 +55,7 @@ from ...operations._job_helper import (
     _version_submission_components,
     _content_hash,
     _iter_pipeline_command_components,
+    _iter_pipeline_registration_nodes,
     _get_sorted_streamable_logs,
     _incremental_print,
     _wait_before_polling,
@@ -253,13 +254,13 @@ class JobsOperations(_GeneratedJobsOps):
         await self._resolve_input_paths(name, job)
 
     async def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> PipelineJob:
-        """Resolve code and register inline Commands on a submission copy.
+        """Resolve code and register command and parallel components on a submission copy.
 
         :param name: Name of the pipeline job.
         :type name: str
-        :param job: Pipeline job containing inline command nodes.
+        :param job: Pipeline job containing authored command or parallel nodes.
         :type job: ~azure.ai.projects.models.PipelineJob
-        :return: A submission copy referencing registered Command component IDs.
+        :return: A submission copy referencing registered component IDs.
         :rtype: ~azure.ai.projects.models.PipelineJob
         """
         try:
@@ -267,9 +268,10 @@ class JobsOperations(_GeneratedJobsOps):
             component_versions = _command_component_versions(job.jobs or {}, code_digests)
             resolved_code: Dict[str, str] = {}
             for node_name, component in _iter_pipeline_command_components(job.jobs or {}):
-                if not isinstance(component.get("code"), str):
+                code_container = component["task"] if component.get("type") == "parallel" else component
+                if not isinstance(code_container.get("code"), str):
                     continue
-                code = component["code"]
+                code = code_container["code"]
                 if code not in resolved_code:
                     _logger.debug(
                         "[PipelineJobCode] Resolving code for PipelineJob '%s', node '%s'.",
@@ -279,7 +281,7 @@ class JobsOperations(_GeneratedJobsOps):
                     resolved_code[code] = await self._resolve_asset_uri(code, _PIPELINE_COMPONENT_CODE_ASSET)
                     if resolved_code[code] != code and code in code_digests:
                         job._component_code_digests[resolved_code[code]] = code_digests[code]
-                component["code"] = resolved_code[code]
+                code_container["code"] = resolved_code[code]
         finally:
             _logger.debug(
                 "[PipelineJobCode] Cleaning %d staged code directory item(s) for PipelineJob '%s'.",
@@ -292,12 +294,8 @@ class JobsOperations(_GeneratedJobsOps):
 
         submission = PipelineJob(deepcopy(job.as_dict(exclude_readonly=True)))
         _version_submission_components(submission.jobs or {}, component_versions)
-        for node in (submission.jobs or {}).values():
-            if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
-                continue
-            component = node.get("component")
-            if not isinstance(component, dict):
-                continue
+        for _, node in _iter_pipeline_registration_nodes(submission.jobs or {}):
+            component = node["component"]
             resource: Dict[str, Any] = {"componentSpec": component}
             if isinstance(component.get("properties"), dict):
                 # The backend reads markers such as azureml.pipelines.dynamic from resource properties.

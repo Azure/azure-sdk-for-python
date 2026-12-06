@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 # ------------------------------------
-"""Python function authoring for Foundry command components and pipeline jobs."""
+"""Python authoring for Foundry command and parallel components and pipeline jobs."""
 
 import ast
 import base64
@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_type_hints, overload
 
 from ._component_source import _ComponentSource, _RUNNER_NAME, _source_for_component, _stage_component_source
+from ._parallel_component import RunFunction, parallel_run_function
 from .models import (
     AssetTypes,
     CommandJob,
@@ -31,7 +32,7 @@ from .models import (
 from .models import Output as _JobOutput
 
 # Keep Input available for explicit imports without documenting the same model twice in Sphinx.
-__all__ = ["Output", "component", "dynamic", "pipeline"]
+__all__ = ["Output", "RunFunction", "component", "dynamic", "parallel_run_function", "pipeline"]
 
 _DYNAMIC_PROPERTY = "azureml.pipelines.dynamic"
 _DYNAMIC_EXECUTOR_MODULE = "azure.ai.projects._dynamic_executor"
@@ -381,17 +382,19 @@ class _Node(SimpleNamespace):
     @property
     def compute(self) -> str:
         """Compute resource ID for this node; defaults to the pipeline's ``default_compute``."""
-        return self._graph_node.get("compute", self._context.compute_id)
+        key = "computeId" if self._graph_node["type"] == "parallel" else "compute"
+        return self._graph_node.get(key, self._context.compute_id)
 
     @compute.setter
     def compute(self, value: str) -> None:
         if not isinstance(value, str) or not value.strip():
             raise ValueError("Node compute must be a non-empty compute resource ID.")
-        self._graph_node["compute"] = value
+        key = "computeId" if self._graph_node["type"] == "parallel" else "compute"
+        self._graph_node[key] = value
 
     @property
     def resources(self) -> JobResourceConfiguration:
-        """A copy of this command node's resources.
+        """A copy of this command or parallel node's resources.
 
         Assign ``node.resources`` or call :meth:`set_resources` to change them; mutating the returned
         object does not update the node.
@@ -428,7 +431,7 @@ class _Node(SimpleNamespace):
         shm_size: Optional[str] = None,
         properties: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Update the given resource fields of this command node, keeping the others.
+        """Update the given resource fields of this command or parallel node, keeping the others.
 
         Values are sent to the service as given; the service decides which apply to the node's compute.
         Pass ``properties={}`` to send no properties.
@@ -501,8 +504,8 @@ class _Node(SimpleNamespace):
             self._graph_node["queue_settings"] = settings
 
     def _command_resources(self) -> Dict[str, Any]:
-        if self._graph_node["type"] != "command":
-            raise TypeError(f"Pipeline node '{self._name}' is not a command node and has no resources.")
+        if self._graph_node["type"] not in ("command", "parallel"):
+            raise TypeError(f"Pipeline node '{self._name}' is not a command or parallel node and has no resources.")
         return self._graph_node.get("resources", {})
 
     def _write_resources(self, instance_count: Optional[int], instance_type: Optional[str]) -> None:
@@ -676,6 +679,8 @@ def pipeline(  # pylint: disable=too-many-statements
     """Decorate a pipeline builder; calling it returns a native Foundry PipelineJob.
 
     Compute, image, identity, and instance type are inherited by each command node.
+    Parallel nodes inherit compute, identity, and instance type; their task supplies the image.
+    Data inputs support remote ``uri_file`` and ``uri_folder`` assets.
     Resource settings are sent as given and are not inferred from the compute type.
     Calling it inside another pipeline adds a nested Pipeline component and returns
     parent-owned output references instead of a standalone job. A different nested
@@ -736,17 +741,17 @@ def pipeline(  # pylint: disable=too-many-statements
             for name, value in bound.arguments.items():
                 annotation = annotations.get(name, signature.parameters[name].annotation)
                 if isinstance(annotation, Input):
-                    if annotation.type != AssetTypes.URI_FILE or (
-                        parent is None and (not isinstance(value, Input) or value.type != AssetTypes.URI_FILE)
+                    if annotation.type not in _DATA_PORT_TYPES or (
+                        parent is None and (not isinstance(value, Input) or value.type != annotation.type)
                     ):
-                        raise TypeError(f"Pipeline input '{name}' requires Input(type='uri_file', path=...).")
+                        raise TypeError(f"Pipeline input '{name}' requires Input(type='{annotation.type}', path=...).")
                     if parent is None:
                         if not value.path or "://" not in value.path:
                             raise ValueError(
                                 f"Pipeline input '{name}' requires a remote URI; local files are not supported."
                             )
                         job_inputs[name] = value
-                    port_type: str = AssetTypes.URI_FILE
+                    port_type: str = annotation.type
                     conversion = "str"
                 elif annotation in _PRIMITIVES and (
                     parent is not None or type(value) is annotation  # pylint: disable=unidiomatic-typecheck

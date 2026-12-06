@@ -185,7 +185,7 @@ def _collect_files(directory: Path, ignore_patterns: List[str]) -> List[Tuple[Pa
 
 
 def _iter_pipeline_command_components(jobs: Dict[str, Any], prefix: str = "") -> Iterator[Tuple[str, Dict[str, Any]]]:
-    """Yield inline command components, including those inside Pipeline components.
+    """Yield inline command and parallel components, including nested Pipeline components.
 
     :param jobs: Graph nodes to traverse.
     :type jobs: dict[str, Any]
@@ -201,14 +201,29 @@ def _iter_pipeline_command_components(jobs: Dict[str, Any], prefix: str = "") ->
         if not isinstance(component, dict):
             continue
         node_name = f"{prefix}-{name}" if prefix else name
-        if node.get("type") == "command":
+        if node.get("type") in ("command", "parallel"):
             yield node_name, component
         elif node.get("type") == "pipeline" and isinstance(component.get("jobs"), dict):
             yield from _iter_pipeline_command_components(component["jobs"], node_name)
 
 
+def _iter_pipeline_registration_nodes(jobs: Dict[str, Any], prefix: str = "") -> Iterator[Tuple[str, Dict[str, Any]]]:
+    """Yield top-level Commands and all Parallels, which cannot be submitted anonymously."""
+    for name, node in jobs.items():
+        if not isinstance(node, dict) or "componentId" in node:
+            continue
+        component = node.get("component")
+        if not isinstance(component, dict):
+            continue
+        node_name = f"{prefix}-{name}" if prefix else name
+        if node.get("type") == "parallel" or (node.get("type") == "command" and not prefix):
+            yield node_name, node
+        elif node.get("type") == "pipeline" and isinstance(component.get("jobs"), dict):
+            yield from _iter_pipeline_registration_nodes(component["jobs"], node_name)
+
+
 def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, str]) -> Dict[str, str]:
-    """Derive versions for top-level inline Command components without an explicit version.
+    """Derive versions for registered Command and Parallel components without an explicit version.
 
     Components that already declare a ``version`` keep it and are skipped. Otherwise, the version is a SHA-256 prefix over the component spec, excluding ``version`` and ``code``,
     plus the content digest of ``code``: the content hash of a local path, the digest already known
@@ -224,19 +239,20 @@ def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, st
     :rtype: dict[str, str]
     """
     versions: Dict[str, str] = {}
-    for node_name, node in jobs.items():
-        if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
+    for node_name, node in _iter_pipeline_registration_nodes(jobs):
+        component = node["component"]
+        if component.get("version") is not None:
             continue
-        component = node.get("component")
-        if not isinstance(component, dict) or component.get("version") is not None:
-            continue
-        code = component.get("code")
+        code_container = component["task"] if node["type"] == "parallel" else component
+        code = code_container.get("code")
         code_digest = ""
         if isinstance(code, str):
             if code not in code_digests:
                 code_digests[code] = _content_hash(Path(code)) if Path(code).exists() else code
             code_digest = code_digests[code]
         spec = {key: value for key, value in component.items() if key not in ("version", "code")}
+        if node["type"] == "parallel":
+            spec["task"] = {key: value for key, value in code_container.items() if key != "code"}
         sha = hashlib.sha256(json.dumps(spec, sort_keys=True, default=str).encode("utf-8"))
         sha.update(("#code#" + code_digest).encode("utf-8"))
         versions[node_name] = sha.hexdigest()[:16]
@@ -244,10 +260,10 @@ def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, st
 
 
 def _version_submission_components(jobs: Dict[str, Any], derived_versions: Dict[str, str]) -> None:
-    """Set the version of each inline Command component in a submission copy.
+    """Set the version of each inline Command or Parallel component in a submission copy.
 
-    Top-level components without an explicit version take their derived version. Nested inline
-    components, which are not registered, keep the default version ``"1"`` when none is set.
+    Registered components without an explicit version take their derived version. Nested inline
+    Commands, which are not registered, keep the default version ``"1"`` when none is set.
 
     :param jobs: Top-level graph nodes of the submission copy.
     :type jobs: dict[str, Any]
