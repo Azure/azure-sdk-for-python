@@ -1780,6 +1780,57 @@ def test_dsl_node_queue_settings_write_through_to_graph() -> None:
             directory.cleanup()
 
 
+def test_dsl_display_names_match_azure_ml_authoring() -> None:
+    @dsl.command_component(display_name="Write greeting")
+    def write(text: str, result: dsl.Output(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(result).write_text(text, encoding="utf-8")
+
+    @dsl.component
+    def show(message: Input(type="uri_file")) -> None:
+        print(message)
+
+    @dsl.pipeline(**_DSL_RUNTIME, display_name="Greeting step")
+    def greet(text: str):
+        node = write(text=text)
+        return {"result": node.outputs.result}
+
+    @dsl.pipeline(**_DSL_RUNTIME, display_name="Hello world")
+    def workflow(text: str):
+        first = write(text=text)
+        renamed = write(text=text)
+        renamed.display_name = "Write again"
+        cleared = write(text=text)
+        cleared.display_name = None
+        plain = show(message=first.outputs.result)
+        nested = greet(text=text)
+        assert first.display_name == "Write greeting"
+        assert plain.display_name is None
+        with pytest.raises(ValueError):
+            plain.display_name = " "
+        show(message=nested.outputs.result)
+
+    job = workflow(text="hello")
+    try:
+        assert job.display_name == "Hello world"
+        nodes = job.as_dict()["jobs"]
+        assert nodes["write"]["display_name"] == "Write greeting"
+        assert nodes["write"]["component"]["display_name"] == "Write greeting"
+        assert nodes["write_2"]["display_name"] == "Write again"
+        assert nodes["write_2"]["component"]["display_name"] == "Write greeting"
+        assert "display_name" not in nodes["write_3"]
+        assert "display_name" not in nodes["show"]
+        assert "display_name" not in nodes["show"]["component"]
+        assert nodes["greet"]["display_name"] == "Greeting step"
+        assert nodes["greet"]["component"]["display_name"] == "Greeting step"
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+    with pytest.raises(ValueError):
+        dsl.component(display_name="")
+
+
 def test_dsl_repeated_component_calls_get_distinct_nodes() -> None:
     @dsl.component
     def write(text: str, result: dsl.Output(type="uri_file", mode="Upload")) -> None:
