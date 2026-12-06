@@ -1425,7 +1425,11 @@ def _assert_dsl_request(requests: list[HttpRequest], uploaded: dict[str, str]) -
     assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
     assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
     assert re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", urlparse(request.url).path)
-    resources = {"instance_count": 1, "instance_type": "Singularity.D4_v3"}
+    resources = {
+        "instance_count": 1,
+        "instance_type": "Singularity.D4_v3",
+        "properties": {"AISuperComputer": {"SLATier": "Premium"}},
+    }
     identity = {"type": "managed", "msi_resource_id": "/subscriptions/test/identities/hello"}
     expected = {
         "properties": {
