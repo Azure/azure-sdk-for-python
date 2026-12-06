@@ -1427,7 +1427,6 @@ def _assert_dsl_request(requests: list[HttpRequest], uploaded: dict[str, str]) -
     assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
     assert re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", urlparse(request.url).path)
     resources = {
-        "instance_count": 1,
         "instance_type": "Singularity.D4_v3",
         "properties": {"AISuperComputer": {"SLATier": "Premium"}},
     }
@@ -1646,18 +1645,18 @@ async def test_dsl_async_upload_failure_cleans_code_without_put(monkeypatch: pyt
         (
             "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/virtualClusters/vc",
             "Singularity.D4_v3",
-            {"instance_count": 1, "instance_type": "Singularity.D4_v3"},
+            {"instance_type": "Singularity.D4_v3"},
         ),
         (
             "/subscriptions/test/resourceGroups/test/providers/Microsoft.CognitiveServices/accounts/test"
             "/attachedAksClusters/cpu-20261105",
             None,
-            {"instance_count": 1},
+            None,
         ),
     ],
 )
 def test_dsl_sends_only_the_resources_it_was_given(
-    compute_id: str, instance_type: Optional[str], expected_resources: dict
+    compute_id: str, instance_type: Optional[str], expected_resources: Optional[dict]
 ) -> None:
     @dsl.component
     def write(text: str, result: dsl.Output(type="uri_file")) -> None:
@@ -1679,7 +1678,7 @@ def test_dsl_sends_only_the_resources_it_was_given(
 
     job = workflow(text="hello")
     try:
-        assert job.jobs["write"]["resources"] == expected_resources
+        assert job.jobs["write"].get("resources") == expected_resources
     finally:
         for directory in job._component_code_dirs:
             directory.cleanup()
@@ -1726,7 +1725,6 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
         nodes = job.jobs
         assert "compute" not in nodes["write"]
         assert nodes["write"]["resources"] == {
-            "instance_count": 1,
             "instance_type": "Singularity.D4_v3",
             "properties": premium,
         }
@@ -1736,7 +1734,6 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
             "shm_size": "2g",
         }
         assert nodes["write_3"]["resources"] == {
-            "instance_count": 1,
             "instance_type": "Singularity.D8_v3",
             "properties": {"AISuperComputer": {"SLATier": "Basic"}},
         }
