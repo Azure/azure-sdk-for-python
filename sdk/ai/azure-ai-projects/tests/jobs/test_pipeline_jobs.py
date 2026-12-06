@@ -1644,7 +1644,8 @@ async def test_dsl_async_upload_failure_cleans_code_without_put(monkeypatch: pyt
             {"AISuperComputer": {"SLATier": "Premium"}},
         ),
         (
-            "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/workspaces/ws/computes/aks",
+            "/subscriptions/test/resourceGroups/test/providers/Microsoft.CognitiveServices/accounts/test"
+            "/attachedAksClusters/cpu-20261105",
             "Standard_D8ds_v5",
             None,
         ),
