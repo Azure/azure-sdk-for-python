@@ -350,6 +350,7 @@ class _Node(SimpleNamespace):
         self._context = context
         self._name = name
         self._properties: Optional[Dict[str, Any]] = None
+        self._shm_size: Optional[str] = None
 
     @property
     def _graph_node(self) -> Dict[str, Any]:
@@ -381,6 +382,8 @@ class _Node(SimpleNamespace):
             "instanceCount": resources["instance_count"],
             "instanceType": resources["instance_type"],
         }
+        if "shm_size" in resources:
+            data["shmSize"] = resources["shm_size"]
         if "properties" in resources:
             data["properties"] = resources["properties"]
         return JobResourceConfiguration(data)
@@ -390,10 +393,11 @@ class _Node(SimpleNamespace):
         if not isinstance(value, JobResourceConfiguration):
             raise TypeError("Node resources must be a JobResourceConfiguration.")
         self._command_resources()
-        unsupported = set(value.as_dict()) - {"instanceCount", "instanceType", "properties"}
+        unsupported = set(value.as_dict()) - {"instanceCount", "instanceType", "shmSize", "properties"}
         if unsupported:
             raise ValueError(f"Pipeline node '{self._name}' does not support resource fields {sorted(unsupported)}.")
         self._properties = value.properties
+        self._shm_size = value.shm_size
         self._write_resources(
             1 if value.instance_count is None else value.instance_count,
             value.instance_type or self._context.instance_type,
@@ -404,6 +408,7 @@ class _Node(SimpleNamespace):
         *,
         instance_count: Optional[int] = None,
         instance_type: Optional[str] = None,
+        shm_size: Optional[str] = None,
         properties: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Update the given resource fields of this command node, keeping the others.
@@ -416,10 +421,14 @@ class _Node(SimpleNamespace):
         :paramtype instance_count: int
         :keyword instance_type: Instance type, such as ``"Singularity.D4_v3"``.
         :paramtype instance_type: str
+        :keyword shm_size: Size of the container's shared memory block, such as ``"2g"``.
+        :paramtype shm_size: str
         :keyword properties: Additional resource properties.
         :paramtype properties: dict[str, any]
         """
         resources = self._command_resources()
+        if shm_size is not None:
+            self._shm_size = shm_size
         if properties is not None:
             self._properties = properties
         self._write_resources(
@@ -434,6 +443,8 @@ class _Node(SimpleNamespace):
 
     def _write_resources(self, instance_count: int, instance_type: str) -> None:
         resources: Dict[str, Any] = {"instance_count": instance_count, "instance_type": instance_type}
+        if self._shm_size is not None:
+            resources["shm_size"] = self._shm_size
         properties = self._properties if self._properties is not None else _default_resource_properties(self.compute)
         if properties:
             resources["properties"] = properties

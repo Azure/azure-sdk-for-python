@@ -1699,14 +1699,18 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
     def workflow(text: str):
         default = write(text=text)
         scaled = write(text=text)
-        scaled.set_resources(instance_count=2)
+        scaled.set_resources(instance_count=2, shm_size="2g")
         tiered = write(text=text)
         tiered.set_resources(instance_type="Singularity.D8_v3", properties={"AISuperComputer": {"SLATier": "Basic"}})
         moved = write(text=text)
         moved.compute = aks
-        moved.resources = JobResourceConfiguration({"instanceCount": 3, "instanceType": "Standard_D8ds_v5"})
+        moved.resources = JobResourceConfiguration(
+            {"instanceCount": 3, "instanceType": "Standard_D8ds_v5", "shmSize": "4g"}
+        )
         assert moved.compute == aks
         assert moved.resources.instance_count == 3
+        assert moved.resources.shm_size == "4g"
+        assert scaled.resources.shm_size == "2g"
         assert default.compute == vc
         return {"result": default.outputs.result}
 
@@ -1722,6 +1726,7 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
         assert nodes["write_2"]["resources"] == {
             "instance_count": 2,
             "instance_type": "Singularity.D4_v3",
+            "shm_size": "2g",
             "properties": premium,
         }
         assert nodes["write_3"]["resources"] == {
@@ -1730,7 +1735,11 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
             "properties": {"AISuperComputer": {"SLATier": "Basic"}},
         }
         assert nodes["write_4"]["compute"] == aks
-        assert nodes["write_4"]["resources"] == {"instance_count": 3, "instance_type": "Standard_D8ds_v5"}
+        assert nodes["write_4"]["resources"] == {
+            "instance_count": 3,
+            "instance_type": "Standard_D8ds_v5",
+            "shm_size": "4g",
+        }
     finally:
         for directory in job._component_code_dirs:
             directory.cleanup()
