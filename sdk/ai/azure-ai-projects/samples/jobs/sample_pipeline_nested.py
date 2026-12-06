@@ -8,6 +8,8 @@ Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_ENVIRONMENT_IMAGE,
 JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE before running. The service must
 support inline Pipeline component registration. Running this sample uploads
 three Code folders and submits a job; the nested graph is not flattened.
+The command nodes target a Singularity virtual cluster, so each one sets the
+AISuperComputer SLATier explicitly; the SDK sends resources as given.
 """
 
 import os
@@ -39,12 +41,15 @@ _RUNTIME = {
     "user_assigned_identity_id": os.environ["JOB_NODE_UAI_RESOURCE_ID"],
     "instance_type": os.environ["JOB_INSTANCE_TYPE"],
 }
+_SINGULARITY_PROPERTIES = {"AISuperComputer": {"SLATier": "Premium"}}
 
 
 @pipeline(**_RUNTIME)
 def text_subgraph(text: str):
     first = produce(text=text)
     second = normalize(message=first.outputs.message)
+    for node in (first, second):
+        node.set_resources(properties=_SINGULARITY_PROPERTIES)
     return {"message": second.outputs.normalized}
 
 
@@ -52,6 +57,7 @@ def text_subgraph(text: str):
 def workflow(text: str):
     stage = text_subgraph(text=text)
     final = consume(message=stage.outputs.message)
+    final.set_resources(properties=_SINGULARITY_PROPERTIES)
     return {"receipt": final.outputs.receipt}
 
 

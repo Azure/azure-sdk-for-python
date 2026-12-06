@@ -7,6 +7,8 @@
 Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_ENVIRONMENT_IMAGE,
 JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE before running. Each function
 gets its own generated Code folder, which is uploaded when the job is submitted.
+The nodes target a Singularity virtual cluster, so each one sets the
+AISuperComputer SLATier explicitly; the SDK sends resources as given.
 Running this sample uploads both folders and submits a job.
 """
 
@@ -16,6 +18,8 @@ from pathlib import Path
 from azure.ai.projects import AIProjectClient
 from azure.ai.projects.dsl import Input, Output, component, pipeline
 from azure.identity import AzureCliCredential
+
+_SINGULARITY_PROPERTIES = {"AISuperComputer": {"SLATier": "Premium"}}
 
 
 @component
@@ -37,6 +41,8 @@ def consume(message: Input(type="uri_file"), receipt: Output(type="uri_file")) -
 def workflow(text: str):
     first = produce(text=text)
     second = consume(message=first.outputs.message)
+    for node in (first, second):
+        node.set_resources(properties=_SINGULARITY_PROPERTIES)
     return {"receipt": second.outputs.receipt}
 
 

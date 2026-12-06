@@ -42,6 +42,7 @@ from azure.ai.projects.models import (
     JobType,
     Output,
     PipelineJob,
+    QueueSettings,
 )
 from azure.ai.projects.operations._job_helper import _content_hash
 from azure.ai.projects._component_source import _RUNNER_NAME, _stage_component_source
@@ -1425,7 +1426,10 @@ def _assert_dsl_request(requests: list[HttpRequest], uploaded: dict[str, str]) -
     assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
     assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
     assert re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", urlparse(request.url).path)
-    resources = {"instance_count": 1, "instance_type": "Singularity.D4_v3"}
+    resources = {
+        "instance_type": "Singularity.D4_v3",
+        "properties": {"AISuperComputer": {"SLATier": "Premium"}},
+    }
     identity = {"type": "managed", "msi_resource_id": "/subscriptions/test/identities/hello"}
     expected = {
         "properties": {
@@ -1636,23 +1640,23 @@ async def test_dsl_async_upload_failure_cleans_code_without_put(monkeypatch: pyt
 
 
 @pytest.mark.parametrize(
-    "compute_id, instance_type, expected_properties",
+    "compute_id, instance_type, expected_resources",
     [
         (
             "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/virtualClusters/vc",
             "Singularity.D4_v3",
-            {"AISuperComputer": {"SLATier": "Premium"}},
+            {"instance_type": "Singularity.D4_v3"},
         ),
         (
             "/subscriptions/test/resourceGroups/test/providers/Microsoft.CognitiveServices/accounts/test"
             "/attachedAksClusters/cpu-20261105",
-            "Standard_D8ds_v5",
+            None,
             None,
         ),
     ],
 )
-def test_dsl_adds_singularity_sla_tier_only_for_virtual_clusters(
-    compute_id: str, instance_type: str, expected_properties: Optional[dict]
+def test_dsl_sends_only_the_resources_it_was_given(
+    compute_id: str, instance_type: Optional[str], expected_resources: Optional[dict]
 ) -> None:
     @dsl.component
     def write(text: str, result: dsl.Output(type="uri_file")) -> None:
@@ -1660,20 +1664,21 @@ def test_dsl_adds_singularity_sla_tier_only_for_virtual_clusters(
 
         Path(result).write_text(text, encoding="utf-8")
 
-    @dsl.pipeline(
-        compute_id=compute_id,
-        environment_image_reference="example.azurecr.io/train:latest",
-        user_assigned_identity_id="/subscriptions/test/identities/hello",
-        instance_type=instance_type,
-    )
+    settings = {
+        "compute_id": compute_id,
+        "environment_image_reference": "example.azurecr.io/train:latest",
+        "user_assigned_identity_id": "/subscriptions/test/identities/hello",
+    }
+    if instance_type is not None:
+        settings["instance_type"] = instance_type
+
+    @dsl.pipeline(**settings)
     def workflow(text: str):
         return {"result": write(text=text).outputs.result}
 
     job = workflow(text="hello")
     try:
-        resources = job.jobs["write"]["resources"]
-        assert resources["instance_type"] == instance_type
-        assert resources.get("properties") == expected_properties
+        assert job.jobs["write"].get("resources") == expected_resources
     finally:
         for directory in job._component_code_dirs:
             directory.cleanup()
@@ -1698,6 +1703,7 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
     )
     def workflow(text: str):
         default = write(text=text)
+        default.set_resources(properties=premium)
         scaled = write(text=text)
         scaled.set_resources(instance_count=2, shm_size="2g")
         tiered = write(text=text)
@@ -1719,7 +1725,6 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
         nodes = job.jobs
         assert "compute" not in nodes["write"]
         assert nodes["write"]["resources"] == {
-            "instance_count": 1,
             "instance_type": "Singularity.D4_v3",
             "properties": premium,
         }
@@ -1727,10 +1732,8 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
             "instance_count": 2,
             "instance_type": "Singularity.D4_v3",
             "shm_size": "2g",
-            "properties": premium,
         }
         assert nodes["write_3"]["resources"] == {
-            "instance_count": 1,
             "instance_type": "Singularity.D8_v3",
             "properties": {"AISuperComputer": {"SLATier": "Basic"}},
         }
@@ -1740,6 +1743,38 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
             "instance_type": "Standard_D8ds_v5",
             "shm_size": "4g",
         }
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+def test_dsl_node_queue_settings_write_through_to_graph() -> None:
+    @dsl.component
+    def write(text: str, result: dsl.Output(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(result).write_text(text, encoding="utf-8")
+
+    @dsl.pipeline(**_DSL_RUNTIME)
+    def workflow(text: str):
+        tiered = write(text=text)
+        tiered.set_queue_settings(job_tier="Premium")
+        tiered.set_queue_settings(priority="high")
+        assigned = write(text=text)
+        assigned.queue_settings = QueueSettings({"jobTier": "Basic", "priority": "low"})
+        plain = write(text=text)
+        assert tiered.queue_settings.job_tier == "Premium"
+        assert tiered.queue_settings.get("priority") == "high"
+        assert plain.queue_settings is None
+        return {"result": tiered.outputs.result}
+
+    job = workflow(text="hello")
+    try:
+        nodes = job.as_dict()["jobs"]
+        assert nodes["write"]["queue_settings"] == {"job_tier": "Premium", "priority": "high"}
+        assert nodes["write_2"]["queue_settings"] == {"job_tier": "Basic", "priority": "low"}
+        assert "queue_settings" not in nodes["write_3"]
+        assert "properties" not in nodes["write"]["resources"]
     finally:
         for directory in job._component_code_dirs:
             directory.cleanup()

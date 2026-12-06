@@ -5,6 +5,8 @@
 """Submit a two-component PipelineJob that snapshots local helper modules.
 
 The image must include the same azure-ai-projects version used for authoring.
+The nodes target a Singularity virtual cluster, so each one sets the
+AISuperComputer SLATier explicitly; the SDK sends resources as given.
 Running this file uploads one Code folder and submits a live pipeline job.
 """
 
@@ -14,6 +16,8 @@ from azure.ai.projects import AIProjectClient
 from azure.ai.projects.dsl import pipeline
 from azure.identity import AzureCliCredential
 from steps.source_pipeline_components import consume, produce
+
+_SINGULARITY_PROPERTIES = {"AISuperComputer": {"SLATier": "Premium"}}
 
 
 @pipeline(
@@ -25,6 +29,8 @@ from steps.source_pipeline_components import consume, produce
 def workflow(text: str):
     first = produce(text=text)
     second = consume(message=first.outputs.message)
+    for node in (first, second):
+        node.set_resources(properties=_SINGULARITY_PROPERTIES)
     return {"receipt": second.outputs.receipt}
 
 
