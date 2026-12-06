@@ -294,10 +294,9 @@ class _PipelineContext:
                     command += " " + arguments_in_command
 
             resources: Dict[str, Any] = {"instanceCount": 1, "instanceType": self.instance_type}
-            # The service routes any node carrying an AISuperComputer setting to Singularity,
-            # so only Singularity virtual clusters may receive it.
-            if "/virtualclusters/" in self.compute_id.lower():
-                resources["properties"] = {"AISuperComputer": {"SLATier": "Premium"}}
+            default_properties = _default_resource_properties(self.compute_id)
+            if default_properties is not None:
+                resources["properties"] = default_properties
             job = CommandJob(
                 command=command,
                 code=code_dir.name,
@@ -317,16 +316,139 @@ class _PipelineContext:
             if port.type not in _DATA_PORT_TYPES:
                 node["component"]["inputs"][port.name]["type"] = port.type
         self.jobs[name] = node
-        return SimpleNamespace(
-            outputs=SimpleNamespace(
+        return _Node(
+            self,
+            name,
+            SimpleNamespace(
                 **{
                     port.name: _OutputRef(
                         self, name, port.name, port.type, port.mode or InputOutputModes.READ_WRITE_MOUNT
                     )
                     for port in outputs
                 }
-            )
+            ),
         )
+
+
+def _default_resource_properties(compute_id: str) -> Optional[Dict[str, Any]]:
+    # The service routes any node carrying an AISuperComputer setting to Singularity,
+    # so only Singularity virtual clusters may receive it.
+    if "/virtualclusters/" in compute_id.lower():
+        return {"AISuperComputer": {"SLATier": "Premium"}}
+    return None
+
+
+class _Node(SimpleNamespace):
+    """A pipeline node returned by calling a component inside ``@pipeline``.
+
+    Like azure-ai-ml pipeline nodes, runtime configuration is set on the node rather than passed as
+    component inputs: ``node.compute``, ``node.resources`` and ``node.set_resources(...)``.
+    """
+
+    def __init__(self, context: _PipelineContext, name: str, outputs: SimpleNamespace) -> None:
+        super().__init__(outputs=outputs)
+        self._context = context
+        self._name = name
+        self._properties: Optional[Dict[str, Any]] = None
+        self._shm_size: Optional[str] = None
+
+    @property
+    def _graph_node(self) -> Dict[str, Any]:
+        return self._context.jobs[self._name]
+
+    @property
+    def compute(self) -> str:
+        """Compute resource ID for this node; defaults to the pipeline's ``compute_id``."""
+        return self._graph_node.get("compute", self._context.compute_id)
+
+    @compute.setter
+    def compute(self, value: str) -> None:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Node compute must be a non-empty compute resource ID.")
+        self._graph_node["compute"] = value
+        if self._graph_node["type"] == "command":
+            resources = self._graph_node["resources"]
+            self._write_resources(resources["instance_count"], resources["instance_type"])
+
+    @property
+    def resources(self) -> JobResourceConfiguration:
+        """A copy of this command node's resources.
+
+        Assign ``node.resources`` or call :meth:`set_resources` to change them; mutating the returned
+        object does not update the node.
+        """
+        resources = self._command_resources()
+        data: Dict[str, Any] = {
+            "instanceCount": resources["instance_count"],
+            "instanceType": resources["instance_type"],
+        }
+        if "shm_size" in resources:
+            data["shmSize"] = resources["shm_size"]
+        if "properties" in resources:
+            data["properties"] = resources["properties"]
+        return JobResourceConfiguration(data)
+
+    @resources.setter
+    def resources(self, value: JobResourceConfiguration) -> None:
+        if not isinstance(value, JobResourceConfiguration):
+            raise TypeError("Node resources must be a JobResourceConfiguration.")
+        self._command_resources()
+        unsupported = set(value.as_dict()) - {"instanceCount", "instanceType", "shmSize", "properties"}
+        if unsupported:
+            raise ValueError(f"Pipeline node '{self._name}' does not support resource fields {sorted(unsupported)}.")
+        self._properties = value.properties
+        self._shm_size = value.shm_size
+        self._write_resources(
+            1 if value.instance_count is None else value.instance_count,
+            value.instance_type or self._context.instance_type,
+        )
+
+    def set_resources(
+        self,
+        *,
+        instance_count: Optional[int] = None,
+        instance_type: Optional[str] = None,
+        shm_size: Optional[str] = None,
+        properties: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Update the given resource fields of this command node, keeping the others.
+
+        Unless ``properties`` is set, nodes on Singularity virtual clusters get
+        ``{"AISuperComputer": {"SLATier": "Premium"}}`` and other nodes get no properties.
+        Pass ``properties={}`` to send no properties.
+
+        :keyword instance_count: Number of instances.
+        :paramtype instance_count: int
+        :keyword instance_type: Instance type, such as ``"Singularity.D4_v3"``.
+        :paramtype instance_type: str
+        :keyword shm_size: Size of the container's shared memory block, such as ``"2g"``.
+        :paramtype shm_size: str
+        :keyword properties: Additional resource properties.
+        :paramtype properties: dict[str, any]
+        """
+        resources = self._command_resources()
+        if shm_size is not None:
+            self._shm_size = shm_size
+        if properties is not None:
+            self._properties = properties
+        self._write_resources(
+            resources["instance_count"] if instance_count is None else instance_count,
+            resources["instance_type"] if instance_type is None else instance_type,
+        )
+
+    def _command_resources(self) -> Dict[str, Any]:
+        if self._graph_node["type"] != "command":
+            raise TypeError(f"Pipeline node '{self._name}' is not a command node and has no resources.")
+        return self._graph_node["resources"]
+
+    def _write_resources(self, instance_count: int, instance_type: str) -> None:
+        resources: Dict[str, Any] = {"instance_count": instance_count, "instance_type": instance_type}
+        if self._shm_size is not None:
+            resources["shm_size"] = self._shm_size
+        properties = self._properties if self._properties is not None else _default_resource_properties(self.compute)
+        if properties:
+            resources["properties"] = properties
+        self._graph_node["resources"] = resources
 
 
 @overload
@@ -349,6 +471,11 @@ def component(
     With ``code``, snapshot that directory and import the original module at runtime.
     Otherwise, package the function body as a standalone script. Code-backed components
     require the authoring SDK and their other imports in the container image.
+
+    The returned node exposes ``outputs`` plus azure-ai-ml style runtime settings:
+    ``node.compute``, ``node.resources`` (a :class:`~azure.ai.projects.models.JobResourceConfiguration`)
+    and ``node.set_resources(instance_count=..., instance_type=..., properties=...)``. Unset values
+    default to the enclosing ``@pipeline`` keywords.
 
     :param func: The Python function to decorate, or None to create a decorator.
     :type func: callable or None
