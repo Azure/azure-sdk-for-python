@@ -669,6 +669,9 @@ def pipeline(  # pylint: disable=too-many-statements
     user_assigned_identity_id: str,
     instance_type: Optional[str] = None,
     display_name: Optional[str] = None,
+    description: Optional[str] = None,
+    tags: Optional[Dict[str, str]] = None,
+    experiment_name: Optional[str] = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorate a pipeline builder; calling it returns a native Foundry PipelineJob.
 
@@ -677,6 +680,9 @@ def pipeline(  # pylint: disable=too-many-statements
     Calling it inside another pipeline adds a nested Pipeline component and returns
     parent-owned output references instead of a standalone job. A different nested
     compute resource ID is retained on that Pipeline node.
+    Description and tags belong to a standalone job; calling a pipeline with either
+    of these metadata arguments inside another pipeline raises ValueError rather
+    than discarding them.
 
     :keyword default_compute: Default compute resource ID inherited by the pipeline nodes. A node can
         override it by setting its ``compute``.
@@ -691,9 +697,17 @@ def pipeline(  # pylint: disable=too-many-statements
     :keyword display_name: Display name of the pipeline job, or of the nested Pipeline component and its
         default node display name. Defaults to the function name for a pipeline job.
     :paramtype display_name: str or None
+    :keyword description: Description of the top-level PipelineJob.
+    :paramtype description: str or None
+    :keyword tags: Tags of the top-level PipelineJob.
+    :paramtype tags: dict[str, str] or None
+    :keyword experiment_name: Accepted only for Azure ML compatibility; Foundry ignores it. Set the
+        experiment with create_or_update(experiment_name=...) instead.
+    :paramtype experiment_name: str or None
     :return: A decorator for a pipeline builder function.
     :rtype: callable
     """
+    del experiment_name  # Accepted only for Azure ML compatibility; Foundry ignores it.
     _check_display_name(display_name)
 
     def decorate(func: Callable[..., Any]) -> Callable[..., Any]:  # pylint: disable=too-many-statements
@@ -707,6 +721,10 @@ def pipeline(  # pylint: disable=too-many-statements
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
             parent = _ACTIVE_PIPELINE.get()
+            if parent is not None and any(value is not None for value in (description, tags)):
+                raise ValueError(
+                    "description and tags are top-level PipelineJob metadata and cannot be set on a nested pipeline."
+                )
             context = _PipelineContext(
                 default_compute, environment_image_reference, user_assigned_identity_id, instance_type
             )
@@ -775,6 +793,8 @@ def pipeline(  # pylint: disable=too-many-statements
                 if parent is None:
                     job = PipelineJob(
                         display_name=display_name or func.__name__,
+                        description=description,
+                        tags=tags,
                         compute_id=default_compute,
                         settings={"default_compute": default_compute, "force_rerun": True},
                         inputs=job_inputs,
