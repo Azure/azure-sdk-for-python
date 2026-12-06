@@ -4,7 +4,7 @@
 #   - azure_cosmos_rust/   the PyO3 binding compiled into _rust.pyd
 #
 # The driver crate (azure_data_cosmos_driver) is not in this repo. Cargo
-# downloads it from GitHub at the commit pinned below. `maturin develop`
+# downloads the version below from crates.io. `maturin develop`
 # (run from this directory) compiles the binding plus the driver into one
 # cdylib that gets dropped into azure/cosmos/ next to the .py files.
 
@@ -49,8 +49,9 @@ uninlined_format_args = "allow"
 # --- azure-sdk-for-rust crates ---
 # azure_core aligned with the driver's published version so the two unify.
 azure_core     = "1.1.0"
-# Pin the driver revision so local and CI builds use the same source.
-azure_data_cosmos_driver = { git = "https://github.com/Azure/azure-sdk-for-rust", rev = "e23a46d7c6623fa423555d2678ca444372a33b24" }
+# Use the published driver so builds, including a customer's build from the
+# source archive, download one crate instead of the azure-sdk-for-rust repository.
+azure_data_cosmos_driver = "1.1.0"
 
 # --- crates.io deps the binding uses ---
 # List only crates the binding declares. Cargo ignores entries no member

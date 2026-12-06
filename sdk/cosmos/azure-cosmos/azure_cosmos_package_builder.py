@@ -2,6 +2,8 @@
 
 The build hooks check that the package versions agree before calling Maturin,
 and check that each finished wheel and source archive contains the license file.
+A source archive always selects public Rust, even when an official build used
+Microsoft Rust to make it.
 A wheel can also include QueryPlanInterop for local query planning.
 
 To include the library, set AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR to a
@@ -12,10 +14,13 @@ The builder does not stage these files for source archives or editable installs.
 
 from __future__ import annotations
 
+import copy
 import errno
 import hashlib
+import io
 import json
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -56,6 +61,13 @@ _PRIMARY_LIBRARY_NAMES = {
     "libqueryplaninterop.dylib",
 }
 _LICENSE_FILE = "LICENSE"
+_TOOLCHAIN_FILE = "rust-toolchain.toml"
+_MICROSOFT_CHANNEL_PREFIX = "ms-prod-"
+_TOOLCHAIN_CHANNEL = re.compile(r'^channel[ \t]*=[ \t]*"([^"]+)"[ \t]*\r?$', re.MULTILINE)
+_PUBLIC_TOOLCHAIN_HEADER = (
+    "# Public Rust, so anyone can build this source archive with rustup.\n"
+    "# The official build used Microsoft Rust of the same version.\n"
+)
 
 
 def _is_native_library(path: Path, primary_library: str) -> bool:
@@ -363,6 +375,73 @@ def _validate_sdist_license(sdist_path: Path) -> None:
     _require_license(sdist_path.name, names, f"{root}/{_LICENSE_FILE}", metadata)
 
 
+def _use_public_toolchain_in_sdist(sdist_path: Path) -> None:
+    """Make the source archive's ``rust-toolchain.toml`` select public Rust.
+
+    Official builds copy ``ms-rust-toolchain.toml`` (``ms-prod-<version>``) over
+    ``rust-toolchain.toml`` before packaging, and Maturin copies that file into
+    the archive. Customers cannot install Microsoft Rust, so the archive gets
+    public Rust of the same version instead. An archive that already selects
+    public Rust is left unchanged.
+
+    :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
+    :raises RuntimeError: If the archive does not have exactly one
+        ``rust-toolchain.toml`` with one ``channel`` line, or selects a
+        Microsoft channel other than ``ms-prod-<version>``.
+    """
+    with tarfile.open(sdist_path, "r:gz") as archive:
+        members = archive.getmembers()
+        toolchains = [member for member in members if PurePosixPath(member.name).parts[1:] == (_TOOLCHAIN_FILE,)]
+        if len(toolchains) != 1:
+            raise RuntimeError(f"{sdist_path.name} must contain exactly one top-level {_TOOLCHAIN_FILE}")
+        toolchain_file = archive.extractfile(toolchains[0])
+        text = toolchain_file.read().decode("utf-8") if toolchain_file else ""
+        channels = list(_TOOLCHAIN_CHANNEL.finditer(text))
+        if len(channels) != 1:
+            raise RuntimeError(f"{_TOOLCHAIN_FILE} in {sdist_path.name} must have exactly one channel line")
+        channel = channels[0]
+        if not channel.group(1).startswith("ms-"):
+            return
+        if not channel.group(1).startswith(_MICROSOFT_CHANNEL_PREFIX):
+            raise RuntimeError(
+                f"{_TOOLCHAIN_FILE} in {sdist_path.name} selects '{channel.group(1)}'; "
+                f"expected '{_MICROSOFT_CHANNEL_PREFIX}<version>' or a public Rust version"
+            )
+        public_text = (
+            text[: channel.start(1)]
+            + channel.group(1)[len(_MICROSOFT_CHANNEL_PREFIX):]
+            + text[channel.end(1):]
+        )
+        # The Microsoft file's leading comments describe the official build, not the archive.
+        lines = public_text.splitlines(keepends=True)
+        while lines and lines[0].lstrip().startswith("#"):
+            lines.pop(0)
+        public_data = (_PUBLIC_TOOLCHAIN_HEADER + "".join(lines)).encode("utf-8")
+
+        rewritten_path = sdist_path.with_name(sdist_path.name + ".tmp")
+        try:
+            with tarfile.open(rewritten_path, "w:gz") as rewritten:
+                for member in members:
+                    if member is toolchains[0]:
+                        replacement = copy.copy(member)
+                        replacement.size = len(public_data)
+                        rewritten.addfile(replacement, io.BytesIO(public_data))
+                    else:
+                        rewritten.addfile(member, archive.extractfile(member) if member.isfile() else None)
+        except BaseException:
+            rewritten_path.unlink(missing_ok=True)
+            raise
+    os.replace(rewritten_path, sdist_path)
+
+
+# pip asks these hooks which extra packages the build needs. When Cargo is not
+# installed, Maturin asks for its Rust installer here; without these hooks pip
+# installs nothing and Maturin fails with "No module named 'puccinialin'".
+get_requires_for_build_wheel = maturin.get_requires_for_build_wheel
+get_requires_for_build_sdist = maturin.get_requires_for_build_sdist
+get_requires_for_build_editable = maturin.get_requires_for_build_editable
+
+
 def build_wheel(
     wheel_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
@@ -390,10 +469,12 @@ def build_sdist(
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
     """Check the package version, build a source archive in the requested directory,
-    and check that the archive contains the license file."""
+    check that the archive contains the license file, and make the archive select
+    public Rust."""
     validate_version_metadata()
     sdist_name = maturin.build_sdist(sdist_directory, config_settings=config_settings)
     _validate_sdist_license(Path(sdist_directory) / sdist_name)
+    _use_public_toolchain_in_sdist(Path(sdist_directory) / sdist_name)
     return sdist_name
 
 

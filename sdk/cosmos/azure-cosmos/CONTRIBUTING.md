@@ -31,7 +31,7 @@ The sections below answer them in that order.
 | Python 3.10 or newer | `requires-python` in `pyproject.toml` is `>=3.10` |
 | Public Rust 1.97, installed with `rustup` | `rust-toolchain.toml` selects it; rustup downloads it on first use |
 | The C compiler and linker tools for your operating system | Rust uses them to produce the extension module |
-| Network access to `github.com` and `crates.io` | `Cargo.toml` pins the Rust driver to one GitHub commit, and the other Rust libraries come from crates.io. Cargo downloads them on the first build |
+| Network access to `crates.io` | `Cargo.toml` names the Rust driver's published version, and Cargo downloads it and the other Rust libraries from crates.io on the first build |
 | The Azure Cosmos DB Emulator or an Azure Cosmos DB account | Only for tests that call the service backend (section 5) |
 
 Install **rustup**, the public Rust installer, from

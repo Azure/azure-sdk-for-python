@@ -1864,12 +1864,31 @@ def test_cargo_build_details_use_resolved_git_revision(modules, monkeypatch):
     assert build_details.driver_commit() == "a" * 40
 
 
-@pytest.mark.parametrize("source", [None, "path+local", "registry+crates.io", "git+url#short"])
+@pytest.mark.parametrize("vcs_info, expected", [
+    ({"git": {"sha1": "c" * 40}, "path_in_vcs": "sdk/cosmos/azure_data_cosmos_driver"}, "c" * 40),
+    ({"path_in_vcs": "sdk/cosmos/azure_data_cosmos_driver"}, None),
+])
+def test_cargo_build_details_read_registry_driver_commit(modules, monkeypatch, tmp_path, vcs_info, expected):
+    build_details = importlib.import_module("perf_build_details")
+    (tmp_path / ".cargo_vcs_info.json").write_text(json.dumps(vcs_info))
+    monkeypatch.setattr(build_details.subprocess, "check_output", lambda *args, **kwargs: json.dumps({"packages": [{
+        "name": "azure_data_cosmos_driver",
+        "source": "registry+https://github.com/rust-lang/crates.io-index",
+        "manifest_path": str(tmp_path / "Cargo.toml"),
+    }]}))
+    if expected:
+        assert build_details.driver_commit() == expected
+    else:
+        with pytest.raises(ValueError, match="cargo_vcs_info"):
+            build_details.driver_commit()
+
+
+@pytest.mark.parametrize("source", [None, "path+local", "git+url#short"])
 def test_cargo_build_details_reject_unidentified_source(modules, monkeypatch, source):
     build_details = importlib.import_module("perf_build_details")
     monkeypatch.setattr(build_details.subprocess, "check_output", lambda *args, **kwargs:
                         json.dumps({"packages": [{"name": "azure_data_cosmos_driver", "source": source}]}))
-    with pytest.raises(ValueError, match="locked Git"):
+    with pytest.raises(ValueError, match="locked Git or registry"):
         build_details.driver_commit()
 
 

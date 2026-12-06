@@ -196,19 +196,17 @@ def test_wheel_targets_and_build_settings():
 
 
 def test_driver_library_is_pinned_with_expected_features():
-    """The compiled module is built from the azure_data_cosmos_driver library at
-    one fixed GitHub commit. Cargo.lock records the same commit, and no local copy
-    is used. Customer builds turn on only the expected features. The test-only
-    features (fault injection and an in-memory test service) are used only in
-    development builds or with the test-probes feature.
+    """The compiled module is built from one published version of the
+    azure_data_cosmos_driver library on crates.io, so a build from the source
+    archive needs no GitHub access. Cargo.lock records that version from
+    crates.io, and no local copy is used. Customer builds turn on only the
+    expected features. The test-only features (fault injection and an in-memory
+    test service) are used only in development builds or with the test-probes feature.
     """
     workspace = _read_toml(PACKAGE_ROOT / "Cargo.toml")
     binding = _read_toml(PACKAGE_ROOT / "azure_cosmos_rust" / "Cargo.toml")
     driver = workspace["workspace"]["dependencies"]["azure_data_cosmos_driver"]
-    assert driver == {
-        "git": "https://github.com/Azure/azure-sdk-for-rust",
-        "rev": "e23a46d7c6623fa423555d2678ca444372a33b24",
-    }
+    assert driver == "1.1.0"
     for group in ("dependencies", "dev-dependencies"):
         dependency = binding[group]["azure_data_cosmos_driver"]
         assert dependency["workspace"] is True
@@ -228,10 +226,8 @@ def test_driver_library_is_pinned_with_expected_features():
     lock = _read_toml(PACKAGE_ROOT / "Cargo.lock")
     locked_drivers = [package for package in lock["package"] if package["name"] == "azure_data_cosmos_driver"]
     assert len(locked_drivers) == 1
-    assert locked_drivers[0]["source"] == (
-        "git+https://github.com/Azure/azure-sdk-for-rust?rev=e23a46d7c6623fa423555d2678ca444372a33b24"
-        "#e23a46d7c6623fa423555d2678ca444372a33b24"
-    )
+    assert locked_drivers[0]["version"] == "1.1.0"
+    assert locked_drivers[0]["source"] == "registry+https://github.com/rust-lang/crates.io-index"
 
 
 def test_minimum_compiler_version_matches_toolchain():
@@ -276,7 +272,8 @@ def test_windows_arm64_build_settings():
 
 def test_source_archive_lists_build_files():
     """The source archive settings include the build scripts, version files, license,
-    tests and samples, and the two scripts named there exist. No archive is built.
+    tests, and the samples and docs main's archive carried, and the two scripts named
+    there exist. No archive is built.
     """
     config = _read_toml(PACKAGE_ROOT / "pyproject.toml")
     source_inputs = {
@@ -291,7 +288,11 @@ def test_source_archive_lists_build_files():
         "LICENSE",
         "rust-toolchain.toml",
         "scripts/*.sh",
-        "samples/*.py",
+        "api.md",
+        "CONTRIBUTING.md",
+        "doc/*.rst",
+        "samples/**/*.py",
+        "samples/**/*.md",
         "tests/**/*",
     } <= source_inputs
     for name in ("install-msrustup.sh", "configure-cargo-feed.sh"):

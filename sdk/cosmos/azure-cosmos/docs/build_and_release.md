@@ -18,7 +18,7 @@
 14. [How the pipeline chooses dependent-service regression tests](#14-how-the-pipeline-chooses-dependent-service-regression-tests)
 15. [How Sphinx generates the SDK documentation](#15-how-sphinx-generates-the-sdk-documentation)
 16. [What Alpha Bank installs](#16-what-alpha-bank-installs)
-17. [What changes if we also publish a source distribution](#17-what-changes-if-we-also-publish-a-source-distribution)
+17. [What changes because we publish a source distribution](#17-what-changes-because-we-publish-a-source-distribution)
 18. [What still needs to be decided or proved before release](#18-what-still-needs-to-be-decided-or-proved-before-release)
 
 ## 1. Start with the complete build-to-install flow
@@ -120,34 +120,40 @@ azure-sdk-for-python\sdk\cosmos\azure-cosmos
 ### How the build obtains the Rust driver
 
 The SDK team does not maintain a second copy of the driver in the Python
-repository. The workspace `Cargo.toml` uses a **Git dependency** pinned to
-one commit of `azure-sdk-for-rust`:
+repository. The workspace `Cargo.toml` uses the driver release published on
+**crates.io**, the public registry from which Cargo downloads Rust source
+packages:
 
 ```toml
-azure_data_cosmos_driver = { git = "https://github.com/Azure/azure-sdk-for-rust", rev = "36c6f191ffe45ef44e5ef4efa26c59f0d71c3300" }
+azure_data_cosmos_driver = "1.1.0"
 ```
 
-Cargo downloads that exact commit from GitHub. `Cargo.lock` records the same
-commit, so every machine, including CI, compiles the same driver source. No
-`azure-sdk-for-rust` checkout is needed. CI pipelines do not check one out.
+`Cargo.lock` records version 1.1.0 and a checksum of the downloaded file, so
+every machine, including CI, compiles the same driver source. No
+`azure-sdk-for-rust` checkout is needed, and no build contacts GitHub.
 
-A pinned commit is not a published release. It is a temporary choice for
-the preview, because the driver changes we need are not yet on crates.io.
+Until 1.1.0 was published, the workspace pinned one Git commit of
+`azure-sdk-for-rust`, `e23a46d` from 2026-11-30, because the driver changes
+we needed were not on crates.io yet. That commit is an ancestor of the
+`azure_data_cosmos_driver@1.1.0` tag, and the release adds 18 more commits.
+Those commits change the query planner, the operation pipeline, session
+handling, and diagnostics, so moving to 1.1.0 was a driver upgrade, not only
+a change of download site. Every published crate records the commit it was
+packaged from in `.cargo_vcs_info.json`. For 1.1.0 that is `0e15f47`, the
+commit the tag names.
 
-To move to a newer driver commit, first disable any local driver patch in
+To move to a newer driver release, first disable any local driver patch in
 `.cargo\config.toml`; otherwise Cargo resolves the local checkout instead
-of the pinned revision. Change `rev`, run
+of the release. Change `version`, run
 `cargo update -p azure_data_cosmos_driver`, and review the `Cargo.lock`
-changes. `tests\common\test_build_configuration_unit.py` checks the pinned
-commit in both files, so update it at the same time.
+changes. `tests\common\test_build_configuration_unit.py` checks the version
+in both files, so update it at the same time.
 
 To try unreleased driver changes from a local checkout, see
 [Build against a local driver checkout](#build-against-a-local-driver-checkout).
 
-For the final release, our plan calls for an approved driver version published
-on **crates.io**, the public registry from which Cargo downloads Rust source
-packages. A stable SDK release must use an approved stable driver, not a
-preview dependency.
+A stable SDK release must use an approved stable driver, not a preview
+dependency.
 
 A customer installing our wheel does not separately install a Rust driver
 package. Next, we need to distinguish who prepares that wheel from who runs
@@ -533,7 +539,7 @@ second member of this Python repository's workspace.
 
 The package-level file provides settings that the binding can reuse:
 
-- The driver's source location (currently a pinned GitHub commit).
+- The driver's version (currently `1.1.0`, downloaded from crates.io).
 - Dependency version requirements.
 - The declared minimum Rust compiler version.
 - Information such as the license and authors.
@@ -797,7 +803,7 @@ The binding inherits that value. It answers a different question:
 
 A declared minimum is only true if something builds with it. CI builds only
 with the selected toolchain, so `rust-version` names that same version. An
-older minimum would be an untested promise; the pinned driver already needs
+older minimum would be an untested promise; driver 1.1.0 already needs
 Rust 1.88. A unit test fails if `rust-version` and the two toolchain files
 drift apart, so update all three together.
 
@@ -1051,9 +1057,8 @@ clippy, and then prints the version:
 cargo 1.97.1 (c980f4866 2026-06-30)
 ```
 
-No sign-in or internal feed is involved. The Rust driver comes from GitHub,
-and every other Rust library comes from crates.io, the public site for Rust
-libraries.
+No sign-in or internal feed is involved. The Rust driver and every other
+Rust library come from crates.io, the public site for Rust libraries.
 
 If `msrustup` is already installed, as described below, its copy of `cargo`
 runs first. It reads the same file and starts the same public Rust 1.97, so
@@ -1206,8 +1211,8 @@ For the current configuration, the developer needs:
 - The selected Rust toolchain, installed as described in "Install Rust on a
   developer machine".
 - The operating system's required compiler/linker tools.
-- Network access to GitHub, so Cargo can download the pinned driver commit,
-  and access to crates.io for the other Rust libraries.
+- Network access to crates.io, so Cargo can download the driver and the
+  other Rust libraries.
 
 Activate the intended virtual environment, then run these commands from the
 package source directory:
@@ -1235,17 +1240,24 @@ tool into one environment does not ensure a different shell finds it.
 ### Which commits the built extension records
 
 When a customer reports a problem, support needs to know which driver code
-is inside their wheel. The package version alone does not say, because the
-driver is pinned by commit, not by version. So every build records two
-labels in the extension, which anyone can read from
+is inside their wheel. The SDK package version alone does not say. So every
+build records two labels in the extension, which anyone can read from
 `_rust.__python_commit__` and `_rust.__rust_driver_commit__`.
 
 `azure_cosmos_rust\build.rs` chooses them, using `build_commit.rs`:
 
 | Label | First choice | Otherwise |
 |---|---|---|
-| Driver commit | `AZURE_COSMOS_BUILD_RUST_DRIVER_COMMIT`, if set | The driver's pinned commit in `Cargo.lock`. `local` if `Cargo.lock` lists the driver with no source, as for a local path build. `unknown` if neither is found |
+| Driver commit | `AZURE_COSMOS_BUILD_RUST_DRIVER_COMMIT`, if set | Read from the driver's entry in `Cargo.lock`. A crates.io driver gives `azure_data_cosmos_driver@1.1.0`, the name of the driver's release tag in azure-sdk-for-rust. A Git driver gives its pinned commit. `local` if the entry has no source, as for a local path build. `unknown` if none of these is found |
 | Python commit | `AZURE_COSMOS_BUILD_PYTHON_COMMIT`, if set | `BUILD_SOURCEVERSION`, which Azure Pipelines sets to the commit being built. `unknown` if neither is set |
+
+A crates.io version can never be republished with different contents, so
+the release tag names exactly one commit. The profiling scripts need the
+commit itself: `tests\workloads\perf_build_details.py` reads it from the
+crate's `.cargo_vcs_info.json`, which Cargo adds when a crate is published
+from a Git checkout, as 1.1.0 was. It passes that commit to the build as
+`AZURE_COSMOS_BUILD_RUST_DRIVER_COMMIT`, and stops with an error if the file
+names no commit.
 
 So the driver label needs no setting in any build, including a source
 distribution, which ships `Cargo.lock`. A local `maturin develop` has no
@@ -1264,10 +1276,10 @@ published or approved for production.
 
 ### Build against a local driver checkout
 
-Sometimes we need driver changes that are not in the pinned commit yet. For
-example, a driver fix may still be under review in `azure-sdk-for-rust`.
-Cargo's **patch** setting builds from a local checkout instead of the pinned
-commit, without editing `Cargo.toml`.
+Sometimes we need driver changes that are not in the published release yet.
+For example, a driver fix may still be under review in `azure-sdk-for-rust`.
+Cargo's **patch** setting builds from a local checkout instead of the
+crates.io release.
 
 This example assumes the Rust checkout sits next to the Python checkout:
 
@@ -1282,12 +1294,22 @@ repos\
 From the package source directory, create `.cargo\config.toml`:
 
 ```toml
-[patch."https://github.com/Azure/azure-sdk-for-rust"]
+[patch.crates-io]
 azure_data_cosmos_driver = { path = "../../../../azure-sdk-for-rust/sdk/cosmos/azure_data_cosmos_driver" }
 ```
 
 The relative path starts from the package source directory. Git ignores
 `.cargo\` in this package, so the override cannot be committed by mistake.
+
+**The checkout's version must satisfy the version in `Cargo.toml`.** Cargo
+only replaces a crates.io package with a local one of a compatible version.
+`"1.1.0"` accepts 1.1.0 up to, but not including, 2.0.0, and never a
+pre-release such as `1.2.0-beta.1`, which is what `main` of
+azure-sdk-for-rust carried on 2026-12-04. With such a checkout, Cargo prints
+`patch ... was not used in the crate graph` and keeps building the crates.io
+driver. Then also change the workspace `Cargo.toml` line to the checkout's
+version for the duration of the experiment, for example
+`azure_data_cosmos_driver = "1.2.0-beta.1"`.
 
 Our Maturin settings always build with `--locked`, so update the lock first,
 then build:
@@ -1297,20 +1319,20 @@ cargo update -p azure_data_cosmos_driver
 maturin develop --release --locked
 ```
 
-`cargo update` switches the two driver entries in `Cargo.lock` from the
-GitHub commit to the local folder. Each rebuild now compiles the checkout's
-current source, including uncommitted changes. The driver commit label is
-`local`, because the lock no longer names a commit.
+`cargo update` switches the driver and `azure_data_cosmos_macros` entries in
+`Cargo.lock` from crates.io to the local folders. Each rebuild now compiles
+the checkout's current source, including uncommitted changes. The driver
+commit label is `local`, because the lock no longer names a source.
 
 Passing the patch to Maturin with `--config` does not work: Maturin first
 runs `cargo metadata`, which does not receive `--config` and then fails on
 the lock.
 
-When finished, remove the override and restore the pinned lock:
+When finished, remove the override and restore the committed files:
 
 ```powershell
 Remove-Item .cargo -Recurse
-git checkout -- Cargo.lock
+git checkout -- Cargo.lock Cargo.toml
 ```
 
 Do not commit a `Cargo.lock` that points at a local folder. CI does not have
@@ -1948,13 +1970,12 @@ into the extension.
 
 ### What the query discussion identifies as missing
 
-Return to Alpha Bank's order-count query. In the pinned driver revision
-`36c6f191ffe45ef44e5ef4efa26c59f0d71c3300`, the production pure-Rust
-planning path explicitly declines aggregates and `GROUP BY`. It also
+Return to Alpha Bank's order-count query. In driver 1.1.0, the production
+pure-Rust planning path explicitly declines aggregates and `GROUP BY`. It also
 declines vector and hybrid-search functions, which are separate query
 families. The checks are in `query/local_plan_adapter.rs`.
 
-The pinned driver includes aggregate execution support, and the Python
+The driver includes aggregate execution support, and the Python
 binding advertises that support when requesting a query plan. Execution
 support does not by itself add pure-Rust local planning for these queries.
 
@@ -2102,12 +2123,19 @@ plan. The driver then sends the required data requests to the service backend
 and combines its replies. QueryPlanInterop creates the plan; it does not read
 `order-42`, `order-43`, or `order-44` from the database.
 
-The driver does not download or compile QueryPlanInterop automatically.
+Cargo downloads QueryPlanInterop as a build dependency, but the wheel does
+not include it. Driver 1.1.0 depends on `azure_cosmos_queryplan_sys` 0.2.6,
+which pulls in one crate per platform, such as
+`azure_cosmos_queryplan_win_x64`, holding the prebuilt library. The build
+copies that library into Cargo's `target` folder, for example
+`target\debug\Cosmos.QueryPlanInterop.dll`. Nothing compiles it, and the
+wheel includes the library only when
+`AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR` is set.
 
 ### Why writing the runtime setting is a temporary approach
 
-At the pinned driver commit, the environment variable is the only way to
-give the driver this directory. The driver reads it with `std::env::var`
+In driver 1.1.0, the environment variable is the only way to
+give the driver this directory. The driver reads it with `std::env::var_os`
 when it loads the library (`query_plan_native/native.rs`). It has no option
 for passing the directory instead. So the Python wrapper writes it into the
 process environment, once per process, just before the SDK first starts the
@@ -2465,9 +2493,8 @@ answers
 **which toolchain version to use**. The toolchain feed answers **where to
 download it**. Neither setting replaces the other.
 
-The Cargo feed does not select the compiler version. It also does not supply
-the driver: Cargo fetches the pinned driver commit from GitHub directly, not
-through the feed.
+The Cargo feed does not select the compiler version. It does supply the
+driver, which is a crates.io package like every other Rust library.
 
 ### Choosing a toolchain feed
 
@@ -3030,15 +3057,10 @@ not packaged in the wheel. Pip normally installs declared Python dependencies.
 
 ### What happens if there is no compatible wheel?
 
-The Rust-backed release policy requires wheels-only publication. Once that
-policy is enforced, if none of that version's wheels is compatible, the
-customer cannot install that version using our published packages.
-
-The SDK records this policy. This branch enforces it with a temporary change
-to the shared publishing templates
-([section 17](#use-and-validate-the-actual-source-archive-creation-path)), but
-the shared release pipeline does not enforce it yet. Do not release this
-package from a pipeline that lacks that change.
+**The preview publishes the source archive next to the wheels.** If none of
+the version's wheels matches the customer's machine, pip builds a wheel from
+that archive on the customer's machine. That build needs Rust; section 17
+explains what it needs and how we test it.
 
 ### Which customers have no compatible wheel
 
@@ -3053,37 +3075,43 @@ Customers on other platforms have no wheel for this version:
 | Other processors, such as 32-bit Windows | No wheel targets them |
 
 The pure-Python package (for example 4.16.1) installed on all of them,
-because its single `py3-none-any` wheel matches any platform. So for these
-customers this is a regression.
+because its single `py3-none-any` wheel matches any platform. On these
+platforms the Rust version must be compiled during installation instead.
 
-What pip does on these platforms depends on whether the customer pins a
-version:
+Because the archive is published, pip picks it whether or not the customer
+pins a version:
 
 | Customer's request | What pip does |
 |---|---|
-| `pip install azure-cosmos` | Quietly installs the newest earlier version that has a matching file, which is the last pure-Python release |
-| `pip install azure-cosmos==<this version>` | Fails with "No matching distribution found" |
+| `pip install azure-cosmos` | Builds this version from the source archive |
+| `pip install azure-cosmos==<this version>` | Builds this version from the source archive |
+| `pip install azure-cosmos --only-binary :all:` | Skips the archive and quietly installs the newest earlier version that has a matching wheel, which is the last pure-Python release |
 
-We checked both with pip 24.0, using a local folder with a `py3-none-any`
-version 1.0 and a Linux-only version 2.0.
+We checked all three with pip 26.2.2, using a local folder with a
+`py3-none-any` version 1.0, a Linux-only wheel of version 2.0, and a source
+archive of version 2.0, on Windows.
 
-The quiet case is the harder one to support: Alpha Bank's Intel Mac
-developer gets an older SDK than its Linux servers, with no warning.
+So Alpha Bank's Intel Mac developer gets the same version as its Linux
+servers, but the install compiles Rust and takes minutes. A developer who
+cannot build Rust can use `--only-binary :all:` and get the older
+pure-Python version.
+
+Python 3.9 is different. The package requires Python 3.10, so pip skips both
+the wheels and the archive and installs the last version that supports 3.9.
+We checked this the same way on Python 3.13, with version 2.0's wheel and
+archive both requiring Python 3.14: pip installed version 1.0.
 
 We accept this for the preview. Section 18 records the decision needed
 before general availability.
 
-Could we publish the source files so the customer can build a compatible wheel?
-That would offer a different installation path, with additional requirements.
-The next section explains why we do not yet support it.
-
 <a id="14-what-changes-if-we-also-publish-a-source-distribution"></a>
 <a id="15-what-changes-if-we-also-publish-a-source-distribution"></a>
 <a id="16-what-changes-if-we-also-publish-a-source-distribution"></a>
+<a id="17-what-changes-if-we-also-publish-a-source-distribution"></a>
 
-## 17. What changes if we also publish a source distribution
+## 17. What changes because we publish a source distribution
 
-If no compatible wheel is available, a source archive could let Alpha Bank
+If no compatible wheel is available, the source archive lets Alpha Bank
 build one on its own machine. That moves compilation from the SDK team to
 the customer. For this package, the sdist filename has the shape:
 
@@ -3094,16 +3122,23 @@ azure_cosmos-<version>.tar.gz
 Unlike a platform wheel, it does not provide the already-built Rust extension
 for the customer's machine.
 
-### Why customer source installation is not supported yet
+<a id="why-customer-source-installation-is-not-supported-yet"></a>
 
-**Current policy: publish prebuilt wheels only. Customer source installation
-remains unvalidated. Enforcement in the shared publishers is pending.**
+### Why the preview publishes the source archive
+
+**Policy for the preview: publish the source archive next to the prebuilt
+wheels, as `main` does.** The shared publishing steps upload every `.whl`
+and `.tar.gz` that the build produced for `azure-cosmos`.
+
+Two groups need it. Customers on a platform with no wheel can still install
+this version. Companies that rebuild every package from source, and Linux
+distribution packagers, start from the archive.
 
 For the existing pure-Python package, source installation primarily packages
 Python files. For the Rust-backed package, it must also compile the extension.
 That changes the tools and access the customer's machine needs.
 
-If source publication is enabled in the future, pip could select the sdist:
+When pip selects the sdist, it does this:
 
 ```text
 pip downloads the source archive
@@ -3130,8 +3165,8 @@ multi-platform Azure SDK pipeline.**
 | Maturin | Needed during the build; pip normally installs the declared version into build isolation |
 | Cargo and `rustc` | A compatible Rust toolchain must be available |
 | Platform compiler/linker and required libraries | Needed as appropriate for the target and native dependencies |
-| Rust dependency sources | Must be accessible. Cargo downloads the pinned driver commit from GitHub and other dependencies from crates.io. A pinned commit is a preview choice; supporting standalone source installation needs the approved published driver described in [section 2](#how-the-build-obtains-the-rust-driver) |
-| QueryPlanInterop files | Needed if this source-build path promises that particular provider |
+| Rust dependency sources | Must be accessible. Cargo downloads the driver and every other dependency from crates.io; no GitHub access is needed |
+| QueryPlanInterop files | Not needed. The release pipeline puts none in the wheel either; see [The archive must stand on its own](#the-archive-must-stand-on-its-own) |
 | `cibuildwheel` | Not needed to build just the customer's local wheel |
 | Python `build` package | Not required merely to run `pip install`; pip can call the SDK package builder |
 
@@ -3139,20 +3174,111 @@ If build isolation is disabled, the caller must arrange the Python build
 dependencies as well. Installing Maturin is not the same as installing the
 complete Rust and operating-system toolchain.
 
+### What happens when Alpha Bank has no Rust
+
+**If Cargo is missing, Maturin installs Rust by itself, unless the customer
+turns that off.** Before building, pip asks the package builder which extra
+Python packages the build needs. Maturin answers `puccinialin`, its Rust
+installer, when `cargo` is not on `PATH` and `MATURIN_NO_INSTALL_RUST` is
+not set.
+
+Our package builder, `azure_cosmos_package_builder.py`, used to leave out
+those questions (`get_requires_for_build_wheel`, `get_requires_for_build_sdist`,
+`get_requires_for_build_editable`). pip then installed nothing extra, and the
+build failed with an error Alpha Bank could not act on:
+
+```text
+Checking for Rust toolchain....
+ModuleNotFoundError: No module named 'puccinialin'
+```
+
+The builder now passes all three questions to Maturin, and a test in
+`test_query_plan_packaging_unit.py` checks the answer. With that fix, an
+archive from this branch was built on a Windows x64 machine with no Rust on
+`PATH`:
+
+| Setting | What happened | Time |
+|---|---|---|
+| Default | puccinialin installed stable Rust under `%LOCALAPPDATA%\puccinialin`. rustup then read the archive's `rust-toolchain.toml` and installed Rust 1.97.1 too. The wheel built and `import azure.cosmos._rust` worked in a fresh environment | 12.8 minutes; 5.2 of them compiling |
+| `MATURIN_NO_INSTALL_RUST=1` | Failed at once with "Cargo, the Rust package manager, is not installed or is not on PATH... Install it through the system's package manager or via https://rustup.rs/" | 13 seconds |
+
+The machine already had the Microsoft C++ linker. puccinialin installs Rust
+only, so the linker has to come from the customer's machine.
+
+**On Linux the archive builds with public tools, and a missing linker fails
+with a clear but late error.** The same archive went through
+`pip install azure_cosmos-4.17.2.tar.gz` in three new x64 Docker containers,
+with no Rust installed. All three ran at once on one 22-core machine, so the
+times are rough.
+
+| Container | What happened | Time |
+|---|---|---|
+| `python:3.12-slim` (Debian), with `build-essential` added | puccinialin installed Rust 1.97. The wheel built, and `import azure.cosmos._rust` loaded `_rust.abi3.so` from the new environment | 19.6 minutes |
+| `python:3.12-alpine` (musl), with `build-base` added | Same result. Alpine users can install this version from the archive | 40.3 minutes |
+| `python:3.12-slim`, nothing added, so no `cc` | Failed with `warn: no default linker (cc) was found in your PATH` and `error: linker cc not found`, then one `could not compile` line per crate | 16.9 minutes |
+
+Three things these runs show:
+
+- **Most of the time went to fetching the driver.** These runs used the
+  earlier Git-pinned driver. For more than 6 minutes, `cargo metadata`
+  fetched it from GitHub, and each container downloaded 700-900 MB, because
+  Cargo fetches the whole azure-sdk-for-rust repository to get one crate.
+  The build now uses the published driver from crates.io
+  ([section 2](#how-the-build-obtains-the-rust-driver)), which removes that
+  step; these containers have not been rerun since.
+- **The no-linker error names the cause,** so no custom check is needed.
+  But the customer waits about 17 minutes to see it, because Cargo fetches
+  everything before it compiles anything. The README states the linker
+  requirement up front.
+- **Python packages came from the internal PyPI mirror.** This machine's
+  network blocks `files.pythonhosted.org`, so pip inside the containers used
+  `PIP_INDEX_URL=https://packagefeedproxy.microsoft.io/pypi/simple/`. Rust,
+  crates.io, and GitHub were public.
+
+An Intel Mac has not been tested.
+
+The default row is also why the toolchain selection below matters. **rustup
+installs whatever the archive's `rust-toolchain.toml` names.** It installed
+public `1.97`. Asked for `ms-prod-1.97`, the same public rustup stops with
+`invalid toolchain name: 'ms-prod-1.97'`.
+
 ### The internal compiler choice is a release decision, not a customer prerequisite
 
 A checkout's `rust-toolchain.toml` selects public Rust 1.97, which anyone can
-install with rustup. The archive the pipeline produces does not, yet. The
-pipeline replaces that file with the Microsoft selection before it builds
-anything ([section 12](#who-creates-rust-toolchaintoml-and-where-is-it-used)),
-and the same step that builds the wheels also builds the archive. So today's
-archive would select `ms-prod-1.97`. External customers cannot be assumed to
-have access to that internal channel, `msrustup`, or internal feeds.
+install with rustup. The pipeline replaces that file with the Microsoft
+selection before it builds anything
+([section 12](#who-creates-rust-toolchaintoml-and-where-is-it-used)), and the
+same step that builds the wheels also builds the archive. So Maturin puts
+`ms-prod-1.97` in the archive. External customers cannot be assumed to have
+access to that internal channel, `msrustup`, or internal feeds.
 
-Before supporting source installation, the SDK and Central teams must make
-the archive carry the public selection, then test that a clean machine can
-build from it with public tools alone. The current prototype does not
-establish a supported customer procedure.
+**The package builder puts public Rust back into the archive.** After Maturin
+writes the archive, `build_sdist` in `azure_cosmos_package_builder.py` reads
+its `rust-toolchain.toml`:
+
+| The archive's channel | What the builder does |
+|---|---|
+| `ms-prod-1.97` | Rewrites the file to `channel = "1.97"`, keeping the other settings, and leaves every other file unchanged |
+| `1.97`, as in an archive built from a checkout | Leaves the archive untouched |
+| Another `ms-` channel, no channel, or no file | Fails the build |
+
+We built an archive this way on a developer machine: copy
+`ms-rust-toolchain.toml` over `rust-toolchain.toml`, run
+`python -m build --sdist`, then restore the file. The archive's file said
+`channel = "1.97"`. Tests in `test_query_plan_packaging_unit.py` cover each
+row of the table.
+
+**Official jobs that rebuild the archive must still use Microsoft Rust.**
+Test jobs rebuild the release archive to run the source-install checks
+([section 13](#how-the-pipeline-tests-and-releases-the-wheels)). With only
+the archive's file, `msrustup` would choose public `1.97`. So after
+installing Microsoft Rust, `install-msrust-toolchain.yml` sets the pipeline
+variable `RUSTUP_TOOLCHAIN` to the channel in `ms-rust-toolchain.toml`.
+`RUSTUP_TOOLCHAIN` overrides any `rust-toolchain.toml`. On a developer
+machine, `cargo -V` in a folder whose file says `1.97` printed a public
+version, and with `RUSTUP_TOOLCHAIN=ms-prod-1.97` it printed a version with
+the `-ms-` label. Linux build containers do not receive the variable; they
+read the replaced file in the checkout, as before.
 
 This concern does not apply to installing an already-built compatible wheel.
 The compiler used to create that wheel is not a program the customer must
@@ -3182,11 +3308,18 @@ The driver source need not be copied into the archive if Cargo can obtain the
 approved source through the declared dependency. No active dependency may
 require an unrelated local directory outside the archive.
 
-Likewise, one target's QueryPlanInterop binary must not be included as if it
-worked on every target. If the source-installation promise includes that
-provider, define how the customer obtains matching files.
+**QueryPlanInterop is not a reason to hold back the archive.** A wheel build
+copies the library into `azure/cosmos/.libs` only when
+`AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR` is set, and no release pipeline
+file sets it. So the official wheel and a wheel Alpha Bank builds from the
+archive plan queries the same way. The driver looks for the library
+(`query_planning.rs`, `native.rs`), and when none is found it uses its
+built-in Rust planner, then asks the gateway. A customer who has the library
+can still point `AZURE_COSMOS_QUERYPLANINTEROP_DIR` at it when the app runs.
+The archive never carries the library, because one platform's binary does not
+work on the others.
 
-### Today's archive is missing files that main's archive carried
+### The archive carries the files main's archive carried
 
 Before Rust, setuptools built the source archive. It read `MANIFEST.in`,
 which on `main` lists the extra files to copy in:
@@ -3209,23 +3342,23 @@ To change archive contents, edit `include` and `exclude` under
 binding and the Python package on its own, and `README.md` because
 `pyproject.toml` names it as `readme`. Every other file
 must be listed under `[tool.maturin] include` in `pyproject.toml` with
-`format = "sdist"`. That list names samples and tests, but not every file
-`main` carried. The others silently dropped out.
+`format = "sdist"`. **A file missing from that list silently drops out of
+the archive.** The list now names every file `main` carried, and
+`test_source_archive_lists_build_files` checks it.
 
 A Maturin source archive built from this branch has
-1,073 files:
+1,082 files:
 
-| Content | In main's archive | In today's archive |
+| Content | In main's archive | In this branch's archive |
 |---|---|---|
 | `azure\cosmos\` Python package | Yes | Yes (130 files) |
 | `azure_cosmos_rust\` binding source | Not applicable | Yes (36 files) |
-| `README.md`, `CHANGELOG.md` | Yes | Yes |
-| `LICENSE` | Yes | Yes; added to the `include` list on this branch |
-| `samples\*.py` (44 files) | Yes | Yes |
-| `samples\README.md` and `samples\MultiMasterOperations\` | Yes | **No**; `samples/*.py` matches only the top folder |
+| `README.md`, `CHANGELOG.md`, `api.md`, `CONTRIBUTING.md` | Yes | Yes |
+| `LICENSE` | Yes | Yes |
+| `samples\`, including `README.md` and `MultiMasterOperations\` (50 files) | Yes | Yes; `samples/**/*.py` and `samples/**/*.md` |
+| `doc\*.rst` | Yes | Yes |
 | Python `tests\` | Yes, `.py` files only | Yes, every file, including the test scripts and data files |
-| `doc\*.rst`, `api.md`, `CONTRIBUTING.md` | Yes | **No** |
-| Rust driver source | Not applicable | No; Cargo downloads the pinned commit during the build |
+| Rust driver source | Not applicable | No; Cargo downloads it from crates.io during the build |
 
 Only `LICENSE` is required by the table in the previous subsection. The
 package is MIT licensed, and the license text should travel with its source.
@@ -3233,9 +3366,8 @@ Maturin lists `License-File: LICENSE` in the archive's `PKG-INFO` whenever
 the file is in the package directory, even if the file is not packed. Before
 this branch listed it under `include`, the archive named a license file it
 did not contain, and a wheel built from that archive had no license file at
-all. Samples, tests, and docs do not affect whether the archive builds.
-`main` shipped them, so leaving any of them out is a visible change for
-anyone who used them.
+all. Samples, tests, and docs do not affect whether the archive builds, but
+`main` shipped them, so leaving any of them out would be a visible change.
 
 **The package builder now checks the license in every build.** After Maturin
 finishes, `build_sdist` and `build_wheel` in `azure_cosmos_package_builder.py`
@@ -3244,13 +3376,6 @@ open the result and fail the build unless the metadata says
 in the wheel's `.dist-info/licenses` folder. The tests in
 `tests\common\test_query_plan_packaging_unit.py` build fake wheels and
 archives with and without the file.
-
-Whether the archive builds on a clean machine has not been tested.
-
-The preview release publishes wheels only, so the missing samples and docs
-do not block it. Before any release that publishes a source archive, decide
-whether to add them to match `main`, then rebuild the archive and list its
-contents to confirm.
 
 ### Use and validate the actual source-archive creation path
 
@@ -3264,45 +3389,15 @@ decide whether we publish it or promise customers that source installation
 works.**
 
 Internal documentation builds use the archive's README and source files, so
-we retain archive generation. Publication must be blocked separately.
+we retain archive generation.
 
-Our Cosmos configuration in `sdk\cosmos\ci.yml` requests that separation
-with `skipPublishSdist: true`. **The shared publishing templates on `main` do
-not read this setting.** They still select `.tar.gz` files for publication, so
-on `main` the SDK flag alone does not stop the archive from being published.
-
-**The fix belongs in Central's shared pipeline files, not our Python wrapper
-or Rust binding.** These files are in the same `azure-sdk-for-python`
-repository, but fall under the `/eng/` ownership rule in `.github\CODEOWNERS`.
-
-**This branch carries a temporary copy of that fix. It is implemented and
-tested here, but the shared release pipeline does not enforce it yet.**
-
-| File | What it does when `skipPublishSdist: true` |
-|---|---|
-| `eng\pipelines\templates\stages\release-artifact.yml` | Copies only wheels into the PyPI folder and fails before publishing if that folder holds anything else, including an archive left by an earlier run. Uploads only wheels to other release feeds and to the development feed. Fails if there is no wheel. |
-| `eng\pipelines\templates\steps\publish-alpha-package.yml` | Counts only daily wheels as publishable and skips the archive upload. |
-
-Packages without the setting, or with it set to false, keep their existing
-steps.
-
-`eng\tools\azure-sdk-tools\tests\test_release_publish_pipeline.py` runs these
-steps with a stand-in for twine and checks which files reach each of the four
-destinations: PyPI, another release feed, the development feed during a
-release, and the daily development feed. It covers a wheel with an archive, an
-archive alone, and an old archive left in the PyPI folder, with and without
-the setting. Against the `main` versions of the two templates, the six
-wheels-only cases fail. This is a local test run; no release has used these
-steps yet.
-
-**Keep the temporary change until Central's own version is active in the
-shared release pipeline.** Dropping it earlier reopens the path that lets the
-archive be published. Do not release this package from a pipeline that lacks
-this restriction.
-
-For customers, `pip --no-binary` requests installation from source rather than
-a prebuilt wheel. Under the required wheels-only policy, that option will not
-provide an installation path for this release.
+**For the preview we also publish it.** The shared publishing steps in
+`eng\pipelines\templates\stages\release-artifact.yml` and
+`eng\pipelines\templates\steps\publish-alpha-package.yml` upload the archive
+with the wheels, unchanged from `main`. Shared publishing has no wheels-only
+option, so holding the archive back later would need a change that Central
+reviews, because these files fall under the `/eng/` ownership rule in
+`.github\CODEOWNERS`.
 
 The release tooling must use and validate this path. Preserving the
 production packaging path does not mean we can assume its source archive is
@@ -3323,13 +3418,52 @@ Create the actual source archive
     -> run the required SDK operations
 ```
 
-The test must not borrow missing files from a checkout. If QueryPlanInterop is
-promised, it must also supply and exercise that provider.
+The test must not borrow missing files from a checkout. Concretely, the
+release gate is:
 
-Before removing `skipPublishSdist`, the release approver must approve source
-installation, the SDK team must document supported source-build targets and
-prerequisites in the README, and Central must run the clean-archive validation
-above. Until then, every supported target needs a compatible prebuilt wheel.
+1. Take the exact `.tar.gz` the release pipeline produced, not one rebuilt
+   from a checkout.
+2. Check that its `rust-toolchain.toml` selects public `1.97`, not
+   `ms-prod-1.97`.
+3. On a clean agent with public Rust and no internal credentials, build it
+   into a wheel.
+4. Install that wheel in a folder outside the checkout and run
+   `import azure.cosmos._rust`.
+
+**`sdk\cosmos\templates\public-rust-build.yml` runs these four steps.** After
+its contributor checks ([section 18](#a-supported-build-procedure-for-external-contributors)),
+it copies the release archive from the job's downloaded artifacts into an
+empty folder, compares the archive's channel with the checkout's, and runs
+`pip wheel` on it with public Rust and packages from PyPI. It then installs
+the wheel into a new environment and imports `azure.cosmos._rust` from it.
+
+We ran those steps, taken from the template file, on a Windows x64
+developer machine against an archive built with the Microsoft file in place.
+The archive's channel matched, the wheel built, and the import worked; the
+whole run took 11.3 minutes. Given an archive that still said
+`ms-prod-1.97`, the same channel check read `ms-prod-1.97` and would fail the
+job. The developer machine had its own Python package settings, so this run
+does not prove the build agents can reach PyPI.
+
+Step 2 matters because Maturin copies whatever file the checkout has. The
+package builder rewrites it, and this step proves the rewrite ran on the
+archive we publish.
+
+**The check is off by default, like the contributor check.** Queue the
+release pipeline with `RunPublicRustBuild` turned on, and do not release the
+archive unless that job passes. Section 18 explains why it is off.
+
+### Conda is out of scope for the preview
+
+Conda is a second package manager, separate from pip, with its own channels.
+The Microsoft conda channel builds `azure-cosmos` from the PyPI source archive
+(`conda_functions.py` runs `pip download --no-binary :all:`). It is pinned to
+4.16.3 in `eng\pipelines\templates\stages\conda-sdk-client.yml`, so the
+preview does not affect it. **It breaks only when someone moves that pin to
+a Rust version.** Then it needs per-platform conda packages, because the
+current recipe is `noarch: python`, which is wrong for a compiled extension.
+It does not need a public PyPI archive: a conda build can name a trusted
+release artifact through `download_uri`.
 
 <a id="15-what-still-needs-to-be-decided-or-proved-before-release"></a>
 <a id="16-what-still-needs-to-be-decided-or-proved-before-release"></a>
@@ -3351,8 +3485,8 @@ selects public Rust 1.97, and only the pipeline switches to Microsoft's
 compiler, just before it builds
 ([section 12](#who-creates-rust-toolchaintoml-and-where-is-it-used)). The Rust
 SDK repository works the same way. Everything else the build needs is public:
-the Rust driver comes from GitHub, and every other Rust library comes from
-crates.io, the public site for Rust libraries.
+the Rust driver and every other Rust library come from crates.io, the public
+site for Rust libraries.
 
 This has been checked on one Windows machine. With Microsoft's Rust tools and
 internal Rust feeds turned off, rustup installed public Rust 1.97 from the
@@ -3380,18 +3514,21 @@ The check also avoids Microsoft package feeds. Earlier steps in the job
 point Cargo and pip at Azure Artifacts and add credentials. The check
 removes those settings, gives Cargo an empty settings folder, and installs
 Python packages from PyPI. It fails if Cargo would read a `.cargo` settings
-file from any folder above the package. So Rust libraries come from
-crates.io and the driver from GitHub, as on a contributor's machine.
+file from any folder above the package. So all Rust libraries, including
+the driver, come from crates.io, as on a contributor's machine.
 Official builds still use the feeds.
 
 No successful pipeline run of this check has been confirmed yet, so it is
 off by default. To try it, queue the Cosmos pipeline with **Build and test
 with public Rust and public packages** (`RunPublicRustBuild`) turned on. A
 failure still fails the job. That first run must also show that the build
-agents can reach rustup, crates.io, GitHub and PyPI directly. A wheel built
+agents can reach rustup, crates.io and PyPI directly. A wheel built
 on a developer machine does not prove this, because that machine usually has
 its own feed settings and downloaded libraries. Once a run passes, turn the
 check on by default in `sdk\cosmos\ci.yml`, so every pull request runs it.
+The same job also builds the published source archive with public Rust
+([section 17](#how-to-prove-source-installation-works)), so until then the
+release run must turn it on.
 
 This is about people who change the SDK. Whether customers can install from
 a source archive is a separate question, covered in
@@ -3401,11 +3538,14 @@ a source archive is a separate question, covered in
 
 [Section 16](#which-customers-have-no-compatible-wheel) lists the customers
 who get no wheel from this release, such as an Alpha Bank developer on an
-Intel Mac. Before the first full (non-preview) release, the SDK team and
-Central must choose what to do for each of those platforms:
+Intel Mac. For the preview, pip builds the source archive on those machines,
+which needs Rust and takes minutes. Before the first full (non-preview)
+release, the SDK team and Central must choose what to do for each of those
+platforms:
 
 | Option | What it means | Cost |
 |---|---|---|
+| Rely on the source archive | Keep the preview's behaviour: pip compiles the extension on the customer's machine | Every install on that platform needs Rust, a C linker, and access to crates.io, and 20-40 minutes with the earlier Git-pinned driver. The pipeline tests the build on Windows; Debian and Alpine Linux were tested by hand |
 | Publish a Python-only wheel as a fallback | Also publish a `py3-none-any` wheel of the same version, without the compiled extension. pip picks a wheel built for the customer's platform when one exists, and the Python-only wheel everywhere else. But a client created with the default settings fails on it, because the compiled extension is missing. To work there, the SDK would have to switch to the old Python request path by itself, and that path only stays until the migration is finished | Our build refuses any wheel without the compiled extension (section 4), so that check would have to change. Central must build and publish the extra wheel |
 | Build wheels for more platforms | Add Intel Mac, Alpine and other musl-based Linux, and Linux with an older glibc such as Amazon Linux 2 | Each new build machine needs Microsoft's Rust compiler installed. Central must also provide the build machines and time |
 | Do not support a platform | State that this release cannot be installed on that platform | Review which customers are affected and publish the list of supported platforms |
@@ -3523,7 +3663,7 @@ steps. Those steps still need the following changes:
 
 | Item | Who changes what | Done when |
 |---|---|---|
-| Stop publishing the source archive | This branch has a temporary version; Central makes the same change in the shared publishing files. See [section 17](#use-and-validate-the-actual-source-archive-creation-path) | Central's version is active in the shared release pipeline and `test_release_publish_pipeline.py` passes against it; only then drop the temporary change |
+| Keep Microsoft Rust when official jobs rebuild the source archive | This branch adds a step to Central's `install-msrust-toolchain.yml` that sets `RUSTUP_TOOLCHAIN`. See [section 17](#the-internal-compiler-choice-is-a-release-decision-not-a-customer-prerequisite) | Central accepts the step, and the test jobs' logs show the `-ms-` compiler when they rebuild the archive |
 | Record the Python commit in Linux wheels | Central adds one setting to the list of settings passed into the Linux container | Each final Linux wheel reports the right commit |
 | Limit who can read the Rust installer token | Central changes when the token is set | Only the installer can read the token |
 

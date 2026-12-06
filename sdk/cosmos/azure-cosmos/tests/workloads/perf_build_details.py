@@ -22,9 +22,16 @@ def driver_commit():
         raise ValueError("Expected exactly one resolved Cosmos driver dependency")
     source = drivers[0].get("source") or ""
     match = re.search(r"#([0-9a-f]{40})$", source)
-    if not source.startswith("git+") or not match:
-        raise ValueError("Profiling build details currently require the locked Git driver; local path overrides need their own build record")
-    return match.group(1)
+    if source.startswith("git+") and match:
+        return match.group(1)
+    if source.startswith(("registry+", "sparse+")):
+        # A published crate records the commit it was packaged from.
+        vcs_info = Path(drivers[0]["manifest_path"]).parent / ".cargo_vcs_info.json"
+        commit = json.loads(vcs_info.read_text(encoding="utf-8")).get("git", {}).get("sha1", "")
+        if re.fullmatch(r"[0-9a-f]{40}", commit):
+            return commit
+        raise ValueError("The registry driver does not record its source commit in .cargo_vcs_info.json")
+    raise ValueError("Profiling build details require the locked Git or registry driver; local path overrides need their own build record")
 
 
 def source_digest():

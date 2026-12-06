@@ -200,45 +200,16 @@ stages:
                       displayName: Install Release Dependencies
 
                     - ${{ if eq(parameters.PublicFeed, 'PyPi') }}:
-                        # Packages that set skipPublishSdist still build a source archive, but publish wheels only.
-                        - ${{ if eq(parameters.Artifact.skipPublishSdist, 'true') }}:
-                            - pwsh: |
-                                $esrpDirectory = "$(Pipeline.Workspace)/esrp-release/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}"
-                                # ESRP publishes the whole folder. Empty it first so files left by an earlier run are never published.
-                                if (Test-Path -LiteralPath $esrpDirectory) {
-                                  Remove-Item -LiteralPath $esrpDirectory -Recurse -Force
-                                }
-                                New-Item -ItemType Directory -Force -Path $esrpDirectory | Out-Null
+                        - pwsh: |
+                            $esrpDirectory = "$(Pipeline.Workspace)/esrp-release/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}"
+                            New-Item -ItemType Directory -Force -Path $esrpDirectory
 
-                                Get-ChildItem -Path "$(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}" -File `
-                                  | Where-Object { $_.Name -like "*.whl" } `
-                                  | Copy-Item -Destination $esrpDirectory
+                            Get-ChildItem -Path "$(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}" `
+                              | Where-Object { ($_.Name -like "*.tar.gz" -or $_.Name -like "*.whl") } `
+                              | Copy-Item -Destination $esrpDirectory
 
-                                # Check what will actually be published: only wheels, and at least one.
-                                $staged = @(Get-ChildItem -Path $esrpDirectory -Recurse -File)
-                                $notWheels = @($staged | Where-Object { $_.Name -notlike "*.whl" })
-                                if ($notWheels) {
-                                  Write-Host "##vso[task.logissue type=error]${{parameters.Artifact.name}} publishes wheels only, but the ESRP folder also contains: $($notWheels.Name -join ', ')"
-                                  exit 1
-                                }
-                                if (-not $staged) {
-                                  Write-Host "##vso[task.logissue type=error]No wheels found to publish for ${{parameters.Artifact.name}}."
-                                  exit 1
-                                }
-
-                                Get-ChildItem $esrpDirectory
-                              displayName: Isolate wheels for ESRP Publish
-                        - ${{ else }}:
-                            - pwsh: |
-                                $esrpDirectory = "$(Pipeline.Workspace)/esrp-release/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}"
-                                New-Item -ItemType Directory -Force -Path $esrpDirectory
-
-                                Get-ChildItem -Path "$(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}" `
-                                  | Where-Object { ($_.Name -like "*.tar.gz" -or $_.Name -like "*.whl") } `
-                                  | Copy-Item -Destination $esrpDirectory
-
-                                Get-ChildItem $esrpDirectory
-                              displayName: Isolate files for ESRP Publish
+                            Get-ChildItem $esrpDirectory
+                          displayName: Isolate files for ESRP Publish
 
                         - template: /eng/pipelines/templates/steps/esrp-publish.yml
                           parameters:
@@ -250,50 +221,26 @@ stages:
                           inputs:
                             artifactFeeds: ${{parameters.PublicFeed}}
 
-                        - ${{ if eq(parameters.Artifact.skipPublishSdist, 'true') }}:
-                            - pwsh: |
-                                $wheels = @(Get-ChildItem -Path "$(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}" -Filter "*.whl" -File)
-                                if (-not $wheels) {
-                                  Write-Host "##vso[task.logissue type=error]No wheels found to publish for ${{parameters.Artifact.name}}."
-                                  exit 1
-                                }
-                                twine upload --repository ${{parameters.PublicFeed}} --config-file $(PYPIRC_PATH) $wheels.FullName
-                                if ($LASTEXITCODE) { exit $LASTEXITCODE }
-                                echo "Uploaded whl to devops feed; this package does not publish its sdist"
-                              displayName: 'Publish wheels to feed: ${{parameters.PublicFeed}}'
-                        - ${{ else }}:
-                            - script: |
-                                set -e
-                                twine upload --repository ${{parameters.PublicFeed}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.whl
-                                echo "Uploaded whl to devops feed"
-                                twine upload --repository ${{parameters.PublicFeed}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.tar.gz
-                                echo "Uploaded sdist to devops feed"
-                              displayName: 'Publish package to feed: ${{parameters.PublicFeed}}'
+                        - script: |
+                            set -e
+                            twine upload --repository ${{parameters.PublicFeed}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.whl
+                            echo "Uploaded whl to devops feed"
+                            twine upload --repository ${{parameters.PublicFeed}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.tar.gz
+                            echo "Uploaded sdist to devops feed"
+                          displayName: 'Publish package to feed: ${{parameters.PublicFeed}}'
 
                     - task: TwineAuthenticate@0
                       displayName: 'Authenticate to feed: ${{parameters.DevFeedName}}'
                       inputs:
                         artifactFeeds: ${{parameters.DevFeedName}}
 
-                    - ${{ if eq(parameters.Artifact.skipPublishSdist, 'true') }}:
-                        - pwsh: |
-                            $wheels = @(Get-ChildItem -Path "$(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}" -Filter "*.whl" -File)
-                            if (-not $wheels) {
-                              Write-Host "##vso[task.logissue type=error]No wheels found to publish for ${{parameters.Artifact.name}}."
-                              exit 1
-                            }
-                            twine upload --repository ${{parameters.DevFeedName}} --config-file $(PYPIRC_PATH) $wheels.FullName
-                            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-                            echo "Uploaded whl to devops feed; this package does not publish its sdist"
-                          displayName: 'Publish wheels to feed: ${{parameters.DevFeedName}}'
-                    - ${{ else }}:
-                        - script: |
-                            set -e
-                            twine upload --repository ${{parameters.DevFeedName}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.whl
-                            echo "Uploaded whl to devops feed"
-                            twine upload --repository ${{parameters.DevFeedName}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.tar.gz
-                            echo "Uploaded sdist to devops feed"
-                          displayName: 'Publish package to feed: ${{parameters.DevFeedName}}'
+                    - script: |
+                        set -e
+                        twine upload --repository ${{parameters.DevFeedName}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.whl
+                        echo "Uploaded whl to devops feed"
+                        twine upload --repository ${{parameters.DevFeedName}} --config-file $(PYPIRC_PATH) $(Pipeline.Workspace)/${{parameters.ArtifactName}}/${{parameters.Artifact.name}}/*.tar.gz
+                        echo "Uploaded sdist to devops feed"
+                      displayName: 'Publish package to feed: ${{parameters.DevFeedName}}'
 
       - job: MarkPackageReleaseCompletion
         displayName: "Mark package release completion"

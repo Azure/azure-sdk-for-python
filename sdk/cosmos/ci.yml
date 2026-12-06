@@ -77,6 +77,5 @@ extends:
     - name: azure-cosmos
       safeName: azurecosmos
       signBinaries: true
-      skipPublishSdist: true
     - name: azure-mgmt-cosmosdb
       safeName: azuremgmtcosmosdb

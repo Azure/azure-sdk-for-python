@@ -99,8 +99,9 @@ module-name = "azure.cosmos._rust"
 # libpython at build time).
 features = ["pyo3/extension-module"]
 
-# Wheel builds copy the QueryPlanInterop library files for the target platform
-# into azure/cosmos/.libs. Source archives never include them.
+# Copying QueryPlanInterop is optional. A wheel build copies the library files
+# for the target platform into azure/cosmos/.libs only when
+# AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR is set. Source archives never include them.
 include = [
     { path = "azure/cosmos/_rust.pyi", format = "wheel" },
     { path = "azure/cosmos/_rust.pyi", format = "sdist" },
@@ -112,7 +113,12 @@ include = [
     { path = "LICENSE", format = "sdist" },
     { path = "rust-toolchain.toml", format = "sdist" },
     { path = "scripts/*.sh", format = "sdist" },
-    { path = "samples/*.py", format = "sdist" },
+    # Match the files main's setuptools archive carried through MANIFEST.in.
+    { path = "api.md", format = "sdist" },
+    { path = "CONTRIBUTING.md", format = "sdist" },
+    { path = "doc/*.rst", format = "sdist" },
+    { path = "samples/**/*.py", format = "sdist" },
+    { path = "samples/**/*.md", format = "sdist" },
     { path = "tests/**/*", format = "sdist" },
 ]
 

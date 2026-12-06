@@ -503,6 +503,26 @@ def test_cargo_feed_configuration_uses_default_cargo_home(tmp_path):
     assert feed in config.read_text()
 
 
+def test_rust_installation_keeps_microsoft_toolchain_for_source_archives(tmp_path):
+    """Source archives select public Rust; later steps that build them must still use Microsoft Rust."""
+    step = load_template("steps/install-msrust-toolchain.yml")["steps"][3]
+    (tmp_path / "ms-rust-toolchain.toml").write_bytes(
+        b'# The channel below is Microsoft Rust.\r\n[toolchain]\r\nchannel = "ms-prod-1.97"\r\nprofile = "minimal"\r\n'
+    )
+    result = run_powershell(step["pwsh"], RUST_WORKING_DIRECTORY=str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert "##vso[task.setvariable variable=RUSTUP_TOOLCHAIN]ms-prod-1.97\n" in result.stdout
+
+
+@pytest.mark.parametrize("toolchain", ["[toolchain]\nprofile = \"minimal\"\n", 'channel = "a"\nchannel = "b"\n'])
+def test_rust_installation_rejects_unclear_microsoft_toolchain(tmp_path, toolchain):
+    step = load_template("steps/install-msrust-toolchain.yml")["steps"][3]
+    (tmp_path / "ms-rust-toolchain.toml").write_text(toolchain)
+    result = run_powershell(step["pwsh"], RUST_WORKING_DIRECTORY=str(tmp_path))
+    assert result.returncode != 0
+    assert "RUSTUP_TOOLCHAIN" not in result.stdout
+
+
 def test_build_powershell_scripts_parse():
     for template_path in (
         "steps/install-msrust-toolchain.yml",

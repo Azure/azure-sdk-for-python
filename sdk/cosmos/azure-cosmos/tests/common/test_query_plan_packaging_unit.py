@@ -39,6 +39,11 @@ from zipfile import ZipFile
 
 import pytest
 
+try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib
+
 # The SDK package builder lives in the checkout, not in the installed SDK wheel.
 _BACKEND_PATH = Path(__file__).resolve().parents[2] / "azure_cosmos_package_builder.py"
 _BACKEND_SPEC = importlib.util.spec_from_file_location("azure_cosmos_package_builder", _BACKEND_PATH)
@@ -452,7 +457,10 @@ def _write_license_entries(write, folder, metadata_name, license_file=True, decl
         write(f"{license_folder}/LICENSE", "MIT License")
 
 
-def _write_sdist(path, **license_options):
+_PUBLIC_TOOLCHAIN = '[toolchain]\nchannel = "1.97"\n'
+
+
+def _write_sdist(path, toolchain=_PUBLIC_TOOLCHAIN, **license_options):
     def write(name, text):
         data = text.encode("utf-8")
         member = tarfile.TarInfo(name)
@@ -461,7 +469,14 @@ def _write_sdist(path, **license_options):
 
     with tarfile.open(path, "w:gz") as archive:
         write("azure_cosmos-4.17.2/pyproject.toml", "[project]")
+        if toolchain is not None:
+            write("azure_cosmos-4.17.2/rust-toolchain.toml", toolchain)
         _write_license_entries(write, "azure_cosmos-4.17.2", "PKG-INFO", **license_options)
+
+
+def _read_sdist(path):
+    with tarfile.open(path, "r:gz") as archive:
+        return {member.name: archive.extractfile(member).read() for member in archive.getmembers()}
 
 
 @pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
@@ -507,3 +522,85 @@ def test_source_archive_without_license_file_fails(monkeypatch, tmp_path, licens
     )
     with pytest.raises(RuntimeError, match=f"{sdist_name} must contain LICENSE"):
         build_backend.build_sdist(str(tmp_path))
+
+
+def test_source_archive_from_official_build_selects_public_rust(monkeypatch, tmp_path):
+    """Official builds copy ms-rust-toolchain.toml over rust-toolchain.toml before
+    packaging, so Maturin puts the Microsoft selection in the archive. Customers
+    cannot install it (public rustup rejects 'ms-prod-1.97'), so the builder must
+    replace it with public Rust of the same version and leave every other file as is.
+    """
+    microsoft_text = (_BACKEND_PATH.parent / "ms-rust-toolchain.toml").read_text(encoding="utf-8")
+    microsoft = tomllib.loads(microsoft_text)["toolchain"]
+    sdist_name = "azure_cosmos-4.17.2.tar.gz"
+    monkeypatch.setattr(
+        build_backend.maturin, "build_sdist",
+        lambda directory, **_kwargs: _write_sdist(Path(directory) / sdist_name, toolchain=microsoft_text) or sdist_name,
+    )
+    _write_sdist(tmp_path / "expected.tar.gz", toolchain=microsoft_text)
+    expected = _read_sdist(tmp_path / "expected.tar.gz")
+
+    assert build_backend.build_sdist(str(tmp_path)) == sdist_name
+
+    actual = _read_sdist(tmp_path / sdist_name)
+    toolchain_name = "azure_cosmos-4.17.2/rust-toolchain.toml"
+    public_text = actual.pop(toolchain_name).decode("utf-8")
+    expected.pop(toolchain_name)
+    assert tomllib.loads(public_text)["toolchain"] == dict(
+        microsoft, channel=microsoft["channel"].removeprefix("ms-prod-")
+    )
+    assert "Microsoft Rust for official builds" not in public_text
+    assert actual == expected
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_source_archive_with_public_rust_is_unchanged(monkeypatch, tmp_path):
+    """A checkout already selects public Rust, so its archive is not rewritten."""
+    sdist_name = "azure_cosmos-4.17.2.tar.gz"
+    written = {}
+
+    def fake_build_sdist(directory, **_kwargs):
+        _write_sdist(Path(directory) / sdist_name)
+        written["bytes"] = (Path(directory) / sdist_name).read_bytes()
+        return sdist_name
+
+    monkeypatch.setattr(build_backend.maturin, "build_sdist", fake_build_sdist)
+    build_backend.build_sdist(str(tmp_path))
+    assert (tmp_path / sdist_name).read_bytes() == written["bytes"]
+
+
+@pytest.mark.parametrize(
+    ("toolchain", "message"),
+    [
+        (None, "must contain exactly one top-level rust-toolchain.toml"),
+        ('[toolchain]\nprofile = "minimal"\n', "must have exactly one channel line"),
+        ('[toolchain]\nchannel = "ms-dev-1.97"\n', "selects 'ms-dev-1.97'"),
+    ],
+)
+def test_source_archive_without_usable_toolchain_fails(monkeypatch, tmp_path, toolchain, message):
+    """The build fails rather than publish an archive whose Rust version is missing,
+    unclear, or an unknown Microsoft channel the builder cannot map to public Rust."""
+    sdist_name = "azure_cosmos-4.17.2.tar.gz"
+    monkeypatch.setattr(
+        build_backend.maturin, "build_sdist",
+        lambda directory, **_kwargs: _write_sdist(Path(directory) / sdist_name, toolchain=toolchain) or sdist_name,
+    )
+    with pytest.raises(RuntimeError, match=message):
+        build_backend.build_sdist(str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "hook_name",
+    ["get_requires_for_build_wheel", "get_requires_for_build_sdist", "get_requires_for_build_editable"],
+)
+def test_build_without_cargo_requests_maturin_rust_installer(monkeypatch, hook_name):
+    """On a machine without Cargo, pip must install Maturin's Rust installer before
+    building. pip learns this only from these hooks. If the package builder does not
+    pass them on, pip installs nothing and the build fails with
+    "No module named 'puccinialin'".
+    """
+    monkeypatch.delenv("MATURIN_NO_INSTALL_RUST", raising=False)
+    monkeypatch.setattr(build_backend.maturin.shutil, "which", lambda _name: None)
+    # pip runs the hooks from the package folder; Maturin reads pyproject.toml from there.
+    monkeypatch.chdir(_BACKEND_PATH.parent)
+    assert "puccinialin" in getattr(build_backend, hook_name)()

@@ -24,8 +24,11 @@ pub fn python_commit(explicit: Option<&str>, build_source_version: Option<&str>)
 }
 
 /// The azure_data_cosmos_driver commit. A value set by the person building
-/// wins. Otherwise read the driver's pinned git commit from `Cargo.lock`. A
-/// driver entry with no `source` was built from a local folder.
+/// wins. Otherwise read the driver's source from `Cargo.lock`: a git source
+/// gives its pinned commit, and a registry source such as crates.io gives
+/// `azure_data_cosmos_driver@<version>`, the driver's release tag in
+/// azure-sdk-for-rust. A driver entry with no `source` was built from a local
+/// folder.
 pub fn driver_commit(explicit: Option<&str>, cargo_lock: Option<&str>) -> String {
     if let Some(value) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
         return value.to_string();
@@ -39,6 +42,12 @@ pub fn driver_commit(explicit: Option<&str>, cargo_lock: Option<&str>) -> String
         }
         return match package_field(package, "source") {
             None => LOCAL.to_string(),
+            Some(source) if source.starts_with("registry+") || source.starts_with("sparse+") => {
+                match package_field(package, "version") {
+                    Some(version) if !version.is_empty() => format!("{DRIVER_PACKAGE}@{version}"),
+                    _ => UNKNOWN.to_string(),
+                }
+            }
             Some(source) => git_commit(source).unwrap_or(UNKNOWN).to_string(),
         };
     }
@@ -89,14 +98,26 @@ mod tests {
     }
 
     #[test]
+    fn driver_commit_names_the_release_for_a_registry_source() {
+        for registry in [
+            "registry+https://github.com/rust-lang/crates.io-index",
+            "sparse+https://index.crates.io/",
+        ] {
+            assert_eq!(
+                driver_commit(None, Some(&cargo_lock_with_driver(Some(registry)))),
+                format!("{DRIVER_PACKAGE}@1.1.0")
+            );
+        }
+    }
+
+    #[test]
     fn driver_commit_reports_local_and_unknown_sources() {
         assert_eq!(
             driver_commit(None, Some(&cargo_lock_with_driver(None))),
             LOCAL
         );
-        let registry = "registry+https://github.com/rust-lang/crates.io-index";
         assert_eq!(
-            driver_commit(None, Some(&cargo_lock_with_driver(Some(registry)))),
+            driver_commit(None, Some(&cargo_lock_with_driver(Some("path+file:///driver")))),
             UNKNOWN
         );
         assert_eq!(driver_commit(None, Some("version = 4\n")), UNKNOWN);

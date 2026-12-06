@@ -70,6 +70,13 @@ az cosmosdb create --resource-group <resource-group-name> --name <cosmos-account
 pip install azure-cosmos
 ```
 
+pip installs a prebuilt wheel on Windows (x64 and ARM64), Linux with glibc
+2.28 or newer (x64 and ARM64), and macOS on Apple silicon. On other platforms,
+pip builds the package from source, which compiles its Rust extension. That
+build needs a C compiler and linker for your platform and access to crates.io,
+and can take 20 minutes or more. If Rust is not installed, the build
+installs it unless `MATURIN_NO_INSTALL_RUST` is set.
+
 #### Configure a virtual environment (optional)
 
 Although not required, you can keep your base system and Azure SDK environments isolated from one another if you use a virtual environment. Execute the following commands to configure and then enter a virtual environment with [venv][venv]:

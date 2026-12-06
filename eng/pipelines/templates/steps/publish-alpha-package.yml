@@ -1,5 +1,4 @@
-# Publishes one package's alpha (daily dev build) wheel and sdist to the dev feed. Packages that set
-# `skipPublishSdist: true` publish the wheel only.
+# Publishes one package's alpha (daily dev build) wheel and sdist to the dev feed.
 #
 # Extracted from the Integration stage in archetype-python-release.yml so the package path can
 # vary per artifact. Packages built with `signBinaries: true` publish from their signed
@@ -36,13 +35,7 @@ steps:
         exit 0
       }
 
-      # Packages that set skipPublishSdist still build a source archive, but publish wheels only.
-      $wheelsOnly = '${{ parameters.Artifact.skipPublishSdist }}' -eq 'true'
-      $alphaFiles = @(Get-ChildItem ${{ parameters.PackagePath }} | ? {$_.Name -match "-[0-9]*.[0-9]*.[0-9]*a[0-9]*" })
-      if ($wheelsOnly) {
-        $alphaFiles = @($alphaFiles | ? { $_.Name -like "*.whl" })
-      }
-      $fileCount = $alphaFiles.Count
+      $fileCount = (Get-ChildItem ${{ parameters.PackagePath }} | ? {$_.Name -match "-[0-9]*.[0-9]*.[0-9]*a[0-9]*" } | Measure-Object).Count
 
       if ($fileCount -eq 0) {
         Write-Host "No alpha packages for ${{ parameters.Artifact.name }} to publish."
@@ -51,10 +44,6 @@ steps:
 
       twine upload --repository $(DevFeedName) --config-file $(PYPIRC_PATH) ${{ parameters.PackagePath }}/*-*a*.whl
       echo "Uploaded whl to devops feed $(DevFeedName)"
-      if ($wheelsOnly) {
-        echo "Skipped sdist upload; ${{ parameters.Artifact.name }} publishes wheels only"
-      } else {
-        twine upload --repository $(DevFeedName) --config-file $(PYPIRC_PATH) ${{ parameters.PackagePath }}/*-*a*.tar.gz
-        echo "Uploaded sdist to devops feed $(DevFeedName)"
-      }
+      twine upload --repository $(DevFeedName) --config-file $(PYPIRC_PATH) ${{ parameters.PackagePath }}/*-*a*.tar.gz
+      echo "Uploaded sdist to devops feed $(DevFeedName)"
     displayName: 'Publish ${{ parameters.Artifact.name }} alpha package'

@@ -5,9 +5,9 @@
 # Checks that a contributor without Microsoft access can build and test the SDK.
 # It builds the Rust extension with public Rust from rustup, then runs the Rust
 # tests and Clippy, in a clean copy of the commit, because earlier steps in this
-# job replaced rust-toolchain.toml with the Microsoft toolchain file. Crates come
-# from crates.io and GitHub, and Python packages from PyPI, with no feed settings
-# or credentials from the rest of the job.
+# job replaced rust-toolchain.toml with the Microsoft toolchain file. Crates
+# (including the Rust driver) come from crates.io, and Python packages from PyPI,
+# with no feed settings or credentials from the rest of the job.
 
 parameters:
   - name: Condition
@@ -89,7 +89,32 @@ steps:
 
         $env:PYO3_PYTHON = $python
         & $python -I scripts/run_rust_ci.py native --results "$results/native"
-        exit $LASTEXITCODE
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      } finally {
+        Pop-Location
+      }
+
+      # PyPI publishes the release source archive next to the wheels. Build that exact archive the way
+      # a customer's pip would: outside the checkout, with public Rust and public packages only.
+      $archives = @(Get-ChildItem '$(Build.ArtifactStagingDirectory)' -Recurse -Filter 'azure_cosmos-*.tar.gz')
+      if ($archives.Count -ne 1) {
+        throw "Expected one release source archive; found $($archives.Count)."
+      }
+      $customer = "$root/customer"
+      New-Item -ItemType Directory -Force $customer | Out-Null
+      $archive = Copy-Item -LiteralPath $archives[0].FullName -Destination $customer -PassThru
+      Remove-Item Env:AZURE_COSMOS_BUILD_PYTHON_COMMIT, Env:PYO3_PYTHON, Env:VIRTUAL_ENV
+      Push-Location $customer
+      try {
+        $archiveChannel = & $python -I -c "import sys, tarfile, tomllib; t = tarfile.open(sys.argv[1]); names = [n for n in t.getnames() if n.count('/') == 1 and n.endswith('/rust-toolchain.toml')]; assert len(names) == 1, names; print(tomllib.load(t.extractfile(names[0]))['toolchain']['channel'])" $archive.FullName
+        if ($archiveChannel -ne $channel) {
+          throw "The release source archive selects Rust '$archiveChannel'; customers need public '$channel'."
+        }
+        & $python -m pip wheel $archive.FullName --no-deps --wheel-dir "$customer/wheel"
+        & $python -m venv "$customer/venv"
+        $customerPython = (Resolve-Path "$customer/venv/Scripts/python.exe").Path
+        & $customerPython -m pip install (Get-ChildItem "$customer/wheel" -Filter 'azure_cosmos-*.whl').FullName
+        & $customerPython -I -c "import pathlib; from azure.cosmos import _rust; assert pathlib.Path(_rust.__file__).resolve().is_relative_to(pathlib.Path(r'$customer/venv').resolve()), _rust.__file__; assert not hasattr(_rust, '_AsyncOperationProbe')"
       } finally {
         Pop-Location
       }
