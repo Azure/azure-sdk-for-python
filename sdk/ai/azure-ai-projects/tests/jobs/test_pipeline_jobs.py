@@ -1425,11 +1425,7 @@ def _assert_dsl_request(requests: list[HttpRequest], uploaded: dict[str, str]) -
     assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
     assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
     assert re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", urlparse(request.url).path)
-    resources = {
-        "instance_count": 1,
-        "instance_type": "Singularity.D4_v3",
-        "properties": {"AISuperComputer": {"SLATier": "Premium"}},
-    }
+    resources = {"instance_count": 1, "instance_type": "Singularity.D4_v3"}
     identity = {"type": "managed", "msi_resource_id": "/subscriptions/test/identities/hello"}
     expected = {
         "properties": {
@@ -1637,6 +1633,49 @@ async def test_dsl_async_upload_failure_cleans_code_without_put(monkeypatch: pyt
     assert len(uploads) == 2
     assert transport.requests == []
     assert all(not path.exists() for path in paths.values())
+
+
+@pytest.mark.parametrize(
+    "compute_id, instance_type, expected_properties",
+    [
+        (
+            "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/virtualClusters/vc",
+            "Singularity.D4_v3",
+            {"AISuperComputer": {"SLATier": "Premium"}},
+        ),
+        (
+            "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/workspaces/ws/computes/aks",
+            "Standard_D8ds_v5",
+            None,
+        ),
+    ],
+)
+def test_dsl_adds_singularity_sla_tier_only_for_virtual_clusters(
+    compute_id: str, instance_type: str, expected_properties: Optional[dict]
+) -> None:
+    @dsl.component
+    def write(text: str, result: dsl.Output(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(result).write_text(text, encoding="utf-8")
+
+    @dsl.pipeline(
+        compute_id=compute_id,
+        environment_image_reference="example.azurecr.io/train:latest",
+        user_assigned_identity_id="/subscriptions/test/identities/hello",
+        instance_type=instance_type,
+    )
+    def workflow(text: str):
+        return {"result": write(text=text).outputs.result}
+
+    job = workflow(text="hello")
+    try:
+        resources = job.jobs["write"]["resources"]
+        assert resources["instance_type"] == instance_type
+        assert resources.get("properties") == expected_properties
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
 
 
 def test_dsl_repeated_component_calls_get_distinct_nodes() -> None:
