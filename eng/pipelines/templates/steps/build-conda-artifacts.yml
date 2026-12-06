@@ -35,6 +35,15 @@ steps:
     displayName: Install build script requirements
 
   - pwsh: |
+      # Route named conda channels (e.g. conda-forge) through the Azure Artifacts Conda upstream,
+      # since conda.anaconda.org is blocked under network isolation. The feed's upstream only
+      # proxies conda.anaconda.org, so `defaults` is left pointing at repo.anaconda.com.
+      $condarc = "$(Agent.TempDirectory)/.condarc"
+      @'
+      channel_alias: https://token:${ARTIFACTS_CONDA_TOKEN}@pkgs.dev.azure.com/azure-sdk/public/_packaging/azure-sdk-for-python/Conda/repo/
+      '@ | Set-Content -Path $condarc
+      $env:CONDARC = $condarc
+
       $argContent = @'
       ${{ convertToJson(parameters.CondaArtifacts) }}
       '@
@@ -43,6 +52,8 @@ steps:
       cat $argFile
       sdk_build_conda -f "$argFile"
     displayName: Assemble Conda Packages
+    env:
+      ARTIFACTS_CONDA_TOKEN: $(System.AccessToken)
 
   - template: /eng/common/pipelines/templates/steps/publish-1es-artifact.yml
     parameters:
@@ -55,6 +66,12 @@ steps:
       condition: succeededOrFailed()
       inputs:
         BuildDropPath: '$(Build.SourcesDirectory)/conda/output'
+      env:
+        CONDARC: $(Agent.TempDirectory)/.condarc
+        ARTIFACTS_CONDA_TOKEN: $(System.AccessToken)
+        # Repo-wide component detection (PipReport) has grown past the 20-minute default.
+        # The task reads this via taskLib.getVariable, which looks up the uppercased env name.
+        MANIFESTGENERATORTASKTIMEOUTINMINUTES: 45
 
   - template: /eng/common/pipelines/templates/steps/publish-1es-artifact.yml
     parameters:
