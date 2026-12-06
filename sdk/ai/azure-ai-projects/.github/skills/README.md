@@ -69,4 +69,6 @@ This skill generates structured and readable graphs that trace every generated m
 
 This skill orchestrates an unattended TypeSpec regeneration for a GitHub issue already assigned to Copilot (an issue labeled with a `TypeSpec commit` and `Base branch`). It validates those inputs, then runs `azure-ai-projects-emit-from-typespec`, `azure-ai-projects-author-samples`, and `azure-ai-projects-author-tests` in order against the issue assignment's existing working branch and draft pull request, instead of the interactive branch/PR creation those skills use for a human developer. Use the other skills directly for interactive, local regeneration.
 
+The Copilot cloud agent must not clone other repositories, so it cannot fetch the TypeSpec sources itself. Before each session, the repository's `copilot-setup-steps.yml` workflow runs this skill's `scripts/StageSpecInput.ps1`, which stages the sources for the `TypeSpec commit` named in the linked issue. If a session reports that the staged input is missing, start the regeneration from an issue in that format, or run the skills locally. The scripts' Pester tests are in the skill's `tests/` folder.
+
 Changelog updates are excluded from this workflow. The SDK maintainer runs `azure-ai-projects-update-changelog` separately at their discretion.
