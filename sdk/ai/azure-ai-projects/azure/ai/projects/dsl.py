@@ -19,7 +19,15 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_type_hints, overload
 
 from ._component_source import _ComponentSource, _RUNNER_NAME, _source_for_component, _stage_component_source
-from .models import AssetTypes, CommandJob, Input, InputOutputModes, JobResourceConfiguration, PipelineJob
+from .models import (
+    AssetTypes,
+    CommandJob,
+    Input,
+    InputOutputModes,
+    JobResourceConfiguration,
+    PipelineJob,
+    QueueSettings,
+)
 from .models import Output as _JobOutput
 
 # Keep Input available for explicit imports without documenting the same model twice in Sphinx.
@@ -333,7 +341,8 @@ class _Node(SimpleNamespace):
     """A pipeline node returned by calling a component inside ``@pipeline``.
 
     Like azure-ai-ml pipeline nodes, runtime configuration is set on the node rather than passed as
-    component inputs: ``node.compute``, ``node.resources`` and ``node.set_resources(...)``.
+    component inputs: ``node.compute``, ``node.resources``, ``node.set_resources(...)``,
+    ``node.queue_settings`` and ``node.set_queue_settings(...)``.
     """
 
     def __init__(self, context: _PipelineContext, name: str, outputs: SimpleNamespace) -> None:
@@ -422,6 +431,53 @@ class _Node(SimpleNamespace):
             resources["instance_count"] if instance_count is None else instance_count,
             resources.get("instance_type") if instance_type is None else instance_type,
         )
+
+    @property
+    def queue_settings(self) -> Optional[QueueSettings]:
+        """A copy of this command node's queue settings, or None when unset.
+
+        ``priority`` is not a typed attribute of :class:`~azure.ai.projects.models.QueueSettings`;
+        read it with ``settings.get("priority")``.
+        """
+        self._command_resources()
+        data = self._graph_node.get("queue_settings")
+        if not data:
+            return None
+        mapping: Dict[str, Any] = {}
+        if "job_tier" in data:
+            mapping["jobTier"] = data["job_tier"]
+        if "priority" in data:
+            mapping["priority"] = data["priority"]
+        return QueueSettings(mapping)
+
+    @queue_settings.setter
+    def queue_settings(self, value: Optional[QueueSettings]) -> None:
+        self._command_resources()
+        self._graph_node.pop("queue_settings", None)
+        if value is None:
+            return
+        if not isinstance(value, QueueSettings):
+            raise TypeError("Node queue_settings must be a QueueSettings.")
+        self.set_queue_settings(job_tier=value.job_tier, priority=value.get("priority"))
+
+    def set_queue_settings(self, *, job_tier: Optional[str] = None, priority: Optional[str] = None) -> None:
+        """Update the given queue settings of this command node, keeping the others.
+
+        Values are sent to the service as given, like azure-ai-ml ``set_queue_settings``.
+
+        :keyword job_tier: Job tier, such as ``"Premium"``.
+        :paramtype job_tier: str
+        :keyword priority: Job priority, such as ``"high"``.
+        :paramtype priority: str
+        """
+        self._command_resources()
+        settings = dict(self._graph_node.get("queue_settings") or {})
+        if job_tier is not None:
+            settings["job_tier"] = job_tier
+        if priority is not None:
+            settings["priority"] = priority
+        if settings:
+            self._graph_node["queue_settings"] = settings
 
     def _command_resources(self) -> Dict[str, Any]:
         if self._graph_node["type"] != "command":

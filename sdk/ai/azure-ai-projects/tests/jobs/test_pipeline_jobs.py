@@ -1750,6 +1750,38 @@ def test_dsl_node_runtime_settings_write_through_to_graph() -> None:
             directory.cleanup()
 
 
+def test_dsl_node_queue_settings_write_through_to_graph() -> None:
+    @dsl.component
+    def write(text: str, result: dsl.Output(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(result).write_text(text, encoding="utf-8")
+
+    @dsl.pipeline(**_DSL_RUNTIME)
+    def workflow(text: str):
+        tiered = write(text=text)
+        tiered.set_queue_settings(job_tier="Premium")
+        tiered.set_queue_settings(priority="high")
+        assigned = write(text=text)
+        assigned.queue_settings = QueueSettings({"jobTier": "Basic", "priority": "low"})
+        plain = write(text=text)
+        assert tiered.queue_settings.job_tier == "Premium"
+        assert tiered.queue_settings.get("priority") == "high"
+        assert plain.queue_settings is None
+        return {"result": tiered.outputs.result}
+
+    job = workflow(text="hello")
+    try:
+        nodes = job.as_dict()["jobs"]
+        assert nodes["write"]["queue_settings"] == {"job_tier": "Premium", "priority": "high"}
+        assert nodes["write_1"]["queue_settings"] == {"job_tier": "Basic", "priority": "low"}
+        assert "queue_settings" not in nodes["write_2"]
+        assert "properties" not in nodes["write"]["resources"]
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
 def test_dsl_repeated_component_calls_get_distinct_nodes() -> None:
     @dsl.component
     def write(text: str, result: dsl.Output(type="uri_file", mode="Upload")) -> None:
