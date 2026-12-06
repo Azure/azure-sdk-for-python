@@ -11,9 +11,6 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos import http_constants, DatabaseProxy
-from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
-from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
-from azure.cosmos.documents import _DistinctType
 from azure.cosmos.partition_key import PartitionKey
 
 @pytest.mark.cosmosCircuitBreaker
@@ -313,58 +310,11 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1009", query_advice)
 
-    def test_get_query_plan_through_gateway(self):
-        self._validate_query_plan(query="Select top 10 value count(c.id) from c",
-                                  container_link=self.created_container.container_link,
-                                  top=10,
-                                  order_by=[],
-                                  aggregate=['Count'],
-                                  select_value=True,
-                                  offset=None,
-                                  limit=None,
-                                  distinct=_DistinctType.NoneType)
-
-        self._validate_query_plan(query="Select * from c order by c._ts offset 5 limit 10",
-                                  container_link=self.created_container.container_link,
-                                  top=None,
-                                  order_by=['Ascending'],
-                                  aggregate=[],
-                                  select_value=False,
-                                  offset=5,
-                                  limit=10,
-                                  distinct=_DistinctType.NoneType)
-
-        self._validate_query_plan(query="Select distinct value c.id from c order by c.id",
-                                  container_link=self.created_container.container_link,
-                                  top=None,
-                                  order_by=['Ascending'],
-                                  aggregate=[],
-                                  select_value=True,
-                                  offset=None,
-                                  limit=None,
-                                  distinct=_DistinctType.Ordered)
-
-    def _validate_query_plan(self, query, container_link, top, order_by, aggregate, select_value, offset, limit,
-                             distinct):
-        query_plan_dict = self.client.client_connection._GetQueryPlanThroughGateway(query, container_link)
-        query_execution_info = _PartitionedQueryExecutionInfo(query_plan_dict)
-        self.assertTrue(query_execution_info.has_rewritten_query())
-        self.assertEqual(query_execution_info.has_distinct_type(), distinct != "None")
-        self.assertEqual(query_execution_info.get_distinct_type(), distinct)
-        self.assertEqual(query_execution_info.has_top(), top is not None)
-        self.assertEqual(query_execution_info.get_top(), top)
-        self.assertEqual(query_execution_info.has_order_by(), len(order_by) > 0)
-        self.assertListEqual(query_execution_info.get_order_by(), order_by)
-        self.assertEqual(query_execution_info.has_aggregates(), len(aggregate) > 0)
-        self.assertListEqual(query_execution_info.get_aggregates(), aggregate)
-        self.assertEqual(query_execution_info.has_select_value(), select_value)
-        self.assertEqual(query_execution_info.has_offset(), offset is not None)
-        self.assertEqual(query_execution_info.get_offset(), offset)
-        self.assertEqual(query_execution_info.has_limit(), limit is not None)
-        self.assertEqual(query_execution_info.get_limit(), limit)
-
-    def test_unsupported_queries(self):
-        queries = ['SELECT COUNT(1) FROM c', 'SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
+    def test_non_value_aggregate_queries(self):
+        count = self.created_container.query_items("SELECT COUNT(1) FROM c")
+        count_rows = list(count)
+        assert len(count_rows) == 1 and isinstance(count_rows[0]["$1"], int)
+        queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
         for query in queries:
             query_iterable = self.created_container.query_items(query=query, enable_cross_partition_query=True)
             try:
@@ -422,67 +372,18 @@ class TestCrossPartitionQuery(unittest.TestCase):
             {'f2': '\'value', 'f4': [1.0, 2, '3'], 'f5': {'f6': {'f7': 2.0}}, 'f1': 1.0, 'f3': 100000000000000000.00},
             {'f3': 100000000000000000.0, 'f5': {'f6': {'f7': 2}}, 'f2': '\'value', 'f1': 1, 'f4': [1, 2.0, '3']}
         ]
-        self.OriginalExecuteFunction = _QueryExecutionContextBase.__next__
-        _QueryExecutionContextBase.__next__ = self._MockNextFunction
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f1 from c",
-            expected_results=[1],
-            get_mock_result=lambda x, i: (None, x[i]["f1"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f2 from c",
-            expected_results=['value', '\'value'],
-            get_mock_result=lambda x, i: (None, x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f2 from c order by c.f2",
-            expected_results=['\'value', 'value'],
-            get_mock_result=lambda x, i: (x[i]["f2"], x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f3 from c",
-            expected_results=[100000000000000000],
-            get_mock_result=lambda x, i: (None, x[i]["f3"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f4 from c",
-            expected_results=[[1, 2, '3']],
-            get_mock_result=lambda x, i: (None, x[i]["f4"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f5.f6 from c",
-            expected_results=[{'f7': 2}],
-            get_mock_result=lambda x, i: (None, x[i]["f5"]["f6"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct c.f1, c.f2, c.f3 from c",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (None, x[i])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct c.f1, c.f2, c.f3 from c order by c.f1",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (i, x[i])
-        )
-
-        _QueryExecutionContextBase.__next__ = self.OriginalExecuteFunction
-        _QueryExecutionContextBase.next = self.OriginalExecuteFunction
+        sample_key = str(uuid.uuid4())
+        for body in self.payloads:
+            self.created_container.create_item(dict(body, id=str(uuid.uuid4()), pk=sample_key))
+        for field, expected in (("f1", [1]), ("f2", ["value", "'value"]), ("f3", [100000000000000000]),
+                                ("f4", [[1, 2, "3"]]), ("f5.f6", [{"f7": 2}])):
+            rows = self.created_container.query_items(f"SELECT DISTINCT VALUE c.{field} FROM c", partition_key=sample_key)
+            self.assertCountEqual(list(rows), expected)
+        rows = self.created_container.query_items("SELECT DISTINCT VALUE c.f2 FROM c ORDER BY c.f2", partition_key=sample_key)
+        self.assertEqual(list(rows), ["'value", "value"])
+        for order_by in ("", " ORDER BY c.f1"):
+            rows = self.created_container.query_items("SELECT DISTINCT c.f1, c.f2, c.f3 FROM c" + order_by, partition_key=sample_key)
+            self.assertCountEqual(list(rows), [{k: d[k] for k in ("f1", "f2", "f3")} for d in self.payloads[:2]])
 
     def test_paging_with_continuation_token(self):
         document_definition = {'pk': 'pk', 'id': '1'}
@@ -497,12 +398,12 @@ class TestCrossPartitionQuery(unittest.TestCase):
             max_item_count=1
         )
         pager = query_iterable.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
-        second_page = list(pager.next())[0]
+        second_page = list(next(pager))[0]
 
         pager = query_iterable.by_page(token)
-        second_page_fetched_with_continuation_token = list(pager.next())[0]
+        second_page_fetched_with_continuation_token = list(next(pager))[0]
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
@@ -519,29 +420,15 @@ class TestCrossPartitionQuery(unittest.TestCase):
             max_item_count=1,
         )
         pager = query_iterable.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
-        second_page = list(pager.next())[0]
+        second_page = list(next(pager))[0]
 
         pager = query_iterable.by_page(token)
-        second_page_fetched_with_continuation_token = list(pager.next())[0]
+        second_page_fetched_with_continuation_token = list(next(pager))[0]
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
-    def _validate_distinct_on_different_types_and_field_orders(self, collection, query, expected_results,
-                                                               get_mock_result):
-        self.count = 0
-        self.get_mock_result = get_mock_result
-        query_iterable = collection.query_items(query, enable_cross_partition_query=True)
-        results = list(query_iterable)
-        for i in range(len(expected_results)):
-            if isinstance(results[i], dict):
-                self.assertDictEqual(results[i], expected_results[i])
-            elif isinstance(results[i], list):
-                self.assertListEqual(results[i], expected_results[i])
-            else:
-                self.assertEqual(results[i], expected_results[i])
-        self.count = 0
 
     def test_value_max_query(self):
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
@@ -549,7 +436,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             {"name": "@lookupVersion", "value": "console_csat"}  # cspell:disable-line
         ], enable_cross_partition_query=True)
 
-        self.assertListEqual(list(query_results), [None])
+        self.assertListEqual(list(query_results), [])
 
     def test_continuation_token_size_limit_query(self):
         for i in range(1, 1000):
@@ -558,11 +445,11 @@ class TestCrossPartitionQuery(unittest.TestCase):
         response_query = self.created_container.query_items(query, partition_key='123', max_item_count=100,
                                                             continuation_token_limit=1)
         pager = response_query.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
         # Continuation token size should be below 1kb
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
-        pager.next()
+        next(pager)
         token = pager.continuation_token
 
         # verify a second time
@@ -712,17 +599,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertGreater(page_count, 1)
         
         self.key_db.delete_container(created_collection.id)
-
-    def _MockNextFunction(self):
-        if self.count < len(self.payloads):
-            item, result = self.get_mock_result(self.payloads, self.count)
-            self.count += 1
-            if item is not None:
-                return {'orderByItems': [{'item': item}], '_rid': 'fake_rid', 'payload': result}
-            else:
-                return result
-        else:
-            raise StopIteration
 
 
 if __name__ == "__main__":

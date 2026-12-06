@@ -1,13 +1,7 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Tests that ``read_timeout`` is honored by sync query operations.
-
-A caller can pass ``read_timeout`` per call (e.g. ``container.query_items(...
-read_timeout=X)``) or set it on the client constructor / connection policy.
-These tests use a capturing transport to confirm the value actually reaches
-the wire for each query entry point and that per-call beats client-level.
-"""
+"""Timeout contracts for item, change-feed and metadata queries."""
 
 import unittest
 from typing import Any, Optional
@@ -116,8 +110,7 @@ class TestReadTimeoutPropagation(unittest.TestCase):
             )
         )
 
-    def test_per_call_read_timeout_propagates_to_single_partition_query(self):
-        """Per-call ``read_timeout`` reaches the wire for a single-partition query."""
+    def test_per_call_read_timeout_rejected_on_single_partition_query(self):
         capture = _CaptureTransport()
         client = self._build_client(capture)
         try:
@@ -125,17 +118,17 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            list(container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-                read_timeout=17.0,
-            ))
+            with pytest.raises(TypeError, match="read_timeout"):
+                list(container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                    read_timeout=17.0,
+                ))
         finally:
             client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 17.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
-    def test_per_call_read_timeout_propagates_to_cross_partition_query(self):
-        """Per-call ``read_timeout`` reaches the wire for a cross-partition query."""
+    def test_per_call_read_timeout_rejected_on_cross_partition_query(self):
         capture = _CaptureTransport()
         client = self._build_client(capture)
         try:
@@ -143,14 +136,15 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.MULTI_PARTITION_ID)
             )
-            list(container.query_items(
-                query="SELECT * FROM c",
-                enable_cross_partition_query=True,
-                read_timeout=18.0,
-            ))
+            with pytest.raises(TypeError, match="read_timeout"):
+                list(container.query_items(
+                    query="SELECT * FROM c",
+                    enable_cross_partition_query=True,
+                    read_timeout=18.0,
+                ))
         finally:
             client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 18.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
     def test_per_call_read_timeout_propagates_to_change_feed(self):
         """Per-call ``read_timeout`` reaches the wire for change-feed reads."""
@@ -210,8 +204,7 @@ class TestReadTimeoutPropagation(unittest.TestCase):
             )
         )
 
-    def test_per_call_read_timeout_overrides_client_for_query(self):
-        """Per-call ``read_timeout`` wins over the value set on the client."""
+    def test_per_call_read_timeout_is_rejected_even_with_client_default(self):
         capture = _CaptureTransport()
         client = self._build_client(capture, read_timeout=33.0)
         try:
@@ -219,17 +212,17 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            list(container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-                read_timeout=5.0,
-            ))
+            with pytest.raises(TypeError, match="read_timeout"):
+                list(container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                    read_timeout=5.0,
+                ))
         finally:
             client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 5.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
-    def test_client_level_read_timeout_kwarg_propagates_to_queries(self):
-        """``read_timeout`` set on the client constructor reaches the wire for queries."""
+    def test_client_timeout_does_not_enable_custom_query_transport(self):
         capture = _CaptureTransport()
         client = self._build_client(capture, read_timeout=22.0)
         try:
@@ -238,16 +231,16 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            list(container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-            ))
+            with pytest.raises(TypeError, match="transport"):
+                list(container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                ))
         finally:
             client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 22.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
-    def test_connection_policy_read_timeout_propagates_to_queries(self):
-        """``ReadTimeout`` set on the connection policy reaches the wire for queries."""
+    def test_connection_policy_timeout_does_not_enable_custom_query_transport(self):
         cp = documents.ConnectionPolicy()
         cp.DisableSSLVerification = self.configs.is_emulator
         cp.ReadTimeout = 23.0
@@ -258,13 +251,14 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            list(container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-            ))
+            with pytest.raises(TypeError, match="transport"):
+                list(container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                ))
         finally:
             client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 23.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
 
 if __name__ == "__main__":

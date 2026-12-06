@@ -39,11 +39,6 @@ from azure.core import MatchConditions
 from . import documents
 from . import http_constants
 from . import _runtime_constants
-from ._query_aggregate_utils import (
-    _AggregatePartialClassification,
-    _classify_aggregate_partial,
-    _get_select_value_aggregate_function,
-)
 from ._constants import _Constants as Constants
 from .auth import _get_authorization_header
 from .offer import ThroughputProperties
@@ -131,121 +126,6 @@ def build_options(kwargs: dict[str, Any]) -> dict[str, Any]:
         options['accessCondition'] = {'type': 'IfNoneMatch', 'condition': if_none_match}
     return options
 
-
-def _merge_query_results(
-        results: dict[str, Any],
-        partial_result: dict[str, Any],
-        query: Optional[Union[str, dict[str, Any]]]
-) -> dict[str, Any]:
-    """Merges partial query results from different partitions.
-
-    This method is required for queries that are manually fanned out to multiple
-    partitions or ranges within the SDK, such as prefix partition key queries.
-    For non-aggregated queries, results from each partition are simply concatenated.
-    However, for aggregate queries (COUNT, SUM, MIN, MAX, AVG), each partition
-    returns a partial aggregate. This method merges these partial results to compute
-    the final, correct aggregate value.
-
-    TODO:This client-side aggregation is a temporary workaround. Ideally, this logic
-    should be integrated into the core pipeline as aggregate queries are handled by DefaultExecutionContext,
-    not MultiAggregatorExecutionContext, which is not split proof until the logic is moved to the core pipeline.
-    This method handles the aggregation of results when a query spans multiple
-    partitions. It specifically handles:
-    1. Standard queries: Appends documents from partial_result to results.
-    2. Aggregate queries that return a JSON object (e.g., `SELECT COUNT(1) FROM c`, `SELECT MIN(c.field) FROM c`).
-    3. VALUE queries with aggregation that return a scalar value (e.g., `SELECT VALUE COUNT(1) FROM c`).
-
-    :param dict[str, Any] results: The accumulated result's dictionary.
-    :param dict[str, Any] partial_result: The new partial result dictionary to merge.
-    :param query: The query being executed.
-    :type query: str or dict[str, Any]
-    :return: The merged result's dictionary.
-    :rtype: dict[str, Any]
-    """
-    if not results:
-        return partial_result
-
-    partial_docs = partial_result.get("Documents")
-    if not partial_docs:
-        return results
-
-    results_docs = results.get("Documents")
-
-    partial_aggregate_class = _classify_aggregate_partial(partial_docs, query)
-    results_aggregate_class = _classify_aggregate_partial(results_docs, query)
-
-    if (
-        partial_aggregate_class == _AggregatePartialClassification.OBJECT
-        and results_aggregate_class == _AggregatePartialClassification.OBJECT
-    ):
-        agg_results = results_docs[0]["_aggregate"] # type: ignore[index]
-        agg_partial = partial_docs[0]["_aggregate"]
-        for key in agg_partial:
-            if key not in agg_results:
-                agg_results[key] = agg_partial[key]
-            elif isinstance(agg_partial.get(key), dict) and "count" in agg_partial[key]:  # AVG
-                if isinstance(agg_results.get(key), dict):
-                    agg_results[key]["sum"] += agg_partial[key]["sum"]
-                    agg_results[key]["count"] += agg_partial[key]["count"]
-            elif key.lower().startswith("min"):
-                agg_results[key] = min(agg_results[key], agg_partial[key])
-            elif key.lower().startswith("max"):
-                agg_results[key] = max(agg_results[key], agg_partial[key])
-            else:  # COUNT, SUM
-                agg_results[key] += agg_partial[key]
-        return results
-
-    if (
-        partial_aggregate_class == _AggregatePartialClassification.VALUE
-        and results_aggregate_class == _AggregatePartialClassification.VALUE
-    ):
-        aggregate_fn = _get_select_value_aggregate_function(query)
-        if aggregate_fn is None:
-            raise ValueError(
-                "Invariant violation: VALUE aggregate classification requires a recognized aggregate function."
-            )
-        if aggregate_fn == "MIN":
-            results_docs[0] = min(results_docs[0], partial_docs[0]) # type: ignore[index]
-        elif aggregate_fn == "MAX":
-            results_docs[0] = max(results_docs[0], partial_docs[0]) # type: ignore[index]
-        elif aggregate_fn == "AVG":
-            raise ValueError(
-                "VALUE AVG aggregate merge across partitions is not supported client-side."
-            )
-        else:
-            # COUNT/SUM are additive.
-            results_docs[0] += partial_docs[0] # type: ignore[index]
-        return results
-
-    # Standard query, append documents
-    if results_docs is None:
-        results["Documents"] = partial_docs
-    elif isinstance(results_docs, list) and isinstance(partial_docs, list):
-        results_docs.extend(partial_docs)
-    results["_count"] = len(results["Documents"])
-    return results
-
-
-def _raise_query_merge_value_error(merge_error: ValueError) -> None:
-    """Raise a clearer user-facing error for unsupported VALUE aggregate merges.
-
-    ``SELECT VALUE AVG(...)`` partials cannot be merged correctly client-side
-    across multiple partition/range responses. We fail loudly instead of
-    falling back to list concatenation (which would silently produce
-    mathematically incorrect results).
-
-    :param merge_error: ValueError raised while merging partial query results.
-    :type merge_error: ValueError
-    :raises ValueError: Always re-raises, potentially with a clearer message.
-    """
-    merge_message = str(merge_error)
-    if "VALUE AVG aggregate merge across partitions is not supported client-side." in merge_message:
-        raise ValueError(
-            "Unsupported query shape for range-scoped pagination: "
-            "SELECT VALUE AVG(...) cannot be merged client-side when the query "
-            "scope spans multiple physical partitions."
-        ) from merge_error
-    raise merge_error
 
 def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
         cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
@@ -659,74 +539,6 @@ def IsMasterResource(resourceType: str) -> bool:
         http_constants.ResourceType.PartitionKeyRange,
         http_constants.ResourceType.Collection,
     )
-
-
-def IsDatabaseLink(link: str) -> bool:
-    """Finds whether the link is a database Self Link or a database ID based link
-
-    :param str link: Link to analyze
-    :return: True or False.
-    :rtype: boolean
-    """
-    if not link:
-        return False
-
-    # trimming the leading and trailing "/" from the input string
-    link = TrimBeginningAndEndingSlashes(link)
-
-    # Splitting the link(separated by "/") into parts
-    parts = link.split("/")
-
-    if len(parts) != 2:
-        return False
-
-    # First part should be "dbs"
-    if not parts[0] or not parts[0].lower() == "dbs":
-        return False
-
-    # The second part is the database id(ResourceID or Name) and cannot be empty
-    if not parts[1]:
-        return False
-
-    return True
-
-
-def IsItemContainerLink(link: str) -> bool:  # pylint: disable=too-many-return-statements
-    """Finds whether the link is a document colllection Self Link or a document colllection ID based link
-
-    :param str link: Link to analyze
-    :return: True or False.
-    :rtype: boolean
-    """
-    if not link:
-        return False
-
-    # trimming the leading and trailing "/" from the input string
-    link = TrimBeginningAndEndingSlashes(link)
-
-    # Splitting the link(separated by "/") into parts
-    parts = link.split("/")
-
-    if len(parts) != 4:
-        return False
-
-    # First part should be "dbs"
-    if not parts[0] or not parts[0].lower() == "dbs":
-        return False
-
-    # Third part should be "colls"
-    if not parts[2] or not parts[2].lower() == "colls":
-        return False
-
-    # The second part is the database id(ResourceID or Name) and cannot be empty
-    if not parts[1]:
-        return False
-
-    # The fourth part is the document collection id(ResourceID or Name) and cannot be empty
-    if not parts[3]:
-        return False
-
-    return True
 
 
 def GetItemContainerInfo(self_link: str, alt_content_path: str, resource_id: str) -> Tuple[str, str]:

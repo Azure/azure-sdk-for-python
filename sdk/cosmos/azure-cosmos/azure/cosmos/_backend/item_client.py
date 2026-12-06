@@ -32,6 +32,7 @@ from ._item_request import PreparedRead, binding_partition_key, item_settings, n
 from ._item_telemetry import ItemTelemetry
 from ._read_many import ReadManyRequest
 from ._write_request import prepare_write
+from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error, reject_unsupported_header
 
@@ -77,10 +78,12 @@ class _Response:
     def body(self):
         return self._body
 
-    def error(self, session, resource_path):
+    def error(self, session, resource_path, *, query=False):
         cls = {404: CosmosResourceNotFoundError, 409: CosmosResourceExistsError,
                412: CosmosAccessConditionFailedError}.get(self.status_code, CosmosHttpResponseError)
         kwargs = {"error_format": _RequestEntityTooLargeFormat} if self.status_code == 413 else {}
+        if query and self.status_code == 400 and self.headers.get("x-ms-substatus", self.sub_status) in (1004, "1004"):
+            kwargs["error_format"] = UnsupportedAggregateQueryFormat
         error = cls(status_code=self.status_code, sub_status=self.sub_status or None,
                     response=self, message=self.text(), **kwargs)
         if (session is not None and error.status_code == StatusCodes.NOT_FOUND
@@ -118,7 +121,7 @@ def _map_errors(binding, deadline, telemetry, session, resource_path):
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
         telemetry.log(response)
-        raise response.error(session, resource_path) from exc
+        raise response.error(session, resource_path, query=telemetry.operation == "query_items") from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
         telemetry.error(exc)
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
@@ -127,6 +130,8 @@ def _map_errors(binding, deadline, telemetry, session, resource_path):
         raise _timeout_error(exc, attributes) from exc
     except Exception as exc:
         telemetry.error(exc)
+        if telemetry.operation == "query_items" and isinstance(exc, getattr(binding, "_UnsupportedQueryFeatureError", ())):
+            raise UnsupportedQueryError.from_driver(exc) from exc
         raise
 
 
@@ -372,11 +377,16 @@ class ItemOperationClient:
         raw = self._send_raw(connection, prepared, deadline, session, telemetry, path)
         return _finish(raw, connection, hook, deadline, session, telemetry, path)
 
-    def _send_raw(self, connection, prepared, deadline, session, telemetry, path, **options):
+    def _send_raw(self, connection, prepared, deadline, session, telemetry, path, *, feed_state=None, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
         with _map_errors(binding, deadline, telemetry, session, path):
+            cursor = feed_state.ensure_cursor(binding) if feed_state is not None else None
             handle = future.result(_remaining(deadline))
+            if cursor is not None:
+                return binding.fetch_page_with_cursor(
+                    handle, prepared, cursor, **telemetry.request_options(_remaining(deadline))
+                )
             send = getattr(binding, prepared.op)
             return send(handle, prepared, **options, **telemetry.request_options(_remaining(deadline)))
 
@@ -397,22 +407,58 @@ class ItemOperationClient:
         raw = await self._send_raw_async(connection, prepared, deadline, session, telemetry, path)
         return _finish(raw, connection, hook, deadline, session, telemetry, path)
 
-    async def _send_raw_async(self, connection, prepared, deadline, session, telemetry, path, **options):
+    async def _send_raw_async(self, connection, prepared, deadline, session, telemetry, path, *, feed_state=None, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
         with _map_errors(binding, deadline, telemetry, session, path):
+            if feed_state is not None:
+                cursor = feed_state.ensure_cursor(binding)
             if future.done():
                 handle = future.result()
             else:
                 waiter = asyncio.wrap_future(future)
                 waiter.add_done_callback(lambda done: None if done.cancelled() else done.exception())
                 handle = await asyncio.wait_for(asyncio.shield(waiter), _remaining(deadline))
-            send = getattr(binding, prepared.op + "_async")
             remaining = _remaining(deadline)
-            operation = send(handle, prepared, **options, **telemetry.request_options(remaining))
-            if prepared.op == "read_items" and remaining is not None:
+            if feed_state is not None:
+                operation = binding.fetch_page_with_cursor_async(
+                    handle, prepared, cursor, **telemetry.request_options(remaining)
+                )
+            else:
+                send = getattr(binding, prepared.op + "_async")
+                operation = send(handle, prepared, **options, **telemetry.request_options(remaining))
+            if (feed_state is not None or prepared.op == "read_items") and remaining is not None:
                 return await asyncio.wait_for(operation, remaining)
             return await operation
+
+    def _prepare_feed_page(self, state, deadline):
+        config = state.config
+        prepared = config.prepared
+        telemetry = ItemTelemetry(self._telemetry, config.tracing, prepared.container_link, prepared.op)
+        settings = replace(prepared.settings, timeout_seconds=_remaining(deadline),
+                           query=replace(prepared.settings.query, continuation=state.token))
+        return replace(prepared, settings=settings), telemetry
+
+    def fetch_feed_page(self, state, deadline):
+        prepared, telemetry = self._prepare_feed_page(state, deadline)
+        raw = self._send_raw(state.config.connection, prepared, deadline, None, telemetry,
+                             prepared.container_link, feed_state=state)
+        return self._feed_response(raw, telemetry, state)
+
+    async def fetch_feed_page_async(self, state, deadline):
+        prepared, telemetry = self._prepare_feed_page(state, deadline)
+        raw = await self._send_raw_async(state.config.connection, prepared, deadline, None, telemetry,
+                                         prepared.container_link, feed_state=state)
+        return self._feed_response(raw, telemetry, state)
+
+    @staticmethod
+    def _feed_response(raw, telemetry, state):
+        response = _Response(telemetry.response(raw))
+        telemetry.log(response)
+        if not 200 <= response.status_code < 300:
+            state.config.connection.last_response_headers = response.headers.copy()
+            raise response.error(None, state.config.prepared.container_link, query=state.is_query)
+        return response
 
     @staticmethod
     def _consume_read_page(request, telemetry, result):

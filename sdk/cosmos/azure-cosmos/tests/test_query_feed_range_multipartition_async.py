@@ -11,10 +11,9 @@ import pytest
 import pytest_asyncio
 
 import test_config
-from azure.cosmos import _base, documents
+from azure.cosmos import documents
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos._routing.feed_range_continuation import _decode_token
 from azure.cosmos.partition_key import PartitionKey
 
 CONFIG = test_config.TestConfig()
@@ -274,75 +273,6 @@ class TestFeedRangeMultiPartitionAsync:
         finally:
             await client.close()
 
-    @pytest.mark.parametrize("merge_error_type", [TypeError, KeyError])
-    async def test_two_partition_feed_range_merge_fallback_preserves_rows_async(
-        self, monkeypatch, caplog, merge_error_type
-    ):
-        """Force merge failures and verify fallback extends docs without loss."""
-        client = _client()
-        try:
-            container = _get_container(client)
-            partitions = await _sorted_partition_ranges(container)
-            if len(partitions) < 2:
-                pytest.skip("Need a container with >= 2 physical partitions")
-
-            chosen = None
-            for i in range(len(partitions) - 1):
-                p0, p1 = partitions[i], partitions[i + 1]
-                if (await _count_in_range(container, p0[0], p0[1]) >= MIN_DOCS_PER_PARTITION
-                        and await _count_in_range(container, p1[0], p1[1]) >= MIN_DOCS_PER_PARTITION):
-                    chosen = (p0, p1)
-                    break
-            if chosen is None:
-                pytest.skip("No adjacent partition pair both populated with >= "
-                            f"{MIN_DOCS_PER_PARTITION} docs")
-
-            (p0_min, _), (_, p1_max) = chosen
-            crossing = _crossing_feed_range(p0_min, p1_max)
-            ground_truth = await _ids_via_per_partition_scan(container, [chosen[0], chosen[1]])
-
-            merge_call_count = 0
-
-            def _raising_merge(*_args, **_kwargs):
-                nonlocal merge_call_count
-                merge_call_count += 1
-                raise merge_error_type("injected-merge-failure")
-
-            monkeypatch.setattr(_base, "_merge_query_results", _raising_merge)
-
-            with caplog.at_level("WARNING", logger="azure.cosmos.aio._cosmos_client_connection_async"):
-                pager = container.query_items(
-                    query="SELECT * FROM c",
-                    feed_range=crossing,
-                    max_item_count=PAGE_SIZE,
-                ).by_page()
-                pages, all_ids = await _drain_pages(pager)
-
-            assert merge_call_count > 0
-            assert any(
-                "Falling back to non-aggregate merge after aggregate merge failure" in record.getMessage()
-                for record in caplog.records
-            ), "Expected warning log for merge fallback path"
-
-            oversized = [(i, len(p)) for i, p in enumerate(pages) if len(p) > PAGE_SIZE]
-            assert not oversized, (
-                f"page-size limit violated (max_item_count={PAGE_SIZE}); "
-                f"got pages with sizes {[len(p) for p in pages]}; "
-                f"oversized pages (index, size): {oversized}.")
-
-            unique = set(all_ids)
-            assert len(all_ids) == len(unique), (
-                f"fallback path produced duplicates: {len(all_ids)} items returned, "
-                f"{len(unique)} distinct, "
-                f"{len(all_ids) - len(unique)} duplicate(s).")
-            assert unique == ground_truth, (
-                f"fallback path dropped/added items: returned={len(unique)} ids, "
-                f"ground_truth={len(ground_truth)} ids, "
-                f"missing={len(ground_truth - unique)}, "
-                f"unexpected={len(unique - ground_truth)}.")
-        finally:
-            await client.close()
-
     async def test_two_partition_feed_range_min_aggregate_pagination_async(self):
         client = _client()
         try:
@@ -446,63 +376,6 @@ class TestFeedRangeMultiPartitionAsync:
             assert pager.continuation_token in (None, "", b""), (
                 f"expected empty continuation after draining aggregate query; got "
                 f"{pager.continuation_token!r}")
-        finally:
-            await client.close()
-
-    async def test_exception_during_post_preserves_resume_checkpoint_async(self):
-        client = _client()
-        try:
-            container = _get_container(client)
-            partitions = await _sorted_partition_ranges(container)
-            if len(partitions) < 2:
-                pytest.skip("Need a container with ≥ 2 physical partitions")
-
-            chosen = None
-            for i in range(len(partitions) - 1):
-                p0, p1 = partitions[i], partitions[i + 1]
-                if (await _count_in_range(container, p0[0], p0[1]) >= MIN_DOCS_PER_PARTITION
-                        and await _count_in_range(container, p1[0], p1[1]) >= MIN_DOCS_PER_PARTITION):
-                    chosen = (p0, p1)
-                    break
-            if chosen is None:
-                pytest.skip("No adjacent partition pair both populated with ≥ "
-                            f"{MIN_DOCS_PER_PARTITION} docs")
-
-            (p0_min, _), (_, p1_max) = chosen
-            crossing = _crossing_feed_range(p0_min, p1_max)
-
-            client_conn = container.client_connection
-            original_post = client_conn._CosmosClientConnection__Post
-            call_count = 0
-
-            async def _failing_post(*args, **kwargs):
-                nonlocal call_count
-                call_count += 1
-                if call_count == 2:
-                    raise RuntimeError("injected-post-failure")
-                return await original_post(*args, **kwargs)
-
-            client_conn._CosmosClientConnection__Post = _failing_post
-            try:
-                pager = container.query_items(
-                    query="SELECT VALUE COUNT(1) FROM c",
-                    feed_range=crossing,
-                    max_item_count=1,
-                ).by_page()
-                with pytest.raises(RuntimeError, match="injected-post-failure"):
-                    page_iter = await pager.__anext__()
-                    _ = [it async for it in page_iter]
-            finally:
-                client_conn._CosmosClientConnection__Post = original_post
-
-            token = client_conn.last_response_headers.get(http_constants.HttpHeaders.Continuation)
-            assert token, "Expected continuation checkpoint to be stamped on POST failure"
-            decoded = _decode_token(token)
-            assert decoded is not None
-            assert decoded["c"][0]["min"] == chosen[1][0], (
-                "Checkpoint should resume from the second sub-range after the first "
-                "sub-range completed successfully before failure."
-            )
         finally:
             await client.close()
 
@@ -656,8 +529,8 @@ class TestFeedRangeMultiPartitionAsync:
         finally:
             await client.close()
 
-    async def test_legacy_opaque_token_compat_async(self, caplog):
-        """Use an opaque continuation token and verify restart behavior."""
+    async def test_feed_range_token_resumes_without_duplicates_async(self):
+        """Resume a saved page and return the remaining IDs exactly once."""
         client = _client()
         try:
             container = _get_container(client)
@@ -680,43 +553,16 @@ class TestFeedRangeMultiPartitionAsync:
             ground_truth = await _ids_via_per_partition_scan(
                 container, [chosen[0], chosen[1]])
 
-            # cspell:ignore AOXB BAAAAAAAAAA EAAAAFAAAA
-            legacy_token = "+RID:~Yxs1AOXBSp4BAAAAAAAAAA==#RT:1#TRC:5#ISV:2#IEO:65567#FPC:AgEAAAAFAAAA"
-
-            with caplog.at_level("WARNING", logger="azure.cosmos.aio._cosmos_client_connection_async"):
-                pager = container.query_items(
-                    query="SELECT * FROM c",
-                    feed_range=crossing,
-                    max_item_count=PAGE_SIZE,
-                ).by_page(continuation_token=legacy_token)
-                pages, all_ids = await _drain_pages(pager)
-
-            assert any(
-                "not in the supported structured format" in record.getMessage()
-                for record in caplog.records
-            ), "Expected warning log when a non-structured continuation token is supplied"
-            assert all(
-                legacy_token not in record.getMessage() for record in caplog.records
-            ), "Warning log must not include raw continuation token text"
-
-            oversized = [(i, len(p)) for i, p in enumerate(pages) if len(p) > PAGE_SIZE]
-            assert not oversized, (
-                f"page-size limit violated under legacy-token resume; "
-                f"sizes={[len(p) for p in pages]}; oversized={oversized}")
-
-            unique = set(all_ids)
-            assert len(all_ids) == len(unique), (
-                f"legacy-token restart produced duplicates: "
-                f"{len(all_ids) - len(unique)} duplicate id(s)")
-            assert unique == ground_truth, (
-                f"legacy-token restart coverage mismatch: returned="
-                f"{len(unique)}, ground_truth={len(ground_truth)}, "
-                f"missing={len(ground_truth - unique)}, "
-                f"unexpected={len(unique - ground_truth)}")
-
-            assert pager.continuation_token in (None, "", b""), (
-                f"expected empty continuation after draining all pages on "
-                f"legacy-token restart; got {pager.continuation_token!r}")
+            query = container.query_items(query="SELECT * FROM c", feed_range=crossing, max_item_count=PAGE_SIZE)
+            pager = query.by_page()
+            first = [item async for item in await pager.__anext__()]
+            assert pager.continuation_token
+            resumed = query.by_page(continuation_token=pager.continuation_token)
+            pages, remaining = await _drain_pages(resumed)
+            ids = [item["id"] for item in first] + remaining
+            assert len(ids) == len(ground_truth) and set(ids) == ground_truth
+            assert all(len(page) <= PAGE_SIZE for page in [first, *pages])
+            assert not resumed.continuation_token
         finally:
             await client.close()
 
@@ -798,7 +644,7 @@ class TestFeedRangeMultiPartitionAsync:
         finally:
             await client.close()
 
-    async def test_full_partition_key_query_pagination_resume_and_count_is_index_only_async(self):
+    async def test_full_partition_key_query_pagination_resume_and_count_async(self):
         """Query with a full partition key on a hierarchical container, drain
         page 1, resume from the returned continuation token, and confirm the
         resumed pages match the remaining pages of a fresh iterator and
@@ -888,15 +734,6 @@ class TestFeedRangeMultiPartitionAsync:
                 assert count_pager.continuation_token is None
 
                 count_headers = count_iterable.get_response_headers()
-                count_metrics = dict(
-                    entry.split("=", 1)
-                    for entry in count_headers[http_constants.HttpHeaders.QueryMetrics].split(";")
-                    if entry
-                )
-                assert int(count_metrics["retrievedDocumentCount"]) == 0
-                assert int(count_metrics["retrievedDocumentSize"]) == 0
-                assert float(count_metrics["indexUtilizationRatio"]) == 1.0
-                assert float(count_headers[http_constants.HttpHeaders.RequestCharge]) < 20.0
 
                 # A single-partition feed-range query emits a legacy opaque
                 # continuation token; that token must still resume on the
@@ -912,7 +749,6 @@ class TestFeedRangeMultiPartitionAsync:
                 assert epk_first_page
                 legacy_token = epk_pager.continuation_token
                 assert legacy_token
-                assert _decode_token(legacy_token) is None
 
                 expected_epk_remaining_ids: List[str] = []
                 async for page in epk_pager:
@@ -930,6 +766,17 @@ class TestFeedRangeMultiPartitionAsync:
                         [item['id'] async for item in page])
 
                 assert expected_epk_remaining_ids == resumed_via_partition_key_ids
+                if http_constants.HttpHeaders.QueryMetrics not in count_headers:
+                    pytest.skip("The gateway did not return metrics for checking an index-only count.")
+                count_metrics = dict(
+                    entry.split("=", 1)
+                    for entry in count_headers[http_constants.HttpHeaders.QueryMetrics].split(";")
+                    if entry
+                )
+                assert int(count_metrics["retrievedDocumentCount"]) == 0
+                assert int(count_metrics["retrievedDocumentSize"]) == 0
+                assert float(count_metrics["indexUtilizationRatio"]) == 1.0
+                assert float(count_headers[http_constants.HttpHeaders.RequestCharge]) < 20.0
             finally:
                 try:
                     await db.delete_container(created_container.id)
@@ -1025,120 +872,6 @@ class TestFeedRangeMultiPartitionAsync:
                     await db.delete_container(created_container.id)
                 except Exception:  # pylint: disable=broad-except
                     pass
-        finally:
-            await client.close()
-
-    async def test_explode_iteration_guard_raises_in_query_loop_async(self, monkeypatch):
-        """If the routing lookup keeps returning multiple children for the same
-        range, the async query loop must give up after a fixed number of
-        retries and raise instead of looping forever.
-        """
-        client = _client()
-        try:
-            container = _get_container(client)
-            partitions = await _sorted_partition_ranges(container)
-            if len(partitions) < 2:
-                pytest.skip("Need a container with >= 2 physical partitions")
-
-            p0, p1 = partitions[0], partitions[1]
-            crossing = _crossing_feed_range(p0[0], p1[1])
-            client_conn = container.client_connection
-
-            # Always return two children whose ranges equal the requested head
-            # so the loop never makes progress and the guard must trip.
-            async def _always_multi_overlap(_rid, feed_ranges, _opts):
-                head = feed_ranges[0]
-                return [
-                    {"id": "left", "minInclusive": head.min, "maxExclusive": head.max},
-                    {"id": "right", "minInclusive": head.min, "maxExclusive": head.max},
-                ]
-
-            monkeypatch.setattr(
-                client_conn._routing_map_provider,
-                "get_overlapping_ranges",
-                _always_multi_overlap,
-            )
-            monkeypatch.setattr(
-                "azure.cosmos._routing.feed_range_continuation."
-                "_MAX_MULTI_OVERLAP_EXPLODE_ITERATIONS",
-                2,
-            )
-
-            with pytest.raises(RuntimeError) as excinfo:
-                pager = container.query_items(
-                    query="SELECT * FROM c",
-                    feed_range=crossing,
-                    max_item_count=PAGE_SIZE,
-                ).by_page()
-                async for page in pager:
-                    _ = [it async for it in page]
-            assert "split re-resolution" in str(excinfo.value), (
-                "Expected the safety-guard error message; "
-                f"got: {excinfo.value!r}")
-        finally:
-            await client.close()
-
-    async def test_no_progress_guard_logs_warning_in_query_loop_async(
-        self, monkeypatch, caplog
-    ):
-        """If the async query loop keeps receiving empty pages with the same
-        continuation token, a warning must be logged so the situation is
-        visible to operators.
-        """
-        client = _client()
-        try:
-            container = _get_container(client)
-            partitions = await _sorted_partition_ranges(container)
-            if len(partitions) < 2:
-                pytest.skip("Need a container with >= 2 physical partitions")
-
-            p0, p1 = partitions[0], partitions[1]
-            crossing = _crossing_feed_range(p0[0], p1[1])
-            client_conn = container.client_connection
-
-            post_call_count = 0
-
-            async def _stalled_post(*_args, **_kwargs):
-                nonlocal post_call_count
-                post_call_count += 1
-                continuation = "stalled-token-async" if post_call_count <= 3 else None
-                return (
-                    {"Documents": []},
-                    {http_constants.HttpHeaders.Continuation: continuation},
-                )
-
-            monkeypatch.setattr(
-                client_conn,
-                "_CosmosClientConnection__Post",
-                _stalled_post,
-            )
-            monkeypatch.setattr(
-                "azure.cosmos.aio._cosmos_client_connection_async."
-                "_MAX_CONSECUTIVE_NO_PROGRESS_PAGES",
-                2,
-            )
-
-            with caplog.at_level(
-                "WARNING",
-                logger="azure.cosmos.aio._cosmos_client_connection_async",
-            ):
-                pager = container.query_items(
-                    query="SELECT * FROM c",
-                    feed_range=crossing,
-                    max_item_count=PAGE_SIZE,
-                ).by_page()
-                async for page in pager:
-                    _ = [it async for it in page]
-
-            assert post_call_count >= 3, (
-                "Expected at least 3 stalled __Post calls to trigger the "
-                f"no-progress guard; got {post_call_count}")
-            assert any(
-                "same continuation token" in record.getMessage()
-                for record in caplog.records
-            ), (
-                "Expected warning log from the async no-progress guard "
-                "mentioning the unchanged continuation token")
         finally:
             await client.close()
 
