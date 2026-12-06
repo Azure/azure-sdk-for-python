@@ -293,19 +293,18 @@ class _PipelineContext:
                 if arguments_in_command:
                     command += " " + arguments_in_command
 
+            resources: Dict[str, Any] = {"instanceCount": 1, "instanceType": self.instance_type}
+            # The service routes any node carrying an AISuperComputer setting to Singularity,
+            # so only Singularity virtual clusters may receive it.
+            if "/virtualclusters/" in self.compute_id.lower():
+                resources["properties"] = {"AISuperComputer": {"SLATier": "Premium"}}
             job = CommandJob(
                 command=command,
                 code=code_dir.name,
                 environment_image_reference=self.image,
                 compute=self.compute_id,
                 user_assigned_identity_id=self.identity,
-                resources=JobResourceConfiguration(
-                    {
-                        "instanceCount": 1,
-                        "instanceType": self.instance_type,
-                        "properties": {"AISuperComputer": {"SLATier": "Premium"}},
-                    }
-                ),
+                resources=JobResourceConfiguration(resources),
                 inputs=bound_inputs,
                 outputs={
                     port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in outputs
