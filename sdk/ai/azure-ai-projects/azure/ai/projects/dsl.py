@@ -218,7 +218,7 @@ class _PipelineContext:
         port_spec = ",".join(f"{port.name}:{port.conversion}" for port in ports) or "-"
         return f"python {_RUNNER_NAME} {source.module} {function} {port_spec}"
 
-    def add(  # pylint: disable=too-many-statements
+    def add(  # pylint: disable=too-many-statements,too-many-branches
         self,
         func: Callable[..., Any],
         inputs: List[_Port],
@@ -364,7 +364,10 @@ class _Node(SimpleNamespace):
 
     @property
     def display_name(self) -> Optional[str]:
-        """Display name of this node; defaults to the component's ``display_name``, or None when unset."""
+        """Display name of this node; defaults to the component's ``display_name``, or None when unset.
+
+        :rtype: str or None
+        """
         return self._graph_node.get("display_name")
 
     @display_name.setter
