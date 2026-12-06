@@ -188,7 +188,7 @@ def _function_script(func: Callable[..., Any], inputs: List[_Port], outputs: Lis
 
 
 class _PipelineContext:
-    def __init__(self, compute_id: str, image: str, identity: str, instance_type: str) -> None:
+    def __init__(self, compute_id: str, image: str, identity: str, instance_type: Optional[str]) -> None:
         self.compute_id = compute_id
         self.image = image
         self.identity = identity
@@ -293,10 +293,9 @@ class _PipelineContext:
                 if arguments_in_command:
                     command += " " + arguments_in_command
 
-            resources: Dict[str, Any] = {"instanceCount": 1, "instanceType": self.instance_type}
-            default_properties = _default_resource_properties(self.compute_id)
-            if default_properties is not None:
-                resources["properties"] = default_properties
+            resources: Dict[str, Any] = {"instanceCount": 1}
+            if self.instance_type is not None:
+                resources["instanceType"] = self.instance_type
             job = CommandJob(
                 command=command,
                 code=code_dir.name,
@@ -330,14 +329,6 @@ class _PipelineContext:
         )
 
 
-def _default_resource_properties(compute_id: str) -> Optional[Dict[str, Any]]:
-    # The service routes any node carrying an AISuperComputer setting to Singularity,
-    # so only Singularity virtual clusters may receive it.
-    if "/virtualclusters/" in compute_id.lower():
-        return {"AISuperComputer": {"SLATier": "Premium"}}
-    return None
-
-
 class _Node(SimpleNamespace):
     """A pipeline node returned by calling a component inside ``@pipeline``.
 
@@ -366,9 +357,6 @@ class _Node(SimpleNamespace):
         if not isinstance(value, str) or not value.strip():
             raise ValueError("Node compute must be a non-empty compute resource ID.")
         self._graph_node["compute"] = value
-        if self._graph_node["type"] == "command":
-            resources = self._graph_node["resources"]
-            self._write_resources(resources["instance_count"], resources["instance_type"])
 
     @property
     def resources(self) -> JobResourceConfiguration:
@@ -378,10 +366,9 @@ class _Node(SimpleNamespace):
         object does not update the node.
         """
         resources = self._command_resources()
-        data: Dict[str, Any] = {
-            "instanceCount": resources["instance_count"],
-            "instanceType": resources["instance_type"],
-        }
+        data: Dict[str, Any] = {"instanceCount": resources["instance_count"]}
+        if "instance_type" in resources:
+            data["instanceType"] = resources["instance_type"]
         if "shm_size" in resources:
             data["shmSize"] = resources["shm_size"]
         if "properties" in resources:
@@ -413,8 +400,7 @@ class _Node(SimpleNamespace):
     ) -> None:
         """Update the given resource fields of this command node, keeping the others.
 
-        Unless ``properties`` is set, nodes on Singularity virtual clusters get
-        ``{"AISuperComputer": {"SLATier": "Premium"}}`` and other nodes get no properties.
+        Values are sent to the service as given; the service decides which apply to the node's compute.
         Pass ``properties={}`` to send no properties.
 
         :keyword instance_count: Number of instances.
@@ -423,7 +409,8 @@ class _Node(SimpleNamespace):
         :paramtype instance_type: str
         :keyword shm_size: Size of the container's shared memory block, such as ``"2g"``.
         :paramtype shm_size: str
-        :keyword properties: Additional resource properties.
+        :keyword properties: Additional resource properties, such as
+            ``{"AISuperComputer": {"SLATier": "Premium"}}`` for a Singularity virtual cluster.
         :paramtype properties: dict[str, any]
         """
         resources = self._command_resources()
@@ -433,7 +420,7 @@ class _Node(SimpleNamespace):
             self._properties = properties
         self._write_resources(
             resources["instance_count"] if instance_count is None else instance_count,
-            resources["instance_type"] if instance_type is None else instance_type,
+            resources.get("instance_type") if instance_type is None else instance_type,
         )
 
     def _command_resources(self) -> Dict[str, Any]:
@@ -441,13 +428,14 @@ class _Node(SimpleNamespace):
             raise TypeError(f"Pipeline node '{self._name}' is not a command node and has no resources.")
         return self._graph_node["resources"]
 
-    def _write_resources(self, instance_count: int, instance_type: str) -> None:
-        resources: Dict[str, Any] = {"instance_count": instance_count, "instance_type": instance_type}
+    def _write_resources(self, instance_count: int, instance_type: Optional[str]) -> None:
+        resources: Dict[str, Any] = {"instance_count": instance_count}
+        if instance_type is not None:
+            resources["instance_type"] = instance_type
         if self._shm_size is not None:
             resources["shm_size"] = self._shm_size
-        properties = self._properties if self._properties is not None else _default_resource_properties(self.compute)
-        if properties:
-            resources["properties"] = properties
+        if self._properties:
+            resources["properties"] = self._properties
         self._graph_node["resources"] = resources
 
 
@@ -576,11 +564,12 @@ def pipeline(  # pylint: disable=too-many-statements
     compute_id: str,
     environment_image_reference: str,
     user_assigned_identity_id: str,
-    instance_type: str,
+    instance_type: Optional[str] = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorate a pipeline builder; calling it returns a native Foundry PipelineJob.
 
     Compute, image, identity, and instance type are inherited by each command node.
+    Resource settings are sent as given and are not inferred from the compute type.
     Calling it inside another pipeline adds a nested Pipeline component and returns
     parent-owned output references instead of a standalone job. A different nested
     compute resource ID is retained on that Pipeline node.
@@ -591,8 +580,9 @@ def pipeline(  # pylint: disable=too-many-statements
     :paramtype environment_image_reference: str
     :keyword user_assigned_identity_id: Identity resource ID inherited by the pipeline nodes.
     :paramtype user_assigned_identity_id: str
-    :keyword instance_type: Instance type inherited by the pipeline nodes.
-    :paramtype instance_type: str
+    :keyword instance_type: Instance type inherited by the pipeline nodes. Omit it to let the
+        service choose, for example on an attached AKS cluster.
+    :paramtype instance_type: str or None
     :return: A decorator for a pipeline builder function.
     :rtype: callable
     """
