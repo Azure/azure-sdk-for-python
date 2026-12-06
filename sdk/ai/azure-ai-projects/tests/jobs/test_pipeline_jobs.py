@@ -42,6 +42,7 @@ from azure.ai.projects.models import (
     JobType,
     Output,
     PipelineJob,
+    QueueSettings,
 )
 from azure.ai.projects.operations._job_helper import _content_hash
 from azure.ai.projects._component_source import _RUNNER_NAME, _stage_component_source
@@ -1774,8 +1775,8 @@ def test_dsl_node_queue_settings_write_through_to_graph() -> None:
     try:
         nodes = job.as_dict()["jobs"]
         assert nodes["write"]["queue_settings"] == {"job_tier": "Premium", "priority": "high"}
-        assert nodes["write_1"]["queue_settings"] == {"job_tier": "Basic", "priority": "low"}
-        assert "queue_settings" not in nodes["write_2"]
+        assert nodes["write_2"]["queue_settings"] == {"job_tier": "Basic", "priority": "low"}
+        assert "queue_settings" not in nodes["write_3"]
         assert "properties" not in nodes["write"]["resources"]
     finally:
         for directory in job._component_code_dirs:
