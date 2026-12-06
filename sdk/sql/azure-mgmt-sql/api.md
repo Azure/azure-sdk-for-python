@@ -32,6 +32,7 @@ namespace azure.mgmt.sql
         databases: DatabasesOperations
         deleted_servers: DeletedServersOperations
         distributed_availability_groups: DistributedAvailabilityGroupsOperations
+        distributed_availability_groups_database_operations: DistributedAvailabilityGroupsDatabaseOperationsOperations
         elastic_pool_operations: ElasticPoolOperationsOperations
         elastic_pools: ElasticPoolsOperations
         encryption_protectors: EncryptionProtectorsOperations
@@ -64,6 +65,7 @@ namespace azure.mgmt.sql
         managed_backup_short_term_retention_policies: ManagedBackupShortTermRetentionPoliciesOperations
         managed_database_advanced_threat_protection_settings: ManagedDatabaseAdvancedThreatProtectionSettingsOperations
         managed_database_columns: ManagedDatabaseColumnsOperations
+        managed_database_from_dropped_managed_instance_backup_short_term_retention_policies: ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations
         managed_database_move_operations: ManagedDatabaseMoveOperationsOperations
         managed_database_queries: ManagedDatabaseQueriesOperations
         managed_database_recommended_sensitivity_labels: ManagedDatabaseRecommendedSensitivityLabelsOperations
@@ -84,10 +86,12 @@ namespace azure.mgmt.sql
         managed_instance_dtcs: ManagedInstanceDtcsOperations
         managed_instance_encryption_protectors: ManagedInstanceEncryptionProtectorsOperations
         managed_instance_keys: ManagedInstanceKeysOperations
+        managed_instance_long_term_retention_backups: ManagedInstanceLongTermRetentionBackupsOperations
         managed_instance_long_term_retention_policies: ManagedInstanceLongTermRetentionPoliciesOperations
         managed_instance_operations: ManagedInstanceOperationsOperations
         managed_instance_private_endpoint_connections: ManagedInstancePrivateEndpointConnectionsOperations
         managed_instance_private_link_resources: ManagedInstancePrivateLinkResourcesOperations
+        managed_instance_server_protection_settings: ManagedInstanceServerProtectionSettingsOperations
         managed_instance_tde_certificates: ManagedInstanceTdeCertificatesOperations
         managed_instance_vulnerability_assessments: ManagedInstanceVulnerabilityAssessmentsOperations
         managed_instances: ManagedInstancesOperations
@@ -100,12 +104,16 @@ namespace azure.mgmt.sql
         outbound_firewall_rules: OutboundFirewallRulesOperations
         private_endpoint_connections: PrivateEndpointConnectionsOperations
         private_link_resources: PrivateLinkResourcesOperations
+        reader_endpoints: ReaderEndpointsOperations
+        reader_endpoints_list: ReaderEndpointsListOperations
         recommended_sensitivity_labels: RecommendedSensitivityLabelsOperations
         recoverable_databases: RecoverableDatabasesOperations
         recoverable_managed_databases: RecoverableManagedDatabasesOperations
         replication_links: ReplicationLinksOperations
         restorable_dropped_databases: RestorableDroppedDatabasesOperations
         restorable_dropped_managed_databases: RestorableDroppedManagedDatabasesOperations
+        restorable_dropped_managed_databases_from_dropped_managed_instance: RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations
+        restorable_dropped_managed_instances_by_location: RestorableDroppedManagedInstancesByLocationOperations
         restore_points: RestorePointsOperations
         sensitivity_labels: SensitivityLabelsOperations
         server_advanced_threat_protection_settings: ServerAdvancedThreatProtectionSettingsOperations
@@ -120,6 +128,7 @@ namespace azure.mgmt.sql
         server_dns_aliases: ServerDnsAliasesOperations
         server_keys: ServerKeysOperations
         server_operations: ServerOperationsOperations
+        server_protection_settings: ServerProtectionSettingsOperations
         server_security_alert_policies: ServerSecurityAlertPoliciesOperations
         server_trust_certificates: ServerTrustCertificatesOperations
         server_trust_groups: ServerTrustGroupsOperations
@@ -144,6 +153,9 @@ namespace azure.mgmt.sql
         sync_members: SyncMembersOperations
         tde_certificates: TdeCertificatesOperations
         time_zones: TimeZonesOperations
+        top_queries: TopQueriesOperations
+        top_queries_query_text: TopQueriesQueryTextOperations
+        top_query_statistics: TopQueryStatisticsOperations
         transparent_data_encryptions: TransparentDataEncryptionsOperations
         usages: UsagesOperations
         virtual_clusters: VirtualClustersOperations
@@ -207,6 +219,7 @@ namespace azure.mgmt.sql.aio
         databases: DatabasesOperations
         deleted_servers: DeletedServersOperations
         distributed_availability_groups: DistributedAvailabilityGroupsOperations
+        distributed_availability_groups_database_operations: DistributedAvailabilityGroupsDatabaseOperationsOperations
         elastic_pool_operations: ElasticPoolOperationsOperations
         elastic_pools: ElasticPoolsOperations
         encryption_protectors: EncryptionProtectorsOperations
@@ -239,6 +252,7 @@ namespace azure.mgmt.sql.aio
         managed_backup_short_term_retention_policies: ManagedBackupShortTermRetentionPoliciesOperations
         managed_database_advanced_threat_protection_settings: ManagedDatabaseAdvancedThreatProtectionSettingsOperations
         managed_database_columns: ManagedDatabaseColumnsOperations
+        managed_database_from_dropped_managed_instance_backup_short_term_retention_policies: ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations
         managed_database_move_operations: ManagedDatabaseMoveOperationsOperations
         managed_database_queries: ManagedDatabaseQueriesOperations
         managed_database_recommended_sensitivity_labels: ManagedDatabaseRecommendedSensitivityLabelsOperations
@@ -259,10 +273,12 @@ namespace azure.mgmt.sql.aio
         managed_instance_dtcs: ManagedInstanceDtcsOperations
         managed_instance_encryption_protectors: ManagedInstanceEncryptionProtectorsOperations
         managed_instance_keys: ManagedInstanceKeysOperations
+        managed_instance_long_term_retention_backups: ManagedInstanceLongTermRetentionBackupsOperations
         managed_instance_long_term_retention_policies: ManagedInstanceLongTermRetentionPoliciesOperations
         managed_instance_operations: ManagedInstanceOperationsOperations
         managed_instance_private_endpoint_connections: ManagedInstancePrivateEndpointConnectionsOperations
         managed_instance_private_link_resources: ManagedInstancePrivateLinkResourcesOperations
+        managed_instance_server_protection_settings: ManagedInstanceServerProtectionSettingsOperations
         managed_instance_tde_certificates: ManagedInstanceTdeCertificatesOperations
         managed_instance_vulnerability_assessments: ManagedInstanceVulnerabilityAssessmentsOperations
         managed_instances: ManagedInstancesOperations
@@ -275,12 +291,16 @@ namespace azure.mgmt.sql.aio
         outbound_firewall_rules: OutboundFirewallRulesOperations
         private_endpoint_connections: PrivateEndpointConnectionsOperations
         private_link_resources: PrivateLinkResourcesOperations
+        reader_endpoints: ReaderEndpointsOperations
+        reader_endpoints_list: ReaderEndpointsListOperations
         recommended_sensitivity_labels: RecommendedSensitivityLabelsOperations
         recoverable_databases: RecoverableDatabasesOperations
         recoverable_managed_databases: RecoverableManagedDatabasesOperations
         replication_links: ReplicationLinksOperations
         restorable_dropped_databases: RestorableDroppedDatabasesOperations
         restorable_dropped_managed_databases: RestorableDroppedManagedDatabasesOperations
+        restorable_dropped_managed_databases_from_dropped_managed_instance: RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations
+        restorable_dropped_managed_instances_by_location: RestorableDroppedManagedInstancesByLocationOperations
         restore_points: RestorePointsOperations
         sensitivity_labels: SensitivityLabelsOperations
         server_advanced_threat_protection_settings: ServerAdvancedThreatProtectionSettingsOperations
@@ -295,6 +315,7 @@ namespace azure.mgmt.sql.aio
         server_dns_aliases: ServerDnsAliasesOperations
         server_keys: ServerKeysOperations
         server_operations: ServerOperationsOperations
+        server_protection_settings: ServerProtectionSettingsOperations
         server_security_alert_policies: ServerSecurityAlertPoliciesOperations
         server_trust_certificates: ServerTrustCertificatesOperations
         server_trust_groups: ServerTrustGroupsOperations
@@ -319,6 +340,9 @@ namespace azure.mgmt.sql.aio
         sync_members: SyncMembersOperations
         tde_certificates: TdeCertificatesOperations
         time_zones: TimeZonesOperations
+        top_queries: TopQueriesOperations
+        top_queries_query_text: TopQueriesQueryTextOperations
+        top_query_statistics: TopQueryStatisticsOperations
         transparent_data_encryptions: TransparentDataEncryptionsOperations
         usages: UsagesOperations
         virtual_clusters: VirtualClustersOperations
@@ -577,7 +601,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> DataMaskingRule: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2025-02-01-preview': ['skip']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2025-02-01-preview': ['skip']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_database(
                 self, 
                 resource_group_name: str, 
@@ -1960,7 +1984,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[Database]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2025-02-01-preview': ['top', 'skip', 'filter', 'orderby']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2025-02-01-preview': ['top', 'skip', 'filter', 'orderby']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_server(
                 self, 
                 resource_group_name: str, 
@@ -2051,6 +2075,38 @@ namespace azure.mgmt.sql.aio.operations
                 location_name: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[DeletedServer]: ...
+
+
+    class azure.mgmt.sql.aio.operations.DistributedAvailabilityGroupsDatabaseOperationsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'distributed_availability_group_name', 'operation_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                distributed_availability_group_name: str, 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> DistributedAvailabilityGroupDatabaseOperation: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'distributed_availability_group_name', 'filter', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_distributed_availability_group(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                distributed_availability_group_name: str, 
+                *, 
+                filter: Optional[str] = ..., 
+                **kwargs: Any
+            ) -> AsyncItemPaged[DistributedAvailabilityGroupDatabaseOperation]: ...
 
 
     class azure.mgmt.sql.aio.operations.DistributedAvailabilityGroupsOperations:
@@ -4394,7 +4450,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_location(
                 self, 
                 location_name: str, 
@@ -4420,7 +4476,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_resource_group_location(
                 self, 
                 resource_group_name: str, 
@@ -4434,7 +4490,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_resource_group_server(
                 self, 
                 resource_group_name: str, 
@@ -4449,7 +4505,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_server(
                 self, 
                 location_name: str, 
@@ -4491,6 +4547,54 @@ namespace azure.mgmt.sql.aio.operations
                 backup_name: str, 
                 **kwargs: Any
             ) -> AsyncLROPoller[None]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_lock_time_based_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_remove_legal_hold_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_remove_time_based_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_set_legal_hold_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
 
         @distributed_trace_async
         async def get(
@@ -4955,6 +5059,36 @@ namespace azure.mgmt.sql.aio.operations
                 filter: Optional[str] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[DatabaseColumn]: ...
+
+
+    class azure.mgmt.sql.aio.operations.ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'restorable_dropped_database_id', 'policy_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                restorable_dropped_database_id: str, 
+                policy_name: Union[str, ManagedShortTermRetentionPolicyName], 
+                **kwargs: Any
+            ) -> ManagedBackupShortTermRetentionPolicy: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'restorable_dropped_database_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_restorable_dropped_managed_database(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                restorable_dropped_database_id: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[ManagedBackupShortTermRetentionPolicy]: ...
 
 
     class azure.mgmt.sql.aio.operations.ManagedDatabaseMoveOperationsOperations:
@@ -6363,6 +6497,59 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[ManagedInstanceKey]: ...
 
 
+    class azure.mgmt.sql.aio.operations.ManagedInstanceLongTermRetentionBackupsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_lock_time_based_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_remove_legal_hold_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_remove_time_based_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        async def begin_set_legal_hold_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+
     class azure.mgmt.sql.aio.operations.ManagedInstanceLongTermRetentionPoliciesOperations:
 
         def __init__(
@@ -6570,6 +6757,70 @@ namespace azure.mgmt.sql.aio.operations
                 managed_instance_name: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[ManagedInstancePrivateLink]: ...
+
+
+    class azure.mgmt.sql.aio.operations.ManagedInstanceServerProtectionSettingsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ManagedInstanceServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceServerProtectionSettings]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ManagedInstanceServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceServerProtectionSettings]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ManagedInstanceServerProtectionSettings]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'server_protection_settings_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                **kwargs: Any
+            ) -> ManagedInstanceServerProtectionSettings: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_managed_instance(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[ManagedInstanceServerProtectionSettings]: ...
 
 
     class azure.mgmt.sql.aio.operations.ManagedInstanceTdeCertificatesOperations:
@@ -7444,6 +7695,135 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[PrivateLinkResource]: ...
 
 
+    class azure.mgmt.sql.aio.operations.ReaderEndpointsListOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_database(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[ReaderEndpoint]: ...
+
+
+    class azure.mgmt.sql.aio.operations.ReaderEndpointsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpoint, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ReaderEndpoint]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpoint, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ReaderEndpoint]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ReaderEndpoint]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'reader_endpoint_name']}, api_versions_list=['2026-11-01-preview'])
+        async def begin_delete(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpointUpdate, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ReaderEndpoint]: ...
+
+        @overload
+        async def begin_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpointUpdate, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ReaderEndpoint]: ...
+
+        @overload
+        async def begin_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ReaderEndpoint]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'reader_endpoint_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                **kwargs: Any
+            ) -> ReaderEndpoint: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_server(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[ReaderEndpoint]: ...
+
+
     class azure.mgmt.sql.aio.operations.RecommendedSensitivityLabelsOperations:
 
         def __init__(
@@ -7709,7 +8089,7 @@ namespace azure.mgmt.sql.aio.operations
             ) -> RestorableDroppedDatabase: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_server(
                 self, 
                 resource_group_name: str, 
@@ -7719,6 +8099,34 @@ namespace azure.mgmt.sql.aio.operations
                 top: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[RestorableDroppedDatabase]: ...
+
+
+    class azure.mgmt.sql.aio.operations.RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'restorable_dropped_database_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                restorable_dropped_database_id: str, 
+                **kwargs: Any
+            ) -> RestorableDroppedManagedDatabaseFromDroppedManagedInstance: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_dropped_managed_instance(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[RestorableDroppedManagedDatabaseFromDroppedManagedInstance]: ...
 
 
     class azure.mgmt.sql.aio.operations.RestorableDroppedManagedDatabasesOperations:
@@ -7745,6 +8153,32 @@ namespace azure.mgmt.sql.aio.operations
                 managed_instance_name: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[RestorableDroppedManagedDatabase]: ...
+
+
+    class azure.mgmt.sql.aio.operations.RestorableDroppedManagedInstancesByLocationOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                **kwargs: Any
+            ) -> RestorableDroppedManagedInstanceByLocation: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_location(
+                self, 
+                location_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[RestorableDroppedManagedInstanceByLocation]: ...
 
 
     class azure.mgmt.sql.aio.operations.RestorePointsOperations:
@@ -8225,6 +8659,26 @@ namespace azure.mgmt.sql.aio.operations
                 administrator_name: Union[str, AdministratorName], 
                 **kwargs: Any
             ) -> AsyncLROPoller[None]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'administrator_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def begin_disable(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                administrator_name: Union[str, AdministratorName], 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServerAzureADAdministrator]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'administrator_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def begin_enable(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                administrator_name: Union[str, AdministratorName], 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServerAzureADAdministrator]: ...
 
         @distributed_trace_async
         async def get(
@@ -8725,6 +9179,70 @@ namespace azure.mgmt.sql.aio.operations
                 server_name: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[ServerOperation]: ...
+
+
+    class azure.mgmt.sql.aio.operations.ServerProtectionSettingsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServerProtectionSettings]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServerProtectionSettings]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServerProtectionSettings]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'server_protection_settings_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                **kwargs: Any
+            ) -> ServerProtectionSettings: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_server(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[ServerProtectionSettings]: ...
 
 
     class azure.mgmt.sql.aio.operations.ServerSecurityAlertPoliciesOperations:
@@ -10172,6 +10690,67 @@ namespace azure.mgmt.sql.aio.operations
             ) -> AsyncItemPaged[TimeZone]: ...
 
 
+    class azure.mgmt.sql.aio.operations.TopQueriesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_database(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[TopQueriesDatabase]: ...
+
+
+    class azure.mgmt.sql.aio.operations.TopQueriesQueryTextOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'top_query_name', 'include_query_text', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_query(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                top_query_name: str, 
+                *, 
+                include_query_text: Optional[bool] = ..., 
+                **kwargs: Any
+            ) -> AsyncItemPaged[QueryTextDatabase]: ...
+
+
+    class azure.mgmt.sql.aio.operations.TopQueryStatisticsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'top_query_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_query(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                top_query_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[QueryStatisticsDatabase]: ...
+
+
     class azure.mgmt.sql.aio.operations.TransparentDataEncryptionsOperations:
 
         def __init__(
@@ -10629,6 +11208,7 @@ namespace azure.mgmt.sql.models
         azure_ad_only_authentication: Optional[bool]
         login: str
         sid: str
+        status: Optional[Union[str, ExternalAdminStatus]]
         tenant_id: Optional[str]
 
         @overload
@@ -10967,6 +11547,11 @@ namespace azure.mgmt.sql.models
     class azure.mgmt.sql.models.BlobAuditingPolicyState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DISABLED = "Disabled"
         ENABLED = "Enabled"
+
+
+    class azure.mgmt.sql.models.BlockDropWhenImmutablePitrBackupInRetention(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLED = "disabled"
+        ENABLED = "enabled"
 
 
     class azure.mgmt.sql.models.CapabilityGroup(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -11736,6 +12321,10 @@ namespace azure.mgmt.sql.models
         server_name: Optional[str]
         start_time: Optional[datetime]
         state: Optional[Union[str, ManagementOperationState]]
+
+
+    class azure.mgmt.sql.models.DatabaseOperationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CREATE = "Create"
 
 
     class azure.mgmt.sql.models.DatabaseProperties(_Model):
@@ -12511,6 +13100,34 @@ namespace azure.mgmt.sql.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.sql.models.DistributedAvailabilityGroupDatabaseOperation(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[DistributedAvailabilityGroupDatabaseOperationProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[DistributedAvailabilityGroupDatabaseOperationProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.DistributedAvailabilityGroupDatabaseOperationProperties(_Model):
+        database_name: Optional[str]
+        error: Optional[ErrorDetail]
+        last_modified_time: Optional[datetime]
+        operation_type: Optional[Union[str, DatabaseOperationType]]
+        parent_operation_id: Optional[str]
+        start_time: Optional[datetime]
+        status: Optional[Union[str, ManagementOperationState]]
+
+
     class azure.mgmt.sql.models.DistributedAvailabilityGroupProperties(_Model):
         databases: Optional[list[DistributedAvailabilityGroupDatabase]]
         distributed_availability_group_id: Optional[str]
@@ -13036,6 +13653,14 @@ namespace azure.mgmt.sql.models
         USER = "User"
 
 
+    class azure.mgmt.sql.models.ExecutionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ABORTED = "aborted"
+        ANY = "any"
+        EXCEPTION = "exception"
+        IRREGULAR = "irregular"
+        REGULAR = "regular"
+
+
     class azure.mgmt.sql.models.ExportDatabaseDefinition(_Model):
         administrator_login: str
         administrator_login_password: Optional[str]
@@ -13186,6 +13811,11 @@ namespace azure.mgmt.sql.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.ExternalAdminStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLED = "Disabled"
+        ENABLED = "Enabled"
 
 
     class azure.mgmt.sql.models.ExternalGovernanceStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -16116,6 +16746,24 @@ namespace azure.mgmt.sql.models
             ) -> None: ...
 
 
+    class azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings(ProxyResource):
+        id: str
+        name: str
+        properties: ServerProtectionSettingsProperties
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: ServerProtectionSettingsProperties
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.sql.models.ManagedInstanceUpdate(_Model):
         identity: Optional[ResourceIdentity]
         properties: Optional[ManagedInstanceProperties]
@@ -16494,6 +17142,17 @@ namespace azure.mgmt.sql.models
         MEGABYTES = "Megabytes"
         PETABYTES = "Petabytes"
         TERABYTES = "Terabytes"
+
+
+    class azure.mgmt.sql.models.MetricQuery(_Model):
+        avg: Optional[float]
+        display_name: Optional[str]
+        max: Optional[float]
+        min: Optional[float]
+        name: Optional[str]
+        stdev: Optional[float]
+        sum: Optional[float]
+        unit: Optional[Union[str, QueryMetricUnitType]]
 
 
     class azure.mgmt.sql.models.MetricType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -17050,6 +17709,13 @@ namespace azure.mgmt.sql.models
         query: Optional[str]
 
 
+    class azure.mgmt.sql.models.QueryMetric(_Model):
+        display_name: Optional[str]
+        name: Optional[str]
+        unit: Optional[Union[str, QueryMetricUnitType]]
+        value: Optional[float]
+
+
     class azure.mgmt.sql.models.QueryMetricInterval(_Model):
         execution_count: Optional[int]
         interval_start_time: Optional[str]
@@ -17061,6 +17727,22 @@ namespace azure.mgmt.sql.models
                 self, 
                 *, 
                 metrics: Optional[list[QueryMetricProperties]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.QueryMetricIntervalDetails(_Model):
+        execution_count: Optional[int]
+        interval_start_time: Optional[datetime]
+        metrics: Optional[list[QueryMetric]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                metrics: Optional[list[QueryMetric]] = ...
             ) -> None: ...
 
         @overload
@@ -17084,6 +17766,21 @@ namespace azure.mgmt.sql.models
         KB = "KB"
         MICROSECONDS = "microseconds"
         PERCENTAGE = "percentage"
+
+
+    class azure.mgmt.sql.models.QueryMetrics(_Model):
+        intervals: Optional[list[QueryMetricIntervalDetails]]
+        query_id: Optional[int]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                intervals: Optional[list[QueryMetricIntervalDetails]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.sql.models.QueryProperties(_Model):
@@ -17126,6 +17823,23 @@ namespace azure.mgmt.sql.models
             ) -> None: ...
 
 
+    class azure.mgmt.sql.models.QueryStatisticsDatabase(_Model):
+        execution_count: Optional[int]
+        interval_start_time: Optional[datetime]
+        interval_type: Optional[Union[str, QueryTimeGrainType]]
+        metrics: Optional[list[MetricQuery]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                metrics: Optional[list[MetricQuery]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.sql.models.QueryStatisticsProperties(_Model):
         database_name: Optional[str]
         end_time: Optional[str]
@@ -17142,6 +17856,12 @@ namespace azure.mgmt.sql.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.QueryTextDatabase(_Model):
+        name: Optional[str]
+        query_text: Optional[str]
+        type: Optional[str]
 
 
     class azure.mgmt.sql.models.QueryTimeGrainType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -17173,6 +17893,114 @@ namespace azure.mgmt.sql.models
     class azure.mgmt.sql.models.ReadWriteEndpointFailoverPolicy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         AUTOMATIC = "Automatic"
         MANUAL = "Manual"
+
+
+    class azure.mgmt.sql.models.ReaderEndpoint(ProxyResource):
+        id: str
+        location: Optional[str]
+        name: str
+        properties: Optional[ReaderEndpointProperties]
+        system_data: SystemData
+        tags: Optional[dict[str, str]]
+        type: str
+
+        def __getattr__(self, name: str) -> Any: ...
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[ReaderEndpointProperties] = ..., 
+                tags: Optional[dict[str, str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+        def __setattr__(
+                self, 
+                key: str, 
+                value: Any
+            ) -> None: ...
+
+
+    class azure.mgmt.sql.models.ReaderEndpointPrimaryInfo(_Model):
+        primary_database_id: str
+        primary_server_id: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                primary_database_id: str, 
+                primary_server_id: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.ReaderEndpointProperties(_Model):
+        databases: Optional[list[str]]
+        provisioning_state: Optional[Union[str, ReaderEndpointProvisioningState]]
+        reader_endpoint_primary_info: ReaderEndpointPrimaryInfo
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                databases: Optional[list[str]] = ..., 
+                reader_endpoint_primary_info: ReaderEndpointPrimaryInfo
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.ReaderEndpointProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CANCELED = "Canceled"
+        CREATED = "Created"
+        FAILED = "Failed"
+        IN_PROGRESS = "InProgress"
+        SUCCEEDED = "Succeeded"
+
+
+    class azure.mgmt.sql.models.ReaderEndpointUpdate(_Model):
+        properties: Optional[ReaderEndpointUpdateProperties]
+        tags: Optional[dict[str, str]]
+
+        def __getattr__(self, name: str) -> Any: ...
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[ReaderEndpointUpdateProperties] = ..., 
+                tags: Optional[dict[str, str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+        def __setattr__(
+                self, 
+                key: str, 
+                value: Any
+            ) -> None: ...
+
+
+    class azure.mgmt.sql.models.ReaderEndpointUpdateProperties(_Model):
+        databases: Optional[list[str]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                databases: Optional[list[str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.sql.models.RecommendedAction(ProxyResource):
@@ -17789,11 +18617,64 @@ namespace azure.mgmt.sql.models
             ) -> None: ...
 
 
+    class azure.mgmt.sql.models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[RestorableDroppedManagedDatabaseProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[RestorableDroppedManagedDatabaseProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.sql.models.RestorableDroppedManagedDatabaseProperties(_Model):
         creation_date: Optional[datetime]
         database_name: Optional[str]
         deletion_date: Optional[datetime]
         earliest_restore_date: Optional[datetime]
+        resource_group_name: Optional[str]
+
+
+    class azure.mgmt.sql.models.RestorableDroppedManagedInstanceByLocation(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[RestorableDroppedManagedInstanceProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[RestorableDroppedManagedInstanceProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.RestorableDroppedManagedInstanceProperties(_Model):
+        backup_storage_account_type: Optional[str]
+        creation_time: Optional[datetime]
+        deletion_time: Optional[datetime]
+        dns_zone: Optional[str]
+        edition: Optional[str]
+        managed_instance_name: Optional[str]
+        reserved_storage_size_gb: Optional[int]
+        resource_group_name: Optional[str]
+        service_level_objective: Optional[str]
+        state: Optional[str]
+        v_cores: Optional[int]
+        version_edition: Optional[str]
+        zone_redundant: Optional[bool]
 
 
     class azure.mgmt.sql.models.RestoreDetailsName(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -18562,6 +19443,7 @@ namespace azure.mgmt.sql.models
         login: Optional[str]
         principal_type: Optional[Union[str, PrincipalType]]
         sid: Optional[str]
+        status: Optional[Union[str, ExternalAdminStatus]]
         tenant_id: Optional[str]
 
         @overload
@@ -18573,6 +19455,7 @@ namespace azure.mgmt.sql.models
                 login: Optional[str] = ..., 
                 principal_type: Optional[Union[str, PrincipalType]] = ..., 
                 sid: Optional[str] = ..., 
+                status: Optional[Union[str, ExternalAdminStatus]] = ..., 
                 tenant_id: Optional[str] = ...
             ) -> None: ...
 
@@ -18754,6 +19637,42 @@ namespace azure.mgmt.sql.models
                 restrict_outbound_network_access: Optional[Union[str, ServerNetworkAccessFlag]] = ..., 
                 retention_days: Optional[int] = ..., 
                 version: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.ServerProtectionSettings(ProxyResource):
+        id: str
+        name: str
+        properties: ServerProtectionSettingsProperties
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: ServerProtectionSettingsProperties
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.sql.models.ServerProtectionSettingsName(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DEFAULT = "default"
+
+
+    class azure.mgmt.sql.models.ServerProtectionSettingsProperties(_Model):
+        block_drop_when_immutable_pitr_backup_in_retention: Union[str, BlockDropWhenImmutablePitrBackupInRetention]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                block_drop_when_immutable_pitr_backup_in_retention: Union[str, BlockDropWhenImmutablePitrBackupInRetention]
             ) -> None: ...
 
         @overload
@@ -19938,6 +20857,18 @@ namespace azure.mgmt.sql.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.sql.models.TopQueriesDatabase(_Model):
+        aggregation_function: Optional[Union[str, AggregationFunctionType]]
+        execution_type: Optional[Union[str, ExecutionType]]
+        interval_type: Optional[Union[str, QueryTimeGrainType]]
+        number_of_top_queries: Optional[int]
+        observation_end_time: Optional[datetime]
+        observation_start_time: Optional[datetime]
+        observed_metric: Optional[Union[str, MetricType]]
+        queries: Optional[list[QueryMetrics]]
+        type: Optional[str]
+
+
     class azure.mgmt.sql.models.TrackedResource(Resource):
         id: str
         location: str
@@ -20685,7 +21616,7 @@ namespace azure.mgmt.sql.operations
             ) -> DataMaskingRule: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2025-02-01-preview': ['skip']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2025-02-01-preview': ['skip']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_database(
                 self, 
                 resource_group_name: str, 
@@ -22068,7 +22999,7 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[Database]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2025-02-01-preview': ['top', 'skip', 'filter', 'orderby']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2025-02-01-preview': ['top', 'skip', 'filter', 'orderby']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_server(
                 self, 
                 resource_group_name: str, 
@@ -22159,6 +23090,38 @@ namespace azure.mgmt.sql.operations
                 location_name: str, 
                 **kwargs: Any
             ) -> ItemPaged[DeletedServer]: ...
+
+
+    class azure.mgmt.sql.operations.DistributedAvailabilityGroupsDatabaseOperationsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'distributed_availability_group_name', 'operation_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                distributed_availability_group_name: str, 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> DistributedAvailabilityGroupDatabaseOperation: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'distributed_availability_group_name', 'filter', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_distributed_availability_group(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                distributed_availability_group_name: str, 
+                *, 
+                filter: Optional[str] = ..., 
+                **kwargs: Any
+            ) -> ItemPaged[DistributedAvailabilityGroupDatabaseOperation]: ...
 
 
     class azure.mgmt.sql.operations.DistributedAvailabilityGroupsOperations:
@@ -24502,7 +25465,7 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_location(
                 self, 
                 location_name: str, 
@@ -24528,7 +25491,7 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_resource_group_location(
                 self, 
                 resource_group_name: str, 
@@ -24542,7 +25505,7 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_resource_group_server(
                 self, 
                 resource_group_name: str, 
@@ -24557,7 +25520,7 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[LongTermRetentionBackup]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_server(
                 self, 
                 location_name: str, 
@@ -24599,6 +25562,54 @@ namespace azure.mgmt.sql.operations
                 backup_name: str, 
                 **kwargs: Any
             ) -> LROPoller[None]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_lock_time_based_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_remove_legal_hold_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_remove_time_based_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_set_legal_hold_immutability_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
 
         @distributed_trace
         def get(
@@ -25063,6 +26074,36 @@ namespace azure.mgmt.sql.operations
                 filter: Optional[str] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[DatabaseColumn]: ...
+
+
+    class azure.mgmt.sql.operations.ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'restorable_dropped_database_id', 'policy_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                restorable_dropped_database_id: str, 
+                policy_name: Union[str, ManagedShortTermRetentionPolicyName], 
+                **kwargs: Any
+            ) -> ManagedBackupShortTermRetentionPolicy: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'restorable_dropped_database_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_restorable_dropped_managed_database(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                restorable_dropped_database_id: str, 
+                **kwargs: Any
+            ) -> ItemPaged[ManagedBackupShortTermRetentionPolicy]: ...
 
 
     class azure.mgmt.sql.operations.ManagedDatabaseMoveOperationsOperations:
@@ -26471,6 +27512,59 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[ManagedInstanceKey]: ...
 
 
+    class azure.mgmt.sql.operations.ManagedInstanceLongTermRetentionBackupsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_lock_time_based_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_remove_legal_hold_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_remove_time_based_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-01-preview', params_added_on={'2026-08-01-preview': ['api_version', 'subscription_id', 'location_name', 'managed_instance_name', 'database_name', 'backup_name', 'accept']}, api_versions_list=['2026-08-01-preview', '2026-11-01-preview'])
+        def begin_set_legal_hold_immutability(
+                self, 
+                location_name: str, 
+                managed_instance_name: str, 
+                database_name: str, 
+                backup_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceLongTermRetentionBackup]: ...
+
+
     class azure.mgmt.sql.operations.ManagedInstanceLongTermRetentionPoliciesOperations:
 
         def __init__(
@@ -26678,6 +27772,70 @@ namespace azure.mgmt.sql.operations
                 managed_instance_name: str, 
                 **kwargs: Any
             ) -> ItemPaged[ManagedInstancePrivateLink]: ...
+
+
+    class azure.mgmt.sql.operations.ManagedInstanceServerProtectionSettingsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ManagedInstanceServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceServerProtectionSettings]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ManagedInstanceServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceServerProtectionSettings]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ManagedInstanceServerProtectionSettings]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'server_protection_settings_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                **kwargs: Any
+            ) -> ManagedInstanceServerProtectionSettings: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'managed_instance_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_managed_instance(
+                self, 
+                resource_group_name: str, 
+                managed_instance_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[ManagedInstanceServerProtectionSettings]: ...
 
 
     class azure.mgmt.sql.operations.ManagedInstanceTdeCertificatesOperations:
@@ -27552,6 +28710,135 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[PrivateLinkResource]: ...
 
 
+    class azure.mgmt.sql.operations.ReaderEndpointsListOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_database(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[ReaderEndpoint]: ...
+
+
+    class azure.mgmt.sql.operations.ReaderEndpointsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpoint, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ReaderEndpoint]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpoint, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ReaderEndpoint]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ReaderEndpoint]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'reader_endpoint_name']}, api_versions_list=['2026-11-01-preview'])
+        def begin_delete(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpointUpdate, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ReaderEndpoint]: ...
+
+        @overload
+        def begin_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: ReaderEndpointUpdate, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ReaderEndpoint]: ...
+
+        @overload
+        def begin_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ReaderEndpoint]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'reader_endpoint_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                reader_endpoint_name: str, 
+                **kwargs: Any
+            ) -> ReaderEndpoint: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_server(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[ReaderEndpoint]: ...
+
+
     class azure.mgmt.sql.operations.RecommendedSensitivityLabelsOperations:
 
         def __init__(
@@ -27817,7 +29104,7 @@ namespace azure.mgmt.sql.operations
             ) -> RestorableDroppedDatabase: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview'])
+        @api_version_validation(params_added_on={'2026-08-01-preview': ['skiptoken', 'top']}, api_versions_list=['2025-01-01', '2025-02-01-preview', '2025-08-01-preview', '2026-08-01-preview', '2026-11-01-preview'])
         def list_by_server(
                 self, 
                 resource_group_name: str, 
@@ -27827,6 +29114,34 @@ namespace azure.mgmt.sql.operations
                 top: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[RestorableDroppedDatabase]: ...
+
+
+    class azure.mgmt.sql.operations.RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'restorable_dropped_database_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                restorable_dropped_database_id: str, 
+                **kwargs: Any
+            ) -> RestorableDroppedManagedDatabaseFromDroppedManagedInstance: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_dropped_managed_instance(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                **kwargs: Any
+            ) -> ItemPaged[RestorableDroppedManagedDatabaseFromDroppedManagedInstance]: ...
 
 
     class azure.mgmt.sql.operations.RestorableDroppedManagedDatabasesOperations:
@@ -27853,6 +29168,32 @@ namespace azure.mgmt.sql.operations
                 managed_instance_name: str, 
                 **kwargs: Any
             ) -> ItemPaged[RestorableDroppedManagedDatabase]: ...
+
+
+    class azure.mgmt.sql.operations.RestorableDroppedManagedInstancesByLocationOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'restorable_dropped_managed_instance_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                location_name: str, 
+                restorable_dropped_managed_instance_id: str, 
+                **kwargs: Any
+            ) -> RestorableDroppedManagedInstanceByLocation: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'location_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_location(
+                self, 
+                location_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[RestorableDroppedManagedInstanceByLocation]: ...
 
 
     class azure.mgmt.sql.operations.RestorePointsOperations:
@@ -28333,6 +29674,26 @@ namespace azure.mgmt.sql.operations
                 administrator_name: Union[str, AdministratorName], 
                 **kwargs: Any
             ) -> LROPoller[None]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'administrator_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def begin_disable(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                administrator_name: Union[str, AdministratorName], 
+                **kwargs: Any
+            ) -> LROPoller[ServerAzureADAdministrator]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'administrator_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def begin_enable(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                administrator_name: Union[str, AdministratorName], 
+                **kwargs: Any
+            ) -> LROPoller[ServerAzureADAdministrator]: ...
 
         @distributed_trace
         def get(
@@ -28833,6 +30194,70 @@ namespace azure.mgmt.sql.operations
                 server_name: str, 
                 **kwargs: Any
             ) -> ItemPaged[ServerOperation]: ...
+
+
+    class azure.mgmt.sql.operations.ServerProtectionSettingsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServerProtectionSettings]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: ServerProtectionSettings, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServerProtectionSettings]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServerProtectionSettings]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'server_protection_settings_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                server_protection_settings_name: Union[str, ServerProtectionSettingsName], 
+                **kwargs: Any
+            ) -> ServerProtectionSettings: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_server(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[ServerProtectionSettings]: ...
 
 
     class azure.mgmt.sql.operations.ServerSecurityAlertPoliciesOperations:
@@ -30280,6 +31705,67 @@ namespace azure.mgmt.sql.operations
             ) -> ItemPaged[TimeZone]: ...
 
 
+    class azure.mgmt.sql.operations.TopQueriesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_database(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[TopQueriesDatabase]: ...
+
+
+    class azure.mgmt.sql.operations.TopQueriesQueryTextOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'top_query_name', 'include_query_text', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_query(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                top_query_name: str, 
+                *, 
+                include_query_text: Optional[bool] = ..., 
+                **kwargs: Any
+            ) -> ItemPaged[QueryTextDatabase]: ...
+
+
+    class azure.mgmt.sql.operations.TopQueryStatisticsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'server_name', 'database_name', 'top_query_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_query(
+                self, 
+                resource_group_name: str, 
+                server_name: str, 
+                database_name: str, 
+                top_query_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[QueryStatisticsDatabase]: ...
+
+
     class azure.mgmt.sql.operations.TransparentDataEncryptionsOperations:
 
         def __init__(
@@ -30733,11 +32219,13 @@ namespace azure.mgmt.sql.types
         key "azureADOnlyAuthentication": bool
         key "login": Required[str]
         key "sid": Required[str]
+        key "status": Union[str, ExternalAdminStatus]
         key "tenantId": str
         administratorType: Union[str, AdministratorType]
         azureADOnlyAuthentication: bool
         login: str
         sid: str
+        status: Union[str, ExternalAdminStatus]
         tenantId: str
 
 
@@ -32830,6 +34318,19 @@ namespace azure.mgmt.sql.types
         zoneRedundant: bool
 
 
+    class azure.mgmt.sql.types.ManagedInstanceServerProtectionSettings(ProxyResource):
+        key "id": str
+        key "name": str
+        key "properties": Required[ServerProtectionSettingsProperties]
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        properties: ServerProtectionSettingsProperties
+        systemData: SystemData
+        type: str
+
+
     class azure.mgmt.sql.types.ManagedInstanceUpdate(TypedDict, total=False):
         key "identity": ForwardRef('ResourceIdentity', module='types')
         key "properties": ForwardRef('ManagedInstanceProperties', module='types')
@@ -33008,6 +34509,47 @@ namespace azure.mgmt.sql.types
         id: str
         name: str
         type: str
+
+
+    class azure.mgmt.sql.types.ReaderEndpoint(ProxyResource):
+        key "id": str
+        key "location": str
+        key "name": str
+        key "properties": ForwardRef('ReaderEndpointProperties', module='types')
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        location: str
+        name: str
+        properties: ReaderEndpointProperties
+        systemData: SystemData
+        tags: dict[str, str]
+        type: str
+
+
+    class azure.mgmt.sql.types.ReaderEndpointPrimaryInfo(TypedDict, total=False):
+        key "primaryDatabaseId": Required[str]
+        key "primaryServerId": Required[str]
+        primaryDatabaseId: str
+        primaryServerId: str
+
+
+    class azure.mgmt.sql.types.ReaderEndpointProperties(TypedDict, total=False):
+        key "provisioningState": Union[str, ReaderEndpointProvisioningState]
+        key "readerEndpointPrimaryInfo": Required[ReaderEndpointPrimaryInfo]
+        databases: list[str]
+        provisioningState: Union[str, ReaderEndpointProvisioningState]
+        readerEndpointPrimaryInfo: ReaderEndpointPrimaryInfo
+
+
+    class azure.mgmt.sql.types.ReaderEndpointUpdate(TypedDict, total=False):
+        key "properties": ForwardRef('ReaderEndpointUpdateProperties', module='types')
+        properties: ReaderEndpointUpdateProperties
+        tags: dict[str, str]
+
+
+    class azure.mgmt.sql.types.ReaderEndpointUpdateProperties(TypedDict, total=False):
+        databases: list[str]
 
 
     class azure.mgmt.sql.types.RecommendedAction(ProxyResource):
@@ -33545,12 +35087,14 @@ namespace azure.mgmt.sql.types
         key "login": str
         key "principalType": Union[str, PrincipalType]
         key "sid": str
+        key "status": Union[str, ExternalAdminStatus]
         key "tenantId": str
         administratorType: Union[str, AdministratorType]
         azureADOnlyAuthentication: bool
         login: str
         principalType: Union[str, PrincipalType]
         sid: str
+        status: Union[str, ExternalAdminStatus]
         tenantId: str
 
 
@@ -33643,6 +35187,24 @@ namespace azure.mgmt.sql.types
         state: str
         version: str
         workspaceFeature: Union[str, ServerWorkspaceFeature]
+
+
+    class azure.mgmt.sql.types.ServerProtectionSettings(ProxyResource):
+        key "id": str
+        key "name": str
+        key "properties": Required[ServerProtectionSettingsProperties]
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        properties: ServerProtectionSettingsProperties
+        systemData: SystemData
+        type: str
+
+
+    class azure.mgmt.sql.types.ServerProtectionSettingsProperties(TypedDict, total=False):
+        key "blockDropWhenImmutablePitrBackupInRetention": Required[Union[str, BlockDropWhenImmutablePitrBackupInRetention]]
+        blockDropWhenImmutablePitrBackupInRetention: Union[str, BlockDropWhenImmutablePitrBackupInRetention]
 
 
     class azure.mgmt.sql.types.ServerSecurityAlertPolicy(ProxyResource):
