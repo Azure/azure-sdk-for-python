@@ -800,5 +800,8 @@ fn release_cached_driver(key: &str, expected: Option<&Arc<CosmosDriver>>) {
             None
         }
     };
+    if let Some(entry) = &evicted {
+        crate::wire::forget_used_containers(&entry.driver);
+    }
     drop(evicted);
 }

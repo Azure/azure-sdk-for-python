@@ -15,11 +15,13 @@ use pyo3::types::PyTuple;
 
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
-    error::CosmosError,
-    models::{CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
+    error::{status_codes::substatus, CosmosError},
+    models::{ContainerReference, CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
 };
 
-use super::container_metadata::{metadata_error, metadata_error_with_attempts};
+use super::container_metadata::{
+    metadata_error, metadata_error_with_attempts, remember_used_container,
+};
 use super::deadline::with_operation_timeout;
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
@@ -29,6 +31,7 @@ use super::request::{
 };
 use super::response::resolved_response_converter;
 /// Which item to use: by id, or by its `_self` link.
+#[derive(Clone)]
 pub(crate) enum ItemTarget {
     Name(String),
     SelfLink {
@@ -87,7 +90,7 @@ fn timed_item_future(
     modifiers: RequestHeadersAndOptions,
     honor_content_response: bool,
     include_attempts: bool,
-    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
+    build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<impl Future<Output = PyResult<ItemResult>> + Send> {
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key = partition_key_input.into_item_key()?;
@@ -122,7 +125,7 @@ pub(crate) fn execute_item_operation_sync<'py>(
     operation_name: &str,
     honor_content_response: bool,
     include_attempts: bool,
-    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
+    build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_sync(
@@ -162,7 +165,7 @@ pub(crate) fn execute_item_operation_async<'py>(
     operation_name: &str,
     honor_content_response: bool,
     include_attempts: bool,
-    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
+    build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
     let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_async(
@@ -190,6 +193,12 @@ pub(crate) fn execute_item_operation_async<'py>(
 /// Looks up the container, gets the partition key (from the body if none was
 /// given), builds the request, and sends it. A failed lookup is raised as a
 /// Python error, so it can't be mistaken for the item's response.
+///
+/// If the key came from the body and the service says it doesn't match, the
+/// container may have been deleted and created again with another key path.
+/// For example, `orders` used `/PK` and now uses `/partkey`. In that case the
+/// container is looked up again, and if it really was recreated, the key is
+/// read from the body again and the request is sent once more.
 fn execute_item_on_driver(
     driver: Arc<CosmosDriver>,
     database_name: String,
@@ -200,7 +209,7 @@ fn execute_item_on_driver(
     modifiers: RequestHeadersAndOptions,
     honor_content_response: bool,
     include_attempts: bool,
-    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
+    build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> impl Future<Output = ItemResult> + Send {
     let deadline = modifiers
         .remaining_binding_timeout
@@ -220,7 +229,7 @@ fn execute_item_on_driver(
         let container = match &item_target {
             ItemTarget::Name(_) => {
                 driver
-                    .resolve_container(&database_name, &container_name, resolution_options)
+                    .resolve_container(&database_name, &container_name, resolution_options.clone())
                     .await
             }
             ItemTarget::SelfLink {
@@ -229,7 +238,7 @@ fn execute_item_on_driver(
                 ..
             } => {
                 driver
-                    .resolve_container_by_rid(container, resolution_options)
+                    .resolve_container_by_rid(container, resolution_options.clone())
                     .await
             }
             ItemTarget::SelfLink {
@@ -238,7 +247,7 @@ fn execute_item_on_driver(
                 ..
             } => {
                 driver
-                    .resolve_container(database, container, resolution_options)
+                    .resolve_container(database, container, resolution_options.clone())
                     .await
             }
         }
@@ -251,6 +260,19 @@ fn execute_item_on_driver(
                 }
             })
         })?;
+        let used_names = match &item_target {
+            ItemTarget::Name(_) => Some((database_name, container_name)),
+            ItemTarget::SelfLink {
+                by_rid: false,
+                database,
+                container,
+                ..
+            } => Some((database.clone(), container.clone())),
+            ItemTarget::SelfLink { by_rid: true, .. } => None,
+        };
+        if let Some((database, name)) = &used_names {
+            remember_used_container(&driver, database, name, &container);
+        }
         if let ItemTarget::SelfLink {
             database,
             by_rid: true,
@@ -263,6 +285,7 @@ fn execute_item_on_driver(
                 ));
             }
         }
+        let key_from_body = partition_key.is_none();
         let partition_key = match partition_key {
             Some(key) => key,
             None => super::request::extract_partition_key_from_body(
@@ -277,17 +300,20 @@ fn execute_item_on_driver(
                 "The operation timed out before the request was sent.",
             ));
         }
-        let item_ref = match item_target {
-            ItemTarget::Name(id) => ItemReference::from_name(&container, partition_key, id),
-            ItemTarget::SelfLink {
-                item, by_rid: true, ..
-            } => ItemReference::from_rid(&container, partition_key, item),
-            ItemTarget::SelfLink { item, .. } => {
-                ItemReference::from_name(&container, partition_key, item)
-            }
-        };
+        // Kept only when the key came from the body, in case the request must be sent again.
+        let retry = key_from_body.then(|| {
+            (
+                item_target.clone(),
+                body_bytes.clone(),
+                modifiers.activity_header.clone(),
+                modifiers.session_header.clone(),
+            )
+        });
         let op = with_request_ids(
-            build_op(item_ref, body_bytes),
+            build_op(
+                item_reference(&container, partition_key, item_target),
+                body_bytes,
+            ),
             modifiers.activity_header,
             modifiers.session_header,
         );
@@ -316,8 +342,71 @@ fn execute_item_on_driver(
         );
         options.patch_strategy = modifiers.patch_strategy;
 
+        let result = driver
+            .execute_singleton_operation(op, options.clone())
+            .await;
+        let Some((item_target, body_bytes, activity, session)) = retry else {
+            return Ok(result);
+        };
+        if !is_partition_key_mismatch(&result) {
+            return Ok(result);
+        }
+        let Ok(Some(replacement)) = driver
+            .refresh_container_if_recreated(&container, resolution_options)
+            .await
+        else {
+            return Ok(result);
+        };
+        if let Some((database, name)) = &used_names {
+            remember_used_container(&driver, database, name, &replacement);
+        }
+        let Ok(partition_key) = super::request::extract_partition_key_from_body(
+            replacement.partition_key_definition(),
+            &body_bytes,
+        ) else {
+            return Ok(result);
+        };
+        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Ok(result);
+        }
+        let op = with_request_ids(
+            build_op(
+                item_reference(&replacement, partition_key, item_target),
+                body_bytes,
+            ),
+            activity,
+            session,
+        );
         Ok(driver.execute_singleton_operation(op, options).await)
     })
+}
+
+/// Builds the item address from its id or `_self` link.
+fn item_reference(
+    container: &ContainerReference,
+    partition_key: PartitionKey,
+    item_target: ItemTarget,
+) -> ItemReference {
+    match item_target {
+        ItemTarget::Name(id) => ItemReference::from_name(container, partition_key, id),
+        ItemTarget::SelfLink {
+            item, by_rid: true, ..
+        } => ItemReference::from_rid(container, partition_key, item),
+        ItemTarget::SelfLink { item, .. } => {
+            ItemReference::from_name(container, partition_key, item)
+        }
+    }
+}
+
+/// True when the service rejected the request because the partition key in the
+/// request doesn't match the one in the body (400, sub-status 1001).
+fn is_partition_key_mismatch(result: &Result<CosmosResponse, CosmosError>) -> bool {
+    let Err(error) = result else {
+        return false;
+    };
+    let status = error.status();
+    status.status_code() == azure_core::http::StatusCode::BadRequest
+        && status.sub_status() == Some(substatus::PARTITION_KEY_MISMATCH)
 }
 
 #[cfg(test)]

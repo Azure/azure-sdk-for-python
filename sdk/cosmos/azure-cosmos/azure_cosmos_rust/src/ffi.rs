@@ -675,7 +675,7 @@ pub(crate) fn patch_item<'py>(
         "patch_item",
         true,
         include_attempts,
-        move |item_ref, body| patch_operation(item_ref, body, precondition),
+        move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
     )
 }
 
@@ -903,6 +903,6 @@ pub(crate) fn patch_item_async<'py>(
         "patch_item",
         true,
         include_attempts,
-        move |item_ref, body| patch_operation(item_ref, body, precondition),
+        move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
     )
 }

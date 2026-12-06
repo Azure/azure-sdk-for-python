@@ -277,6 +277,43 @@ class ItemOperationClient:
         except Exception:  # Never raise during interpreter shutdown or failed construction.
             pass
 
+    def refresh_recreated_container(self, container_link, rid, options):
+        """Update the driver's copy of a container that was deleted and created again.
+
+        ``container.read()`` calls this with the resource ID it just read and its
+        request options. Any request this makes uses the time left in the read's
+        time limit and skips the read's excluded regions. If item operations have
+        not started yet, or the time is up, nothing is done.
+        """
+        args = self._refresh_args(container_link, rid, options)
+        if args is None:
+            return False
+        return self._binding.refresh_container_if_recreated(*args)
+
+    async def refresh_recreated_container_async(self, container_link, rid, options):
+        """Async form of ``refresh_recreated_container``."""
+        args = self._refresh_args(container_link, rid, options)
+        if args is None:
+            return False
+        return await self._binding.refresh_container_if_recreated_async(*args)
+
+    def _refresh_args(self, container_link, rid, options):
+        with self._lock:
+            handle = self._handle
+        if handle is None or not rid:
+            return None
+        timeout = options.get("timeout")
+        if timeout is None:
+            timeout = self._default_timeout
+        remaining = None
+        if timeout is not None:
+            started = options.get(_Constants.OperationStartTime, time.time())
+            remaining = started + timeout - time.time()
+            if remaining <= 0:
+                return None
+        excluded = options.get(_Constants.Kwargs.EXCLUDED_LOCATIONS)
+        return handle, container_link, rid, remaining, None if excluded is None else list(excluded)
+
     def _prepare(self, container, item, hook, kwargs):
         options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
         if kwargs.get("timeout", options.get("timeout")) is None:

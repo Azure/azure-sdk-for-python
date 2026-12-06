@@ -723,7 +723,7 @@ def _prepared(item_id="item", self_link=None, **settings):
 @pytest.mark.parametrize("method", ["read_item", "read_item_async"])
 @pytest.mark.parametrize("self_link,error,message", [
     (_SELF_LINK, TypeError, "_DriverHandle"),
-    (None, ValueError, "item_id is required"),
+    (None, ValueError, "read_item requires an item id or a _self link"),
     ("", ValueError, "target _self"),
     ("dbs/db/colls/c", ValueError, "target _self"),
 ])
@@ -757,3 +757,61 @@ def test_low_level_read_accepts_every_supported_strategy(method, strategy):
     functions = pytest.importorskip("azure.cosmos._rust")
     with pytest.raises(TypeError, match="_DriverHandle"):
         getattr(functions, method)("invalid-handle", _prepared(read_consistency_strategy=strategy))
+
+
+def _refresh_client(handle="handle", client_timeout=None):
+    client = ItemOperationClient({"timeout": client_timeout})
+    client._binding = SimpleNamespace(
+        refresh_container_if_recreated=Mock(return_value=True),
+        refresh_container_if_recreated_async=AsyncMock(return_value=True),
+    )
+    client._handle = handle
+    return client
+
+
+def _refresh(client, use_async, rid, options):
+    if use_async:
+        return asyncio.run(client.refresh_recreated_container_async(_CONTAINER_LINK, rid, options))
+    return client.refresh_recreated_container(_CONTAINER_LINK, rid, options)
+
+
+def _refresh_call(client, use_async):
+    binding = client._binding
+    return binding.refresh_container_if_recreated_async if use_async else binding.refresh_container_if_recreated
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("read_timeout, client_timeout, expected_seconds", [
+    (10, None, 6.0),  # The read started 4 seconds ago with a 10 second limit.
+    (None, 5, 1.0),   # Without a limit on the read, the client's limit applies.
+    (None, None, None),
+])
+def test_container_read_refresh_keeps_the_read_limits(
+    monkeypatch, use_async, read_timeout, client_timeout, expected_seconds
+):
+    """After ``container.read()``, the refresh gets the time left and the read's excluded regions."""
+    monkeypatch.setattr(item_client_module.time, "time", lambda: 104.0)
+    client = _refresh_client(client_timeout=client_timeout)
+    options = {"operationStartTime": 100.0, "excludedLocations": ("West US",)}
+    if read_timeout is not None:
+        options["timeout"] = read_timeout
+
+    assert _refresh(client, use_async, "new-rid", options) is True
+    _refresh_call(client, use_async).assert_called_once_with(
+        "handle", _CONTAINER_LINK, "new-rid", expected_seconds, ["West US"])
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("handle, rid, now", [
+    (None, "new-rid", 101.0),     # No item operation has run, so there is nothing to update.
+    ("handle", None, 101.0),      # The read returned no resource ID.
+    ("handle", "new-rid", 110.0), # The read used up its 10 second limit.
+])
+def test_container_read_refresh_is_skipped(monkeypatch, use_async, handle, rid, now):
+    """The refresh does nothing when it has nothing to update or no time left."""
+    monkeypatch.setattr(item_client_module.time, "time", lambda: now)
+    client = _refresh_client(handle=handle)
+    options = {"timeout": 10, "operationStartTime": 100.0}
+
+    assert _refresh(client, use_async, rid, options) is False
+    _refresh_call(client, use_async).assert_not_called()
