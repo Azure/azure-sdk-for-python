@@ -20,7 +20,7 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from config.diagnostics import fault_rule_hit_count, fault_rule_hit_count_async
@@ -122,9 +122,10 @@ async def test_unsent_transport_failure_and_recovery(
     await invoke(container.read)
     rust_create = observe_rust_create(monkeypatch, client, asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "failure", "value": "original"}
-    # The error does not say whether the request was sent, so the test reads the
-    # item back to check that nothing was stored.
-    with pytest.raises(ServiceResponseError) as caught:
+    # A connection failure never reaches the service, so it raises ServiceRequestError.
+    # A lost response may have reached the service, so it raises ServiceResponseError.
+    expected_error = ServiceRequestError if error_type == "ConnectionError" else ServiceResponseError
+    with pytest.raises(expected_error) as caught:
         await invoke(container.create_item, body)
     assert caught.value.__cause__ is not None
     assert caught.value.__cause__.__class__.__name__ == "_DriverTransportError"

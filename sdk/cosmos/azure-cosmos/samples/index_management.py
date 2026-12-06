@@ -34,7 +34,6 @@ def obtain_client():
     return cosmos_client.CosmosClient(
         HOST,
         MASTER_KEY,
-        "Session",
     )
 
 # Query for Entity / Entities

@@ -78,7 +78,7 @@ def _decode_continuation_payload(token: str, *, urlsafe: bool = False) -> dict[s
     return value
 
 
-def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
+def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:  # pylint: disable=too-many-branches
     """Check the change-feed keywords and return them in one standard form.
 
     The checks are:
@@ -121,7 +121,7 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
     if isinstance(start, datetime):
         start = start.astimezone(timezone.utc).isoformat()
     elif not isinstance(start, str):
-        raise TypeError("start_time must be a datetime, the string 'Now' or 'Beginning', or None.")
+        raise ValueError("start_time must be a datetime, the string 'Now' or 'Beginning', or None.")
     elif start.lower() in ("now", "beginning"):
         start = start.title()
     else:

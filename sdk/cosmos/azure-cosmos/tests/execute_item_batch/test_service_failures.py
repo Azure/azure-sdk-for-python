@@ -14,7 +14,7 @@ import uuid
 
 import pytest
 
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosRuntime, _rust, exceptions
 from execute_item_batch._helpers import invoke, requires_fault_probes, rule
 from fault_injection._query_resume import set_rule
@@ -105,7 +105,10 @@ async def test_batch_unsent_transport_failure_and_recovery(fault_client, observe
     run = await fault_client([fault])
     await invoke(run.container.read)
     hook = Mock()
-    with pytest.raises(ServiceResponseError) as caught:
+    # A connection failure never reaches the service, so it raises ServiceRequestError.
+    # A lost response may have reached the service, so it raises ServiceResponseError.
+    expected_error = ServiceRequestError if error_type == "ConnectionError" else ServiceResponseError
+    with pytest.raises(expected_error) as caught:
         await invoke(run.container.execute_item_batch, transaction, partition_key(transaction), response_hook=hook)
     assert caught.value.__cause__.__class__.__name__ == "_DriverTransportError"
     run.native.assert_called_once()

@@ -23,7 +23,12 @@ _CLIENT_KEYWORDS = frozenset({
 
 
 def reject_unknown_client_keywords(kwargs: Mapping[str, Any]) -> None:
-    """Reject unknown names after checking for removed or unsupported settings."""
+    """Reject unknown names after checking for removed or unsupported settings.
+
+    :param kwargs: Resolved client construction options.
+    :type kwargs: Mapping[str, Any]
+    :raises TypeError: An unknown keyword argument was supplied.
+    """
     for name in kwargs:
         if name not in _CLIENT_KEYWORDS:
             raise TypeError(f"CosmosClient() got an unexpected keyword argument {name!r}")
