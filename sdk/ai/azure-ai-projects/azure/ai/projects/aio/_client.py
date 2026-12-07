@@ -90,7 +90,7 @@ class AIProjectClient:  # pylint: disable=too-many-instance-attributes,docstring
     def __init__(
         self, endpoint: str, credential: "AsyncTokenCredential", allow_preview: Optional[bool] = None, **kwargs: Any
     ) -> None:
-        _endpoint = "{project_endpoint}"
+        _endpoint = "{endpoint}"
         self._config = AIProjectClientConfiguration(
             endpoint=endpoint, credential=credential, allow_preview=allow_preview, **kwargs
         )
