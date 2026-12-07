@@ -1,6 +1,6 @@
 ---
 name: azure-ai-projects-record-sample
-description: 'Record, play back, or run an azure-ai-projects Python sample live with the Test Proxy. WHEN: record sample, rerecord sample, record and playback, record only, playback only, live test locally, validate recording. Always prompts for an execution mode. Scans required environment variables and passes effective .env values as pytest command-line arguments. DO NOT USE FOR: authoring tests or samples; non-sample service tests; other packages.'
+description: 'Record, play back, or run an azure-ai-projects Python sample live with the Test Proxy. WHEN: record sample, rerecord sample, record and playback, record only, playback only, live test locally, validate recording. Always prompts for an execution mode. Scans required environment variables and passes effective .env values as pytest command-line arguments. DO NOT USE FOR: authoring tests or samples; non-sample service tests (use azure-ai-projects-rerecord-tests); other packages.'
 argument-hint: 'Sample path or node ID; choose mode when prompted'
 ---
 
