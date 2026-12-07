@@ -6,10 +6,11 @@ snapshot includes the sibling `helpers.py` module and `greeting.txt` resource.
 The pipeline is built locally; component bodies run on the selected compute.
 Both nodes share the same uploaded Code asset.
 
-Set `FOUNDRY_PROJECT_ENDPOINT`, `JOB_COMPUTE_ID`, `JOB_ENVIRONMENT_IMAGE`,
-`JOB_NODE_UAI_RESOURCE_ID`, and `JOB_INSTANCE_TYPE` before running
-`python sample_pipeline_source.py` from this directory. **Running the sample
-uploads Code and submits a live job.** The container image must have a matching
+Set `FOUNDRY_PROJECT_ENDPOINT`, `JOB_COMPUTE_ID`, `JOB_NODE_UAI_RESOURCE_ID`,
+and `JOB_INSTANCE_TYPE` before running `python sample_pipeline_source.py` from
+this directory. **Running the sample uploads Code and submits a live job.** Nodes
+run in the SDK default image unless a component sets
+`@component(environment_image_reference=...)`. The container image must have a matching
 `azure-ai-projects` version and all imports used by your components installed;
 the source snapshot does not install Python dependencies. Keep component modules
 import-safe: do not submit jobs or rely on submitter-only environment variables at

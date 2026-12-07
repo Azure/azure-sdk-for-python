@@ -4,8 +4,8 @@
 # ------------------------------------
 """Compose a two-step Pipeline component inside a parent pipeline.
 
-Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_ENVIRONMENT_IMAGE,
-JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE before running. The service must
+Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_NODE_UAI_RESOURCE_ID, and
+JOB_INSTANCE_TYPE before running. Nodes run in the SDK default image. The service must
 support inline Pipeline component registration. Running this sample uploads
 three Code folders and submits a job; the nested graph is not flattened.
 The command nodes target a Singularity virtual cluster, so each one sets the
@@ -37,7 +37,6 @@ def consume(message: Input(type="uri_file"), receipt: Output(type="uri_file")) -
 
 _RUNTIME = {
     "default_compute": os.environ["JOB_COMPUTE_ID"],
-    "environment_image_reference": os.environ["JOB_ENVIRONMENT_IMAGE"],
     "user_assigned_identity_id": os.environ["JOB_NODE_UAI_RESOURCE_ID"],
     "instance_type": os.environ["JOB_INSTANCE_TYPE"],
 }

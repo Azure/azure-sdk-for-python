@@ -37,6 +37,8 @@ __all__ = ["Output", "RunFunction", "component", "dynamic", "parallel_run_functi
 
 _DYNAMIC_PROPERTY = "azureml.pipelines.dynamic"
 _DYNAMIC_EXECUTOR_MODULE = "azure.ai.projects._dynamic_executor"
+# Image used by command components without their own environment_image_reference and by dynamic nodes.
+_DEFAULT_IMAGE = "foundrysdkdocsamples.azurecr.io/foundry-sdk-preview:py311-7324e66"
 
 
 @dataclass(frozen=True)
@@ -230,6 +232,7 @@ class _PipelineContext:
         pipeline_context: Optional["_PipelineContext"] = None,
         is_dynamic: bool = False,
         display_name: Optional[str] = None,
+        image: Optional[str] = None,
     ) -> SimpleNamespace:
         name = func.__name__
         suffix = 2
@@ -307,7 +310,7 @@ class _PipelineContext:
             job = CommandJob(
                 command=command,
                 code=code_dir.name,
-                environment_image_reference=self.image,
+                environment_image_reference=image or self.image,
                 compute=self.compute_id,
                 user_assigned_identity_id=self.identity,
                 resources=(
@@ -537,6 +540,7 @@ def component(
     tags: Optional[Dict[str, str]] = None,
     is_deterministic: Optional[bool] = None,
     resources: Optional[Union[JobResourceConfiguration, Dict[str, Any]]] = None,
+    environment_image_reference: Optional[str] = None,
     environment: Any = None,
     distribution: Any = None,
 ) -> Callable[..., SimpleNamespace]: ...
@@ -554,6 +558,7 @@ def component(
     tags: Optional[Dict[str, str]] = None,
     is_deterministic: Optional[bool] = None,
     resources: Optional[Union[JobResourceConfiguration, Dict[str, Any]]] = None,
+    environment_image_reference: Optional[str] = None,
     environment: Any = None,
     distribution: Any = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]: ...
@@ -570,6 +575,7 @@ def component(
     tags: Optional[Dict[str, str]] = None,
     is_deterministic: Optional[bool] = None,
     resources: Optional[Union[JobResourceConfiguration, Dict[str, Any]]] = None,
+    environment_image_reference: Optional[str] = None,
     environment: Any = None,
     distribution: Any = None,
 ) -> Union[Callable[..., SimpleNamespace], Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]]:
@@ -613,20 +619,30 @@ def component(
         ``node.set_resources(**resources)`` for a dictionary. ``node.set_resources(...)`` on a node
         still overrides them.
     :paramtype resources: ~azure.ai.projects.models.JobResourceConfiguration or dict[str, any] or None
-    :keyword environment: Not supported; Foundry runs every component with the pipeline's
-        ``environment_image_reference``. Any value other than None raises ValueError.
+    :keyword environment_image_reference: Container image reference of the component, such as
+        ``"mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04"``. Each node created from the component
+        runs in this image, and the image is part of the registered component spec. Defaults to None,
+        which uses the SDK default image ``foundrysdkdocsamples.azurecr.io/foundry-sdk-preview:py311-7324e66``.
+    :paramtype environment_image_reference: str or None
+    :keyword environment: Not supported. Any value other than None raises ValueError; use
+        ``environment_image_reference`` with a container image reference instead.
     :paramtype environment: any
     :keyword distribution: Not supported. Any value other than None raises ValueError.
     :paramtype distribution: any
     :return: A callable that adds the function as a pipeline node.
     :rtype: callable
-    :raises ValueError: If ``environment`` or ``distribution`` is set.
+    :raises ValueError: If ``environment_image_reference`` is not a non-empty string, or ``environment`` or
+        ``distribution`` is set.
     """
     _check_display_name(display_name)
+    if environment_image_reference is not None and (
+        not isinstance(environment_image_reference, str) or not environment_image_reference.strip()
+    ):
+        raise ValueError("Component environment_image_reference must be a non-empty container image reference string.")
     if environment is not None:
         raise ValueError(
-            "Component environment is not supported; Foundry uses the single pipeline-level image set by "
-            "@pipeline(environment_image_reference=...)."
+            "Component environment is not supported for Foundry command components; use "
+            "environment_image_reference='<container image reference>' instead."
         )
     if distribution is not None:
         raise ValueError("Component distribution is not supported for Foundry command components.")
@@ -661,7 +677,15 @@ def component(
                 raise RuntimeError(f"Component '{source_func.__name__}' must be called inside a @pipeline function.")
             bound = input_signature.bind(**kwargs)
             bound.apply_defaults()
-            node = context.add(source_func, inputs, outputs, dict(bound.arguments), source, display_name=display_name)
+            node = context.add(
+                source_func,
+                inputs,
+                outputs,
+                dict(bound.arguments),
+                source,
+                display_name=display_name,
+                image=environment_image_reference,
+            )
             node._graph_node["component"].update(deepcopy(component_fields))  # pylint: disable=protected-access
             if isinstance(resources, JobResourceConfiguration):
                 node.resources = JobResourceConfiguration(deepcopy(resources.as_dict()))
@@ -700,11 +724,12 @@ def dynamic(
     Calling it inside a ``@pipeline`` adds a dynamic command node. When that node runs, the
     function is called with the node's resolved inputs; each input's ``result()`` returns its
     value. Components the function calls become a Pipeline component that the service runs in
-    place of the dynamic node. Those components inherit the enclosing pipeline's compute, image,
-    identity, and instance type.
+    place of the dynamic node. The dynamic node runs in the SDK default image, which provides
+    ``azure-ai-projects``. Components it calls use their own ``environment_image_reference`` or the
+    SDK default image, and inherit the enclosing pipeline's compute, identity, and instance type.
 
     The ``code`` directory is snapshotted and must contain the function and the components it
-    calls. The container image must provide ``azure-ai-projects``.
+    calls.
     Dynamic functions cannot declare outputs.
 
     :param func: The Python function to decorate, or None to create a decorator.
@@ -742,7 +767,6 @@ def dynamic(
 def pipeline(  # pylint: disable=too-many-statements
     *,
     default_compute: str,
-    environment_image_reference: str,
     user_assigned_identity_id: str,
     instance_type: Optional[str] = None,
     display_name: Optional[str] = None,
@@ -752,8 +776,8 @@ def pipeline(  # pylint: disable=too-many-statements
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorate a pipeline builder; calling it returns a native Foundry PipelineJob.
 
-    Compute, image, identity, and instance type are inherited by each command node.
-    Parallel nodes inherit compute, identity, and instance type; their task supplies the image.
+    Compute, identity, and instance type are inherited by each command and parallel node. Container images
+    belong to components: see ``@component(environment_image_reference=...)``.
     Data inputs support remote ``uri_file`` and ``uri_folder`` assets.
     Resource settings are sent as given and are not inferred from the compute type.
     Calling it inside another pipeline adds a nested Pipeline component and returns
@@ -766,8 +790,6 @@ def pipeline(  # pylint: disable=too-many-statements
     :keyword default_compute: Default compute resource ID inherited by the pipeline nodes. A node can
         override it by setting its ``compute``.
     :paramtype default_compute: str
-    :keyword environment_image_reference: Container image inherited by the pipeline nodes.
-    :paramtype environment_image_reference: str
     :keyword user_assigned_identity_id: Identity resource ID inherited by the pipeline nodes.
     :paramtype user_assigned_identity_id: str
     :keyword instance_type: Instance type inherited by the pipeline nodes. Omit it to let the
@@ -804,9 +826,7 @@ def pipeline(  # pylint: disable=too-many-statements
                 raise ValueError(
                     "description and tags are top-level PipelineJob metadata and cannot be set on a nested pipeline."
                 )
-            context = _PipelineContext(
-                default_compute, environment_image_reference, user_assigned_identity_id, instance_type
-            )
+            context = _PipelineContext(default_compute, _DEFAULT_IMAGE, user_assigned_identity_id, instance_type)
             if parent is not None:
                 context.code_dirs_by_root.update(parent.code_dirs_by_root)
             job_inputs: Dict[str, Input] = {}

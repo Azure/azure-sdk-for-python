@@ -8,9 +8,8 @@ The ``fan_out`` step is a ``@dynamic`` function: when its node runs, it reads th
 ``shard_count`` input and adds one ``process_shard`` node per shard. The service then runs
 those nodes in place of the dynamic node.
 
-Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_ENVIRONMENT_IMAGE,
-JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE before running. The image must provide
-``azure-ai-projects[dynamic]`` at the version used for authoring, and the user-assigned
+Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE
+before running. Nodes run in the SDK default image, which provides ``azure-ai-projects``; the user-assigned
 identity must be able to register components in the project. Running this sample uploads
 this folder as a Code asset and submits a live pipeline job.
 """
@@ -25,7 +24,6 @@ from steps.shards import fan_out
 
 @pipeline(
     compute_id=os.environ["JOB_COMPUTE_ID"],
-    environment_image_reference=os.environ["JOB_ENVIRONMENT_IMAGE"],
     user_assigned_identity_id=os.environ["JOB_NODE_UAI_RESOURCE_ID"],
     instance_type=os.environ["JOB_INSTANCE_TYPE"],
 )

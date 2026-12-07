@@ -10,9 +10,8 @@ are decided when it runs. The dynamic node must be a direct child of the submitt
 The nested graph keeps its file outputs internal because promoting a nested output to a
 pipeline output is not supported yet.
 
-Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_ENVIRONMENT_IMAGE,
-JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE before running. The image must provide
-``azure-ai-projects[dynamic]`` at the version used for authoring, and the user-assigned
+Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE
+before running. Nodes run in the SDK default image, which provides ``azure-ai-projects``; the user-assigned
 identity must be able to register components in the project. Running this sample uploads
 Code folders and submits a live pipeline job.
 """
@@ -38,7 +37,6 @@ def normalize(message: Input(type="uri_file"), normalized: Output(type="uri_file
 
 _RUNTIME = {
     "compute_id": os.environ["JOB_COMPUTE_ID"],
-    "environment_image_reference": os.environ["JOB_ENVIRONMENT_IMAGE"],
     "user_assigned_identity_id": os.environ["JOB_NODE_UAI_RESOURCE_ID"],
     "instance_type": os.environ["JOB_INSTANCE_TYPE"],
 }

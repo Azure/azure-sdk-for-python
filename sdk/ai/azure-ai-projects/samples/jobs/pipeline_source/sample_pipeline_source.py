@@ -4,7 +4,7 @@
 # ------------------------------------
 """Submit a two-component PipelineJob that snapshots local helper modules.
 
-The image must include the same azure-ai-projects version used for authoring.
+Nodes run in the SDK default image, which includes azure-ai-projects.
 The nodes target a Singularity virtual cluster, so each one sets the
 AISuperComputer SLATier explicitly; the SDK sends resources as given.
 Running this file uploads one Code folder and submits a live pipeline job.
@@ -22,7 +22,6 @@ _SINGULARITY_PROPERTIES = {"AISuperComputer": {"SLATier": "Premium"}}
 
 @pipeline(
     default_compute=os.environ["JOB_COMPUTE_ID"],
-    environment_image_reference=os.environ["JOB_ENVIRONMENT_IMAGE"],
     user_assigned_identity_id=os.environ["JOB_NODE_UAI_RESOURCE_ID"],
     instance_type=os.environ["JOB_INSTANCE_TYPE"],
 )
