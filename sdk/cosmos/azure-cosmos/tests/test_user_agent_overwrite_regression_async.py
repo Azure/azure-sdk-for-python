@@ -44,8 +44,6 @@ class TestUserAgentOverwriteRegressionAsync(unittest.IsolatedAsyncioTestCase):
     host = configs.host
     masterKey = configs.masterKey
     connection_str = configs.connection_str
-    TEST_DATABASE_ID = configs.TEST_DATABASE_ID
-    TEST_SINGLE_PARTITION_CONTAINER_ID = configs.TEST_SINGLE_PARTITION_CONTAINER_ID
 
     _skip_on_non_emulator = pytest.mark.skipif(
         not configs.is_emulator,
@@ -60,11 +58,12 @@ class TestUserAgentOverwriteRegressionAsync(unittest.IsolatedAsyncioTestCase):
                 "'masterKey' and 'host' to run the tests.")
 
     async def _smoke_data_plane_call(self, client: CosmosClient) -> None:
-        """Reads a container so the test fails if the client cannot actually be used."""
-        db = client.get_database_client(self.TEST_DATABASE_ID)
-        container = db.get_container_client(self.TEST_SINGLE_PARTITION_CONTAINER_ID)
-        result = await container.read()
-        assert result["id"] == container.id
+        """Reads the account so the test fails if the client cannot actually be used.
+
+        Item, database, and container operations don't go through a custom transport, so
+        the test reads the account, which does.
+        """
+        assert (await client._get_database_account()).DatabasesLink
 
     def _assert_user_agent_headers(self, capture: _AsyncUserAgentCaptureTransport, scenario: str) -> None:
         assert capture.user_agents, f"no outbound requests captured for {scenario}"
@@ -103,7 +102,6 @@ class TestUserAgentOverwriteRegressionAsync(unittest.IsolatedAsyncioTestCase):
             user_agent="MyApp/1.0",
             user_agent_overwrite=True,
             read_consistency_strategy="Session",
-            connection_timeout=10,
             read_timeout=10,
             transport=capture,
         )

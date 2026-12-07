@@ -1206,18 +1206,8 @@ mod tests {
 
     #[test]
     fn cross_partition_disabled_error_preserves_python_contract() {
-        pyo3::prepare_freethreaded_python();
+        crate::test_support::prepare_python();
         Python::with_gil(|py| {
-            // Use this checkout and the binding compiled into this test program.
-            let sys = py.import_bound("sys").unwrap();
-            sys.getattr("path")
-                .unwrap()
-                .call_method1("insert", (0, concat!(env!("CARGO_MANIFEST_DIR"), "/..")))
-                .unwrap();
-            sys.getattr("modules")
-                .unwrap()
-                .set_item("azure.cosmos._rust", pyo3::wrap_pymodule!(crate::_rust)(py))
-                .unwrap();
             let error = cross_partition_disabled_error();
             let error_type = py
                 .import_bound("azure.cosmos.exceptions")

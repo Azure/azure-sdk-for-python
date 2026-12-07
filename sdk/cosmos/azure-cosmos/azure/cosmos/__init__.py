@@ -24,6 +24,7 @@ from ._cosmos_responses import CosmosDict, CosmosList
 from ._retry_utility import ConnectionRetryPolicy
 from .container import ContainerProxy
 from .cosmos_client import CosmosClient
+from .runtime import ConnectionPoolOptions, CosmosRuntime
 from .database import DatabaseProxy
 from .user import UserProxy
 from .scripts import ScriptsProxy
@@ -47,6 +48,8 @@ from ._global_secondary_index import GlobalSecondaryIndexDefinition
 
 __all__ = (
     "CosmosClient",
+    "CosmosRuntime",
+    "ConnectionPoolOptions",
     "DatabaseProxy",
     "ContainerProxy",
     "PartitionKey",

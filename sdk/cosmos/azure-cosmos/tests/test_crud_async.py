@@ -823,12 +823,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         connection_policy.DBAReadTimeout = 0.000000000001
         # Creating a client sends no request, so read the account directly.
         async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
-            await client.get_database_account()
+            await client._get_database_account()
 
         connection_policy.DBAConnectionTimeout = 0.000000000001
         with self.assertRaises(ServiceRequestError):
             async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
-                await client.get_database_account()
+                await client._get_database_account()
 
     async def test_client_request_timeout_when_connection_retry_configuration_specified_async(self):
         connection_policy = documents.ConnectionPolicy()
@@ -875,8 +875,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def initialize_client_with_connection_urllib_retry_config(self, retries):
         async with CosmosClient(TestCRUDOperationsAsync.host, TestCRUDOperationsAsync.masterKey,
                                 retry_total=retries, retry_connect=retries, retry_read=retries,
-                                retry_backoff_max=0.3,
-                                connection_timeout=.000000001) as client:
+                                retry_backoff_max=0.3) as client:
             databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
             container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
             start_time = time.time()
@@ -899,7 +898,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         # Connection Timeout Setting: This occurs when your connection request receives no response at all within a
         # specified period. The client gives up waiting. This typically happens if the target machine is down,
         # unreachable due to network configuration, or a firewall is silently dropping the packets.
-        # so in the below test connection_timeout setting has no bearing on the test outcome
         client = None
         try:
             with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceRequestError)):
@@ -907,10 +905,9 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                     "https://localhost:9999",
                     TestCRUDOperationsAsync.masterKey,
                     retry_total=10,
-                    connection_timeout=100,
                     timeout=2)
-                # The __aenter__ call is what triggers the connection attempt.
-                await client.__aenter__()
+                # Creating a client sends no request, so read the account directly.
+                await client._get_database_account()
         finally:
             if client:
                 await client.close()

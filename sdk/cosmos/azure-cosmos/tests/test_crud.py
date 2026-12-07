@@ -1066,17 +1066,17 @@ class TestCRUDOperations(unittest.TestCase):
         # Connection Timeout Setting: This occurs when your connection request receives no response at all within a
         # specified period. The client gives up waiting. This typically happens if the target machine is down,
         # unreachable due to network configuration, or a firewall is silently dropping the packets.
-        # so in the below test connection_timeout setting has no bearing on the test outcome
         # catching both exceptions to make the test the test reliable in different environment as
         # the underlying operating system and network stack handle the connection attempt to a non-existent port in different ways
 
+        # Creating a client sends no request, so read the account directly.
         with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceRequestError)):
-            cosmos_client.CosmosClient(
-                "https://localhost:9999",
-                TestCRUDOperations.masterKey,
-                retry_total=50,
-                connection_timeout=100,
-                timeout=10)
+            with cosmos_client.CosmosClient(
+                    "https://localhost:9999",
+                    TestCRUDOperations.masterKey,
+                    retry_total=50,
+                    timeout=10) as client:
+                client.get_database_account()
 
     def test_timeout_on_read_operation(self):
         error_response = ServiceResponseError("Read timeout")

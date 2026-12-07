@@ -29,7 +29,7 @@ from ..exceptions import (
 from ._async_credential_bridge import AsyncTokenCredentialBridge
 from ._batch import check_batch_results, prepare_batch
 from .credentials import is_async_credential
-from ._item_request import PreparedRead, binding_partition_key, item_settings, normalized_key
+from ._item_request import PreparedRead, binding_partition_key, check_timeout, item_settings, normalized_key
 from ._item_telemetry import ItemTelemetry
 from ._read_many import ReadManyRequest
 from ._write_request import prepare_write
@@ -168,14 +168,17 @@ def _finish(raw, connection, hook, deadline, telemetry):
 
 
 class ItemOperationClient:
-    def __init__(self, options, read_consistency_strategy=None):
+    def __init__(self, options, read_consistency_strategy=None, runtime=None):
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
+        check_timeout(options.get("timeout"))
         self._default_timeout = options.get("timeout")
         self._telemetry = {name: options.get(name) for name in
                            ("logger", "logging_enable", "enable_diagnostics_logging", "tracing_attributes")}
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)
+        # The client keeps its runtime alive until it is closed.
+        self._runtime = runtime
         self._config = {
             "user_agent_suffix": options.get("user_agent_suffix"),
             "utf8_decoding_mode": options.pop("utf8_decoding_mode", None),
@@ -246,14 +249,17 @@ class ItemOperationClient:
             args = (connection.url_connection, connection.master_key, config)
             if credential is not None:
                 args += (credential,)
+            runtime = None if self._runtime is None else self._runtime._handle  # pylint: disable=protected-access
             # Account discovery can request credentials. Run setup on another thread so it
             # doesn't block the credential's event loop or hold the lock during discovery.
-            Thread(target=self._initialize, args=(future, _rust, args), daemon=True).start()
+            Thread(target=self._initialize, args=(future, _rust, args, runtime), daemon=True).start()
             return _rust, future
 
-    def _initialize(self, future, binding, args):
+    def _initialize(self, future, binding, args, runtime=None):
         try:
-            handle = binding.acquire_driver_handle(*args)
+            # Without a runtime, the driver uses the shared default runtime.
+            handle = (binding.acquire_driver_handle(*args) if runtime is None
+                      else binding.acquire_driver_handle(*args, runtime=runtime))
             with self._lock:
                 if not self._closed:
                     self._handle = handle
@@ -272,6 +278,7 @@ class ItemOperationClient:
     def close(self):
         with self._lock:
             self._closed = True
+            self._runtime = None
             handle, self._handle = self._handle, None
             bridge, self._bridge = self._bridge, None
             self._acquisition = None

@@ -44,8 +44,10 @@ from ._connection_string import parse_connection_string
 from ._cosmos_client_connection import CosmosClientConnection, CredentialDict
 from ._cosmos_responses import CosmosDict
 from ._retry_utility import ConnectionRetryPolicy
+from ._backend.runtime_settings import validate_client_runtime_settings
 from .database import DatabaseProxy, _get_database_link
 from .documents import ConnectionPolicy, DatabaseAccount
+from .runtime import CosmosRuntime
 
 if TYPE_CHECKING:
     from . import ThroughputProperties
@@ -85,13 +87,6 @@ def _build_auth(credential: Any, *, allow_async: bool) -> CredentialDict:
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
     policy = kwargs.pop('connection_policy', ConnectionPolicy())
-
-    # Connection config
-    # `request_timeout` is supported as a legacy parameter later replaced by `connection_timeout`
-    if 'request_timeout' in kwargs:
-        policy.RequestTimeout = kwargs.pop('request_timeout') / 1000.0
-    else:
-        policy.RequestTimeout = kwargs.pop('connection_timeout', policy.RequestTimeout)
 
     policy.ReadTimeout = kwargs.pop(Constants.Kwargs.READ_TIMEOUT, policy.ReadTimeout)
 
@@ -171,8 +166,17 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :type credential: Union[str, dict[str, str], ~azure.core.credentials.TokenCredential]
     :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
         LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
-    :keyword int timeout: An absolute timeout in seconds, for the combined HTTP request and response processing.
-    :keyword int connection_timeout: The HTTP request timeout in seconds.
+    :keyword float timeout: Default time limit for each operation, in seconds, including retries.
+        Use a finite number of at least 1 that stays below ``2**64`` when converted to ``float``.
+        Individual calls can override it.
+    :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
+        proxy use. Several clients can share one. If omitted, the client uses a shared default
+        runtime with default settings.
+    :paramtype runtime: ~azure.cosmos.CosmosRuntime
+    :keyword float connection_timeout: Not supported here. Passing it raises TypeError.
+        To set how long to wait when opening a connection, use
+        ConnectionPoolOptions(connection_timeout=...) with CosmosRuntime.create(),
+        then pass that runtime with runtime=.
     :keyword float read_timeout: The socket read timeout in seconds. This is the time the client will wait for a
         response from the server after a connection has been established. If not specified, the default value of
         65 seconds is used. This can be overridden at the request level.
@@ -237,6 +241,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         credential: Union[TokenCredential, str, dict[str, Any]],
         *,
         read_consistency_strategy: Optional[str] = None,
+        runtime: Optional[CosmosRuntime] = None,
         **kwargs
     ) -> None:
         """Instantiate a new CosmosClient.
@@ -244,7 +249,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         auth = _build_auth(credential, allow_async=False)
         if "response_hook" in kwargs:
             raise TypeError(_RESPONSE_HOOK_ERROR)
-        item_client = ItemOperationClient(kwargs, read_consistency_strategy)
+        validate_client_runtime_settings(dict(kwargs, runtime=runtime))
+        item_client = ItemOperationClient(kwargs, read_consistency_strategy, runtime)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(

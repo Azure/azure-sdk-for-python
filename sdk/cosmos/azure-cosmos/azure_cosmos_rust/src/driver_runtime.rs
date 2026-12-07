@@ -27,6 +27,11 @@ static DEFAULT_RUNTIME: OnceCell<RuntimeHandle> = OnceCell::const_new();
 /// The id given to the next runtime.
 static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Tests only: makes the next runtime creation fail once.
+#[cfg(test)]
+static FAIL_NEXT_RUNTIME_BUILD: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// Python class `_CosmosRuntime`. Holds one driver runtime and an id. The id is
 /// part of the driver cache key, so drivers made for different runtimes stay
 /// separate.
@@ -115,6 +120,13 @@ fn connection_pool_options(options: Option<&Bound<'_, PyAny>>) -> PyResult<Conne
 
 /// Creates a new driver runtime.
 async fn build_runtime(options: ConnectionPoolOptions) -> PyResult<RuntimeHandle> {
+    #[cfg(test)]
+    if FAIL_NEXT_RUNTIME_BUILD.swap(false, Ordering::SeqCst) {
+        return Err(pyo3::exceptions::PyRuntimeError::new_err(
+            "injected runtime build failure",
+        ));
+    }
+
     let driver_runtime = CosmosDriverRuntime::builder()
         .with_connection_pool(options)
         .build()
@@ -170,4 +182,122 @@ pub(crate) fn create_runtime_async<'py>(
         let runtime = build_runtime(options).await?;
         Python::with_gil(|py| Py::new(py, runtime))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_preserves_all_explicit_connection_pool_options() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                "from types import SimpleNamespace\n\
+                 options = SimpleNamespace(connection_timeout=2, \
+                 data_http_request_timeout=8, metadata_http_request_timeout=20)",
+                "runtime_options.py",
+                "runtime_options",
+            )
+            .unwrap();
+            let options = module.getattr("options").unwrap();
+            for (idle_seconds, max_idle, proxy_allowed) in [(600, 17, false), (900, 23, true)] {
+                options
+                    .setattr("idle_connection_timeout", idle_seconds)
+                    .unwrap();
+                options
+                    .setattr("max_idle_connections_per_endpoint", max_idle)
+                    .unwrap();
+                options.setattr("proxy_allowed", proxy_allowed).unwrap();
+
+                let runtime = create_runtime(py, Some(&options)).unwrap();
+                let pool = runtime.driver_runtime.connection_pool();
+                assert_eq!(pool.max_connect_timeout(), Duration::from_secs(2));
+                assert_eq!(pool.max_dataplane_request_timeout(), Duration::from_secs(8));
+                assert_eq!(pool.max_metadata_request_timeout(), Duration::from_secs(20));
+                assert_eq!(
+                    pool.idle_connection_timeout(),
+                    Some(Duration::from_secs(idle_seconds))
+                );
+                assert_eq!(pool.max_idle_connections_per_endpoint(), max_idle);
+                assert_eq!(pool.proxy_allowed(), proxy_allowed);
+            }
+        });
+    }
+
+    #[test]
+    fn default_is_shared_but_explicit_runtimes_are_distinct() {
+        runtime_context().tokio_rt.block_on(async {
+            let (first, second) = tokio::join!(default_runtime(), default_runtime());
+            let first = first.unwrap();
+            let second = second.unwrap();
+            assert_eq!(first.id, second.id);
+            assert!(Arc::ptr_eq(&first.driver_runtime, &second.driver_runtime));
+            let custom = build_runtime(connection_pool_options(None).unwrap())
+                .await
+                .unwrap();
+            assert_ne!(first.id, custom.id);
+            assert!(!Arc::ptr_eq(&first.driver_runtime, &custom.driver_runtime));
+        });
+    }
+
+    #[test]
+    fn failed_default_initialization_can_retry() {
+        const CHILD_ENV: &str = "AZURE_COSMOS_RUNTIME_RETRY_TEST_CHILD";
+        if std::env::var_os(CHILD_ENV).is_none() {
+            // Run this test in a separate process, so its injected failure and
+            // the shared default runtime do not affect other tests.
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "driver_runtime::tests::failed_default_initialization_can_retry",
+                    "--nocapture",
+                    "--test-threads=1",
+                ])
+                .env(CHILD_ENV, "1")
+                .output()
+                .expect("start isolated runtime initialization test");
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "isolated runtime initialization test failed:\n{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr),
+            );
+            return;
+        }
+
+        crate::test_support::prepare_python();
+        runtime_context().tokio_rt.block_on(async {
+            assert!(default_configuration().is_none());
+            FAIL_NEXT_RUNTIME_BUILD.store(true, Ordering::SeqCst);
+            let error = default_runtime()
+                .await
+                .err()
+                .expect("runtime build failure must reach the caller");
+            Python::with_gil(|py| {
+                assert!(error.is_instance_of::<pyo3::exceptions::PyRuntimeError>(py));
+                assert_eq!(
+                    error.value_bound(py).to_string(),
+                    "injected runtime build failure"
+                );
+            });
+            assert!(default_configuration().is_none());
+
+            let recovered = default_runtime().await.unwrap();
+            assert_eq!(default_configuration(), Some(recovered.timeouts()));
+
+            FAIL_NEXT_RUNTIME_BUILD.store(true, Ordering::SeqCst);
+            let reused = default_runtime().await.unwrap();
+            assert_eq!(recovered.id, reused.id);
+            assert!(Arc::ptr_eq(
+                &recovered.driver_runtime,
+                &reused.driver_runtime
+            ));
+            assert!(
+                FAIL_NEXT_RUNTIME_BUILD.swap(false, Ordering::SeqCst),
+                "cached runtime must not invoke the builder again"
+            );
+        });
+    }
 }

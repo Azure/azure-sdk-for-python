@@ -809,3 +809,1435 @@ fn release_cached_driver(key: &str, expected: Option<&Arc<CosmosDriver>>) {
     }
     drop(evicted);
 }
+
+#[cfg(test)]
+fn release_driver_key(key: &str) -> PyResult<()> {
+    release_cached_driver(key, None);
+    Ok(())
+}
+
+#[cfg(test)]
+fn config_fingerprint(config: Option<&Bound<'_, PyAny>>) -> PyResult<String> {
+    ClientSettings::from_python(config)?.fingerprint()
+}
+
+#[cfg(test)]
+fn operation_options_from_config(config: Option<&Bound<'_, PyAny>>) -> PyResult<OperationOptions> {
+    operation_options_from_settings(&ClientSettings::from_python(config)?)
+}
+
+#[cfg(test)]
+fn preferred_regions_from_config(config: &Bound<'_, PyAny>) -> PyResult<Vec<Region>> {
+    preferred_regions_from_settings(&ClientSettings::from_python(Some(config))?)
+}
+
+#[cfg(test)]
+fn driver_identity(
+    endpoint: &str,
+    master_key: Option<&str>,
+    config: Option<&Bound<'_, PyAny>>,
+    credential: Option<&Bound<'_, PyAny>>,
+) -> PyResult<String> {
+    driver_identity_from_settings(
+        endpoint,
+        master_key,
+        &ClientSettings::from_python(config)?,
+        credential,
+    )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use azure_data_cosmos_driver::options::{
+        AvailabilityStrategy, HedgeThreshold, HedgingStrategy, OperationOptionsBuilder,
+        OperationOptionsView, ReadConsistencyStrategy,
+    };
+    use pyo3::exceptions::PyValueError;
+    use pyo3::types::{PyModule, PyString};
+    use std::time::Duration;
+
+    #[test]
+    fn driver_acquisition_reads_settings_once_on_cache_miss_and_hit() {
+        use crate::driver_runtime::RuntimeHandle;
+        use azure_data_cosmos_driver::in_memory_emulator::{
+            InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+        };
+        use std::sync::Arc;
+        use url::Url;
+
+        crate::test_support::prepare_python();
+        let endpoint = Url::parse("https://settings-snapshot.emulator.local").unwrap();
+        let account =
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                .unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(account));
+        let runtime = super::runtime_context()
+            .tokio_rt
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+        Python::with_gil(|py| {
+            let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+from types import SimpleNamespace
+class ReadOnce(SimpleNamespace):
+    def __getattribute__(self, name):
+        if not name.startswith("_"):
+            reads = super().__getattribute__("_reads")
+            assert name not in reads, f"{name} read twice"
+            reads.add(name)
+        return super().__getattribute__(name)
+config = ReadOnce(
+    _reads=set(), preferred_locations=("East US",), excluded_locations=(),
+    throttling_max_retry_count=3, throttling_max_retry_wait_time_seconds=2.5,
+    hedging_threshold_ms=500, user_agent_suffix="snapshot", read_consistency_strategy="Session",
+    aad_scope_override="https://snapshot.invalid/.default", operation_timeout_seconds=30,
+    headers={"x-test": "snapshot"})
+"#,
+                "settings_snapshot.py",
+                "settings_snapshot",
+            )
+            .unwrap();
+            let config = module.getattr("config").unwrap();
+            let acquire = || {
+                super::acquire_driver_handle(
+                    py,
+                    endpoint.as_str(),
+                    Some("ZW11bGF0b3Ita2V5"),
+                    Some(&config),
+                    None,
+                    Some(runtime.borrow(py)),
+                )
+                .unwrap()
+            };
+            let first = acquire();
+            config
+                .getattr("_reads")
+                .unwrap()
+                .call_method0("clear")
+                .unwrap();
+            let second = acquire();
+            assert!(Arc::ptr_eq(&first.driver, &second.driver));
+            super::release_driver_handle(&first).unwrap();
+            super::release_driver_handle(&second).unwrap();
+        });
+    }
+
+    #[test]
+    fn settings_snapshot_keeps_identity_and_driver_options_together_after_python_mutation() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+from types import SimpleNamespace
+config = SimpleNamespace(
+    preferred_locations=["East US"], headers={"x-test": "original"},
+    throttling_max_retry_count=3, aad_scope_override="https://original.invalid/.default")
+def mutate():
+    config.preferred_locations[:] = ["West US"]
+    config.headers["x-test"] = "changed"
+    config.throttling_max_retry_count = 9
+    config.aad_scope_override = "https://changed.invalid/.default"
+"#,
+                "settings_mutation.py",
+                "settings_mutation",
+            )
+            .unwrap();
+            let config = module.getattr("config").unwrap();
+            let settings = super::ClientSettings::from_python(Some(&config)).unwrap();
+            let fingerprint = settings.fingerprint().unwrap();
+            module.getattr("mutate").unwrap().call0().unwrap();
+            assert_eq!(fingerprint, settings.fingerprint().unwrap());
+            assert_ne!(
+                fingerprint,
+                super::config_fingerprint(Some(&config)).unwrap()
+            );
+            assert_eq!(
+                super::preferred_regions_from_settings(&settings).unwrap(),
+                vec![super::Region::from("East US")],
+            );
+            assert_eq!(
+                settings.aad_scope_override.as_deref(),
+                Some("https://original.invalid/.default")
+            );
+            let options = super::operation_options_from_settings(&settings).unwrap();
+            let header = azure_core::http::headers::HeaderName::from_static("x-test");
+            assert_eq!(
+                options.custom_headers.unwrap()[&header].as_str(),
+                "original"
+            );
+            assert_eq!(
+                options.throttling_retry_options.unwrap().max_retry_count,
+                Some(3)
+            );
+        });
+    }
+
+    #[test]
+    fn client_headers_configure_driver_and_isolate_cached_clients() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            let headers = pyo3::types::PyDict::new_bound(py);
+            headers.set_item("X-Application", "first").unwrap();
+            config.setattr("headers", &headers).unwrap();
+            let first = super::config_fingerprint(Some(&config)).unwrap();
+            let options = operation_options_from_config(Some(&config)).unwrap();
+            assert_eq!(
+                options.custom_headers.unwrap()
+                    [&azure_core::http::headers::HeaderName::from_static("x-application")]
+                    .as_str(),
+                "first"
+            );
+            headers.clear();
+            headers.set_item("x-application", "first").unwrap();
+            assert_eq!(first, super::config_fingerprint(Some(&config)).unwrap());
+            headers.set_item("x-application", "second").unwrap();
+            assert_ne!(first, super::config_fingerprint(Some(&config)).unwrap());
+            for name in [
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE",
+                "x-ms-documentdb-post-trigger-include",
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE",
+                "x-ms-documentdb-post-trigger-exclude",
+            ] {
+                headers.clear();
+                headers.set_item(name, "validateOrder").unwrap();
+                assert!(super::config_fingerprint(Some(&config)).is_err());
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+        });
+    }
+
+    #[test]
+    fn client_config_rejects_invalid_retries_and_regions() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = PyModule::import_bound(py, "types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            for count in [-1_i64, 4294967296] {
+                config.setattr("throttling_max_retry_count", count).unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+            config.setattr("throttling_max_retry_count", true).unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+            config.setattr("throttling_max_retry_count", 0).unwrap();
+            for wait in [-1.0, f64::NAN, f64::INFINITY, 2_f64.powi(64)] {
+                config
+                    .setattr("throttling_max_retry_wait_time_seconds", wait)
+                    .unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+            config
+                .setattr("throttling_max_retry_wait_time_seconds", true)
+                .unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+            config
+                .setattr("throttling_max_retry_wait_time_seconds", 0)
+                .unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_ok());
+            config.setattr("preferred_locations", vec![123]).unwrap();
+            assert!(super::preferred_regions_from_config(&config).is_err());
+            config.setattr("preferred_locations", vec![" "]).unwrap();
+            assert!(super::preferred_regions_from_config(&config).is_err());
+            config.setattr("excluded_locations", vec![123]).unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+            config.setattr("excluded_locations", vec![" "]).unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+        });
+    }
+
+    #[test]
+    fn client_hedging_defaults_to_disabled_with_or_without_config() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let options = operation_options_from_config(None).unwrap();
+            assert_eq!(
+                options.availability_strategy,
+                Some(AvailabilityStrategy::Disabled)
+            );
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+class Empty:
+    pass
+class Missing:
+    preferred_locations = ("West US",)
+class ExplicitNone:
+    hedging_threshold_ms = None
+    read_consistency_strategy = "Session"
+"#,
+                "hedging_config_test.py",
+                "hedging_config_test",
+            )
+            .unwrap();
+            for name in ["Empty", "Missing", "ExplicitNone"] {
+                let config = module.getattr(name).unwrap().call0().unwrap();
+                let options = operation_options_from_config(Some(&config)).unwrap();
+                assert_eq!(
+                    options.availability_strategy,
+                    Some(AvailabilityStrategy::Disabled)
+                );
+                if name == "ExplicitNone" {
+                    assert_eq!(
+                        options.read_consistency_strategy,
+                        Some(ReadConsistencyStrategy::Session)
+                    );
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn client_hedging_enabled_preserves_default_and_custom_thresholds() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let types = PyModule::import_bound(py, "types").unwrap();
+            for threshold_ms in [500_u64, 25] {
+                let config = types.getattr("SimpleNamespace").unwrap().call0().unwrap();
+                config
+                    .setattr("hedging_threshold_ms", threshold_ms)
+                    .unwrap();
+                let options = operation_options_from_config(Some(&config)).unwrap();
+                let expected = AvailabilityStrategy::Hedging(HedgingStrategy::new(
+                    HedgeThreshold::new(Duration::from_millis(threshold_ms)).unwrap(),
+                ));
+                assert_eq!(options.availability_strategy, Some(expected));
+            }
+        });
+    }
+
+    #[test]
+    fn client_hedging_rejects_invalid_threshold_instead_of_disabling_silently() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = PyModule::import_bound(py, "types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            config.setattr("hedging_threshold_ms", 0).unwrap();
+            let error = operation_options_from_config(Some(&config)).unwrap_err();
+            assert!(error.is_instance_of::<pyo3::exceptions::PyValueError>(py));
+            assert!(error
+                .to_string()
+                .contains("hedging_threshold_ms must be positive"));
+            config.setattr("hedging_threshold_ms", "invalid").unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+        });
+    }
+
+    #[test]
+    fn client_hedging_default_allows_explicit_request_override() {
+        let account = std::sync::Arc::new(operation_options_from_config(None).unwrap());
+        let enabled = AvailabilityStrategy::Hedging(HedgingStrategy::new(
+            HedgeThreshold::new(Duration::from_millis(50)).unwrap(),
+        ));
+        let operation = OperationOptionsBuilder::new()
+            .with_availability_strategy(enabled)
+            .build();
+        let view = OperationOptionsView::new(None, None, Some(account.clone()), Some(&operation));
+        assert_eq!(view.availability_strategy(), Some(&enabled));
+        let view = OperationOptionsView::new(None, None, Some(account), None);
+        assert_eq!(
+            view.availability_strategy(),
+            Some(&AvailabilityStrategy::Disabled)
+        );
+    }
+
+    // Checks only the new count and whether to remove the entry. Nothing is
+    // removed from the cache.
+    #[test]
+    fn apply_close_decrements_acquisition_count_and_reports_zero() {
+        // One release from a count of two leaves one acquisition.
+        assert_eq!(apply_close(2), (1, false));
+        // Releasing the last acquisition requests removal.
+        assert_eq!(apply_close(1), (0, true));
+    }
+
+    #[test]
+    fn apply_close_keeps_zero_and_requests_removal() {
+        // A handle can't be released twice, so the count should never already be
+        // zero. This checks that a zero count is still handled safely.
+        assert_eq!(apply_close(0), (0, true));
+    }
+
+    #[tokio::test]
+    async fn release_preserves_other_clients_and_operation_references() {
+        use azure_data_cosmos_driver::{
+            in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
+            models::AccountReference,
+            options::DriverOptions,
+        };
+        use std::sync::Arc;
+        use url::Url;
+
+        let endpoint = Url::parse("https://close.emulator.local").unwrap();
+        let config =
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                .unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+        let runtime = emulator.runtime_builder().build().await.unwrap();
+        let account = AccountReference::with_account_key(endpoint, "ZW11bGF0b3Ita2V5");
+        let driver = runtime
+            .create_driver(DriverOptions::builder(account).build())
+            .await
+            .unwrap();
+        let weak_driver = Arc::downgrade(&driver);
+        let key = "close-reference-lifetime-test";
+        super::drivers().write().insert(
+            key.to_string(),
+            super::DriverEntry {
+                driver,
+                acquisition_count: 2,
+            },
+        );
+
+        super::release_driver_key(key).unwrap();
+        let operation_driver = {
+            let cache = super::drivers().read();
+            let entry = cache.get(key).unwrap();
+            assert_eq!(entry.acquisition_count, 1);
+            Arc::clone(&entry.driver)
+        };
+        super::release_driver_key(key).unwrap();
+        assert!(!super::drivers().read().contains_key(key));
+        assert!(weak_driver.upgrade().is_some());
+
+        super::release_driver_key(key).unwrap();
+        assert!(weak_driver.upgrade().is_some());
+        drop(operation_driver);
+        assert!(weak_driver.upgrade().is_none());
+    }
+
+    #[test]
+    fn client_read_consistency_preserves_explicit_and_absent_strategies() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            assert_eq!(
+                operation_options_from_config(None)
+                    .unwrap()
+                    .read_consistency_strategy,
+                None
+            );
+            assert_eq!(
+                operation_options_from_config(Some(&config))
+                    .unwrap()
+                    .read_consistency_strategy,
+                None
+            );
+            for (strategy, expected) in [
+                (Some("Eventual"), Some(ReadConsistencyStrategy::Eventual)),
+                (Some("Default"), Some(ReadConsistencyStrategy::Default)),
+                (Some("Session"), Some(ReadConsistencyStrategy::Session)),
+                (
+                    Some("LatestCommitted"),
+                    Some(ReadConsistencyStrategy::LatestCommitted),
+                ),
+                (
+                    Some("GlobalStrong"),
+                    Some(ReadConsistencyStrategy::GlobalStrong),
+                ),
+                (None, None),
+            ] {
+                config
+                    .setattr("read_consistency_strategy", strategy)
+                    .unwrap();
+                assert_eq!(
+                    operation_options_from_config(Some(&config))
+                        .unwrap()
+                        .read_consistency_strategy,
+                    expected,
+                    "{strategy:?}"
+                );
+            }
+            for strategy in [
+                "Unknown",
+                "BoundedStaleness",
+                "Strong",
+                "ConsistentPrefix",
+                "eventual",
+                "",
+            ] {
+                config
+                    .setattr("read_consistency_strategy", strategy)
+                    .unwrap();
+                let error = operation_options_from_config(Some(&config)).unwrap_err();
+                assert!(error.is_instance_of::<PyValueError>(py));
+            }
+            config
+                .setattr("read_consistency_strategy", py.None())
+                .unwrap();
+            config.setattr("consistency_level", "Session").unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+        });
+    }
+
+    #[test]
+    fn retired_client_network_settings_are_rejected_without_initialization() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+class Config:
+    proxy_allowed = False
+    connection_timeout_seconds = 1.25
+"#,
+                "runtime_settings_test.py",
+                "runtime_settings_test",
+            )
+            .expect("module must compile");
+            let config = module
+                .getattr("Config")
+                .and_then(|cls| cls.call0())
+                .expect("Config() should construct");
+
+            let error = super::validate_runtime_configuration(Some(&config)).unwrap_err();
+            assert!(error.is_instance_of::<PyValueError>(py));
+            assert!(error.to_string().contains("CosmosRuntime"));
+            assert!(super::validate_runtime_configuration(None).is_ok());
+        });
+    }
+
+    #[test]
+    fn acquisition_identity_covers_config_and_credential_without_starting_driver() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+from types import SimpleNamespace
+class Config(SimpleNamespace):
+    def __repr__(self):
+        raise AssertionError("identity must not use repr")
+class Credential:
+    def get_token(self, *args, **kwargs):
+        raise AssertionError("identity must not request a token")
+credential = Credential()
+baseline = Config()
+variants = [
+    Config(preferred_locations=("East US",)),
+    Config(excluded_locations=("Central US",)),
+    Config(throttling_max_retry_count=7),
+    Config(throttling_max_retry_wait_time_seconds=12.5),
+    Config(hedging_threshold_ms=250),
+    Config(user_agent_suffix="checkout-west"),
+    Config(read_consistency_strategy="Eventual"),
+]
+"#,
+                "identity_test.py",
+                "identity_test",
+            )
+            .unwrap();
+            let url = "https://identity.invalid";
+            let baseline = module.getattr("baseline").unwrap();
+            let identity = super::driver_identity(url, Some("key"), Some(&baseline), None).unwrap();
+            assert_eq!(
+                identity,
+                super::driver_identity(url, Some("key"), None, None).unwrap()
+            );
+            for config in module.getattr("variants").unwrap().iter().unwrap() {
+                let config = config.unwrap();
+                assert_ne!(
+                    identity,
+                    super::driver_identity(url, Some("key"), Some(&config), None).unwrap()
+                );
+            }
+            assert_ne!(
+                identity,
+                super::driver_identity(url, Some("different-key"), None, None).unwrap()
+            );
+            let credential = module.getattr("credential").unwrap();
+            let token_identity =
+                super::driver_identity(url, None, None, Some(&credential)).unwrap();
+            assert_ne!(identity, token_identity);
+            assert_eq!(
+                token_identity,
+                super::driver_identity(url, None, None, Some(&credential)).unwrap()
+            );
+            let unicode_endpoint = "https://b\u{fc}cher.invalid";
+            let ascii_endpoint = "https://xn--bcher-kva.invalid";
+            assert_eq!(
+                url::Url::parse(unicode_endpoint).unwrap(),
+                url::Url::parse(ascii_endpoint).unwrap()
+            );
+            assert_ne!(
+                super::driver_identity(unicode_endpoint, None, None, Some(&credential)).unwrap(),
+                super::driver_identity(ascii_endpoint, None, None, Some(&credential)).unwrap()
+            );
+            let scope_config = module.getattr("Config").unwrap().call0().unwrap();
+            scope_config.setattr("aad_scope_override", "").unwrap();
+            assert_eq!(
+                token_identity,
+                super::driver_identity(url, None, Some(&scope_config), Some(&credential)).unwrap()
+            );
+            scope_config
+                .setattr("aad_scope_override", "https://identity.invalid/.default")
+                .unwrap();
+            let overridden =
+                super::driver_identity(url, None, Some(&scope_config), Some(&credential)).unwrap();
+            // Here the scope set by the app is the account's own scope. The identity
+            // still differs, because a scope set by the app is never swapped for the
+            // general Cosmos DB scope.
+            assert_ne!(token_identity, overridden);
+            assert_eq!(
+                overridden,
+                super::driver_identity(url, None, Some(&scope_config), Some(&credential)).unwrap()
+            );
+            scope_config
+                .setattr("aad_scope_override", "https://other.invalid/.default")
+                .unwrap();
+            assert_ne!(
+                overridden,
+                super::driver_identity(url, None, Some(&scope_config), Some(&credential)).unwrap()
+            );
+        });
+    }
+
+    #[test]
+    fn validate_auth_inputs_rejects_missing_and_ambiguous_inputs() {
+        let missing = validate_auth_inputs(None, None).expect_err("missing auth should fail");
+        assert!(
+            missing.to_string().contains(AUTH_REQUIRED_ERROR),
+            "unexpected error: {missing}"
+        );
+
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let cred = PyString::new_bound(py, "token-credential").into_any();
+            let both = validate_auth_inputs(Some("master-key"), Some(&cred))
+                .expect_err("both auth inputs should fail");
+            assert!(
+                both.to_string().contains(AUTH_EXCLUSIVE_ERROR),
+                "unexpected error: {both}"
+            );
+        });
+    }
+
+    #[test]
+    fn get_config_opt_ignores_only_missing_attribute() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+class Config:
+    @property
+    def exploding(self):
+        raise RuntimeError("boom")
+"#,
+                "runtime_config_test.py",
+                "runtime_config_test",
+            )
+            .expect("module must compile");
+            let config = module
+                .getattr("Config")
+                .and_then(|cls| cls.call0())
+                .expect("Config() should construct");
+
+            let missing = get_config_opt::<String>(&config, "missing_attr")
+                .expect("missing attribute should map to None");
+            assert_eq!(missing, None);
+
+            let err = get_config_opt::<String>(&config, "exploding")
+                .expect_err("non-attribute getattr failure must be reported");
+            assert!(err.to_string().contains("boom"), "unexpected error: {err}");
+        });
+    }
+
+    // ---- Cache keys and fingerprints ------------------------------------------
+    //
+    // A fingerprint is a short value computed from a credential or from the
+    // client settings. A cache key joins the endpoint, the credential
+    // fingerprint and the settings fingerprint. These tests try a few sample
+    // values. They don't create drivers or sign in to the service. Two samples
+    // giving different results doesn't prove that no two inputs ever match.
+
+    #[test]
+    fn master_key_fingerprint_is_stable_for_equal_keys() {
+        // Equal key strings produce the same fingerprint within this process.
+        assert_eq!(
+            master_key_fingerprint("secret-key").unwrap(),
+            master_key_fingerprint("secret-key").unwrap()
+        );
+    }
+
+    #[test]
+    fn master_key_fingerprint_differs_for_different_keys() {
+        // These two sample keys produce different fingerprints.
+        assert_ne!(
+            master_key_fingerprint("key-a").unwrap(),
+            master_key_fingerprint("key-b").unwrap()
+        );
+    }
+
+    #[test]
+    fn master_key_fingerprint_does_not_leak_the_key() {
+        // The fingerprint doesn't contain the key as plain text. That alone
+        // doesn't make a fingerprint safe to write to logs.
+        let key = "super-secret-master-key";
+        let fp = master_key_fingerprint(key).unwrap();
+        assert!(fp.starts_with("mk:"));
+        assert_eq!(fp.len(), 3 + 64);
+        assert!(!fp.contains(key));
+    }
+
+    #[test]
+    fn master_key_and_token_fingerprints_never_collide() {
+        // Account key fingerprints start with `mk:` and token credential
+        // fingerprints start with `tc:`, so the two kinds can never be equal.
+        let master = master_key_fingerprint("anything").unwrap();
+        let token = token_credential_fingerprint(0xDEAD_BEEF);
+        assert!(master.starts_with("mk:"));
+        assert!(token.starts_with("tc:"));
+        assert_ne!(master, token);
+    }
+
+    #[test]
+    fn token_credential_fingerprint_tracks_object_identity() {
+        // Uses made-up object addresses. No real credentials or drivers are
+        // involved.
+        assert_eq!(
+            token_credential_fingerprint(0x1000),
+            token_credential_fingerprint(0x1000)
+        );
+        assert_ne!(
+            token_credential_fingerprint(0x1000),
+            token_credential_fingerprint(0x2000)
+        );
+    }
+
+    #[test]
+    fn config_fingerprint_is_stable_and_distinguishes() {
+        let a = serde_json::json!({"preferred_locations": ["West US"]});
+        let b = serde_json::json!({"preferred_locations": ["East US"]});
+        assert_eq!(
+            config_fingerprint_from_value(&a),
+            config_fingerprint_from_value(&a)
+        );
+        assert_ne!(
+            config_fingerprint_from_value(&a),
+            config_fingerprint_from_value(&b)
+        );
+    }
+
+    #[test]
+    fn config_and_credential_fingerprints_never_collide() {
+        // Settings fingerprints start with `cfg:`, so they can never equal a
+        // credential fingerprint.
+        let cfg = config_fingerprint_from_value(&serde_json::json!({}));
+        assert!(cfg.starts_with("cfg:"));
+        assert!(!cfg.starts_with("mk:"));
+        assert!(!cfg.starts_with("tc:"));
+    }
+
+    #[test]
+    fn cache_key_separates_endpoint_credential_and_config() {
+        let endpoint = "https://acct.documents.azure.com";
+        let cred_a = master_key_fingerprint("key-a").unwrap();
+        let cred_b = master_key_fingerprint("key-b").unwrap();
+        let cfg_a = config_fingerprint_from_value(&serde_json::json!({"value": "a"}));
+        let cfg_b = config_fingerprint_from_value(&serde_json::json!({"value": "b"}));
+
+        // Equal endpoint and fingerprint strings produce an equal cache key.
+        assert_eq!(
+            compose_cache_key(endpoint, &cred_a, &cfg_a),
+            compose_cache_key(endpoint, &cred_a, &cfg_a)
+        );
+        // Changing this sample credential fingerprint changes the key.
+        assert_ne!(
+            compose_cache_key(endpoint, &cred_a, &cfg_a),
+            compose_cache_key(endpoint, &cred_b, &cfg_a)
+        );
+        // Changing this sample config fingerprint changes the key.
+        assert_ne!(
+            compose_cache_key(endpoint, &cred_a, &cfg_a),
+            compose_cache_key(endpoint, &cred_a, &cfg_b)
+        );
+        // A different endpoint changes the key.
+        assert_ne!(
+            compose_cache_key(endpoint, &cred_a, &cfg_a),
+            compose_cache_key("https://other.documents.azure.com", &cred_a, &cfg_a)
+        );
+    }
+
+    #[test]
+    fn cache_key_length_prefix_prevents_component_aliasing() {
+        assert_ne!(
+            compose_cache_key("ab", "c", "d"),
+            compose_cache_key("a", "bc", "d")
+        );
+        assert_ne!(
+            compose_cache_key("a", "b", "cd"),
+            compose_cache_key("a", "bc", "d")
+        );
+        assert_ne!(
+            compose_cache_key("a\u{1f}b", "c", "d"),
+            compose_cache_key("a", "b\u{1f}c", "d")
+        );
+    }
+
+    #[test]
+    fn driver_identity_canonicalizes_endpoint_without_erasing_path_or_query() {
+        let base = super::driver_identity("https://acct.example", Some("key"), None, None).unwrap();
+        assert_eq!(base.len(), "driver:".len() + 64);
+        assert!(!base.contains("acct") && !base.contains("key"));
+        for endpoint in ["https://acct.example/", "https://ACCT.example:443"] {
+            assert_eq!(
+                base,
+                super::driver_identity(endpoint, Some("key"), None, None).unwrap()
+            );
+        }
+        for endpoint in [
+            "https://acct.example/path",
+            "https://acct.example?route=other",
+        ] {
+            assert_ne!(
+                base,
+                super::driver_identity(endpoint, Some("key"), None, None).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_runtime_initializers_release_the_python_lock_while_waiting() {
+        crate::test_support::prepare_python();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut workers = Vec::new();
+        for _ in 0..4 {
+            let barrier = barrier.clone();
+            let sender = sender.clone();
+            workers.push(std::thread::spawn(move || {
+                barrier.wait();
+                let address = Python::with_gil(|_py| {
+                    super::runtime_context().tokio_rt as *const tokio::runtime::Runtime as usize
+                });
+                sender.send(address).unwrap();
+            }));
+        }
+        let first = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+        for _ in 1..4 {
+            assert_eq!(
+                first,
+                receiver.recv_timeout(Duration::from_secs(5)).unwrap()
+            );
+        }
+        for worker in workers {
+            worker.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn driver_work_uses_the_async_bridge_executor() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|_py| {
+            let context = super::runtime_context();
+            assert!(std::ptr::eq(
+                context.tokio_rt,
+                pyo3_async_runtimes::tokio::get_runtime()
+            ));
+        });
+    }
+
+    mod driver_creation_tests {
+        use super::super::{
+            acquire_driver_handle_with, driver_creation, driver_creations, drivers,
+            runtime_context, DriverCreation, DriverEntry, DriverHandle,
+        };
+        use azure_data_cosmos_driver::{
+            in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
+            models::AccountReference,
+            options::DriverOptions,
+        };
+        use pyo3::{exceptions::PyRuntimeError, prelude::*};
+        use std::{
+            sync::{
+                atomic::{AtomicUsize, Ordering},
+                mpsc::{self, Receiver},
+                Arc,
+            },
+            thread::{self, JoinHandle},
+            time::{Duration, Instant},
+        };
+        use tokio::sync::Mutex;
+        use url::Url;
+
+        const WAIT: Duration = Duration::from_secs(10);
+
+        fn entry() -> DriverEntry {
+            crate::test_support::prepare_python();
+            let endpoint = Url::parse("https://driver-creation.emulator.local").unwrap();
+            let config =
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                    .unwrap();
+            let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+            let driver = runtime_context().tokio_rt.block_on(async {
+                let runtime = emulator.runtime_builder().build().await.unwrap();
+                runtime
+                    .create_driver(
+                        DriverOptions::builder(AccountReference::with_account_key(
+                            endpoint,
+                            "ZW11bGF0b3Ita2V5",
+                        ))
+                        .build(),
+                    )
+                    .await
+                    .unwrap()
+            });
+            DriverEntry {
+                driver,
+                acquisition_count: 1,
+            }
+        }
+
+        fn spawn_acquisition(
+            task: impl FnOnce(Python<'_>) -> PyResult<DriverHandle> + Send + 'static,
+        ) -> (JoinHandle<PyResult<DriverHandle>>, Receiver<()>) {
+            let (done, finished) = mpsc::channel();
+            let worker = thread::spawn(move || {
+                let result = Python::with_gil(task);
+                done.send(()).unwrap();
+                result
+            });
+            (worker, finished)
+        }
+
+        fn finish(
+            worker: (JoinHandle<PyResult<DriverHandle>>, Receiver<()>),
+        ) -> PyResult<DriverHandle> {
+            worker
+                .1
+                .recv_timeout(WAIT)
+                .expect("acquisition did not finish");
+            worker.0.join().unwrap()
+        }
+
+        fn wait_for_second_miss(key: &str) {
+            let deadline = Instant::now() + WAIT;
+            loop {
+                // Each acquisition that didn't find a driver in the cache holds
+                // this object. Two holders mean the second acquisition also
+                // missed the cache while the first is still creating its driver.
+                if driver_creations()
+                    .read()
+                    .get(key)
+                    .is_some_and(|creation| creation.strong_count() == 2)
+                {
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "second acquisition did not register"
+                );
+                thread::yield_now();
+            }
+        }
+
+        #[derive(Clone, Copy)]
+        enum FirstAcquisition {
+            Retain,
+            Fail,
+            Release,
+        }
+
+        fn concurrent_acquisitions(first_action: FirstAcquisition) {
+            let key = match first_action {
+                FirstAcquisition::Retain => "concurrent-driver-reuse",
+                FirstAcquisition::Fail => "concurrent-driver-retry",
+                FirstAcquisition::Release => "concurrent-driver-late-close",
+            };
+            // Use a real driver, but count and control the calls that create it,
+            // instead of relying on the requests a driver sends when it starts.
+            let first_entry = entry();
+            let weak_driver = Arc::downgrade(&first_entry.driver);
+            let second_entry = DriverEntry {
+                driver: Arc::clone(&first_entry.driver),
+                acquisition_count: 1,
+            };
+            let calls = Arc::new(AtomicUsize::new(0));
+            let first_calls = Arc::clone(&calls);
+            let (started, first_started) = mpsc::channel();
+            let (resume, first_resume) = mpsc::channel();
+            let first = spawn_acquisition(move |py| {
+                let result = acquire_driver_handle_with(py, key.to_owned(), || {
+                    first_calls.fetch_add(1, Ordering::SeqCst);
+                    started.send(()).unwrap();
+                    py.allow_threads(move || first_resume.recv_timeout(WAIT))
+                        .unwrap();
+                    if matches!(first_action, FirstAcquisition::Fail) {
+                        return Err(PyRuntimeError::new_err("injected driver init failure"));
+                    }
+                    Ok(first_entry)
+                });
+                if matches!(first_action, FirstAcquisition::Release) {
+                    // Hold Python's global interpreter lock (GIL) until the release,
+                    // so the second acquisition can't pick up the cached driver
+                    // first. This is like an async task releasing its handle late,
+                    // after the client was closed.
+                    result.as_ref().unwrap().release();
+                }
+                result
+            });
+            first_started.recv_timeout(WAIT).unwrap();
+            let second_calls = Arc::clone(&calls);
+            let second = spawn_acquisition(move |py| {
+                acquire_driver_handle_with(py, key.to_owned(), || {
+                    second_calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(second_entry)
+                })
+            });
+            wait_for_second_miss(key);
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+            if matches!(first_action, FirstAcquisition::Retain) {
+                let other_entry = entry();
+                let other = spawn_acquisition(move |py| {
+                    acquire_driver_handle_with(py, "independent-driver-key".to_owned(), || {
+                        Ok(other_entry)
+                    })
+                });
+                let other_handle = finish(other).unwrap();
+                other_handle.release();
+                assert!(!driver_creations()
+                    .read()
+                    .contains_key(other_handle.cache_key()));
+            }
+
+            resume.send(()).unwrap();
+            let first_result = finish(first);
+            let second_handle = finish(second).unwrap();
+            assert_eq!(second_handle.cache_key(), key);
+            let first_handle = if matches!(first_action, FirstAcquisition::Fail) {
+                assert_eq!(
+                    first_result
+                        .err()
+                        .expect("first acquisition must fail")
+                        .to_string(),
+                    "RuntimeError: injected driver init failure"
+                );
+                None
+            } else {
+                let handle = first_result.unwrap();
+                assert_eq!(handle.cache_key(), key);
+                Some(handle)
+            };
+            let retained_first = matches!(first_action, FirstAcquisition::Retain);
+            assert_eq!(
+                calls.load(Ordering::SeqCst),
+                if retained_first { 1 } else { 2 }
+            );
+            assert_eq!(
+                drivers().read().get(key).unwrap().acquisition_count,
+                if retained_first { 2 } else { 1 }
+            );
+            assert!(!driver_creations().read().contains_key(key));
+
+            Python::with_gil(|py| {
+                let reused_handle = acquire_driver_handle_with(py, key.to_owned(), || {
+                    panic!("a cache hit must not invoke the factory")
+                })
+                .unwrap();
+                assert_eq!(reused_handle.cache_key(), key);
+                assert!(Arc::ptr_eq(&reused_handle.driver, &second_handle.driver));
+                reused_handle.release();
+            });
+            if let Some(handle) = first_handle {
+                if retained_first {
+                    assert!(Arc::ptr_eq(&handle.driver, &second_handle.driver));
+                }
+                handle.release();
+            }
+            let operation_driver = second_handle.driver();
+            assert_eq!(drivers().read().get(key).unwrap().acquisition_count, 1);
+            second_handle.release();
+            assert!(!drivers().read().contains_key(key));
+            drop(second_handle);
+            assert!(weak_driver.upgrade().is_some());
+            drop(operation_driver);
+            assert!(weak_driver.upgrade().is_none());
+        }
+
+        #[test]
+        fn same_key_builds_once_while_different_keys_progress() {
+            concurrent_acquisitions(FirstAcquisition::Retain);
+        }
+
+        #[test]
+        fn failed_creator_leaves_waiter_free_to_retry() {
+            concurrent_acquisitions(FirstAcquisition::Fail);
+        }
+
+        #[test]
+        fn release_before_waiter_claims_handle_allows_recreation() {
+            concurrent_acquisitions(FirstAcquisition::Release);
+        }
+
+        #[test]
+        fn failure_and_unwind_remove_pending_state_and_allow_later_retry() {
+            let next_entry = entry();
+            let key = "driver-creation-failure-cleanup";
+            Python::with_gil(|py| {
+                let error = acquire_driver_handle_with(py, key.to_owned(), || {
+                    Err(PyRuntimeError::new_err("injected failure"))
+                })
+                .err()
+                .expect("acquisition must fail");
+                assert!(error.is_instance_of::<PyRuntimeError>(py));
+            });
+            assert!(!drivers().read().contains_key(key));
+            assert!(!driver_creations().read().contains_key(key));
+            let panicked = std::panic::catch_unwind(|| {
+                Python::with_gil(|py| {
+                    acquire_driver_handle_with(py, key.to_owned(), || panic!("injected panic"))
+                })
+            });
+            assert!(panicked.is_err());
+            assert!(!drivers().read().contains_key(key));
+            assert!(!driver_creations().read().contains_key(key));
+            Python::with_gil(|py| {
+                let acquired_handle =
+                    acquire_driver_handle_with(py, key.to_owned(), || Ok(next_entry)).unwrap();
+                assert_eq!(drivers().read().get(key).unwrap().acquisition_count, 1);
+                acquired_handle.release();
+            });
+            assert!(!drivers().read().contains_key(key));
+            assert!(!driver_creations().read().contains_key(key));
+        }
+
+        #[test]
+        fn last_owner_removes_only_its_own_coordination_entry() {
+            let key = "driver-creation-registry-cleanup";
+            let first = driver_creation(key);
+            let second = driver_creation(key);
+            assert!(Arc::ptr_eq(&first, &second));
+            drop(second);
+            assert!(driver_creations().read().contains_key(key));
+            let replacement = Arc::new(DriverCreation {
+                key: key.to_owned(),
+                lock: Mutex::new(()),
+            });
+            // Put a new entry in place of the old, unused one before the old
+            // one's cleanup runs. This sets up that timing directly, instead of
+            // relying on how threads happen to be scheduled.
+            driver_creations()
+                .write()
+                .insert(key.to_owned(), Arc::downgrade(&replacement));
+            drop(first);
+            assert!(Arc::ptr_eq(&driver_creation(key), &replacement));
+            drop(replacement);
+            assert!(!driver_creations().read().contains_key(key));
+        }
+    }
+
+    #[test]
+    fn selected_runtime_scopes_driver_reuse_and_survives_python_owner_release() {
+        use crate::driver_runtime::RuntimeHandle;
+        use azure_data_cosmos_driver::in_memory_emulator::{
+            InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+        };
+        use std::sync::Arc;
+        use url::Url;
+
+        crate::test_support::prepare_python();
+        let endpoint = Url::parse("https://runtime-ownership.emulator.local").unwrap();
+        let config =
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                .unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+        let executor = super::runtime_context().tokio_rt;
+        let first = executor
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+        let second = executor
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+        let weak_first = Arc::downgrade(&first);
+        Python::with_gil(|py| {
+            let first = Py::new(py, RuntimeHandle::new(first)).unwrap();
+            let second = Py::new(py, RuntimeHandle::new(second)).unwrap();
+            let acquire = |runtime: &Py<RuntimeHandle>| {
+                super::acquire_driver_handle(
+                    py,
+                    endpoint.as_str(),
+                    Some("ZW11bGF0b3Ita2V5"),
+                    None,
+                    None,
+                    Some(runtime.borrow(py)),
+                )
+                .unwrap()
+            };
+            let a = acquire(&first);
+            let b = acquire(&first);
+            let c = acquire(&second);
+            assert!(Arc::ptr_eq(&a.driver, &b.driver));
+            assert!(!Arc::ptr_eq(&a.driver, &c.driver));
+            assert_eq!(
+                super::drivers()
+                    .read()
+                    .get(&a.key)
+                    .unwrap()
+                    .acquisition_count,
+                2
+            );
+            drop(first);
+            assert!(weak_first.upgrade().is_some());
+            let operation_driver = a.driver();
+            super::release_driver_handle(&a).unwrap();
+            assert!(super::drivers().read().contains_key(&b.key));
+            super::release_driver_handle(&b).unwrap();
+            drop(a);
+            drop(b);
+            assert!(weak_first.upgrade().is_some());
+            drop(operation_driver);
+            assert!(weak_first.upgrade().is_none());
+            super::release_driver_handle(&c).unwrap();
+        });
+    }
+
+    fn assert_token_credential_driver_sharing(shared_credential: bool) {
+        use crate::driver_runtime::RuntimeHandle;
+        use azure_data_cosmos_driver::in_memory_emulator::{
+            InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+        };
+        use std::sync::Arc;
+        use url::Url;
+
+        crate::test_support::prepare_python();
+        let endpoint = Url::parse(if shared_credential {
+            "https://shared-token-credential.emulator.local"
+        } else {
+            "https://distinct-token-credentials.emulator.local"
+        })
+        .unwrap();
+        let config =
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                .unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+        let runtime = super::runtime_context()
+            .tokio_rt
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+
+        Python::with_gil(|py| {
+            let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+import time
+from types import SimpleNamespace
+class Credential:
+    def get_token(self, *scopes):
+        return SimpleNamespace(token="in-memory-test-token", expires_on=int(time.time()) + 3600)
+first = Credential()
+second = Credential()
+"#,
+                "driver_sharing_test.py",
+                "driver_sharing_test",
+            )
+            .unwrap();
+            let first = module.getattr("first").unwrap();
+            let second = if shared_credential {
+                first.clone()
+            } else {
+                module.getattr("second").unwrap()
+            };
+            let acquire = |credential: &Bound<'_, PyAny>| {
+                super::acquire_driver_handle(
+                    py,
+                    endpoint.as_str(),
+                    None,
+                    None,
+                    Some(credential),
+                    Some(runtime.borrow(py)),
+                )
+                .unwrap()
+            };
+            // Each acquisition returns its own handle object, so compare the
+            // drivers inside them. Keep both handles and credentials alive while
+            // comparing.
+            let a = acquire(&first);
+            let b = acquire(&second);
+            assert_eq!(Arc::ptr_eq(&a.driver, &b.driver), shared_credential);
+            assert_eq!(
+                super::drivers()
+                    .read()
+                    .get(&a.key)
+                    .unwrap()
+                    .acquisition_count,
+                if shared_credential { 2 } else { 1 },
+            );
+
+            super::release_driver_handle(&a).unwrap();
+            super::release_driver_handle(&a).unwrap();
+            {
+                let cache = super::drivers().read();
+                let entry = cache
+                    .get(&b.key)
+                    .expect("the second acquisition must remain live");
+                assert!(Arc::ptr_eq(&entry.driver, &b.driver));
+                assert_eq!(entry.acquisition_count, 1);
+                if !shared_credential {
+                    assert!(!cache.contains_key(&a.key));
+                }
+            }
+            super::release_driver_handle(&b).unwrap();
+            assert!(!super::drivers().read().contains_key(&b.key));
+        });
+    }
+
+    #[test]
+    fn same_token_credential_reuses_driver() {
+        assert_token_credential_driver_sharing(true);
+    }
+
+    #[test]
+    fn distinct_token_credentials_use_separate_drivers() {
+        assert_token_credential_driver_sharing(false);
+    }
+
+    #[test]
+    fn client_overall_deadline_is_distinct_from_connection_settings() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(py,
+                "from types import SimpleNamespace\nconfig = SimpleNamespace(operation_timeout_seconds=30)",
+                "timeout_config.py", "timeout_config").unwrap();
+            let config = module.getattr("config").unwrap();
+            let options = operation_options_from_config(Some(&config)).unwrap();
+            assert_eq!(
+                options
+                    .end_to_end_latency_policy
+                    .as_ref()
+                    .unwrap()
+                    .timeout(),
+                Duration::from_secs(30)
+            );
+            let account = std::sync::Arc::new(options);
+            let operation = OperationOptionsBuilder::new()
+                .with_end_to_end_latency_policy(super::EndToEndOperationLatencyPolicy::new(
+                    Duration::from_secs(2),
+                ))
+                .build();
+            for (request, expected) in [(None, 30), (Some(&operation), 2), (None, 30)] {
+                let view = OperationOptionsView::new(None, None, Some(account.clone()), request);
+                assert_eq!(
+                    view.end_to_end_latency_policy().unwrap().timeout(),
+                    Duration::from_secs(expected)
+                );
+            }
+            let first_identity =
+                super::driver_identity("https://timeout.invalid", Some("key"), Some(&config), None)
+                    .unwrap();
+            config.setattr("operation_timeout_seconds", 2).unwrap();
+            assert_ne!(
+                first_identity,
+                super::driver_identity("https://timeout.invalid", Some("key"), Some(&config), None)
+                    .unwrap()
+            );
+            for invalid in [0.5, f64::NAN, f64::INFINITY] {
+                config
+                    .setattr("operation_timeout_seconds", invalid)
+                    .unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+        });
+    }
+
+    mod handle_ownership_tests {
+        use crate::driver_runtime::RuntimeHandle;
+        use crate::runtime::{
+            acquire_driver_handle, drivers, release_driver_handle, runtime_context,
+        };
+        use azure_data_cosmos_driver::in_memory_emulator::{
+            InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+        };
+        use pyo3::prelude::*;
+        use std::sync::Arc;
+        use url::Url;
+
+        #[test]
+        fn handle_retains_original_driver_across_close_and_recreation() {
+            crate::test_support::prepare_python();
+            let endpoint = Url::parse("https://owning-handle.emulator.local").unwrap();
+            let config =
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                    .unwrap();
+            let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+            let runtime = runtime_context()
+                .tokio_rt
+                .block_on(emulator.runtime_builder().build())
+                .unwrap();
+            Python::with_gil(|py| {
+                let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
+                let acquire = || {
+                    acquire_driver_handle(
+                        py,
+                        endpoint.as_str(),
+                        Some("ZW11bGF0b3Ita2V5"),
+                        None,
+                        None,
+                        Some(runtime.borrow(py)),
+                    )
+                    .unwrap()
+                };
+                let first = acquire();
+                let second = acquire();
+                let key = first.cache_key().to_owned();
+                let original = Arc::downgrade(&first.driver());
+                assert!(Arc::ptr_eq(&first.driver(), &second.driver()));
+
+                // `pending_call` stands for an operation that holds the handle but
+                // hasn't started yet.
+                let first = Py::new(py, first).unwrap();
+                let pending_call = first.clone_ref(py);
+                release_driver_handle(&first.borrow(py)).unwrap();
+                release_driver_handle(&first.borrow(py)).unwrap();
+                assert!(drivers().read().contains_key(&key));
+                release_driver_handle(&second).unwrap();
+                drop(second);
+                drop(first);
+                assert!(!drivers().read().contains_key(&key));
+                assert!(original.upgrade().is_some());
+
+                let before_recreation = pending_call.borrow(py).driver();
+                let replacement = acquire();
+                assert_eq!(replacement.cache_key(), key);
+                let after_recreation = pending_call.borrow(py).driver();
+                assert!(Arc::ptr_eq(&before_recreation, &after_recreation));
+                assert!(!Arc::ptr_eq(&after_recreation, &replacement.driver()));
+
+                // Releasing the old handle must not lower the count of the new driver.
+                release_driver_handle(&pending_call.borrow(py)).unwrap();
+                assert!(drivers().read().contains_key(&key));
+                drop(pending_call);
+                drop(before_recreation);
+                drop(after_recreation);
+                assert!(original.upgrade().is_none());
+                // Dropping a handle that wasn't released also lowers the count.
+                drop(replacement);
+                assert!(!drivers().read().contains_key(&key));
+            });
+        }
+    }
+}

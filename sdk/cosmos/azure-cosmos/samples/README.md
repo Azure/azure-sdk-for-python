@@ -61,6 +61,10 @@ The following are code samples that show common scenario operations with the Azu
     * Comparing the resulting request body size for Unicode-heavy items
     * Async version: [compact_utf8_item_writes_async.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes_async.py)
 
+* [runtime_configuration.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py) - Example demonstrating `CosmosRuntime` and `ConnectionPoolOptions`:
+    * Creating a runtime with custom connection settings, such as timeouts
+    * Sharing one runtime between several sync or async clients
+
 ## Prerequisites
 * Python 3.8+
 * You must have an [Azure subscription](https://azure.microsoft.com/free/) and an

@@ -111,6 +111,16 @@ _READ_ALL_HEADERS = (_RESERVED_FEED_HEADERS | (_NON_READ_HEADERS - {"x-ms-max-it
                      | {"if-match", "if-none-match", "x-ms-cosmos-correlated-activityid"})
 
 
+def check_timeout(timeout, name="timeout"):
+    """Raise if timeout is not None or a number of seconds from 1 up to, but not including, 2**64."""
+    if timeout is None:
+        return
+    if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
+        raise TypeError(f"{name} must be a number of seconds.")
+    if not 1 <= timeout < 2**64:
+        raise ValueError(f"{name} must be finite, at least one second and less than 2**64.")
+
+
 def _add_headers(headers, conditions, raw, operation, unsupported_headers):
     if not isinstance(raw, Mapping):
         raise TypeError("initial_headers must be a mapping.")
@@ -279,11 +289,7 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     if isinstance(regions, str):
         raise TypeError("excluded_locations must be a sequence of region strings.")
     timeout = options.get("timeout")
-    if timeout is not None:
-        if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-            raise TypeError(f"{operation} timeout must be a number of seconds.")
-        if not 1 <= timeout < 2**64:
-            raise ValueError(f"{operation} timeout must be finite, at least one second and less than 2**64.")
+    check_timeout(timeout, f"{operation} timeout")
     settings = RequestSettings(
         priority=priority,
         throughput_bucket=bucket or (default_headers.get("x-ms-cosmos-throughput-bucket")

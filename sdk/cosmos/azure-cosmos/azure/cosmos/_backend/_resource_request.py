@@ -18,7 +18,7 @@ from .._base import build_options, _validate_resource
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
 from ..exceptions import CosmosClientTimeoutError
-from ._item_request import _hedging
+from ._item_request import _hedging, check_timeout
 from ._item_telemetry import ItemTelemetry
 from .item_client import _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
@@ -58,11 +58,7 @@ def budget(connection, kwargs, options=None, *, started_at=None):
     timeout = kwargs.get("timeout", options.get("timeout"))
     if timeout is None:
         timeout = connection.item_client._default_timeout
-    if timeout is not None:
-        if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-            raise TypeError("timeout must be a number of seconds.")
-        if not 1 <= timeout < 2**64:
-            raise ValueError("timeout must be finite, >= 1 and < 2**64 seconds.")
+    check_timeout(timeout)
     deadline = kwargs.get("_resource_deadline")
     if deadline is None and timeout is not None:
         deadline = (time.monotonic() if started_at is None else started_at) + timeout
