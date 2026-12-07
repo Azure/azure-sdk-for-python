@@ -1013,9 +1013,12 @@ class _ResponseEndpointHandler:  # pylint: disable=too-many-instance-attributes
         bag_ctx = _otel_context.get_current()
 
         bag_ctx = _otel_baggage.set_baggage("azure.ai.agentserver.response_id", response_id, context=bag_ctx)
-        bag_ctx = _otel_baggage.set_baggage(
-            "azure.ai.agentserver.conversation_id", ctx.conversation_id or "", context=bag_ctx
-        )
+        # Keep a conversation ID the caller already propagated (for example across
+        # an agent handoff); otherwise use the request's conversation ID.
+        if not _otel_baggage.get_baggage("azure.ai.agentserver.conversation_id", context=bag_ctx):
+            bag_ctx = _otel_baggage.set_baggage(
+                "azure.ai.agentserver.conversation_id", ctx.conversation_id or "", context=bag_ctx
+            )
         bag_ctx = _otel_baggage.set_baggage("azure.ai.agentserver.streaming", str(ctx.stream), context=bag_ctx)
         if request_id:
             bag_ctx = _otel_baggage.set_baggage("azure.ai.agentserver.x-request-id", request_id, context=bag_ctx)

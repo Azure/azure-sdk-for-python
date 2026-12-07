@@ -1,5 +1,14 @@
 # Release History
 
+## 2.5.0b2 (Unreleased)
+
+### Bugs Fixed
+
+- Keep a non-empty `azure.ai.agentserver.conversation_id` baggage value the caller propagated in the W3C `baggage`
+  header instead of replacing it with the request's conversation ID, so `gen_ai.conversation.id` on spans keeps the
+  caller's conversation ID (for example after an agent handoff). When no inbound value is present, the request's
+  conversation ID is set as before.
+
 ## 2.5.0b1 (2026-12-02)
 
 ### Bugs Fixed

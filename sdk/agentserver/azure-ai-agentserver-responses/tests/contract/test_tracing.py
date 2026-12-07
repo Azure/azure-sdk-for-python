@@ -385,3 +385,66 @@ def test_tracing__sdk_set_baggage_available_in_handler() -> None:
     assert "azure.ai.agentserver.streaming" in captured_baggage
     # Incoming caller baggage is also preserved
     assert captured_baggage.get("caller.key") == "caller-value"
+
+
+@pytest.mark.parametrize(
+    ("baggage_header", "conversation", "expected"),
+    [
+        pytest.param(
+            "azure.ai.agentserver.conversation_id=caller-conv",
+            "conv_request",
+            "caller-conv",
+            id="inbound-kept-over-request",
+        ),
+        pytest.param(
+            "azure.ai.agentserver.conversation_id=caller-conv",
+            None,
+            "caller-conv",
+            id="inbound-kept-without-request",
+        ),
+        pytest.param(
+            "azure.ai.agentserver.conversation_id=",
+            "conv_request",
+            "conv_request",
+            id="empty-inbound-uses-request",
+        ),
+        pytest.param("caller.key=caller-value", "conv_request", "conv_request", id="no-inbound-uses-request"),
+        pytest.param(None, None, "", id="no-inbound-no-request-empty"),
+    ],
+)
+def test_tracing__conversation_id_baggage_keeps_inbound_value(
+    baggage_header: str | None, conversation: str | None, expected: str
+) -> None:
+    """A non-empty inbound conversation ID baggage value is kept; otherwise the
+    request's conversation ID (or an empty string) is set. The create span tag
+    still comes from the request."""
+    try:
+        from opentelemetry import baggage as _otel_baggage
+    except ImportError:
+        pytest.skip("opentelemetry SDK not installed")
+
+    captured_baggage: dict = {}
+
+    async def _baggage_capture_handler(request, context, cancellation_signal):
+        captured_baggage.update(_otel_baggage.get_all())
+
+        async def _events():
+            if False:  # pragma: no cover
+                yield None
+
+        return _events()
+
+    hook = InMemoryCreateSpanHook()
+    app = ResponsesAgentServerHost(options=ResponsesServerOptions(create_span_hook=hook))
+    app.response_handler(_baggage_capture_handler)
+    client = TestClient(app)
+
+    body: dict[str, Any] = {"model": "gpt-4o-mini", "input": "hi", "stream": False}
+    if conversation is not None:
+        body["conversation"] = conversation
+    headers = {"baggage": baggage_header} if baggage_header is not None else {}
+
+    client.post("/responses", json=body, headers=headers)
+
+    assert captured_baggage.get("azure.ai.agentserver.conversation_id") == expected
+    assert hook.spans[0].tags.get("gen_ai.conversation.id") == conversation
