@@ -44,6 +44,7 @@ class TestConfidentialLedgerClient(ConfidentialLedgerTestCase):
             credential=credential,
             endpoint=endpoint,
             ledger_certificate_path=self.network_certificate_path,  # type: ignore
+            api_version="2026-02-23",
         )
 
         certificate_credential = ConfidentialLedgerCertificateCredential(certificate_path=self.user_certificate_path)
@@ -51,6 +52,7 @@ class TestConfidentialLedgerClient(ConfidentialLedgerTestCase):
             credential=certificate_credential,
             endpoint=endpoint,
             ledger_certificate_path=self.network_certificate_path,  # type: ignore
+            api_version="2026-02-23",
         )
 
         # The Confidential Ledger always presents a self-signed certificate, so add that certificate
@@ -470,6 +472,7 @@ class TestConfidentialLedgerClient(ConfidentialLedgerTestCase):
             credential=credential,
             endpoint=confidentialledger_endpoint,
             ledger_certificate_path=self.network_certificate_path,  # type: ignore
+            api_version="2026-02-23",
             # Provide an authentication policy so that the default AsyncBearerTokenCredentialPolicy
             # is not used. Using that instead can cause an error as there is no event loop running
             # for this non-async test.
@@ -502,6 +505,7 @@ class TestConfidentialLedgerClient(ConfidentialLedgerTestCase):
             credential=certificate_credential,
             endpoint=confidentialledger_endpoint,
             ledger_certificate_path=self.network_certificate_path,  # type: ignore
+            api_version="2026-02-23",
         )
 
         self.tls_cert_convenience_actions(confidentialledger_id)
