@@ -44,7 +44,7 @@ from test_pipeline_jobs import (
 
 _SURFACES = ("pipeline_jobs", "beta.jobs")
 _JOB_NAME = "hello-world"
-_IMAGE = "foundrysdkdocsamples.azurecr.io/foundry-sdk-preview:py311-7324e66"
+_IMAGE = "mcr.microsoft.com/mirror/docker/library/python:3.11-slim"
 # Fixture only: the returned physical-workspace ID must remain opaque.
 _COMPONENT_ID = (
     "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/"

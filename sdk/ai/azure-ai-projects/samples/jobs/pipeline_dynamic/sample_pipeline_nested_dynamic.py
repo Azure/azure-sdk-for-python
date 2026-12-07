@@ -11,7 +11,8 @@ The nested graph keeps its file outputs internal because promoting a nested outp
 pipeline output is not supported yet.
 
 Set FOUNDRY_PROJECT_ENDPOINT, JOB_COMPUTE_ID, JOB_NODE_UAI_RESOURCE_ID, and JOB_INSTANCE_TYPE
-before running. Nodes run in the SDK default image, which provides ``azure-ai-projects``; the user-assigned
+before running. The dynamic node and the source-backed components run in the SDK image, which provides
+``azure-ai-projects``, unless a component sets ``environment_image_reference``; the user-assigned
 identity must be able to register components in the project. Running this sample uploads
 Code folders and submits a live pipeline job.
 """

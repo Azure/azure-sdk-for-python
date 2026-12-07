@@ -9,7 +9,7 @@ Both nodes share the same uploaded Code asset.
 Set `FOUNDRY_PROJECT_ENDPOINT`, `JOB_COMPUTE_ID`, `JOB_NODE_UAI_RESOURCE_ID`,
 and `JOB_INSTANCE_TYPE` before running `python sample_pipeline_source.py` from
 this directory. **Running the sample uploads Code and submits a live job.** Nodes
-run in the SDK default image unless a component sets
+run in the SDK image `foundrysdkdocsamples.azurecr.io/foundry-sdk-preview:py311-7324e66` unless a component sets
 `@component(environment_image_reference=...)`. The container image must have a matching
 `azure-ai-projects` version and all imports used by your components installed;
 the source snapshot does not install Python dependencies. Keep component modules

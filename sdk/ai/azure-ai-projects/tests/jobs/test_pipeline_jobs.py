@@ -2509,7 +2509,7 @@ def test_dsl_command_component_image_overrides_sdk_default_image_per_component()
             "prep": "example.azurecr.io/prep:1",
             "prep_2": "example.azurecr.io/prep:1",
             "train": "example.azurecr.io/train:2",
-            "plain": "foundrysdkdocsamples.azurecr.io/foundry-sdk-preview:py311-7324e66",
+            "plain": "mcr.microsoft.com/mirror/docker/library/python:3.11-slim",
         }
         nested = nodes["inner"]["component"]["jobs"]
         assert nested["prep"]["component"]["environment"]["image"] == "example.azurecr.io/prep:1"
