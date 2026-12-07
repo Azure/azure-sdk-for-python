@@ -21,8 +21,8 @@ The multi-endpoint routing benchmarks use a fake HTTP transport and do not requi
 
 ## Performance pipeline
 
-[perf.yml](../../perf.yml) is the package-wide Azure Pipelines entry point and uses the shared Python perf automation template.
-[perf-tests.yml](../../perf-tests.yml) defines the package versions, test classes, and argument combinations to run.
+[perf.yml](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry-exporter/perf.yml) is the package-wide Azure Pipelines entry point and uses the shared Python perf automation template.
+[perf-tests.yml](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry-exporter/perf-tests.yml) defines the package versions, test classes, and argument combinations to run.
 Initially, the matrix includes only offline multi-endpoint routing benchmarks:
 
 - Warm and cold exporter timing tests.
@@ -42,7 +42,7 @@ For memory tests, use the `retained_traced_bytes` and `peak_traced_bytes` values
 in `results.json`. Their throughput statistics include tracing overhead and should not be used as timing results.
 
 To add other exporter benchmarks later, add their classes under this directory and entries under `Tests` in
-[perf-tests.yml](../../perf-tests.yml). The pipeline's default test and argument filters already include new entries.
+[perf-tests.yml](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry-exporter/perf-tests.yml). The pipeline's default test and argument filters already include new entries.
 Add resource provisioning or environment configuration if a future test needs a live service; the existing live export test
 is not part of this initial pipeline matrix.
 
@@ -56,7 +56,7 @@ perfstress MultiEndpointRoutingPerfTest --sync --routing-mode enabled --endpoint
 perfstress MultiEndpointRoutingMemoryPerfTest --sync --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 3
 ```
 
-Use the argument combinations in [perf-tests.yml](../../perf-tests.yml) to reproduce other pipeline scenarios.
+Use the argument combinations in [perf-tests.yml](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry-exporter/perf-tests.yml) to reproduce other pipeline scenarios.
 
 ## Test commands
 
