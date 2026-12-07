@@ -6,7 +6,7 @@
 # Changes may cause incorrect behavior and will be lost if the code is regenerated.
 # --------------------------------------------------------------------------
 import pytest
-from azure.mgmt.migrate import MigrateClient
+from azure.mgmt.migrate import MigrateMgmtClient
 
 from devtools_testutils import AzureMgmtRecordedTestCase, RandomNameResourceGroupPreparer, recorded_by_proxy
 
@@ -14,41 +14,32 @@ AZURE_LOCATION = "eastus"
 
 
 @pytest.mark.skip("you may need to update the auto-generated test case before run it")
-class TestMigrateMigrationEntitiesOperations(AzureMgmtRecordedTestCase):
+class TestMigrateMgmtTasksOperations(AzureMgmtRecordedTestCase):
     def setup_method(self, method):
-        self.client = self.create_mgmt_client(MigrateClient)
+        self.client = self.create_mgmt_client(MigrateMgmtClient)
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_migration_entities_begin_create(self, resource_group):
-        response = self.client.migration_entities.begin_create(
+    def test_tasks_begin_create(self, resource_group):
+        response = self.client.tasks.begin_create(
             resource_group_name=resource_group.name,
             project_name="str",
-            migration_entity_name="str",
+            task_name="str",
             resource={
                 "eTag": "str",
                 "id": "str",
                 "name": "str",
                 "properties": {
-                    "associatedInventoryResourceId": "str",
-                    "inventoryDisplayName": "str",
-                    "assessedEntityArmId": "str",
-                    "associatedAssessmentId": "str",
-                    "associatedMigrationEntityGroupIds": ["str"],
-                    "associatedWaveId": "str",
-                    "executionReadiness": "str",
-                    "executionStage": "str",
-                    "executionStartDate": "2020-02-20 00:00:00",
-                    "executionStatus": "str",
-                    "migrationPath": "str",
-                    "migrationSpecificProperties": "migration_specific_properties_base",
-                    "migrationStrategy": "str",
-                    "migrationTool": "str",
-                    "partnerResourceArmId": "str",
+                    "displayName": "str",
+                    "isEditable": bool,
+                    "scope": "str",
+                    "scopeId": "str",
+                    "status": "str",
+                    "taskType": "str",
+                    "completionDate": "2020-02-20 00:00:00",
+                    "description": "str",
                     "provisioningState": "str",
-                    "target": "str",
-                    "targetAzureResourceArmId": "str",
-                    "toolReportedMigrationStatus": "str",
+                    "stage": "str",
                 },
                 "systemData": {
                     "createdAt": "2020-02-20 00:00:00",
@@ -67,11 +58,11 @@ class TestMigrateMigrationEntitiesOperations(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_migration_entities_get(self, resource_group):
-        response = self.client.migration_entities.get(
+    def test_tasks_get(self, resource_group):
+        response = self.client.tasks.get(
             resource_group_name=resource_group.name,
             project_name="str",
-            migration_entity_name="str",
+            task_name="str",
         )
 
         # please add some check logic here by yourself
@@ -79,8 +70,8 @@ class TestMigrateMigrationEntitiesOperations(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_migration_entities_list_by_parent(self, resource_group):
-        response = self.client.migration_entities.list_by_parent(
+    def test_tasks_list_by_parent(self, resource_group):
+        response = self.client.tasks.list_by_parent(
             resource_group_name=resource_group.name,
             project_name="str",
         )
@@ -90,11 +81,11 @@ class TestMigrateMigrationEntitiesOperations(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_migration_entities_begin_delete(self, resource_group):
-        response = self.client.migration_entities.begin_delete(
+    def test_tasks_begin_delete(self, resource_group):
+        response = self.client.tasks.begin_delete(
             resource_group_name=resource_group.name,
             project_name="str",
-            migration_entity_name="str",
+            task_name="str",
         ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
@@ -102,15 +93,12 @@ class TestMigrateMigrationEntitiesOperations(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_migration_entities_begin_update(self, resource_group):
-        response = self.client.migration_entities.begin_update(
+    def test_tasks_get_summary(self, resource_group):
+        response = self.client.tasks.get_summary(
             resource_group_name=resource_group.name,
             project_name="str",
-            migration_entity_name="str",
-            properties={
-                "properties": {"executionStage": "str", "executionStatus": "str", "toolReportedMigrationStatus": "str"}
-            },
-        ).result()  # call '.result()' to poll until service return final result
+            body={"scopeId": "str"},
+        )
 
         # please add some check logic here by yourself
         # ...

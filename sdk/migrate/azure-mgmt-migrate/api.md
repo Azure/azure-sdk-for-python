@@ -1,7 +1,7 @@
 ```py
 namespace azure.mgmt.migrate
 
-    class azure.mgmt.migrate.MigrateClient: implements ContextManager 
+    class azure.mgmt.migrate.MigrateMgmtClient: implements ContextManager 
         migrate_projects: MigrateProjectsOperations
         migration_entities: MigrationEntitiesOperations
         migration_entity_groups: MigrationEntityGroupsOperations
@@ -36,7 +36,7 @@ namespace azure.mgmt.migrate
 
 namespace azure.mgmt.migrate.aio
 
-    class azure.mgmt.migrate.aio.MigrateClient: implements AsyncContextManager 
+    class azure.mgmt.migrate.aio.MigrateMgmtClient: implements AsyncContextManager 
         migrate_projects: MigrateProjectsOperations
         migration_entities: MigrationEntitiesOperations
         migration_entity_groups: MigrationEntityGroupsOperations

@@ -173,5 +173,5 @@
         "azure.mgmt.migrate.operations.TasksOperations.get_summary": "Microsoft.Migrate.Tasks.getSummary",
         "azure.mgmt.migrate.aio.operations.TasksOperations.get_summary": "Microsoft.Migrate.Tasks.getSummary"
     },
-    "CrossLanguageVersion": "d9795db8ea73"
+    "CrossLanguageVersion": "c0e3cd16dfe3"
 }

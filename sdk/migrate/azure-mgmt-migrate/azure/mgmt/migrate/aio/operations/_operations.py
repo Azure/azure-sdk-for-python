@@ -87,7 +87,7 @@ from ...operations._operations import (
     build_waves_list_by_parent_request,
     build_waves_refresh_request,
 )
-from .._configuration import MigrateClientConfiguration
+from .._configuration import MigrateMgmtClientConfiguration
 
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
@@ -100,14 +100,14 @@ class Operations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`operations` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -210,14 +210,14 @@ class MigrateProjectsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`migrate_projects` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1678,14 +1678,14 @@ class WavesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`waves` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -2321,14 +2321,14 @@ class MigrationEntitiesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`migration_entities` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3172,14 +3172,14 @@ class RunbooksOperations:  # pylint: disable=docstring-missing-param,too-many-pu
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`runbooks` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -6100,14 +6100,14 @@ class RunbookExecutionsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`runbook_executions` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -7952,14 +7952,14 @@ class MigrationEntityGroupsOperations:  # pylint: disable=docstring-missing-para
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`migration_entity_groups` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -8524,14 +8524,14 @@ class TasksOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migrate.aio.MigrateClient`'s
+        :class:`~azure.mgmt.migrate.aio.MigrateMgmtClient`'s
         :attr:`tasks` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 

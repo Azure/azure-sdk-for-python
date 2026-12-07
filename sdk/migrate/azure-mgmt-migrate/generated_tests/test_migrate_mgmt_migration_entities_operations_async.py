@@ -6,7 +6,7 @@
 # Changes may cause incorrect behavior and will be lost if the code is regenerated.
 # --------------------------------------------------------------------------
 import pytest
-from azure.mgmt.migrate.aio import MigrateClient
+from azure.mgmt.migrate.aio import MigrateMgmtClient
 
 from devtools_testutils import AzureMgmtRecordedTestCase, RandomNameResourceGroupPreparer
 from devtools_testutils.aio import recorded_by_proxy_async
@@ -15,32 +15,42 @@ AZURE_LOCATION = "eastus"
 
 
 @pytest.mark.skip("you may need to update the auto-generated test case before run it")
-class TestMigrateWavesOperationsAsync(AzureMgmtRecordedTestCase):
+class TestMigrateMgmtMigrationEntitiesOperationsAsync(AzureMgmtRecordedTestCase):
     def setup_method(self, method):
-        self.client = self.create_mgmt_client(MigrateClient, is_async=True)
+        self.client = self.create_mgmt_client(MigrateMgmtClient, is_async=True)
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_waves_begin_create(self, resource_group):
+    async def test_migration_entities_begin_create(self, resource_group):
         response = await (
-            await self.client.waves.begin_create(
+            await self.client.migration_entities.begin_create(
                 resource_group_name=resource_group.name,
                 project_name="str",
-                wave_name="str",
+                migration_entity_name="str",
                 resource={
                     "eTag": "str",
                     "id": "str",
                     "name": "str",
                     "properties": {
-                        "arg": {"query": "str"},
-                        "displayName": "str",
-                        "plannedStartDate": "2020-02-20 00:00:00",
-                        "actualStartDate": "2020-02-20 00:00:00",
-                        "description": "str",
-                        "plannedCompletionDate": "2020-02-20 00:00:00",
+                        "associatedInventoryResourceId": "str",
+                        "inventoryDisplayName": "str",
+                        "assessedEntityArmId": "str",
+                        "associatedAssessmentId": "str",
+                        "associatedMigrationEntityGroupIds": ["str"],
+                        "associatedWaveId": "str",
+                        "executionReadiness": "str",
+                        "executionStage": "str",
+                        "executionStartDate": "2020-02-20 00:00:00",
+                        "executionStatus": "str",
+                        "migrationPath": "str",
+                        "migrationSpecificProperties": "migration_specific_properties_base",
+                        "migrationStrategy": "str",
+                        "migrationTool": "str",
+                        "partnerResourceArmId": "str",
                         "provisioningState": "str",
-                        "stage": "str",
-                        "status": "str",
+                        "target": "str",
+                        "targetAzureResourceArmId": "str",
+                        "toolReportedMigrationStatus": "str",
                     },
                     "systemData": {
                         "createdAt": "2020-02-20 00:00:00",
@@ -60,11 +70,11 @@ class TestMigrateWavesOperationsAsync(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_waves_get(self, resource_group):
-        response = await self.client.waves.get(
+    async def test_migration_entities_get(self, resource_group):
+        response = await self.client.migration_entities.get(
             resource_group_name=resource_group.name,
             project_name="str",
-            wave_name="str",
+            migration_entity_name="str",
         )
 
         # please add some check logic here by yourself
@@ -72,8 +82,8 @@ class TestMigrateWavesOperationsAsync(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_waves_list_by_parent(self, resource_group):
-        response = self.client.waves.list_by_parent(
+    async def test_migration_entities_list_by_parent(self, resource_group):
+        response = self.client.migration_entities.list_by_parent(
             resource_group_name=resource_group.name,
             project_name="str",
         )
@@ -83,12 +93,12 @@ class TestMigrateWavesOperationsAsync(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_waves_begin_delete(self, resource_group):
+    async def test_migration_entities_begin_delete(self, resource_group):
         response = await (
-            await self.client.waves.begin_delete(
+            await self.client.migration_entities.begin_delete(
                 resource_group_name=resource_group.name,
                 project_name="str",
-                wave_name="str",
+                migration_entity_name="str",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -97,12 +107,21 @@ class TestMigrateWavesOperationsAsync(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_waves_refresh(self, resource_group):
-        response = await self.client.waves.refresh(
-            resource_group_name=resource_group.name,
-            project_name="str",
-            wave_name="str",
-        )
+    async def test_migration_entities_begin_update(self, resource_group):
+        response = await (
+            await self.client.migration_entities.begin_update(
+                resource_group_name=resource_group.name,
+                project_name="str",
+                migration_entity_name="str",
+                properties={
+                    "properties": {
+                        "executionStage": "str",
+                        "executionStatus": "str",
+                        "toolReportedMigrationStatus": "str",
+                    }
+                },
+            )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...

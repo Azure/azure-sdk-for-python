@@ -18,7 +18,7 @@ from azure.mgmt.core.policies import AsyncARMAutoResourceProviderRegistrationPol
 from azure.mgmt.core.tools import get_arm_endpoints
 
 from .._utils.serialization import Deserializer, Serializer
-from ._configuration import MigrateClientConfiguration
+from ._configuration import MigrateMgmtClientConfiguration
 from .operations import (
     MigrateProjectsOperations,
     MigrationEntitiesOperations,
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class MigrateClient:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
+class MigrateMgmtClient:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
     """Azure Migrate Resource Provider management API.
 
     :ivar operations: Operations operations
@@ -93,7 +93,7 @@ class MigrateClient:  # pylint: disable=too-many-instance-attributes,docstring-k
         if not base_url:
             base_url = _endpoints["resource_manager"]
         credential_scopes = kwargs.pop("credential_scopes", _endpoints["credential_scopes"])
-        self._config = MigrateClientConfiguration(
+        self._config = MigrateMgmtClientConfiguration(
             credential=credential,
             subscription_id=subscription_id,
             base_url=cast(str, base_url),
