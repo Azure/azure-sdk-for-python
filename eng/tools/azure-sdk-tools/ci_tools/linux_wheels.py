@@ -116,16 +116,28 @@ def cleanup_enabled():
     return sys.platform == "linux" and str_to_bool(os.environ.get(CLEANUP_VARIABLE, "false"))
 
 
-def plan_image_retention(package_dirs: list) -> Optional[Dict[str, FrozenSet[Tuple[str, str]]]]:
+def plan_image_retention(
+    package_dirs: list,
+) -> Optional[Dict[str, Optional[FrozenSet[Tuple[str, str]]]]]:
     """Map each package to images that must survive its build for later packages."""
     retained = {}
     images_needed_later = set()
     for package_dir in reversed(package_dirs):
         try:
-            images = _container_images(package_dir)
+            build_steps = _linux_build_steps(package_dir)
         except Exception as error:  # pylint: disable=broad-exception-caught
             logger.warning(f"Could not resolve container images for {package_dir}: {error}")
             return None
+        engines = {step.container_engine for step in build_steps}
+        if len(engines) > 1:
+            logger.warning(
+                f"Skipping container image cleanup for {package_dir}; cibuildwheel has per-target "
+                "container-engine options that cleanup cannot safely override"
+            )
+            retained[package_dir] = None
+            images_needed_later.update((step.container_engine.name, step.container_image) for step in build_steps)
+            continue
+        images = {(step.container_engine.name, step.container_image) for step in build_steps}
         retained[package_dir] = frozenset(images_needed_later)
         images_needed_later.update(images)
     return retained
@@ -173,7 +185,7 @@ def _process_owner():
     return f"{boot_id}:{pid}:{_process_start_time(pid)}"
 
 
-def container_engine_config_with_owner(owner=None, package_dir=None):
+def container_engine_config_with_owner(owner=None, package_dir=None) -> Optional[str]:
     """Return cibuildwheel's Linux engine config with a label identifying this build's containers."""
     from cibuildwheel.oci_container import OCIContainerEngineConfig
 
@@ -188,7 +200,7 @@ def container_engine_config_with_owner(owner=None, package_dir=None):
             return None
         engine = build_steps[0].container_engine
         if any(step.container_engine != engine for step in build_steps[1:]):
-            raise ValueError(f"Package {package_dir} resolves to multiple Linux container engine configurations")
+            return None
     create_args = (*engine.create_args, f"--label={CONTAINER_OWNER_LABEL}={owner}")
     result = f"{engine.name}; create_args: {shlex.join(create_args)}"
     if engine.disable_host_mount:
@@ -226,20 +238,36 @@ def _read_manifest():
     if not isinstance(data, dict):
         raise ValueError(error)
     owners = {}
-    for owner, images in data.items():
-        if not isinstance(owner, str) or not isinstance(images, list):
+    for owner, state in data.items():
+        if not isinstance(owner, str):
             raise ValueError(error)
-        owners[owner] = set()
-        for image in images:
+        # Accept the previous list-only format so an agent can recover cache state
+        # written by an older version of the build tools.
+        if isinstance(state, list):
+            state = {"images": state, "engines": []}
+        if (
+            not isinstance(state, dict)
+            or set(state) != {"engines", "images"}
+            or not isinstance(state["engines"], list)
+            or not isinstance(state["images"], list)
+        ):
+            raise ValueError(error)
+        engines = set(state["engines"])
+        if any(engine not in ALLOWED_ENGINES for engine in engines):
+            raise ValueError(error)
+        images = set()
+        for image in state["images"]:
             if not isinstance(image, list) or len(image) != 2 or not _is_valid_image(*image):
                 raise ValueError(error)
-            owners[owner].add((image[0], image[1]))
+            images.add((image[0], image[1]))
+            engines.add(image[0])
+        owners[owner] = {"engines": engines, "images": images}
     return owners
 
 
 def _write_manifest(owners):
     manifest_path = Path(STATE_PATH)
-    owners = {owner: images for owner, images in owners.items() if images}
+    owners = {owner: state for owner, state in owners.items() if state["engines"] or state["images"]}
     if not owners:
         manifest_path.unlink(missing_ok=True)
         return
@@ -247,7 +275,13 @@ def _write_manifest(owners):
         mode="w", encoding="utf-8", dir=manifest_path.parent, prefix=manifest_path.name, delete=False
     ) as temporary:
         temporary_path = Path(temporary.name)
-        json.dump({owner: sorted(images) for owner, images in owners.items()}, temporary)
+        json.dump(
+            {
+                owner: {"engines": sorted(state["engines"]), "images": sorted(state["images"])}
+                for owner, state in owners.items()
+            },
+            temporary,
+        )
     try:
         os.replace(temporary_path, manifest_path)
     finally:
@@ -256,14 +290,14 @@ def _write_manifest(owners):
 
 def _recover_abandoned_images(owners):
     remaining = {}
-    for owner, images in owners.items():
+    for owner, state in owners.items():
         if _owner_is_alive(owner):
-            remaining[owner] = images
+            remaining[owner] = state
             continue
-        failed = _remove_owner_images(owner, images)
-        if failed:
+        failed_engines, failed_images = _remove_owner_resources(owner, state["engines"], state["images"])
+        if failed_engines or failed_images:
             logger.warning(f"Could not remove all abandoned cibuildwheel images for process {owner}")
-            remaining[owner] = failed
+            remaining[owner] = {"engines": failed_engines, "images": failed_images}
     return remaining
 
 
@@ -304,36 +338,39 @@ def _remove_owner_containers(engine, owner):
     return True
 
 
-def _remove_owner_images(owner, images):
-    failed = set()
-    engines = {engine for engine, _ in images}
-    for engine in sorted(engines):
+def _remove_owner_resources(owner, engines, images):
+    failed_engines = set()
+    failed_images = set()
+    for engine in sorted(engines | {image_engine for image_engine, _ in images}):
         engine_images = {(engine, image) for image_engine, image in images if image_engine == engine}
         if _remove_owner_containers(engine, owner):
-            failed.update(engine_images - _remove_images(engine_images))
+            remaining_images = engine_images - _remove_images(engine_images)
+            failed_images.update(remaining_images)
+            if remaining_images:
+                failed_engines.add(engine)
         else:
-            failed.update(engine_images)
-    return failed
+            failed_engines.add(engine)
+            failed_images.update(engine_images)
+    return failed_engines, failed_images
 
 
-def cleanup_failed_build_images(pulled_images):
-    """Remove images retained for later packages when any package in the job fails."""
-    if not pulled_images:
-        return
+def cleanup_build_images(pulled_images):
+    """Remove job-pulled images after all package builds finish or any package build fails."""
     try:
         with _host_lock():
             owner = _process_owner()
             owners = _recover_abandoned_images(_read_manifest())
-            images = set(owners.get(owner, set())) | pulled_images
-            failed = _remove_owner_images(owner, images)
-            if failed:
-                owners[owner] = failed
+            state = owners.get(owner, {"engines": set(), "images": set()})
+            state["images"].update(pulled_images)
+            failed_engines, failed_images = _remove_owner_resources(owner, state["engines"], state["images"])
+            if failed_engines or failed_images:
+                owners[owner] = {"engines": failed_engines, "images": failed_images}
             else:
                 owners.pop(owner, None)
             _write_manifest(owners)
-            pulled_images.difference_update(images - failed)
+            pulled_images.difference_update(state["images"] - failed_images)
     except Exception as error:  # pylint: disable=broad-exception-caught
-        logger.warning(f"Could not clean up container images after a package build failure: {error}")
+        logger.warning(f"Could not clean up container images after the package build loop: {error}")
 
 
 @contextmanager
@@ -343,12 +380,20 @@ def _cleanup_pulled_images(package_dir, keep, pulled_images):
     try:
         owner = _process_owner()
         owners = _recover_abandoned_images(_read_manifest())
-        pulled_images.update(owners.get(owner, set()))
-        owners[owner] = pulled_images
+        state = owners.setdefault(owner, {"engines": set(), "images": set()})
+        pulled_images.update(state["images"])
+        build_steps = _linux_build_steps(package_dir)
+        state["engines"].update(step.container_engine.name for step in build_steps)
+        state["images"] = pulled_images
         _write_manifest(owners)
 
-        missing_images = {image for image in _container_images(package_dir) if not _image_exists(*image)}
+        missing_images = {
+            (step.container_engine.name, step.container_image)
+            for step in build_steps
+            if not _image_exists(step.container_engine.name, step.container_image)
+        }
         pulled_images.update(missing_images)
+        state["images"] = pulled_images
         _write_manifest(owners)
     except Exception as error:  # pylint: disable=broad-exception-caught
         # Image cleanup is best effort; never remove images when inspection fails.
@@ -362,9 +407,16 @@ def _cleanup_pulled_images(package_dir, keep, pulled_images):
             if build_succeeded:
                 images_to_remove = pulled_images - keep
                 pulled_images.difference_update(_remove_images(images_to_remove))
+                state["images"] = pulled_images
+                if not state["images"]:
+                    owners.pop(owner, None)
             else:
-                failed = _remove_owner_images(owner, pulled_images)
-                pulled_images.intersection_update(failed)
+                failed_engines, failed_images = _remove_owner_resources(owner, state["engines"], pulled_images)
+                pulled_images.intersection_update(failed_images)
+                state["engines"] = failed_engines
+                state["images"] = pulled_images
+            if not build_succeeded and not state["engines"] and not state["images"]:
+                owners.pop(owner, None)
             try:
                 _write_manifest(owners)
             except OSError as error:

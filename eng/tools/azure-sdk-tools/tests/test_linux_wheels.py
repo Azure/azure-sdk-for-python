@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 
+from collections import namedtuple
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -16,6 +17,12 @@ import pytest
 from ci_tools import linux_wheels
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
+FakeEngineConfig = namedtuple("FakeEngineConfig", ["name", "create_args", "disable_host_mount"])
+
+
+def build_steps(images, engine="docker", create_args=()):
+    engine_config = FakeEngineConfig(engine, create_args, False)
+    return [types.SimpleNamespace(container_engine=engine_config, container_image=image) for image in images]
 
 
 @pytest.fixture
@@ -55,8 +62,8 @@ def engine(monkeypatch, tmp_path):
     monkeypatch.setattr(linux_wheels.subprocess, "run", run)
     monkeypatch.setattr(
         linux_wheels,
-        "_container_images",
-        lambda _: {("docker", "cached-image"), ("docker", "pulled-image"), ("docker", "unused-image")},
+        "_linux_build_steps",
+        lambda _: build_steps({"cached-image", "pulled-image", "unused-image"}),
     )
 
     @contextmanager
@@ -236,7 +243,11 @@ def test_skips_cleanup_when_package_image_plan_failed(engine):
 
 def test_plan_retains_images_needed_by_later_packages(monkeypatch):
     images = {"first": {("docker", "a"), ("docker", "b")}, "second": {("docker", "b"), ("docker", "c")}}
-    monkeypatch.setattr(linux_wheels, "_container_images", images.__getitem__)
+    monkeypatch.setattr(
+        linux_wheels,
+        "_linux_build_steps",
+        lambda package: build_steps({image for _, image in images[package]}),
+    )
 
     assert linux_wheels.plan_image_retention(["first", "second"]) == {
         "first": {("docker", "b"), ("docker", "c")},
@@ -248,11 +259,35 @@ def test_plan_failure_disables_cleanup_for_all_packages(monkeypatch):
     def resolve(package):
         if package == "second":
             raise ValueError("invalid cibuildwheel config")
-        return {("docker", "a")}
+        return build_steps({"a"})
 
-    monkeypatch.setattr(linux_wheels, "_container_images", resolve)
+    monkeypatch.setattr(linux_wheels, "_linux_build_steps", resolve)
 
     assert linux_wheels.plan_image_retention(["first", "second"]) is None
+
+
+def test_plan_disables_optional_cleanup_for_per_target_engine_options(tmp_path, monkeypatch):
+    pytest.importorskip("cibuildwheel")
+    for name in list(linux_wheels.os.environ):
+        if name.startswith("CIBW_"):
+            monkeypatch.delenv(name)
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[project]
+name = "demo"
+version = "1.0"
+[tool.cibuildwheel]
+build = "cp312-* cp313-*"
+[tool.cibuildwheel.linux]
+archs = "x86_64"
+[[tool.cibuildwheel.overrides]]
+select = "cp313-*"
+container-engine = "docker; create_args: --privileged"
+""",
+        encoding="utf-8",
+    )
+
+    assert linux_wheels.plan_image_retention([str(tmp_path)]) == {str(tmp_path): None}
 
 
 def test_build_removes_only_images_not_needed_by_later_package(tmp_path, monkeypatch):
@@ -306,7 +341,7 @@ def test_image_resolution_failure_does_not_block_build(engine, monkeypatch):
     def fail(_):
         raise ValueError("bad config")
 
-    monkeypatch.setattr(linux_wheels, "_container_images", fail)
+    monkeypatch.setattr(linux_wheels, "_linux_build_steps", fail)
     with linux_wheels.linux_image_cleanup("package"):
         engine["present"].add("pulled-image")
 
@@ -326,7 +361,7 @@ def test_build_failure_is_not_chained_to_cleanup_preparation_error(engine, monke
 
 
 def test_failed_image_inspection_does_not_track_partial_results(engine, monkeypatch):
-    monkeypatch.setattr(linux_wheels, "_container_images", lambda _: [("docker", "first"), ("docker", "second")])
+    monkeypatch.setattr(linux_wheels, "_linux_build_steps", lambda _: build_steps({"first", "second"}))
 
     def inspect(_engine, image):
         if image == "second":
@@ -421,7 +456,7 @@ def test_recovers_images_from_abandoned_builds(engine, monkeypatch):
     engine["containers"]["abcdef012345"] = ("unrelated:owner", "unrelated-image")
     manifest = Path(linux_wheels.STATE_PATH)
     manifest.write_text(
-        json.dumps({owner: [["docker", "orphaned-image"]]}),
+        json.dumps({owner: {"engines": ["docker"], "images": [["docker", "orphaned-image"]]}}),
         encoding="utf-8",
     )
 
@@ -456,7 +491,9 @@ def test_preserves_manifest_entries_when_orphan_removal_fails(engine, monkeypatc
     with linux_wheels.linux_image_cleanup("package"):
         pass
 
-    assert manifest.read_text(encoding="utf-8") == '{"abandoned:2": [["docker", "orphaned-image"]]}'
+    assert json.loads(manifest.read_text(encoding="utf-8")) == {
+        "abandoned:2": {"engines": ["docker"], "images": [["docker", "orphaned-image"]]}
+    }
 
 
 def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, monkeypatch):
@@ -465,7 +502,10 @@ def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, m
     engine["present"].add("orphaned-image")
     engine["containers"]["0123456789ab"] = (owner, "orphaned-image")
     manifest = Path(linux_wheels.STATE_PATH)
-    manifest.write_text(json.dumps({owner: [["docker", "orphaned-image"]]}), encoding="utf-8")
+    manifest.write_text(
+        json.dumps({owner: {"engines": ["docker"], "images": [["docker", "orphaned-image"]]}}),
+        encoding="utf-8",
+    )
     run = linux_wheels.subprocess.run
 
     def fail_container_removal(command, **kwargs):
@@ -479,19 +519,48 @@ def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, m
         pass
 
     assert engine["removed"] == []
-    assert json.loads(manifest.read_text(encoding="utf-8")) == {owner: [["docker", "orphaned-image"]]}
+    assert json.loads(manifest.read_text(encoding="utf-8")) == {
+        owner: {"engines": ["docker"], "images": [["docker", "orphaned-image"]]}
+    }
 
 
-def test_cleans_retained_images_after_package_loop_failure(engine):
+def test_cleans_retained_images_after_package_loop_finishes_or_fails(engine):
     image = ("docker", "pulled-image")
     owner = "current:1"
     engine["present"].add("pulled-image")
     manifest = Path(linux_wheels.STATE_PATH)
     manifest.write_text(json.dumps({owner: [list(image)]}), encoding="utf-8")
 
-    linux_wheels.cleanup_failed_build_images({image})
+    linux_wheels.cleanup_build_images({image})
 
     assert engine["removed"] == ["pulled-image"]
+    assert not manifest.exists()
+
+
+def test_recovers_abandoned_containers_without_removing_preexisting_images(engine, monkeypatch):
+    owner = "abandoned:2"
+    engine["present"].add("cached-image")
+    engine["containers"]["0123456789ab"] = (owner, "cached-image")
+    monkeypatch.setattr(linux_wheels, "_owner_is_alive", lambda current_owner: current_owner != owner)
+    manifest = Path(linux_wheels.STATE_PATH)
+    manifest.write_text(json.dumps({owner: {"engines": ["docker"], "images": []}}), encoding="utf-8")
+
+    with linux_wheels.linux_image_cleanup("package"):
+        pass
+
+    assert engine["removed_containers"] == ["0123456789ab"]
+    assert engine["removed"] == []
+    assert "cached-image" in engine["present"]
+    assert not manifest.exists()
+
+
+def test_persists_owner_engine_while_build_uses_preexisting_images(engine):
+    engine["present"].update({"cached-image", "pulled-image", "unused-image"})
+    manifest = Path(linux_wheels.STATE_PATH)
+
+    with linux_wheels.linux_image_cleanup("package"):
+        assert json.loads(manifest.read_text(encoding="utf-8")) == {"current:1": {"engines": ["docker"], "images": []}}
+
     assert not manifest.exists()
 
 

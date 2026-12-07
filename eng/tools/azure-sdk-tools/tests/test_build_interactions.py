@@ -33,6 +33,8 @@ def test_build_packages_tracks_images_across_package_builds(tmp_path, monkeypatc
     package = SimpleNamespace(ext_modules=True, uses_cibuildwheel=True)
     monkeypatch.setattr(build_module.ParsedSetup, "from_path", lambda _: package)
     monkeypatch.setattr(build_module, "cleanup_enabled", lambda: True)
+    cleanup_calls = []
+    monkeypatch.setattr(build_module, "cleanup_build_images", lambda images: cleanup_calls.append(images))
     image = ("docker", "shared-image")
     plan = {"first": frozenset({image}), "second": frozenset()}
     monkeypatch.setattr(build_module, "plan_image_retention", lambda _: plan)
@@ -47,6 +49,25 @@ def test_build_packages_tracks_images_across_package_builds(tmp_path, monkeypatc
 
     assert [retained for retained, _ in calls] == [plan["first"], plan["second"]]
     assert calls[0][1] is calls[1][1]
+    assert cleanup_calls == [calls[0][1]]
+
+
+def test_build_packages_skips_optional_cleanup_for_mixed_engine_matrix(tmp_path, monkeypatch):
+    package = SimpleNamespace(ext_modules=True, uses_cibuildwheel=True)
+    monkeypatch.setattr(build_module.ParsedSetup, "from_path", lambda _: package)
+    monkeypatch.setattr(build_module, "cleanup_enabled", lambda: True)
+    monkeypatch.setattr(build_module, "plan_image_retention", lambda _: {"package": None})
+    monkeypatch.setattr(build_module, "cleanup_build_images", lambda _: None)
+    retained_images = []
+    monkeypatch.setattr(
+        build_module,
+        "create_package",
+        lambda *args, **kwargs: retained_images.append(kwargs["retained_images"]),
+    )
+
+    build_packages(["package"], str(tmp_path))
+
+    assert retained_images == [None]
 
 
 def test_build_packages_cleans_retained_images_when_any_package_step_fails(tmp_path, monkeypatch):
@@ -58,7 +79,7 @@ def test_build_packages_cleans_retained_images_when_any_package_step_fails(tmp_p
     cleanup_calls = []
     monkeypatch.setattr(
         build_module,
-        "cleanup_failed_build_images",
+        "cleanup_build_images",
         lambda images: cleanup_calls.append(set(images)),
     )
 

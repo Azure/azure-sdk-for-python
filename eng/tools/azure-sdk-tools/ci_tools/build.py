@@ -12,7 +12,7 @@ from ci_tools.logging import logger, configure_logging, run_logged
 from ci_tools.windows_wheels import windows_wheel_config
 from ci_tools.linux_wheels import (
     cleanup_enabled,
-    cleanup_failed_build_images,
+    cleanup_build_images,
     container_engine_config_with_owner,
     linux_image_cleanup,
     plan_image_retention,
@@ -238,9 +238,11 @@ def build_packages(
                 retained_images=images_needed_later,
                 pulled_images=pulled_images,
             )
+        if pulled_images is not None:
+            cleanup_build_images(pulled_images)
     except Exception:
         if pulled_images is not None:
-            cleanup_failed_build_images(pulled_images)
+            cleanup_build_images(pulled_images)
         raise
 
 
