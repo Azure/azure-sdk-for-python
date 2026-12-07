@@ -18,6 +18,8 @@ import pytest
 
 from common._rust_checks import adapter_name
 from config.provisioning import create_owned_container
+from config.resources import wait_for_container_aad
+from config.settings import TestSettings
 from common.throughput_fixtures import owned_database
 
 from azure.cosmos import CosmosClient, exceptions
@@ -57,10 +59,13 @@ def _make_variant_container_fixture(variant_database, request):
         name = "variant_" + uuid.uuid4().hex
         owned.append(name)
         try:
-            return create_owned_container(variant_database, id=name, partition_key=definition, **kwargs)
+            container = create_owned_container(variant_database, id=name, partition_key=definition, **kwargs)
         except exceptions.CosmosResourceExistsError:
             owned.remove(name)
             raise
+        key = ["aad-readiness"] * len(definition["paths"]) if definition["kind"] == "MultiHash" else "aad-readiness"
+        wait_for_container_aad(variant_database.id, name, key=key, query=True)
+        return container
 
     try:
         yield create
@@ -85,6 +90,21 @@ def _make_variant_container_fixture(variant_database, request):
                     error.http_error_message,
                 )
                 raise
+
+
+def shared_container(client):
+    """Return the multi-partition container (partition key path /pk) created at session start.
+
+    Like legacy, tests that need only the /pk path use it instead of creating a container.
+    """
+    return client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+        TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
+    )
+
+
+def unique_case_body(case):
+    """Copy the case body with a unique id, so repeated cases don't collide in the shared container."""
+    return dict(case["body"], id=f"{case['body']['id']}-{uuid.uuid4().hex}")
 
 
 def observe_rust_create(monkeypatch, client, *, asynchronous=False):

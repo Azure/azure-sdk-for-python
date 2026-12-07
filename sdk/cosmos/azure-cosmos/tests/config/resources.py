@@ -6,10 +6,11 @@ import asyncio
 import random
 import time
 
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 
 from config.settings import TestSettings
+from config import clients
 from config.provisioning import (
     create_owned_container as create_owned_container,
     create_owned_database as create_owned_database,
@@ -19,6 +20,75 @@ from config.provisioning import (
 CONTROL_PLANE_MAX_ATTEMPTS = 20
 CONTROL_PLANE_MAX_BACKOFF_SECONDS = 15
 CONTROL_PLANE_RETRY_STATUS_CODES = frozenset({408, 429, 449, 500, 503})
+
+
+def check_aad_reads(container, *, key="aad-readiness", query=False, change_feed=False, read_feed=False):
+    """Check the reads needed by this lane on a partition reserved for the probe."""
+    try:
+        container.read_item("aad-readiness", partition_key=key)
+    except exceptions.CosmosResourceNotFoundError as error:
+        if error.sub_status not in (0, None):
+            raise
+    if query:
+        list(container.query_items("SELECT TOP 1 VALUE c.id FROM c", partition_key=key))
+    if read_feed:
+        next(iter(container.read_all_items(max_item_count=1)), None)
+    if change_feed:
+        next(container.query_items_change_feed(partition_key=key, start_time="Beginning", max_item_count=1).by_page(), None)
+
+
+def wait_for_aad_reads(setup_client, *, point_read_only=False):
+    """Check the shared container used by the selected circuit-breaker lane."""
+    container_id = (TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID if point_read_only
+                    else TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID)
+    from azure.cosmos import _rust
+
+    _, reads = _rust._debug_cached_account_regions(setup_client._adapter._ensure_driver_handle())
+    if not reads:
+        raise RuntimeError("Cannot check AAD permissions: the account returned no read regions")
+    for region in reads:
+        _probe_container(TestSettings.TEST_DATABASE_ID, container_id, query=not point_read_only,
+                         change_feed=not point_read_only, preferred_locations=[region],
+                         excluded_locations=[other for other in reads if other != region])
+
+
+def _probe_container(database_id, container_id, *, preferred_locations=None, excluded_locations=None, **checks):
+    # Do not warm the test client's metadata cache or consume its fault rules.
+    with clients.create_data_client(runtime=CosmosRuntime.create(), timeout=15,
+                                    preferred_locations=preferred_locations, excluded_locations=excluded_locations) as client:
+        container = client.get_database_client(database_id).get_container_client(container_id)
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                check_aad_reads(container, **checks)
+                return
+            except exceptions.CosmosHttpResponseError as error:
+                remaining = deadline - time.monotonic()
+                # Setup only: a new container may not yet accept the data credential (403/5302)
+                # or may not yet be available in the probed region (404/1013).
+                if (error.status_code, error.sub_status) not in ((403, 5302), (404, 1013)) or remaining <= 0:
+                    raise
+                time.sleep(min(2, remaining))
+
+
+def wait_for_container_aad(database_id, container_id, *, regions=None, targets=None, **checks):
+    """Wait for the data credential to work on this newly created container.
+
+    With ``regions`` and ``targets``, probe each target region separately; the
+    other ``regions`` are excluded so the probe cannot be served elsewhere.
+    """
+    if TestSettings.data_auth_mode == "aad" and not TestSettings.is_emulator:
+        if not targets:
+            _probe_container(database_id, container_id, **checks)
+            return
+        for target in dict.fromkeys(targets):
+            _probe_container(database_id, container_id, preferred_locations=[target],
+                             excluded_locations=[region for region in regions if region != target], **checks)
+
+
+async def wait_for_container_aad_async(database_id, container_id, **checks):
+    if TestSettings.data_auth_mode == "aad" and not TestSettings.is_emulator:
+        await asyncio.to_thread(wait_for_container_aad, database_id, container_id, **checks)
 
 
 def _control_plane_backoff(attempt, error):

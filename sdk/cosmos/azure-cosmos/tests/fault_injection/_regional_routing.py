@@ -1,6 +1,20 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""F02 controls: simulated regions, real installed-emulator storage."""
+"""Shared helpers for the regional routing tests (earlier logs call them "F02").
+
+These tests check that the SDK sends writes to the write region and reads to
+the preferred read region. They are used by test_regional_routing_fault*.py
+and _region_down.py.
+
+The local emulator has only one region, so the tests fake two on it:
+- https://127.0.0.1:<port>/ acts as "East US", the write region;
+- https://localhost:<port>/ acts as "West US", a read-only region.
+Both addresses reach the same emulator, so the stored data is real. A
+fault-injection rule replaces the account details the SDK downloads, so the
+SDK believes the account has these two regions.
+
+Each test runs in its own pytest process; see isolate().
+"""
 import copy
 import asyncio
 import json
@@ -35,7 +49,9 @@ def emulator_endpoints(endpoint):
     if (parsed.scheme != "https" or parsed.hostname not in ("localhost", "127.0.0.1")
             or parsed.username or parsed.password or parsed.path not in ("", "/")
             or parsed.query or parsed.fragment):
-        raise ValueError("F02 requires an HTTPS localhost/127.0.0.1 emulator endpoint, not a cloud account")
+        raise ValueError(
+            "Regional routing tests require an HTTPS localhost/127.0.0.1 emulator endpoint, not a cloud account"
+        )
     port = parsed.port or 443
     return f"https://127.0.0.1:{port}/", f"https://localhost:{port}/"
 
@@ -228,20 +244,31 @@ async def wait_topology_async(client, rule_id, target_guard, *, multi_write=Fals
 
 
 def isolate(request, target):
-    """Parent owns resources even when a child times out or fails.
+    """Run the current test again in a new pytest process (the worker) and wait.
 
-    Put the child's failure summary first so the pipeline shows the reason
-    even when it truncates the longer worker output that follows.
+    Returns True in the normal test run (the parent): the worker ran the test,
+    so the caller returns. Returns False inside the worker: the caller runs the
+    test body.
+
+    Why a separate process: pytest.ini sets timeout_method = thread, which ends
+    the whole pytest process when a test hangs. All later tests are then lost,
+    and this test's database is never deleted. Here the parent owns the
+    database and container (the owned_target fixture), stops the worker after
+    150 s (before the test's own 180 s limit), and always deletes them. Only the
+    worker gets the 100 ms account refresh below, so other tests are not affected.
+
+    The failure message puts the worker's ERROR and FAILED lines first, so the
+    pipeline still shows the reason when it cuts off the longer output.
     Use short tracebacks but full summaries; quiet mode can cut off the error.
     """
-    if request.config.getoption("--f02-worker"):
+    if request.config.getoption("--regional-routing-worker"):
         return False
     database_id, container = target
     root = Path(__file__).resolve().parents[2]
     node = str(request.node.path.relative_to(root)) + "::" + request.node.name
     environment = dict(os.environ)
-    environment["F02_DATABASE_ID"] = database_id
-    environment["F02_CONTAINER_ID"] = container.id
+    environment["REGIONAL_ROUTING_DATABASE_ID"] = database_id
+    environment["REGIONAL_ROUTING_CONTAINER_ID"] = container.id
     # Existing driver E2E control: wait for observed topology, never a fixed sleep.
     environment["AZURE_COSMOS_E2E_BACKGROUND_ACCOUNT_REFRESH_INTERVAL_MS"] = "100"
     # Keep the source checkout from hiding the parent's installed wheel.
@@ -250,7 +277,7 @@ def isolate(request, target):
     command = [
         sys.executable, "-c", bootstrap, "-vv", "-s", "-o", "pythonpath=tests",
         "--no-header", "--tb=short", "--color=no", "-rfE",
-        "--confcutdir=tests\\fault_injection", "--f02-worker", node,
+        "--confcutdir", str(root / "tests" / "fault_injection"), "--regional-routing-worker", node,
     ]
     result = subprocess.run(command, cwd=root, env=environment, capture_output=True, text=True, timeout=150)
     print(result.stdout, end="")
@@ -262,7 +289,7 @@ def isolate(request, target):
     )
     summary_section = f"--- worker failure summary ---\n{summary}\n" if summary else ""
     assert result.returncode == 0, (
-        f"Isolated F02 worker failed with exit {result.returncode}\n"
+        f"Isolated regional routing worker failed with exit {result.returncode}\n"
         f"Test: {node}\n"
         f"{summary_section}"
         f"--- worker stdout ---\n{result.stdout}\n"

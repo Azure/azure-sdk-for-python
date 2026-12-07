@@ -18,7 +18,7 @@ import pytest
 from common.throughput_fixtures import owned_database_async
 from config import clients
 
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient
 
 
@@ -34,19 +34,20 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         database_id = "delete_recreate_async_" + uuid.uuid4().hex
         self.key_databaseForTest = await cleanup.enter_async_context(
             owned_database_async(self.key_client, database_id))
-        self.client = clients.create_data_client_async()
+        # Clients using the default runtime can share the same native metadata cache.
+        self.client = clients.create_data_client_async(runtime=CosmosRuntime.create())
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.databaseForTest = self.client.get_database_client(database_id)
         # A second data client whose driver keeps the pre-recreation container metadata.
-        self.stale_client = clients.create_data_client_async()
+        self.stale_client = clients.create_data_client_async(runtime=CosmosRuntime.create())
         self.addAsyncCleanup(self.stale_client.close)
         await self.stale_client.__aenter__()
         self.stale_databaseForTest = self.stale_client.get_database_client(database_id)
 
-    async def _create_container_for_test_async(self, *args, **kwargs):
+    async def _create_container_for_test_async(self, data_database, *args, **kwargs):
         container_ref = await self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.databaseForTest.get_container_client(container_ref.id)
+        return data_database.get_container_client(container_ref.id)
 
     async def _delete_container_for_test_async(self, *args, **kwargs):
         return await self.key_databaseForTest.delete_container(*args, **kwargs)
@@ -57,8 +58,8 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         container2_pk = "partkey"
         # Create The Container
         try:
-            created_container = await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(
-                path="/" + container_pk))
+            created_container = await self._create_container_for_test_async(
+                self.stale_databaseForTest, id=container_name, partition_key=PartitionKey(path="/" + container_pk))
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
         # Create items
@@ -70,27 +71,24 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
 
         # Recreate container
         # Keep the old container metadata on a separate client.
-        stale_container = self.stale_databaseForTest.get_container_client(container_name)
+        stale_container = created_container
         await stale_container.read_item('item1', partition_key='val')
         await self._delete_container_for_test_async(created_container)
         try:
-            created_container = await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(
-                path="/" + container2_pk))
+            created_container = await self._create_container_for_test_async(
+                self.databaseForTest, id=container_name, partition_key=PartitionKey(path="/" + container2_pk))
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
-        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /PK path, so these creates fail with 400/1001 before the delete step is reached.
+        # Seed the replacement through the client that never loaded the old key definition.
         try:
             await created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
             await created_container.create_item(body={'id': 'item2', container2_pk: 'DifferentValue'})
         except exceptions.CosmosHttpResponseError as e:
             assert False, "{}".format(e.http_error_message)
-        # Replaces restoring the stale legacy cache: delete through the client holding old metadata.
-        created_container = stale_container
-        # Should fail as the item no longer exists
-        try:
-            await created_container.delete_item(item_to_delete, partition_key='val')
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 404
+        with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+            await stale_container.delete_item(item_to_delete, partition_key='val')
+        stored = await created_container.read_item('item1', partition_key='val')
+        self.assertEqual(stored['id'], 'item1')
         await self._delete_container_for_test_async(container_name)
 
     async def test_container_recreate_delete_item_sub_partition_async(self):
@@ -99,8 +97,8 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         container2_pk = ["/county", "/city"]
         # Create The Container
         try:
-            created_container = await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(
-                path=container_pk))
+            created_container = await self._create_container_for_test_async(
+                self.stale_databaseForTest, id=container_name, partition_key=PartitionKey(path=container_pk))
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
         # Create items
@@ -114,26 +112,23 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
 
         # Recreate container
         # Keep the old container metadata on a separate client.
-        stale_container = self.stale_databaseForTest.get_container_client(container_name)
+        stale_container = created_container
         await stale_container.read_item('item1', partition_key=['USA', 'CA'])
         await self._delete_container_for_test_async(created_container)
         try:
-            created_container = await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(
-                path=container2_pk))
+            created_container = await self._create_container_for_test_async(
+                self.databaseForTest, id=container_name, partition_key=PartitionKey(path=container2_pk))
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
-        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /country,/state paths, so these creates fail with 400/1001 before the delete step is reached.
+        # Seed the replacement through the client that never loaded the old key definition.
         try:
             await created_container.create_item(body={'id': 'item1', 'county': 'ventura', 'city': 'oxnard'})
             await created_container.create_item(
                 body={'id': 'item2', 'county': 'santa barbara', 'city': 'santa barbara'})
         except exceptions.CosmosHttpResponseError as e:
             assert False, "{}".format(e.http_error_message)
-        # Replaces restoring the stale legacy cache: delete through the client holding old metadata.
-        created_container = stale_container
-        # Should fail as the item no longer exists
-        try:
-            await created_container.delete_item(item_to_del, partition_key=['USA', 'CA'])
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 404
+        with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+            await stale_container.delete_item(item_to_del, partition_key=['USA', 'CA'])
+        stored = await created_container.read_item('item1', partition_key=['ventura', 'oxnard'])
+        self.assertEqual(stored['id'], 'item1')
         await self._delete_container_for_test_async(container_name)

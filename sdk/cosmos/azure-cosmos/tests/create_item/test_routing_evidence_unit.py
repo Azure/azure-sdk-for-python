@@ -18,9 +18,15 @@ from create_item._routing import (
     READ_LOCATION,
     WRITE_LOCATION,
     CreateRoutingCapture,
+    _unpreferred_region,
     expected_write_region,
     normalize_region,
 )
+
+
+def test_unrelated_exclusion_does_not_match_an_account_preference():
+    preferred = ["centralus", "eastus2"]
+    assert normalize_region(_unpreferred_region(preferred)) not in preferred
 
 
 def payload():

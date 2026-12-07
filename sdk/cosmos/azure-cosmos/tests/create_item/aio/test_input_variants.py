@@ -21,6 +21,8 @@ from create_item._input_variants import (
     assert_created,
     assert_fields,
     observe_rust_create,
+    shared_container,
+    unique_case_body,
 )
 from create_item._input_variants import (  # pylint: disable=unused-import
     _make_variant_container_fixture,
@@ -55,6 +57,21 @@ async def _create_partition_key_case(
         body = deepcopy(case["body"])
         created = await container.create_item(body, **options)
         assert body == case["body"]
+        assert_created(created, body, suppressed, rust_create)
+        assert_fields(await container.read_item(body["id"], partition_key=case["key"]), body)
+
+
+async def _create_shared_partition_key_case(monkeypatch, case, client_suppressed, options, suppressed):
+    expected = unique_case_body(case)
+    async with clients.create_data_client_async(
+        no_response_on_write=client_suppressed,
+        timeout=30,
+    ) as client:
+        container = shared_container(client)
+        rust_create = observe_rust_create(monkeypatch, client, asynchronous=True)
+        body = deepcopy(expected)
+        created = await container.create_item(body, **options)
+        assert body == expected
         assert_created(created, body, suppressed, rust_create)
         assert_fields(await container.read_item(body["id"], partition_key=case["key"]), body)
 
@@ -164,11 +181,9 @@ async def test_partitioned_collection_partition_key_extraction_response_payload_
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params(*SCALAR_CASES, client_suppressed=(False,)))
 async def test_partitioned_collection_partition_key_value_types(
-    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
+    monkeypatch, case, client_suppressed, options, suppressed
 ):
-    await _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
-    )
+    await _create_shared_partition_key_case(monkeypatch, case, client_suppressed, options, suppressed)
 
 
 @pytest.mark.cosmosLong
@@ -176,11 +191,9 @@ async def test_partitioned_collection_partition_key_value_types(
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params(*SCALAR_CASES, client_suppressed=(True,)))
 async def test_partitioned_collection_partition_key_value_types_response_payload_on_write_disabled(
-    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
+    monkeypatch, case, client_suppressed, options, suppressed
 ):
-    await _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
-    )
+    await _create_shared_partition_key_case(monkeypatch, case, client_suppressed, options, suppressed)
 
 
 @pytest.mark.cosmosLong

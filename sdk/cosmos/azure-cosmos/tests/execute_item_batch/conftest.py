@@ -34,6 +34,11 @@ def observer(batch_database):
         except exceptions.CosmosResourceExistsError:
             owned = False
             raise
+        if settings.TestSettings.data_auth_mode == "aad" and not settings.TestSettings.is_emulator:
+            # The container was created with the key. Wait until the data credential
+            # can read it in every read region, before any batch or seed read uses it.
+            _, reads = _rust._debug_cached_account_regions(container._client_context.adapter._ensure_driver_handle())
+            resources.wait_for_container_aad(batch_database.id, identifier, regions=reads, targets=reads)
         yield container
     finally:
         if owned:

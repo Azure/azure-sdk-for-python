@@ -14,10 +14,11 @@ import uuid
 
 import pytest
 
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosRuntime, _rust, exceptions
 from execute_item_batch._helpers import invoke, requires_fault_probes, rule
 from fault_injection._query_resume import set_rule
+from routing.regional_seed import wait_for_regional_seed
 
 pytestmark = [pytest.mark.cosmosSdkFaultInjection, requires_fault_probes, pytest.mark.cosmosEmulator,
               pytest.mark.cosmosAADLong, pytest.mark.asyncio]
@@ -92,11 +93,12 @@ async def recover(run, observer, operations, faults, *, committed):
     results = await invoke(run.container.execute_item_batch, operations, key)
     run.native.assert_called_once()
     assert [item["statusCode"] for item in results] == [201, 200, 201]
+    token = results.get_response_headers()["x-ms-session-token"]
     for operation in (operations[0], operations[2]):
         body = operation[1][0]
-        actual = await invoke(observer.read_item, body["id"], partition_key=key)
+        actual = await invoke(observer.read_item, body["id"], partition_key=key, session_token=token)
         assert all(actual[field] == value for field, value in body.items())
-    assert (await invoke(observer.read_item, "seed", partition_key=key))["value"] == 1
+    assert (await invoke(observer.read_item, "seed", partition_key=key, session_token=token))["value"] == 1
 
 
 @pytest.mark.parametrize("error_type", ["ConnectionError", "ResponseTimeout"])
@@ -105,7 +107,7 @@ async def test_batch_unsent_transport_failure_and_recovery(fault_client, observe
     run = await fault_client([fault])
     await invoke(run.container.read)
     hook = Mock()
-    with pytest.raises(ServiceResponseError) as caught:
+    with pytest.raises(ServiceRequestError if error_type == "ConnectionError" else ServiceResponseError) as caught:
         await invoke(run.container.execute_item_batch, transaction, partition_key(transaction), response_hook=hook)
     assert caught.value.__cause__.__class__.__name__ == "_DriverTransportError"
     run.native.assert_called_once()
@@ -214,7 +216,7 @@ async def test_batch_cold_metadata_failure_and_recovery(fault_client, observer, 
     await recover(run, observer, transaction, [metadata, guard], committed=False)
 
 
-async def regional_case(fault_client, observer, transaction, case, *, require_multiple):
+async def regional_case(fault_client, observer, transaction, case, *, database_id, require_multiple):
     handle = await invoke(observer._client_context.adapter._ensure_driver_handle)
     writes, reads = _rust._debug_cached_account_regions(handle)
     assert writes, "Native account topology has no writable regions"
@@ -237,6 +239,13 @@ async def regional_case(fault_client, observer, transaction, case, *, require_mu
         assert set(preferred).issubset(set(writes)), "Preferred multi-write regions must both be writable"
     guards = [rule(observer, region=region, status_code=400, sub_status=32004) for region in writes]
     run = await fault_client(guards, preferred_locations=preferred, excluded_locations=client_exclusions)
+    if require_multiple:
+        # Recovery uses the client's exclusions, not the failed request's override.
+        recovery_region = (writes[0] if len(writes) == 1 else
+                           next((region for region in preferred if region not in client_exclusions), writes[0]))
+        for target in dict.fromkeys((expected, recovery_region)):
+            await asyncio.to_thread(wait_for_regional_seed, database_id, observer.id, "seed",
+                                    partition_key(transaction), regions=reads, target=target)
     options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
     before = deepcopy(options)
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
@@ -251,13 +260,13 @@ async def regional_case(fault_client, observer, transaction, case, *, require_mu
 
 
 @pytest.mark.parametrize("case", [0, 5], ids=["preferred-write", "all-excluded-fallback"])
-async def test_batch_writable_region_policy(fault_client, observer, transaction, case):
-    await regional_case(fault_client, observer, transaction, case, require_multiple=False)
+async def test_batch_writable_region_policy(fault_client, batch_database, observer, transaction, case):
+    await regional_case(fault_client, observer, transaction, case, database_id=batch_database.id, require_multiple=False)
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.parametrize("case", range(6))
-async def test_batch_regional_exclusion_matrix(fault_client, observer, transaction, case):
-    await regional_case(fault_client, observer, transaction, case, require_multiple=True)
+async def test_batch_regional_exclusion_matrix(fault_client, batch_database, observer, transaction, case):
+    await regional_case(fault_client, observer, transaction, case, database_id=batch_database.id, require_multiple=True)

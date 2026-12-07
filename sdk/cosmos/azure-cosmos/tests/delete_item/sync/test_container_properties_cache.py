@@ -18,7 +18,7 @@ import pytest
 from common.throughput_fixtures import owned_database
 from config import clients
 
-from azure.cosmos import CosmosClient, PartitionKey, exceptions
+from azure.cosmos import CosmosClient, CosmosRuntime, PartitionKey, exceptions
 
 
 @pytest.mark.cosmosLong
@@ -31,17 +31,18 @@ class TestContainerPropertiesCache(unittest.TestCase):
         self.addCleanup(cleanup.close)
         database_id = "delete_recreate_" + uuid.uuid4().hex
         self.key_databaseForTest = cleanup.enter_context(owned_database(self.key_client, database_id))
-        self.client = clients.create_data_client()
+        # Clients using the default runtime can share the same native metadata cache.
+        self.client = clients.create_data_client(runtime=CosmosRuntime.create())
         self.addCleanup(self.client.close)
         self.databaseForTest = self.client.get_database_client(database_id)
         # A second data client whose driver keeps the pre-recreation container metadata.
-        self.stale_client = clients.create_data_client()
+        self.stale_client = clients.create_data_client(runtime=CosmosRuntime.create())
         self.addCleanup(self.stale_client.close)
         self.stale_databaseForTest = self.stale_client.get_database_client(database_id)
 
-    def _create_container_for_test(self, *args, **kwargs):
+    def _create_container_for_test(self, data_database, *args, **kwargs):
         container_ref = self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.databaseForTest.get_container_client(container_ref.id)
+        return data_database.get_container_client(container_ref.id)
 
     def _delete_container_for_test(self, *args, **kwargs):
         return self.key_databaseForTest.delete_container(*args, **kwargs)
@@ -52,8 +53,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
         container2_pk = "partkey"
         # Create The Container
         try:
-            created_container = self._create_container_for_test(id=container_name, partition_key=PartitionKey(
-                path="/" + container_pk))
+            created_container = self._create_container_for_test(
+                self.stale_databaseForTest, id=container_name, partition_key=PartitionKey(path="/" + container_pk))
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # create items
@@ -65,27 +66,23 @@ class TestContainerPropertiesCache(unittest.TestCase):
 
         # Recreate container
         # Keep the old container metadata on a separate client.
-        stale_container = self.stale_databaseForTest.get_container_client(container_name)
+        stale_container = created_container
         stale_container.read_item('item1', partition_key='val')
         self._delete_container_for_test(created_container)
         try:
-            created_container = self._create_container_for_test(id=container_name, partition_key=PartitionKey(
-                path="/" + container2_pk))
+            created_container = self._create_container_for_test(
+                self.databaseForTest, id=container_name, partition_key=PartitionKey(path="/" + container2_pk))
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
-        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /PK path, so these creates fail with 400/1001 before the delete step is reached.
+        # Seed the replacement through the client that never loaded the old key definition.
         try:
             created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
             created_container.create_item(body={'id': 'item2', container2_pk: 'DifferentValue'})
         except exceptions.CosmosHttpResponseError as e:
             self.fail("{}".format(e.http_error_message))
-        # Replaces restoring the stale legacy cache: delete through the client holding old metadata.
-        created_container = stale_container
-        # Should fail as the item no longer exists
-        try:
-            created_container.delete_item(item_to_delete, partition_key='val')
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, 404)
+        with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+            stale_container.delete_item(item_to_delete, partition_key='val')
+        self.assertEqual(created_container.read_item('item1', partition_key='val')['id'], 'item1')
         self._delete_container_for_test(container_name)
 
     def test_container_recreate_delete_item_sub_partition(self):
@@ -94,8 +91,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
         container2_pk = ["/county", "/city"]
         # Create The Container
         try:
-            created_container = self._create_container_for_test(id=container_name, partition_key=PartitionKey(
-                path=container_pk))
+            created_container = self._create_container_for_test(
+                self.stale_databaseForTest, id=container_name, partition_key=PartitionKey(path=container_pk))
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # create items
@@ -108,26 +105,22 @@ class TestContainerPropertiesCache(unittest.TestCase):
 
         # Recreate container
         # Keep the old container metadata on a separate client.
-        stale_container = self.stale_databaseForTest.get_container_client(container_name)
+        stale_container = created_container
         stale_container.read_item('item1', partition_key=['USA', 'CA'])
         self._delete_container_for_test(created_container)
         try:
-            created_container = self._create_container_for_test(id=container_name, partition_key=PartitionKey(
-                path=container2_pk))
+            created_container = self._create_container_for_test(
+                self.databaseForTest, id=container_name, partition_key=PartitionKey(path=container2_pk))
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
-        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /country,/state paths, so these creates fail with 400/1001 before the delete step is reached.
+        # Seed the replacement through the client that never loaded the old key definition.
         try:
             created_container.create_item(body={'id': 'item1', 'county': 'ventura', 'city': 'oxnard'})
             created_container.create_item(body={'id': 'item2',
                                                 'county': 'santa barbara', 'city': 'santa barbara'})
         except exceptions.CosmosHttpResponseError as e:
             self.fail("{}".format(e.http_error_message))
-        # Replaces restoring the stale legacy cache: delete through the client holding old metadata.
-        created_container = stale_container
-        # Should fail as the item no longer exists
-        try:
-            created_container.delete_item(item_to_del, partition_key=['USA', 'CA'])
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, 404)
+        with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+            stale_container.delete_item(item_to_del, partition_key=['USA', 'CA'])
+        self.assertEqual(created_container.read_item('item1', partition_key=['ventura', 'oxnard'])['id'], 'item1')
         self._delete_container_for_test(container_name)

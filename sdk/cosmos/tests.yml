@@ -74,6 +74,11 @@ extends:
         - template: /sdk/cosmos/pipeline/resolve-test-account-steps.yml
           parameters:
             AccountSelector: $(AccountSelector)
+        - pwsh: |
+            & '$(CosmosProbePython)' -I sdk/cosmos/pipeline/set-routing-regions.py
+            exit $LASTEXITCODE
+          displayName: Read routing regions from the fixed multi-region account
+          condition: and(succeeded(), startsWith(variables['AccountSelector'], 'multi'))
       EnvVars:
         PYTHONIOENCODING: utf-8
         COSMOS_REQUIRE_TEST_PROBES: '1'

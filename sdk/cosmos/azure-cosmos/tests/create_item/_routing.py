@@ -7,11 +7,19 @@ from urllib.parse import urlsplit
 
 from fault_injection._regional_routing import native_records
 
-WRITE_LOCATION = os.environ.get("COSMOS_TEST_WRITE_LOCATION", "West US")
-READ_LOCATION = os.environ.get("COSMOS_TEST_READ_LOCATION", "East US")
-THIRD_LOCATION = "East US 2"
+WRITE_LOCATION = os.environ.get("COSMOS_TEST_WRITE_LOCATION") or os.environ.get("WRITE_LOCATION") or "West US"
+READ_LOCATION = os.environ.get("COSMOS_TEST_READ_LOCATION") or os.environ.get("READ_LOCATION") or "East US"
 DEFAULT_LOCATION = "Default"
 PREFERRED_LOCATIONS = [WRITE_LOCATION, READ_LOCATION]
+
+
+def _unpreferred_region(preferred):
+    names = {region.replace(" ", "").lower() for region in preferred}
+    return next(region for region in ("East US 2", "West US 2", "North Europe")
+                if region.replace(" ", "").lower() not in names)
+
+
+THIRD_LOCATION = _unpreferred_region(PREFERRED_LOCATIONS)
 
 # Each row: (regions excluded on the client, regions excluded on the request,
 # expected write region on a multi-write account). "Default" means the account's

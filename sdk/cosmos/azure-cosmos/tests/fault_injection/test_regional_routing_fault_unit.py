@@ -1,6 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Offline guards for F02; these do not establish regional execution."""
+"""Offline checks for the regional routing test helpers; no emulator needed.
+
+They test the helpers only and do not prove that requests reach a region.
+"""
 import copy
 import json
 from pathlib import Path
@@ -35,7 +38,7 @@ def test_worker_failure_preserves_child_output_in_assertion(monkeypatch, exit_co
     with pytest.raises(AssertionError) as failure:
         _regional_routing.isolate(request, ("fault_create_test", SimpleNamespace(id="orders_test")))
     message = str(failure.value)
-    assert f"Isolated F02 worker failed with exit {exit_code}" in message
+    assert f"Isolated regional routing worker failed with exit {exit_code}" in message
     assert node_name in message
     assert "--- worker stdout ---\nFAILED: child operation assertion" in message
     assert "--- worker stderr ---\nTraceback: child setup exception" in message
@@ -103,7 +106,7 @@ def test_worker_preserves_parent_sdk_import(tmp_path, monkeypatch, sdk_location)
     native.write_text("", encoding="utf-8")
     (tests / "conftest.py").write_text(
         'def pytest_addoption(parser):\n'
-        '    parser.addoption("--f02-worker", action="store_true")\n',
+        '    parser.addoption("--regional-routing-worker", action="store_true")\n',
         encoding="utf-8",
     )
     test = tests / "test_import.py"
@@ -140,13 +143,13 @@ def test_regional_cases_only_select_enabled_rust_scenarios():
     "https://localhost.example/", "https://user:password@localhost:8081/",
     "https://localhost:8081/dbs", "https://localhost:8081/?x=1", "https://localhost:8081/#x",
 ])
-def test_f02_rejects_non_emulator_endpoint_before_provisioning(endpoint):
-    with pytest.raises(ValueError, match="F02 requires"):
+def test_regional_routing_rejects_non_emulator_endpoint_before_provisioning(endpoint):
+    with pytest.raises(ValueError, match="Regional routing tests require"):
         emulator_endpoints(endpoint)
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
-def test_f02_uses_two_aliases_on_the_configured_emulator_port(host):
+def test_regional_routing_uses_two_aliases_on_the_configured_emulator_port(host):
     assert emulator_endpoints(f"https://{host}:8181/") == (
         "https://127.0.0.1:8181/", "https://localhost:8181/")
 

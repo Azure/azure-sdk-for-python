@@ -22,7 +22,7 @@ from create_item._contract_cases import (
     AAD_CONTENT, COMPACT_CONTENT, EMOJI_CASES, INVALID_IDS, MEBIBYTE,
     assert_rust_create_body, assert_stored_sequence, large_cjk_body,
 )
-from create_item._input_variants import assert_created, assert_fields, observe_rust_create
+from create_item._input_variants import assert_created, assert_fields, observe_rust_create, shared_container
 from create_item._input_variants import (  # pylint: disable=unused-import
     _make_variant_container_fixture, _variant_database_fixture,
 )
@@ -188,12 +188,11 @@ def test_create_response_headers_advance_lsn(
     assert int(created.get_response_headers()["lsn"]) == lsn + 1
 
 
-def _document_crud_create_persistence(
-    variant_database, make_variant_container, contract_client, monkeypatch
-):
-    container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
+def _document_crud_create_persistence(contract_client, monkeypatch):
+    container = shared_container(contract_client)
+    partition = "pk-" + uuid.uuid4().hex
     rust_create = observe_rust_create(monkeypatch, contract_client)
-    original = {"name": "sample document", "spam": "eggs", "key": "value", "pk": "pk"}
+    original = {"name": "sample document", "spam": "eggs", "key": "value", "pk": partition}
     body = deepcopy(original)
     assert container.create_item(body, enable_automatic_id_generation=True, no_response=True) == {}
     generated = container.create_item(body, enable_automatic_id_generation=True, no_response=False)
@@ -202,28 +201,24 @@ def _document_crud_create_persistence(
     assert body == original
     assert_fields(generated, original)
     assert_fields(explicit, explicit_body)
-    # All three writes use this partition in a new, empty container. Use a query,
-    # not a read of all items, so the count doesn't depend on paging.
-    stored = list(container.query_items("SELECT * FROM c", partition_key="pk"))
+    # All three writes use a partition key value unique to this test, so only they are
+    # in it. Use a query, not a read of all items, so the count doesn't depend on paging.
+    stored = list(container.query_items("SELECT * FROM c", partition_key=partition))
     assert_stored_sequence(stored, original, generated, explicit)
     assert rust_create.call_count == 3
     assert {call.args[1].item_id for call in rust_create.call_args_list} == {item["id"] for item in stored}
     with pytest.raises(exceptions.CosmosResourceExistsError) as caught:
         container.create_item(explicit_body)
     assert caught.value.status_code == 409
-    assert len(list(container.query_items("SELECT * FROM c", partition_key="pk"))) == 3
+    assert len(list(container.query_items("SELECT * FROM c", partition_key=partition))) == 3
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.parametrize("contract_client", [{"no_response_on_write": False}], indirect=True)
-def test_document_crud_create_persistence(
-    variant_database, make_variant_container, contract_client, monkeypatch
-):
-    _document_crud_create_persistence(
-        variant_database, make_variant_container, contract_client, monkeypatch
-    )
+def test_document_crud_create_persistence(contract_client, monkeypatch):
+    _document_crud_create_persistence(contract_client, monkeypatch)
 
 
 @pytest.mark.cosmosLong
@@ -232,9 +227,7 @@ def test_document_crud_create_persistence(
 def test_document_crud_response_payload_on_write_disabled(
     variant_database, make_variant_container, contract_client, monkeypatch
 ):
-    _document_crud_create_persistence(
-        variant_database, make_variant_container, contract_client, monkeypatch
-    )
+    _document_crud_create_persistence(contract_client, monkeypatch)
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
     rust_create = observe_rust_create(monkeypatch, contract_client)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "name": "sample document"}

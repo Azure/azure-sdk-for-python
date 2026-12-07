@@ -20,7 +20,7 @@ from azure.cosmos import PartitionKey
 from azure.cosmos._helpers._container_operations import ContainerHelper
 from azure.cosmos.aio._helpers._container_operations import AsyncContainerHelper
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
-from config.clients import create_data_client, create_data_client_async
+from config.clients import create_setup_client, create_setup_client_async
 from config.settings import unique_database_id
 
 
@@ -64,7 +64,8 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
                     await asyncio.wait_for(all_callers_ready.wait(), 15)
                 raise
 
-        async with create_data_client_async() as client:
+        # Database and container creation require the setup credential, including in the AAD lane.
+        async with create_setup_client_async() as client:
             database = await client.create_database(database_id)
             try:
                 async def create():
@@ -101,7 +102,7 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
                 all_callers_ready.wait(timeout=15)
             raise
 
-    with create_data_client() as client:
+    with create_setup_client() as client:
         database = client.create_database(database_id)
         try:
             def create():
