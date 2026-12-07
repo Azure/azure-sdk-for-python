@@ -38,6 +38,21 @@ function Get-TspLocationContent {
     $lines -join "`n"
 }
 
+# Mirrors the Foundry project's tspconfig.yaml, which declares the directories that tsp-client must copy.
+function Get-TspConfigContent {
+    param([string[]]$Directories)
+    $lines = @(
+        "emit:",
+        "  - ""@azure-tools/typespec-python""",
+        "options:",
+        "  ""@azure-tools/typespec-python"":",
+        "    flavor: azure",
+        "  ""@azure-tools/typespec-client-generator-cli"":",
+        "    additionalDirectories:"
+    ) + @($Directories | ForEach-Object { "      - $_" }) + @("")
+    $lines -join "`n"
+}
+
 # A local stand-in for Azure/azure-rest-api-specs with a base and a target commit.
 function New-StagingFixture {
     param([string]$Root)
@@ -130,6 +145,7 @@ Describe "StageSpecInput.ps1" {
         $staged.baseCommit | Should Be $fixture.Base
         $staged.directory | Should Be $project
         ($staged.additionalDirectories -join ",") | Should Be "$agents,$common"
+        $staged.additionalDirectoriesSource | Should Be "tsp-location"
         ($staged.issues -join ",") | Should Be "11"
         $descriptions = Get-Content -LiteralPath (Join-Path $fixture.Output "typespec-commit-descriptions.md") -Raw
         $descriptions | Should Match "commit $($fixture.Target)\r?\nsubject: Add agents v2"
@@ -142,6 +158,23 @@ Describe "StageSpecInput.ps1" {
         Invoke-TestGit $spec remote | Should BeNullOrEmpty
         & git -C $spec rev-parse --verify --quiet HEAD | Out-Null
         $LASTEXITCODE | Should Not Be 0
+    }
+
+    It "stages the additional directories that the commit's tspconfig.yaml lists" {
+        $fixture = New-StagingFixture (Join-Path $TestDrive "tspconfig-directories")
+        $router = "specification/ai-foundry/data-plane/Foundry/src/model-router"
+        Write-TestFile $fixture.Specs "$router/routes.tsp" "// model router`n"
+        Write-TestFile $fixture.Specs "$project/tspconfig.yaml" (Get-TspConfigContent @($agents, $router, $common))
+        Invoke-TestGit $fixture.Specs add . | Out-Null
+        Invoke-TestGit $fixture.Specs commit --quiet -m "Add model router" | Out-Null
+        $target = Invoke-TestGit $fixture.Specs rev-parse HEAD
+        $result = Invoke-StageScript $fixture (Get-RegenerationStub $fixture $target)
+
+        $result.ExitCode | Should Be 0
+        $staged = Get-Content -LiteralPath (Join-Path $fixture.Output "input.json") -Raw | ConvertFrom-Json
+        ($staged.additionalDirectories -join ",") | Should Be "$agents,$router,$common"
+        $staged.additionalDirectoriesSource | Should Be "tspconfig.yaml"
+        Test-Path -LiteralPath (Join-Path $fixture.Output "spec/$router/routes.tsp") | Should Be $true
     }
 
     It "ignores sessions that do not name a TypeSpec commit" {
