@@ -235,7 +235,7 @@ sanitization or add another sanitizer to align with the sanitized value.
 
 #### Opt out
 
-You can opt out of sanitization for the fields that are used for your requests by calling the `remove_batch_sanitizer`
+You can opt out of sanitization for the fields that are used for your requests by calling the `remove_batch_sanitizers`
 method from `devtools_testutils` with the [sanitizer IDs][test_proxy_sanitizers] to exclude. Generally, this is done in
 the `conftest.py` file, in the one of the session-scoped fixtures. Example:
 
