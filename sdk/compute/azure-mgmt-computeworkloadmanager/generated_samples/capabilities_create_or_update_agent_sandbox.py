@@ -34,7 +34,7 @@ def main():
         resource_group_name="rg-workload",
         space_name="managed-agents-prod",
         capability_name="agentSandbox",
-        resource={"kind": "AgentSandbox", "location": "eastus2", "properties": {"versionPolicy": "ServiceManaged"}},
+        resource={"kind": "AgentSandbox", "properties": {"versionPolicy": "ServiceManaged"}},
     ).result()
     print(response)
 
