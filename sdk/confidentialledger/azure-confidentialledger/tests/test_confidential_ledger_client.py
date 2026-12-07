@@ -483,7 +483,6 @@ class TestConfidentialLedgerClient(ConfidentialLedgerTestCase):
             credential=credential,
             endpoint=confidentialledger_endpoint,
             ledger_certificate_path=self.network_certificate_path,  # type: ignore
-            api_version="2026-02-23",
         )
         self.tls_cert_convenience_actions(confidentialledger_id)
 
@@ -506,7 +505,6 @@ class TestConfidentialLedgerClient(ConfidentialLedgerTestCase):
             credential=certificate_credential,
             endpoint=confidentialledger_endpoint,
             ledger_certificate_path=self.network_certificate_path,  # type: ignore
-            api_version="2026-02-23",
         )
         self.tls_cert_convenience_actions(confidentialledger_id)
 
