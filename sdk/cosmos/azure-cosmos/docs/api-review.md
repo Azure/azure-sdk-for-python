@@ -102,7 +102,7 @@ It needs CPython 3.10 or later; v4 also supports Python 3.9. Intel Macs,
 Alpine and other musl-based Linux, PyPy and 32-bit systems get no prebuilt
 wheel. On those machines pip tries to build the package from the published
 source package instead. That build compiles the Rust extension, needs a C
-compiler and linker and access to crates.io, and can take 20 minutes or more.
+compiler and linker and access to crates.io.
 This list applies to the preview and may change before general availability.
 
 ### Breaking changes at a glance
