@@ -1,0 +1,11 @@
+{
+  "apiVersion": "2026-12-01-preview",
+  "apiVersions": {
+    "Playwright": "2026-12-01-preview"
+  },
+  "commit": "9e8b84bb07b0b694e950c4a2a573ac8f417ae6ca",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/loadtestservice/data-plane/playwright",
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
+}
