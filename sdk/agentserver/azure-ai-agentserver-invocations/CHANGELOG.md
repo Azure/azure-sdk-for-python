@@ -1,5 +1,20 @@
 # Release History
 
+## 1.4.0 (2026-12-07)
+
+### Bugs Fixed
+
+- Omit exception details from streaming and HTTP invocation telemetry when
+  sensitive-data capture is disabled.
+
+### Other Changes
+
+- Stable release of the 1.4.0 preview series with no implementation changes
+  since 1.4.0b1. Enabled resilient tasks defer activation during opt-in memory
+  snapshot capture and can be submitted from `after_restore_handler`.
+- Require stable `azure-ai-agentserver-core>=2.4.0`. Publish Core before
+  Invocations.
+
 ## 1.4.0b1 (2026-12-02)
 
 ### Bugs Fixed
