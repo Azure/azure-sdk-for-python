@@ -1,4 +1,4 @@
-# pylint: disable=too-many-lines
+# pylint: disable=line-too-long,useless-suppression,too-many-lines
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -9,171 +9,45 @@
 # pylint: disable=useless-super-delegation
 
 import datetime
-from typing import Any, Mapping, Optional, TYPE_CHECKING, Union, overload
+from typing import Any, Literal, Mapping, Optional, TYPE_CHECKING, Union, overload
 
 from azure.core.exceptions import ODataV4Format
 
-from .._utils.model_base import Model as _Model, rest_field
+from .._utils.model_base import Model as _Model, rest_discriminator, rest_field
+from ._enums import AgentDecision, AgentEvaluationProfile, AgentInterceptionPoint
 
 if TYPE_CHECKING:
     from .. import models as _models
 
 
-class AcsApproval(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Approval metadata returned by an ACS deny decision. Unified Moderate does not invoke an
-    approval workflow.
+class AacsContextExtension(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Content Safety classifier metadata for inputs that need a subject role not represented by the
+    canonical payload.
 
-    :ivar type: The type of approval required by the policy. Required.
-    :vartype type: str
+    :ivar role: Optional original classifier subject role for existing Azure AI Content Safety
+     (AACS) prompt, completion and tool paths when the canonical payload cannot represent it.
+     Canonical payload roles take precedence; contradictory claims, unsupported roles, and use at
+     model/startup/shutdown points are rejected. Point-derived roles are defaults only. This does
+     not authorize a caller or change the interception point. Known values are: "user", "system",
+     "assistant", "tool", and "function".
+    :vartype role: str or ~azure.ai.contentsafety.models.AacsSubjectRole
     """
 
-    type: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The type of approval required by the policy. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: str,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AcsEvidence(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Evidence or a verification pointer returned by policy evaluation.
-
-    :ivar id: An optional evidence identifier.
-    :vartype id: str
-    :ivar type: An optional evidence type.
-    :vartype type: str
-    :ivar uri: An optional location containing or describing the evidence.
-    :vartype uri: str
-    :ivar description: An optional human-readable evidence description.
-    :vartype description: str
-    """
-
-    id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional evidence identifier."""
-    type: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional evidence type."""
-    uri: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional location containing or describing the evidence."""
-    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional human-readable evidence description."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        id: Optional[str] = None,  # pylint: disable=redefined-builtin
-        type: Optional[str] = None,
-        uri: Optional[str] = None,
-        description: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AcsHarmDetail(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """The detection result for one blocklist evaluated as part of a harm result.
-
-    :ivar detected: Whether the blocklist was detected. Required.
-    :vartype detected: bool
-    :ivar id: The identifier of the evaluated blocklist. Required.
-    :vartype id: str
-    """
-
-    detected: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Whether the blocklist was detected. Required."""
-    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The identifier of the evaluated blocklist. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        detected: bool,
-        id: str,  # pylint: disable=redefined-builtin
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AcsHarmResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """The moderation and policy-attribution result for one harm category. The category name is the
-    key in the harmResults map and is not restricted to a predefined set.
-
-    :ivar blocked: Whether this harm contributed to the overall ACS verdict blocking the content.
-     Required.
-    :vartype blocked: bool
-    :ivar detected: Whether this harm was detected, regardless of whether it caused the overall
-     verdict to block. Required.
-    :vartype detected: bool
-    :ivar severity: An optional harm-specific severity value. The value is defined by the
-     moderation model or policy that produced the result.
-    :vartype severity: str
-    :ivar details: Optional blocklist results. Each item identifies one evaluated blocklist and
-     whether it was detected.
-    :vartype details: list[~azure.ai.contentsafety.models.AcsHarmDetail]
-    :ivar url: An optional internet location associated with detected protected material.
-    :vartype url: str
-    :ivar license: An optional license description associated with detected protected material.
-    :vartype license: str
-    """
-
-    blocked: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Whether this harm contributed to the overall ACS verdict blocking the content. Required."""
-    detected: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Whether this harm was detected, regardless of whether it caused the overall verdict to block.
-     Required."""
-    severity: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional harm-specific severity value. The value is defined by the moderation model or
-     policy that produced the result."""
-    details: Optional[list["_models.AcsHarmDetail"]] = rest_field(
+    role: Optional[Union[str, "_models.AacsSubjectRole"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Optional blocklist results. Each item identifies one evaluated blocklist and whether it was
-     detected."""
-    url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional internet location associated with detected protected material."""
-    license: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional license description associated with detected protected material."""
+    """Optional original classifier subject role for existing Azure AI Content Safety (AACS) prompt,
+     completion and tool paths when the canonical payload cannot represent it. Canonical payload
+     roles take precedence; contradictory claims, unsupported roles, and use at
+     model/startup/shutdown points are rejected. Point-derived roles are defaults only. This does
+     not authorize a caller or change the interception point. Known values are: \"user\",
+     \"system\", \"assistant\", \"tool\", and \"function\"."""
 
     @overload
     def __init__(
         self,
         *,
-        blocked: bool,
-        detected: bool,
-        severity: Optional[str] = None,
-        details: Optional[list["_models.AcsHarmDetail"]] = None,
-        url: Optional[str] = None,
-        license: Optional[str] = None,
+        role: Optional[Union[str, "_models.AacsSubjectRole"]] = None,
     ) -> None: ...
 
     @overload
@@ -187,106 +61,23 @@ class AcsHarmResult(_Model):  # pylint: disable=docstring-keyword-should-match-k
         super().__init__(*args, **kwargs)
 
 
-class AcsTransform(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """A canonical ACS transform applied by Unified Moderate.
+class AacsEvaluationExtension(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Content Safety data in the aacs response extension. This metadata does not change the verdict.
 
-    :ivar path: The transformation target path. For input and output sources, the allowed path is
-     ``$target.content``. For tool sources, ``$target`` replaces the complete value and a path
-     rooted at ``$target`` replaces an individual member. Required.
-    :vartype path: str
-    :ivar value: A string containing the JSON-encoded replacement value applied at the target path.
-     Required.
-    :vartype value: str
+    :ivar receipt: Receipt binding this evaluation to the request and policies. Required.
+    :vartype receipt: ~azure.ai.contentsafety.models.AgentPolicyEvaluationReceipt
     """
 
-    path: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The transformation target path. For input and output sources, the allowed path is
-     ``$target.content``. For tool sources, ``$target`` replaces the complete value and a path
-     rooted at ``$target`` replaces an individual member. Required."""
-    value: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """A string containing the JSON-encoded replacement value applied at the target path. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        path: str,
-        value: str,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AcsVerdict(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """The complete Agent Control Specification policy verdict.
-
-    :ivar decision: The canonical policy decision. Required. Known values are: "allow", "deny", and
-     "transform".
-    :vartype decision: str or ~azure.ai.contentsafety.models.AcsDecision
-    :ivar reason: An optional machine-readable reason for the decision.
-    :vartype reason: str
-    :ivar message: An optional human-readable message for the decision.
-    :vartype message: str
-    :ivar warnings: Optional non-blocking warnings produced by policy evaluation.
-    :vartype warnings: list[str]
-    :ivar approval: Optional approval metadata for a deny decision. Unified Moderate does not
-     invoke an approval workflow, so the content remains blocked.
-    :vartype approval: ~azure.ai.contentsafety.models.AcsApproval
-    :ivar transform: Canonical transform metadata. Required when the decision is transform.
-    :vartype transform: ~azure.ai.contentsafety.models.AcsTransform
-    :ivar evidence: Optional policy evidence and verification pointers.
-    :vartype evidence: list[~azure.ai.contentsafety.models.AcsEvidence]
-    :ivar harm_results: Optional moderation results keyed by harm category. Category names come
-     from the policy harm configuration and are not restricted to a predefined set. A policy deny
-     that is unrelated to a configured harm can omit this property.
-    :vartype harm_results: dict[str, ~azure.ai.contentsafety.models.AcsHarmResult]
-    """
-
-    decision: Union[str, "_models.AcsDecision"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The canonical policy decision. Required. Known values are: \"allow\", \"deny\", and
-     \"transform\"."""
-    reason: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional machine-readable reason for the decision."""
-    message: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional human-readable message for the decision."""
-    warnings: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Optional non-blocking warnings produced by policy evaluation."""
-    approval: Optional["_models.AcsApproval"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Optional approval metadata for a deny decision. Unified Moderate does not invoke an approval
-     workflow, so the content remains blocked."""
-    transform: Optional["_models.AcsTransform"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Canonical transform metadata. Required when the decision is transform."""
-    evidence: Optional[list["_models.AcsEvidence"]] = rest_field(
+    receipt: "_models.AgentPolicyEvaluationReceipt" = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Optional policy evidence and verification pointers."""
-    harm_results: Optional[dict[str, "_models.AcsHarmResult"]] = rest_field(
-        name="harmResults", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Optional moderation results keyed by harm category. Category names come from the policy harm
-     configuration and are not restricted to a predefined set. A policy deny that is unrelated to a
-     configured harm can omit this property."""
+    """Receipt binding this evaluation to the request and policies. Required."""
 
     @overload
     def __init__(
         self,
         *,
-        decision: Union[str, "_models.AcsDecision"],
-        reason: Optional[str] = None,
-        message: Optional[str] = None,
-        warnings: Optional[list[str]] = None,
-        approval: Optional["_models.AcsApproval"] = None,
-        transform: Optional["_models.AcsTransform"] = None,
-        evidence: Optional[list["_models.AcsEvidence"]] = None,
-        harm_results: Optional[dict[str, "_models.AcsHarmResult"]] = None,
+        receipt: "_models.AgentPolicyEvaluationReceipt",
     ) -> None: ...
 
     @overload
@@ -347,6 +138,2764 @@ class AddOrUpdateTextBlocklistItemsResult(_Model):  # pylint: disable=docstring-
         self,
         *,
         blocklist_items: list["_models.TextBlocklistItem"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentActor(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Caller-reported actor metadata, not an authorization fact.
+
+    :ivar id: Optional actor identifier.
+    :vartype id: str
+    :ivar kind: Optional actor kind. Known values are: "human", "service", and "agent".
+    :vartype kind: str or ~azure.ai.contentsafety.models.AgentActorKind
+    """
+
+    id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional actor identifier."""
+    kind: Optional[Union[str, "_models.AgentActorKind"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional actor kind. Known values are: \"human\", \"service\", and \"agent\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: Optional[str] = None,  # pylint: disable=redefined-builtin
+        kind: Optional[Union[str, "_models.AgentActorKind"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentVerdict(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Canonical closed Agent Hooks Verdict. HTTP 200 indicates evaluation completed, not permission
+    to proceed. Azure AI Content Safety composes the applicable selected, bound, subscription and
+    hierarchy policies within this evaluation. The calling host owns composition across independent
+    interceptors, transform application, final enforcement, approvals, timeouts and audit. The
+    service does not add transport or policy-evaluation metadata to this object.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    AgentAllowVerdict, AgentDenyVerdict, AgentTransformVerdict
+
+    :ivar decision: Canonical decision: allow, deny or transform. Required. Known values are:
+     "allow", "deny", and "transform".
+    :vartype decision: str or ~azure.ai.contentsafety.models.AgentDecision
+    :ivar reason: Optional machine-readable reason. host_error: is reserved for host-synthesized
+     failures.
+    :vartype reason: str
+    :ivar message: Optional human-readable message.
+    :vartype message: str
+    :ivar warnings: Optional structured, non-blocking warnings.
+    :vartype warnings: list[~azure.ai.contentsafety.models.AgentWarning]
+    :ivar evidence: Optional opaque evidence pointer.
+    :vartype evidence: ~azure.ai.contentsafety.models.AgentEvidence
+    :ivar result_labels: Optional labels. The host persists labels with produced data only if the
+     action proceeds and resurfaces them on later derived contexts.
+    :vartype result_labels: list[str]
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    decision: str = rest_discriminator(name="decision", visibility=["read", "create", "update", "delete", "query"])
+    """Canonical decision: allow, deny or transform. Required. Known values are: \"allow\", \"deny\",
+     and \"transform\"."""
+    reason: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional machine-readable reason. host_error: is reserved for host-synthesized failures."""
+    message: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional human-readable message."""
+    warnings: Optional[list["_models.AgentWarning"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional structured, non-blocking warnings."""
+    evidence: Optional["_models.AgentEvidence"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional opaque evidence pointer."""
+    result_labels: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional labels. The host persists labels with produced data only if the action proceeds and
+     resurfaces them on later derived contexts."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        decision: str,
+        reason: Optional[str] = None,
+        message: Optional[str] = None,
+        warnings: Optional[list["_models.AgentWarning"]] = None,
+        evidence: Optional["_models.AgentEvidence"] = None,
+        result_labels: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentAllowVerdict(
+    AgentVerdict, discriminator="allow"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Permit the original target without mutation.
+
+    :ivar reason: Optional machine-readable reason. host_error: is reserved for host-synthesized
+     failures.
+    :vartype reason: str
+    :ivar message: Optional human-readable message.
+    :vartype message: str
+    :ivar warnings: Optional structured, non-blocking warnings.
+    :vartype warnings: list[~azure.ai.contentsafety.models.AgentWarning]
+    :ivar evidence: Optional opaque evidence pointer.
+    :vartype evidence: ~azure.ai.contentsafety.models.AgentEvidence
+    :ivar result_labels: Optional labels. The host persists labels with produced data only if the
+     action proceeds and resurfaces them on later derived contexts.
+    :vartype result_labels: list[str]
+    :ivar decision: Required. Permit the original target.
+    :vartype decision: str or ~azure.ai.contentsafety.models.AgentDecision
+    """
+
+    decision: Literal[AgentDecision.ALLOW] = rest_discriminator(name="decision", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Permit the original target."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        reason: Optional[str] = None,
+        message: Optional[str] = None,
+        warnings: Optional[list["_models.AgentWarning"]] = None,
+        evidence: Optional["_models.AgentEvidence"] = None,
+        result_labels: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.decision = AgentDecision.ALLOW  # type: ignore
+
+
+class AgentBudgets(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Optional caller-reported budget counters.
+
+    :ivar tool_call_count: Host-reported tool-call budget counter. Agent Hooks 0.1 represents
+     budget counters as JSON numbers, unlike the integer tool_calls in the shutdown summary.
+    :vartype tool_call_count: float
+    :ivar token_count: Host-reported token budget counter. Agent Hooks 0.1 represents budget
+     counters as JSON numbers, unlike the integer token counts in model usage.
+    :vartype token_count: float
+    :ivar elapsed_seconds: Reported elapsed seconds.
+    :vartype elapsed_seconds: float
+    :ivar cost_usd: Reported cost in US dollars.
+    :vartype cost_usd: float
+    """
+
+    tool_call_count: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Host-reported tool-call budget counter. Agent Hooks 0.1 represents budget counters as JSON
+     numbers, unlike the integer tool_calls in the shutdown summary."""
+    token_count: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Host-reported token budget counter. Agent Hooks 0.1 represents budget counters as JSON numbers,
+     unlike the integer token counts in model usage."""
+    elapsed_seconds: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Reported elapsed seconds."""
+    cost_usd: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Reported cost in US dollars."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        tool_call_count: Optional[float] = None,
+        token_count: Optional[float] = None,
+        elapsed_seconds: Optional[float] = None,
+        cost_usd: Optional[float] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentContext(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Canonical Agent Hooks 0.1 context. The host supplies the exact point and a target equal to its
+    point-specific payload. Authentication, policy selection and composition are transport or host
+    configuration, not body fields. The service validates conditional payloads and target equality.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    AgentShutdownContext, AgentStartupContext, AgentInputContext, AgentOutputContext,
+    AgentPostModelCallContext, AgentPostToolCallContext, AgentPreModelCallContext,
+    AgentPreToolCallContext
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar interception_point: The lifecycle point being evaluated. Required. Known values are:
+     "agent_startup", "input", "pre_model_call", "post_model_call", "pre_tool_call",
+     "post_tool_call", "output", and "agent_shutdown".
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    spec: Literal["agent-hooks/0.1"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    interception_point: str = rest_discriminator(
+        name="interception_point", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The lifecycle point being evaluated. Required. Known values are: \"agent_startup\", \"input\",
+     \"pre_model_call\", \"post_model_call\", \"pre_tool_call\", \"post_tool_call\", \"output\", and
+     \"agent_shutdown\"."""
+    created_at: datetime.datetime = rest_field(
+        name="timestamp", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: "_models.AgentDefinition" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Agent definition metadata. Required."""
+    session: "_models.AgentSession" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Execution-session metadata. Required."""
+    target: Any = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    initialization: Optional["_models.AgentInitialization"] = rest_field(
+        name="agent_init", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Initialization payload when available; required at agent_startup."""
+    input: Optional["_models.AgentInput"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Input payload when available; required at input."""
+    model: Optional["_models.AgentModel"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Model metadata when available; required at both model-call points."""
+    messages: Optional[list["_models.AgentMessage"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Model messages when available; required at pre_model_call."""
+    request_id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional model-request correlation identifier."""
+    response: Optional["_models.AgentModelResult"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Model response when available; required at post_model_call."""
+    usage: Optional["_models.AgentModelUsage"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional model token usage."""
+    tool_call: Optional["_models.AgentToolCall"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: Optional["_models.AgentToolResult"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: Optional[list["_models.AgentToolDeclaration"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional tools available to the host."""
+    output: Optional["_models.AgentOutput"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Output payload when available; required at output."""
+    summary: Optional["_models.AgentSummary"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Session summary when available; required at agent_shutdown."""
+    trace: Optional["_models.AgentTrace"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional trace identifiers."""
+    tenant: Optional["_models.AgentTenant"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional caller-reported tenant metadata."""
+    actor: Optional["_models.AgentActor"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional caller-reported actor metadata."""
+    budgets: Optional["_models.AgentBudgets"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional caller-reported budget counters."""
+    extensions: Optional["_models.AgentContextExtensions"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        interception_point: str,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.spec: Literal["agent-hooks/0.1"] = "agent-hooks/0.1"
+
+
+class AgentContextExtensions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Canonical namespaced extensions, including the optional Azure AI Content Safety (AACS)
+    classifier-role bridge.
+
+    :ivar aacs: Optional Content Safety classifier metadata.
+    :vartype aacs: ~azure.ai.contentsafety.models.AacsContextExtension
+    """
+
+    aacs: Optional["_models.AacsContextExtension"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional Content Safety classifier metadata."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        aacs: Optional["_models.AacsContextExtension"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Caller-supplied agent definition metadata. This metadata does not authorize policy selection or
+    resource access.
+
+    :ivar id: Stable identifier of the agent definition, shared across its sessions. Required.
+    :vartype id: str
+    :ivar framework: Lowercase framework identifier. Required.
+    :vartype framework: str
+    :ivar name: Optional display name.
+    :vartype name: str
+    :ivar version: Optional agent definition version.
+    :vartype version: str
+    """
+
+    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Stable identifier of the agent definition, shared across its sessions. Required."""
+    framework: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Lowercase framework identifier. Required."""
+    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional display name."""
+    version: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional agent definition version."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: str,  # pylint: disable=redefined-builtin
+        framework: str,
+        name: Optional[str] = None,
+        version: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentDenyVerdict(
+    AgentVerdict, discriminator="deny"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Deny the action. Approval metadata makes a deny liftable only by the host's configured approval
+    seam; without a resolver it remains denied. An unconditional mandatory deny cannot be lifted by
+    another policy's approval.
+
+    :ivar reason: Optional machine-readable reason. host_error: is reserved for host-synthesized
+     failures.
+    :vartype reason: str
+    :ivar message: Optional human-readable message.
+    :vartype message: str
+    :ivar warnings: Optional structured, non-blocking warnings.
+    :vartype warnings: list[~azure.ai.contentsafety.models.AgentWarning]
+    :ivar evidence: Optional opaque evidence pointer.
+    :vartype evidence: ~azure.ai.contentsafety.models.AgentEvidence
+    :ivar result_labels: Optional labels. The host persists labels with produced data only if the
+     action proceeds and resurfaces them on later derived contexts.
+    :vartype result_labels: list[str]
+    :ivar decision: Required. Deny the action.
+    :vartype decision: str or ~azure.ai.contentsafety.models.AgentDecision
+    :ivar approval: Optional complete approval metadata as a native JSON object, which may be
+     empty.
+    :vartype approval: ~azure.ai.contentsafety.models.AgentJsonObject
+    """
+
+    decision: Literal[AgentDecision.DENY] = rest_discriminator(name="decision", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Deny the action."""
+    approval: Optional["_models.AgentJsonObject"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional complete approval metadata as a native JSON object, which may be empty."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        reason: Optional[str] = None,
+        message: Optional[str] = None,
+        warnings: Optional[list["_models.AgentWarning"]] = None,
+        evidence: Optional["_models.AgentEvidence"] = None,
+        result_labels: Optional[list[str]] = None,
+        approval: Optional["_models.AgentJsonObject"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.decision = AgentDecision.DENY  # type: ignore
+
+
+class AgentEvaluatedPolicyLayer(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """One exact policy artifact evaluated during this attempt. The resource ID, revision and semantic
+    digest identify the admitted policy; the artifact digest identifies the activated manifest,
+    Rego and immutable dependencies under the declared host profile.
+
+    :ivar kind: Layer role in the evaluation. Required. Known values are: "project", "selected",
+     "namedPolicy", "requiredPolicy", "subscription", "hierarchy", and "builtIn".
+    :vartype kind: str or ~azure.ai.contentsafety.models.AgentPolicyLayerKind
+    :ivar policy_resource_id: Full policy resource ID. Service-owned built-ins use their stable
+     service identifier. Required.
+    :vartype policy_resource_id: str
+    :ivar policy_revision: Opaque revision of the evaluated policy. Compare the returned value
+     verbatim, including quoting when the revision is an ETag. Required.
+    :vartype policy_revision: str
+    :ivar policy_semantic_digest: SHA-256 digest of the admitted semantic policy closure. This
+     prevents a mutable policy name from resolving to different content during an admitted or
+     resumed operation. Required.
+    :vartype policy_semantic_digest: str
+    :ivar activated_artifact_digest: SHA-256 digest of the exact activated executable policy
+     artifact, including the manifest, Rego and immutable runtime dependencies under the declared
+     host profile. Required.
+    :vartype activated_artifact_digest: str
+    :ivar decision: Decision returned by this layer before aggregate composition. Required. Known
+     values are: "allow", "deny", and "transform".
+    :vartype decision: str or ~azure.ai.contentsafety.models.AgentDecision
+    """
+
+    kind: Union[str, "_models.AgentPolicyLayerKind"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Layer role in the evaluation. Required. Known values are: \"project\", \"selected\",
+     \"namedPolicy\", \"requiredPolicy\", \"subscription\", \"hierarchy\", and \"builtIn\"."""
+    policy_resource_id: str = rest_field(
+        name="policyResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Full policy resource ID. Service-owned built-ins use their stable service identifier. Required."""
+    policy_revision: str = rest_field(name="policyRevision", visibility=["read", "create", "update", "delete", "query"])
+    """Opaque revision of the evaluated policy. Compare the returned value verbatim, including quoting
+     when the revision is an ETag. Required."""
+    policy_semantic_digest: str = rest_field(
+        name="policySemanticDigest", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """SHA-256 digest of the admitted semantic policy closure. This prevents a mutable policy name
+     from resolving to different content during an admitted or resumed operation. Required."""
+    activated_artifact_digest: str = rest_field(
+        name="activatedArtifactDigest", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """SHA-256 digest of the exact activated executable policy artifact, including the manifest, Rego
+     and immutable runtime dependencies under the declared host profile. Required."""
+    decision: Union[str, "_models.AgentDecision"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Decision returned by this layer before aggregate composition. Required. Known values are:
+     \"allow\", \"deny\", and \"transform\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        kind: Union[str, "_models.AgentPolicyLayerKind"],
+        policy_resource_id: str,
+        policy_revision: str,
+        policy_semantic_digest: str,
+        activated_artifact_digest: str,
+        decision: Union[str, "_models.AgentDecision"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentEvaluationError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """An unsuccessful evaluation returns an Azure error, not a verdict. Responses include 400 for
+    invalid input, 401 or 403 for authentication or authorization, 404 for a disabled route, 409
+    for conflicting project or policy state, 429 for throttling, and 5xx for service failures.
+    Check error.code for the specific failure.
+
+    :ivar error: The error object. Required.
+    :vartype error: ~azure.ai.contentsafety.models.AgentEvaluationErrorDetail
+    """
+
+    error: "_models.AgentEvaluationErrorDetail" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The error object. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        error: "_models.AgentEvaluationErrorDetail",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentEvaluationErrorDetail(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Actionable October Unified Moderate error details.
+
+    :ivar code: Server-defined error code. Known October codes describe selector, revision,
+     project/hierarchy consistency and capability failures. Required. Known values are:
+     "InvalidRequest", "SelectedPolicyRevisionRequired", "SelectedPolicyRevisionMismatch",
+     "SelectedPolicyRevisionUnavailable", "PolicyFenceChanged", "UnsupportedCapability",
+     "PolicyLayerUnavailable", and "NativeRouteDisabled".
+    :vartype code: str or ~azure.ai.contentsafety.models.AgentEvaluationErrorCode
+    :ivar message: Human-readable error message. Required.
+    :vartype message: str
+    :ivar target: Optional request field or policy resource associated with the failure.
+    :vartype target: str
+    :ivar details: Nested errors that contributed to this failure.
+    :vartype details: list[~azure.ai.contentsafety.models.AgentEvaluationErrorDetail]
+    """
+
+    code: Union[str, "_models.AgentEvaluationErrorCode"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Server-defined error code. Known October codes describe selector, revision, project/hierarchy
+     consistency and capability failures. Required. Known values are: \"InvalidRequest\",
+     \"SelectedPolicyRevisionRequired\", \"SelectedPolicyRevisionMismatch\",
+     \"SelectedPolicyRevisionUnavailable\", \"PolicyFenceChanged\", \"UnsupportedCapability\",
+     \"PolicyLayerUnavailable\", and \"NativeRouteDisabled\"."""
+    message: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Human-readable error message. Required."""
+    target: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional request field or policy resource associated with the failure."""
+    details: Optional[list["_models.AgentEvaluationErrorDetail"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Nested errors that contributed to this failure."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        code: Union[str, "_models.AgentEvaluationErrorCode"],
+        message: str,
+        target: Optional[str] = None,
+        details: Optional[list["_models.AgentEvaluationErrorDetail"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentEvaluationExtensions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Agent Hooks response extensions keyed by provider namespace. Content Safety always includes the
+    aacs namespace. The RFC 8785 canonical JSON representation of the entire extensions object must
+    not exceed 65,536 UTF-8 bytes.
+
+    :ivar aacs: Content Safety evaluation metadata. Required.
+    :vartype aacs: ~azure.ai.contentsafety.models.AacsEvaluationExtension
+    """
+
+    aacs: "_models.AacsEvaluationExtension" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Content Safety evaluation metadata. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        aacs: "_models.AacsEvaluationExtension",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentEvaluationRequestBinding(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Digest binding the receipt to the exact Unified Moderate request. It is not a signature over
+    the verdict or receipt.
+
+    :ivar algorithm: Digest algorithm. SHA-256 is required for this receipt version. Required.
+     Default value is "sha256".
+    :vartype algorithm: str
+    :ivar canonicalization: Canonicalization algorithm. rfc8785 means the RFC 8785 JSON
+     Canonicalization Scheme applied to the documented digest input. Required. Default value is
+     "rfc8785".
+    :vartype canonicalization: str
+    :ivar digest: Lowercase SHA-256 digest of the RFC 8785 canonical UTF-8 JSON object whose
+     properties are apiVersion, context and selectors, prefixed with sha256:. context is the exact
+     decoded AgentContext request body. For foundryProject, selectors contains targetResourceId,
+     selectedPolicyId, selectedPolicyRevision and selectedPolicySemanticDigest. For namedPolicy,
+     selectors contains policyId. The service derives this value from the accepted request; it is
+     never copied from request metadata. Required.
+    :vartype digest: str
+    """
+
+    algorithm: Literal["sha256"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Digest algorithm. SHA-256 is required for this receipt version. Required. Default value is
+     \"sha256\"."""
+    canonicalization: Literal["rfc8785"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Canonicalization algorithm. rfc8785 means the RFC 8785 JSON Canonicalization Scheme applied to
+     the documented digest input. Required. Default value is \"rfc8785\"."""
+    digest: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Lowercase SHA-256 digest of the RFC 8785 canonical UTF-8 JSON object whose properties are
+     apiVersion, context and selectors, prefixed with sha256:. context is the exact decoded
+     AgentContext request body. For foundryProject, selectors contains targetResourceId,
+     selectedPolicyId, selectedPolicyRevision and selectedPolicySemanticDigest. For namedPolicy,
+     selectors contains policyId. The service derives this value from the accepted request; it is
+     never copied from request metadata. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        digest: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.algorithm: Literal["sha256"] = "sha256"
+        self.canonicalization: Literal["rfc8785"] = "rfc8785"
+
+
+class AgentEvaluationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Agent Hooks 0.1 interceptor response envelope. Only verdict and extensions are allowed at the
+    root. Validate the whole envelope before acting on its verdict. This operation always includes
+    the Content Safety receipt under extensions.aacs.receipt.
+
+    :ivar verdict: Canonical aggregate Agent Hooks Verdict. Required.
+    :vartype verdict: ~azure.ai.contentsafety.models.AgentVerdict
+    :ivar extensions: Namespaced transport metadata, separate from the decision the host enforces.
+     Required.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentEvaluationExtensions
+    """
+
+    verdict: "_models.AgentVerdict" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Canonical aggregate Agent Hooks Verdict. Required."""
+    extensions: "_models.AgentEvaluationExtensions" = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Namespaced transport metadata, separate from the decision the host enforces. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        verdict: "_models.AgentVerdict",
+        extensions: "_models.AgentEvaluationExtensions",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentEvidence(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """An opaque offline-verifiable evidence pointer. The host must not automatically dereference
+    verification pointers. Its canonical JSON representation is limited to 10,240 UTF-8 bytes.
+
+    :ivar artifact: Optional content address or URI of the evidence artifact. The Agent Hooks wire
+     name is artefact.
+    :vartype artifact: str
+    :ivar verification_pointers: Optional named verification pointers.
+    :vartype verification_pointers: dict[str, str]
+    """
+
+    artifact: Optional[str] = rest_field(name="artefact", visibility=["read", "create", "update", "delete", "query"])
+    """Optional content address or URI of the evidence artifact. The Agent Hooks wire name is
+     artefact."""
+    verification_pointers: Optional[dict[str, str]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional named verification pointers."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        artifact: Optional[str] = None,
+        verification_pointers: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentPolicyEvaluationReceipt(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Policy evidence reported by Content Safety for one evaluation attempt. The receipt does not
+    replace the verdict or attest that the calling host enforced it.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    AgentFoundryProjectReceipt, AgentNamedPolicyReceipt
+
+    :ivar receipt_version: Receipt schema version. This version is tied to the October transport
+     contract rather than customer-controlled feature activation. Required. Default value is
+     "2026-10-15-preview".
+    :vartype receipt_version: str
+    :ivar profile: Hosted evaluation profile. Required. Known values are: "foundryProject" and
+     "namedPolicy".
+    :vartype profile: str or ~azure.ai.contentsafety.models.AgentEvaluationProfile
+    :ivar evaluation_id: Service-generated identifier for correlating this evaluation with the
+     caller's records. Required.
+    :vartype evaluation_id: str
+    :ivar attempt: One-based attempt number for this evaluation. A new request need not reuse the
+     previous evaluation identifier. Required.
+    :vartype attempt: int
+    :ivar request_binding: Binding to the exact API version, AgentContext and admitted selector
+     values evaluated in this attempt. Required.
+    :vartype request_binding: ~azure.ai.contentsafety.models.AgentEvaluationRequestBinding
+    :ivar evaluated_policy_layers: Exact policy layers evaluated and composed into the aggregate
+     Verdict. Required.
+    :vartype evaluated_policy_layers:
+     list[~azure.ai.contentsafety.models.AgentEvaluatedPolicyLayer]
+    :ivar evaluated_intervention_point: The single intervention point evaluated by this receipt.
+     Required. Known values are: "agent_startup", "input", "pre_model_call", "post_model_call",
+     "pre_tool_call", "post_tool_call", "output", and "agent_shutdown".
+    :vartype evaluated_intervention_point: str or
+     ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar required_intervention_points: Union of the intervention points required by the applicable
+     policy layers. This is not a list of points supported by the host or executed by this request.
+     Required.
+    :vartype required_intervention_points: list[str or
+     ~azure.ai.contentsafety.models.AgentInterceptionPoint]
+    :ivar host_profile_version: Version of the evaluation host profile used to identify the
+     executable policy artifact. Required.
+    :vartype host_profile_version: str
+    :ivar authenticated_producer_resource_id: Resource ID established by the service: the serving
+     account for a named-policy request, or the authorized producer for a project request. It is not
+     taken from the AgentContext. Required.
+    :vartype authenticated_producer_resource_id: str
+    :ivar harm_results: Optional public classifier summaries keyed by harm category.
+     numericSeverity preserves the existing ordinal 0–7 result; raw model scores and internal
+     diagnostics are not exposed.
+    :vartype harm_results: dict[str, ~azure.ai.contentsafety.models.AgentHarmResult]
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    receipt_version: Literal["2026-10-15-preview"] = rest_field(
+        name="receiptVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Receipt schema version. This version is tied to the October transport contract rather than
+     customer-controlled feature activation. Required. Default value is \"2026-10-15-preview\"."""
+    profile: str = rest_discriminator(name="profile", visibility=["read", "create", "update", "delete", "query"])
+    """Hosted evaluation profile. Required. Known values are: \"foundryProject\" and \"namedPolicy\"."""
+    evaluation_id: str = rest_field(name="evaluationId", visibility=["read", "create", "update", "delete", "query"])
+    """Service-generated identifier for correlating this evaluation with the caller's records.
+     Required."""
+    attempt: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """One-based attempt number for this evaluation. A new request need not reuse the previous
+     evaluation identifier. Required."""
+    request_binding: "_models.AgentEvaluationRequestBinding" = rest_field(
+        name="requestBinding", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Binding to the exact API version, AgentContext and admitted selector values evaluated in this
+     attempt. Required."""
+    evaluated_policy_layers: list["_models.AgentEvaluatedPolicyLayer"] = rest_field(
+        name="evaluatedPolicyLayers", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Exact policy layers evaluated and composed into the aggregate Verdict. Required."""
+    evaluated_intervention_point: Union[str, "_models.AgentInterceptionPoint"] = rest_field(
+        name="evaluatedInterventionPoint", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The single intervention point evaluated by this receipt. Required. Known values are:
+     \"agent_startup\", \"input\", \"pre_model_call\", \"post_model_call\", \"pre_tool_call\",
+     \"post_tool_call\", \"output\", and \"agent_shutdown\"."""
+    required_intervention_points: list[Union[str, "_models.AgentInterceptionPoint"]] = rest_field(
+        name="requiredInterventionPoints", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Union of the intervention points required by the applicable policy layers. This is not a list
+     of points supported by the host or executed by this request. Required."""
+    host_profile_version: str = rest_field(
+        name="hostProfileVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Version of the evaluation host profile used to identify the executable policy artifact.
+     Required."""
+    authenticated_producer_resource_id: str = rest_field(
+        name="authenticatedProducerResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Resource ID established by the service: the serving account for a named-policy request, or the
+     authorized producer for a project request. It is not taken from the AgentContext. Required."""
+    harm_results: Optional[dict[str, "_models.AgentHarmResult"]] = rest_field(
+        name="harmResults", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional public classifier summaries keyed by harm category. numericSeverity preserves the
+     existing ordinal 0–7 result; raw model scores and internal diagnostics are not exposed."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        profile: str,
+        evaluation_id: str,
+        attempt: int,
+        request_binding: "_models.AgentEvaluationRequestBinding",
+        evaluated_policy_layers: list["_models.AgentEvaluatedPolicyLayer"],
+        evaluated_intervention_point: Union[str, "_models.AgentInterceptionPoint"],
+        required_intervention_points: list[Union[str, "_models.AgentInterceptionPoint"]],
+        host_profile_version: str,
+        authenticated_producer_resource_id: str,
+        harm_results: Optional[dict[str, "_models.AgentHarmResult"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.receipt_version: Literal["2026-10-15-preview"] = "2026-10-15-preview"
+
+
+class AgentFoundryProjectReceipt(
+    AgentPolicyEvaluationReceipt, discriminator="foundryProject"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Receipt for a project evaluation. The selected Guardrail and any additional policies are listed
+    separately in evaluatedPolicyLayers.
+
+    :ivar receipt_version: Receipt schema version. This version is tied to the October transport
+     contract rather than customer-controlled feature activation. Required. Default value is
+     "2026-10-15-preview".
+    :vartype receipt_version: str
+    :ivar evaluation_id: Service-generated identifier for correlating this evaluation with the
+     caller's records. Required.
+    :vartype evaluation_id: str
+    :ivar attempt: One-based attempt number for this evaluation. A new request need not reuse the
+     previous evaluation identifier. Required.
+    :vartype attempt: int
+    :ivar request_binding: Binding to the exact API version, AgentContext and admitted selector
+     values evaluated in this attempt. Required.
+    :vartype request_binding: ~azure.ai.contentsafety.models.AgentEvaluationRequestBinding
+    :ivar evaluated_policy_layers: Exact policy layers evaluated and composed into the aggregate
+     Verdict. Required.
+    :vartype evaluated_policy_layers:
+     list[~azure.ai.contentsafety.models.AgentEvaluatedPolicyLayer]
+    :ivar evaluated_intervention_point: The single intervention point evaluated by this receipt.
+     Required. Known values are: "agent_startup", "input", "pre_model_call", "post_model_call",
+     "pre_tool_call", "post_tool_call", "output", and "agent_shutdown".
+    :vartype evaluated_intervention_point: str or
+     ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar required_intervention_points: Union of the intervention points required by the applicable
+     policy layers. This is not a list of points supported by the host or executed by this request.
+     Required.
+    :vartype required_intervention_points: list[str or
+     ~azure.ai.contentsafety.models.AgentInterceptionPoint]
+    :ivar host_profile_version: Version of the evaluation host profile used to identify the
+     executable policy artifact. Required.
+    :vartype host_profile_version: str
+    :ivar authenticated_producer_resource_id: Resource ID established by the service: the serving
+     account for a named-policy request, or the authorized producer for a project request. It is not
+     taken from the AgentContext. Required.
+    :vartype authenticated_producer_resource_id: str
+    :ivar harm_results: Optional public classifier summaries keyed by harm category.
+     numericSeverity preserves the existing ordinal 0–7 result; raw model scores and internal
+     diagnostics are not exposed.
+    :vartype harm_results: dict[str, ~azure.ai.contentsafety.models.AgentHarmResult]
+    :ivar profile: Required. A governed Foundry project with one exact selected Guardrail and zero
+     or more explicit administrator hierarchy policies.
+    :vartype profile: str or ~azure.ai.contentsafety.models.AgentEvaluationProfile
+    :ivar target_resource_id: Governed project selected by targetResourceId. Required.
+    :vartype target_resource_id: str
+    :ivar target_incarnation: Identifier of the project incarnation evaluated for this request, not
+     just its reusable resource ID. Required.
+    :vartype target_incarnation: str
+    """
+
+    profile: Literal[AgentEvaluationProfile.FOUNDRY_PROJECT] = rest_discriminator(name="profile", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. A governed Foundry project with one exact selected Guardrail and zero or more
+     explicit administrator hierarchy policies."""
+    target_resource_id: str = rest_field(
+        name="targetResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Governed project selected by targetResourceId. Required."""
+    target_incarnation: str = rest_field(
+        name="targetIncarnation", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Identifier of the project incarnation evaluated for this request, not just its reusable
+     resource ID. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        evaluation_id: str,
+        attempt: int,
+        request_binding: "_models.AgentEvaluationRequestBinding",
+        evaluated_policy_layers: list["_models.AgentEvaluatedPolicyLayer"],
+        evaluated_intervention_point: Union[str, "_models.AgentInterceptionPoint"],
+        required_intervention_points: list[Union[str, "_models.AgentInterceptionPoint"]],
+        host_profile_version: str,
+        authenticated_producer_resource_id: str,
+        target_resource_id: str,
+        target_incarnation: str,
+        harm_results: Optional[dict[str, "_models.AgentHarmResult"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.profile = AgentEvaluationProfile.FOUNDRY_PROJECT  # type: ignore
+
+
+class AgentHarmDetail(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """One detection detail associated with a public harm summary.
+
+    :ivar detected: Whether this detail was detected. Required.
+    :vartype detected: bool
+    :ivar id: Stable public detail identifier, such as a configured blocklist or provider name.
+     Required.
+    :vartype id: str
+    """
+
+    detected: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Whether this detail was detected. Required."""
+    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Stable public detail identifier, such as a configured blocklist or provider name. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        detected: bool,
+        id: str,  # pylint: disable=redefined-builtin
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentHarmResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Public classifier summary preserved from Unified Moderate. This excludes model family/version,
+    thresholds, private configuration and raw confidence or probability scores.
+
+    :ivar blocked: Whether this category contributed to a blocking policy result. Required.
+    :vartype blocked: bool
+    :ivar detected: Whether the classifier detected this category. Required.
+    :vartype detected: bool
+    :ivar severity: Optional public risk label.
+    :vartype severity: str
+    :ivar numeric_severity: Optional ordinal public severity on the existing 0–7 Content Safety
+     scale. This is not a confidence or probability. Detection-only categories omit it.
+    :vartype numeric_severity: int
+    :ivar details: Optional public detection details.
+    :vartype details: list[~azure.ai.contentsafety.models.AgentHarmDetail]
+    :ivar url: Optional public result URL.
+    :vartype url: str
+    :ivar license: Optional public result license.
+    :vartype license: str
+    """
+
+    blocked: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Whether this category contributed to a blocking policy result. Required."""
+    detected: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Whether the classifier detected this category. Required."""
+    severity: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional public risk label."""
+    numeric_severity: Optional[int] = rest_field(
+        name="numericSeverity", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional ordinal public severity on the existing 0–7 Content Safety scale. This is not a
+     confidence or probability. Detection-only categories omit it."""
+    details: Optional[list["_models.AgentHarmDetail"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional public detection details."""
+    url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional public result URL."""
+    license: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional public result license."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        blocked: bool,
+        detected: bool,
+        severity: Optional[str] = None,
+        numeric_severity: Optional[int] = None,
+        details: Optional[list["_models.AgentHarmDetail"]] = None,
+        url: Optional[str] = None,
+        license: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentInitialization(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The execution-session initialization payload.
+
+    :ivar tools_registered: Names of tools registered for this session. Required.
+    :vartype tools_registered: list[str]
+    """
+
+    tools_registered: list[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Names of tools registered for this session. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        tools_registered: list[str],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentInput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """An input payload. Content is native JSON, not a JSON-encoded string.
+
+    :ivar content: The input content as a native JSON value. Required.
+    :vartype content: any
+    :ivar role: The input origin. Required. Known values are: "user", "system", and "external".
+    :vartype role: str or ~azure.ai.contentsafety.models.AgentInputRole
+    """
+
+    content: Any = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The input content as a native JSON value. Required."""
+    role: Union[str, "_models.AgentInputRole"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The input origin. Required. Known values are: \"user\", \"system\", and \"external\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        content: Any,
+        role: Union[str, "_models.AgentInputRole"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentInputContext(
+    AgentContext, discriminator="input"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Input context. target equals the complete input object, not only its content.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. Before accepting input.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar input: Required.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.INPUT] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Before accepting input."""
+    input: "_models.AgentInput" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        input: "_models.AgentInput",
+        initialization: Optional["_models.AgentInitialization"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.INPUT  # type: ignore
+
+
+class AgentJsonObject(_Model):
+    """A native JSON object whose member values may be any JSON type, including null."""
+
+
+class AgentMessage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """One model message.
+
+    :ivar role: The message role. Required.
+    :vartype role: str
+    :ivar content: The message content as a native JSON value. Required.
+    :vartype content: any
+    """
+
+    role: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The message role. Required."""
+    content: Any = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The message content as a native JSON value. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        role: str,
+        content: Any,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentModel(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Metadata for a model request or response.
+
+    :ivar id: Logical model identifier. Required.
+    :vartype id: str
+    :ivar vendor: Optional model vendor.
+    :vartype vendor: str
+    :ivar params: Optional model parameters as a JSON object.
+    :vartype params: ~azure.ai.contentsafety.models.AgentJsonObject
+    """
+
+    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Logical model identifier. Required."""
+    vendor: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional model vendor."""
+    params: Optional["_models.AgentJsonObject"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional model parameters as a JSON object."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: str,  # pylint: disable=redefined-builtin
+        vendor: Optional[str] = None,
+        params: Optional["_models.AgentJsonObject"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentModelResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A completed model response. tool_calls is present even when it is an empty array.
+
+    :ivar content: Response content as a native JSON value, including null. Required.
+    :vartype content: any
+    :ivar tool_calls: Tool calls proposed by the model, or an empty array. Required.
+    :vartype tool_calls: list[~azure.ai.contentsafety.models.AgentModelToolCall]
+    :ivar finish_reason: The model's finish reason. Required.
+    :vartype finish_reason: str
+    """
+
+    content: Any = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Response content as a native JSON value, including null. Required."""
+    tool_calls: list["_models.AgentModelToolCall"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Tool calls proposed by the model, or an empty array. Required."""
+    finish_reason: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The model's finish reason. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        content: Any,
+        tool_calls: list["_models.AgentModelToolCall"],
+        finish_reason: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentModelToolCall(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A tool call proposed by a model.
+
+    :ivar id: Optional model-supplied call identifier.
+    :vartype id: str
+    :ivar name: The proposed tool name. Required.
+    :vartype name: str
+    :ivar args: Proposed arguments as a native JSON object. Required.
+    :vartype args: ~azure.ai.contentsafety.models.AgentJsonObject
+    """
+
+    id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional model-supplied call identifier."""
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The proposed tool name. Required."""
+    args: "_models.AgentJsonObject" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Proposed arguments as a native JSON object. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        args: "_models.AgentJsonObject",
+        id: Optional[str] = None,  # pylint: disable=redefined-builtin
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentModelUsage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Optional model token usage.
+
+    :ivar prompt_tokens: Non-negative prompt token count.
+    :vartype prompt_tokens: int
+    :ivar completion_tokens: Non-negative completion token count.
+    :vartype completion_tokens: int
+    """
+
+    prompt_tokens: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Non-negative prompt token count."""
+    completion_tokens: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Non-negative completion token count."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        prompt_tokens: Optional[int] = None,
+        completion_tokens: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentNamedPolicyReceipt(
+    AgentPolicyEvaluationReceipt, discriminator="namedPolicy"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Receipt for an authorized named-policy gateway evaluation. This profile has no Foundry project
+    identity or hierarchy state.
+
+    :ivar receipt_version: Receipt schema version. This version is tied to the October transport
+     contract rather than customer-controlled feature activation. Required. Default value is
+     "2026-10-15-preview".
+    :vartype receipt_version: str
+    :ivar evaluation_id: Service-generated identifier for correlating this evaluation with the
+     caller's records. Required.
+    :vartype evaluation_id: str
+    :ivar attempt: One-based attempt number for this evaluation. A new request need not reuse the
+     previous evaluation identifier. Required.
+    :vartype attempt: int
+    :ivar request_binding: Binding to the exact API version, AgentContext and admitted selector
+     values evaluated in this attempt. Required.
+    :vartype request_binding: ~azure.ai.contentsafety.models.AgentEvaluationRequestBinding
+    :ivar evaluated_policy_layers: Exact policy layers evaluated and composed into the aggregate
+     Verdict. Required.
+    :vartype evaluated_policy_layers:
+     list[~azure.ai.contentsafety.models.AgentEvaluatedPolicyLayer]
+    :ivar evaluated_intervention_point: The single intervention point evaluated by this receipt.
+     Required. Known values are: "agent_startup", "input", "pre_model_call", "post_model_call",
+     "pre_tool_call", "post_tool_call", "output", and "agent_shutdown".
+    :vartype evaluated_intervention_point: str or
+     ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar required_intervention_points: Union of the intervention points required by the applicable
+     policy layers. This is not a list of points supported by the host or executed by this request.
+     Required.
+    :vartype required_intervention_points: list[str or
+     ~azure.ai.contentsafety.models.AgentInterceptionPoint]
+    :ivar host_profile_version: Version of the evaluation host profile used to identify the
+     executable policy artifact. Required.
+    :vartype host_profile_version: str
+    :ivar authenticated_producer_resource_id: Resource ID established by the service: the serving
+     account for a named-policy request, or the authorized producer for a project request. It is not
+     taken from the AgentContext. Required.
+    :vartype authenticated_producer_resource_id: str
+    :ivar harm_results: Optional public classifier summaries keyed by harm category.
+     numericSeverity preserves the existing ordinal 0–7 result; raw model scores and internal
+     diagnostics are not exposed.
+    :vartype harm_results: dict[str, ~azure.ai.contentsafety.models.AgentHarmResult]
+    :ivar profile: Required. An authorized named-policy gateway evaluation without a Foundry
+     project target.
+    :vartype profile: str or ~azure.ai.contentsafety.models.AgentEvaluationProfile
+    """
+
+    profile: Literal[AgentEvaluationProfile.NAMED_POLICY] = rest_discriminator(name="profile", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. An authorized named-policy gateway evaluation without a Foundry project target."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        evaluation_id: str,
+        attempt: int,
+        request_binding: "_models.AgentEvaluationRequestBinding",
+        evaluated_policy_layers: list["_models.AgentEvaluatedPolicyLayer"],
+        evaluated_intervention_point: Union[str, "_models.AgentInterceptionPoint"],
+        required_intervention_points: list[Union[str, "_models.AgentInterceptionPoint"]],
+        host_profile_version: str,
+        authenticated_producer_resource_id: str,
+        harm_results: Optional[dict[str, "_models.AgentHarmResult"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.profile = AgentEvaluationProfile.NAMED_POLICY  # type: ignore
+
+
+class AgentOutput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Output that the host has not yet released.
+
+    :ivar content: Output content as a native JSON value. Required.
+    :vartype content: any
+    """
+
+    content: Any = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Output content as a native JSON value. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        content: Any,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentOutputContext(
+    AgentContext, discriminator="output"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Output context. target equals the complete output object.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. Before releasing output.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar output: Required.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.OUTPUT] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Before releasing output."""
+    output: "_models.AgentOutput" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        output: "_models.AgentOutput",
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.OUTPUT  # type: ignore
+
+
+class AgentPostModelCallContext(
+    AgentContext, discriminator="post_model_call"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Post-model context. target equals the complete response object; the service cannot undo the
+    model call.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. After receiving a model response.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar model: Required.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar response: Required.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.POST_MODEL_CALL] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. After receiving a model response."""
+    model: "_models.AgentModel" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+    response: "_models.AgentModelResult" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        model: "_models.AgentModel",
+        response: "_models.AgentModelResult",
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.POST_MODEL_CALL  # type: ignore
+
+
+class AgentPostToolCallContext(
+    AgentContext, discriminator="post_tool_call"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Post-tool context. target equals tool_result.value; the service cannot undo the tool call.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. After receiving a tool result.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar tool_call: Required.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Required.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.POST_TOOL_CALL] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. After receiving a tool result."""
+    tool_call: "_models.AgentToolCall" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+    tool_result: "_models.AgentToolResult" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        tool_call: "_models.AgentToolCall",
+        tool_result: "_models.AgentToolResult",
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.POST_TOOL_CALL  # type: ignore
+
+
+class AgentPreModelCallContext(
+    AgentContext, discriminator="pre_model_call"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Pre-model context. target equals the messages array actually proposed for dispatch.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. Before dispatching a model request.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar model: Required.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Required.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.PRE_MODEL_CALL] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Before dispatching a model request."""
+    model: "_models.AgentModel" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+    messages: list["_models.AgentMessage"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        model: "_models.AgentModel",
+        messages: list["_models.AgentMessage"],
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.PRE_MODEL_CALL  # type: ignore
+
+
+class AgentPreToolCallContext(
+    AgentContext, discriminator="pre_tool_call"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Pre-tool context. target equals tool_call.args.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. Before dispatching a tool invocation.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar tool_call: Required.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.PRE_TOOL_CALL] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Before dispatching a tool invocation."""
+    tool_call: "_models.AgentToolCall" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        tool_call: "_models.AgentToolCall",
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.PRE_TOOL_CALL  # type: ignore
+
+
+class AgentSession(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Caller-supplied execution-session metadata.
+
+    :ivar id: Stable identifier of the run or conversation. Required.
+    :vartype id: str
+    :ivar started_at: Time the session started.
+    :vartype started_at: ~datetime.datetime
+    :ivar turn: Non-negative turn number, when available.
+    :vartype turn: int
+    """
+
+    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Stable identifier of the run or conversation. Required."""
+    started_at: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """Time the session started."""
+    turn: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Non-negative turn number, when available."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: str,  # pylint: disable=redefined-builtin
+        started_at: Optional[datetime.datetime] = None,
+        turn: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentShutdownContext(
+    AgentContext, discriminator="agent_shutdown"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Shutdown context. target equals summary; a host must reject shutdown transforms.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar initialization: Initialization payload when available; required at agent_startup.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. When the execution session shuts down.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar summary: Required.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.AGENT_SHUTDOWN] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. When the execution session shuts down."""
+    summary: "_models.AgentSummary" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        summary: "_models.AgentSummary",
+        initialization: Optional["_models.AgentInitialization"] = None,
+        input: Optional["_models.AgentInput"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.AGENT_SHUTDOWN  # type: ignore
+
+
+class AgentStartupContext(
+    AgentContext, discriminator="agent_startup"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Startup context. target equals agent_init; a host must reject startup transforms.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: str
+    :ivar created_at: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype created_at: ~datetime.datetime
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: ~azure.ai.contentsafety.models.AgentDefinition
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: ~azure.ai.contentsafety.models.AgentSession
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: any
+    :ivar input: Input payload when available; required at input.
+    :vartype input: ~azure.ai.contentsafety.models.AgentInput
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: ~azure.ai.contentsafety.models.AgentModel
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list[~azure.ai.contentsafety.models.AgentMessage]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: ~azure.ai.contentsafety.models.AgentModelResult
+    :ivar usage: Optional model token usage.
+    :vartype usage: ~azure.ai.contentsafety.models.AgentModelUsage
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: ~azure.ai.contentsafety.models.AgentToolCall
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: ~azure.ai.contentsafety.models.AgentToolResult
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list[~azure.ai.contentsafety.models.AgentToolDeclaration]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: ~azure.ai.contentsafety.models.AgentOutput
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: ~azure.ai.contentsafety.models.AgentSummary
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: ~azure.ai.contentsafety.models.AgentTrace
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: ~azure.ai.contentsafety.models.AgentTenant
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: ~azure.ai.contentsafety.models.AgentActor
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: ~azure.ai.contentsafety.models.AgentBudgets
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: ~azure.ai.contentsafety.models.AgentContextExtensions
+    :ivar interception_point: Required. Before the execution session starts.
+    :vartype interception_point: str or ~azure.ai.contentsafety.models.AgentInterceptionPoint
+    :ivar initialization: Required.
+    :vartype initialization: ~azure.ai.contentsafety.models.AgentInitialization
+    """
+
+    interception_point: Literal[AgentInterceptionPoint.AGENT_STARTUP] = rest_discriminator(name="interception_point", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Before the execution session starts."""
+    initialization: "_models.AgentInitialization" = rest_field(
+        name="agent_init", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        created_at: datetime.datetime,
+        sequence: int,
+        agent: "_models.AgentDefinition",
+        session: "_models.AgentSession",
+        target: Any,
+        initialization: "_models.AgentInitialization",
+        input: Optional["_models.AgentInput"] = None,
+        model: Optional["_models.AgentModel"] = None,
+        messages: Optional[list["_models.AgentMessage"]] = None,
+        request_id: Optional[str] = None,
+        response: Optional["_models.AgentModelResult"] = None,
+        usage: Optional["_models.AgentModelUsage"] = None,
+        tool_call: Optional["_models.AgentToolCall"] = None,
+        tool_result: Optional["_models.AgentToolResult"] = None,
+        tools: Optional[list["_models.AgentToolDeclaration"]] = None,
+        output: Optional["_models.AgentOutput"] = None,
+        summary: Optional["_models.AgentSummary"] = None,
+        trace: Optional["_models.AgentTrace"] = None,
+        tenant: Optional["_models.AgentTenant"] = None,
+        actor: Optional["_models.AgentActor"] = None,
+        budgets: Optional["_models.AgentBudgets"] = None,
+        extensions: Optional["_models.AgentContextExtensions"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.interception_point = AgentInterceptionPoint.AGENT_STARTUP  # type: ignore
+
+
+class AgentSummary(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Caller-reported execution-session summary. Reporting shutdown does not undo actions already
+    taken.
+
+    :ivar reason: Why the session ended. Required. Known values are: "completed", "error", and
+     "cancelled".
+    :vartype reason: str or ~azure.ai.contentsafety.models.AgentShutdownReason
+    :ivar tool_calls: Optional non-negative tool-call count.
+    :vartype tool_calls: int
+    :ivar errors: Optional non-negative error count.
+    :vartype errors: int
+    :ivar duration_seconds: Optional non-negative session duration in seconds.
+    :vartype duration_seconds: float
+    """
+
+    reason: Union[str, "_models.AgentShutdownReason"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Why the session ended. Required. Known values are: \"completed\", \"error\", and \"cancelled\"."""
+    tool_calls: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional non-negative tool-call count."""
+    errors: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional non-negative error count."""
+    duration_seconds: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional non-negative session duration in seconds."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        reason: Union[str, "_models.AgentShutdownReason"],
+        tool_calls: Optional[int] = None,
+        errors: Optional[int] = None,
+        duration_seconds: Optional[float] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentTenant(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Caller-reported tenant metadata, not an authorization fact.
+
+    :ivar id: Optional tenant identifier.
+    :vartype id: str
+    :ivar name: Optional tenant name.
+    :vartype name: str
+    """
+
+    id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional tenant identifier."""
+    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional tenant name."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: Optional[str] = None,  # pylint: disable=redefined-builtin
+        name: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentToolCall(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A tool invocation. For a completed call, args contains the arguments actually dispatched after
+    any host-applied transform.
+
+    :ivar id: Tool-call identifier. Required.
+    :vartype id: str
+    :ivar name: Tool name. Required.
+    :vartype name: str
+    :ivar args: Arguments as a native JSON object. Required.
+    :vartype args: ~azure.ai.contentsafety.models.AgentJsonObject
+    :ivar content_hash: Optional host-defined content hash, comparable only within that host.
+    :vartype content_hash: str
+    """
+
+    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Tool-call identifier. Required."""
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Tool name. Required."""
+    args: "_models.AgentJsonObject" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Arguments as a native JSON object. Required."""
+    content_hash: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional host-defined content hash, comparable only within that host."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: str,  # pylint: disable=redefined-builtin
+        name: str,
+        args: "_models.AgentJsonObject",
+        content_hash: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentToolDeclaration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A tool declaration available to the host.
+
+    :ivar name: Tool name. Required.
+    :vartype name: str
+    :ivar description: Optional tool description.
+    :vartype description: str
+    :ivar schema: Optional tool schema as a JSON object.
+    :vartype schema: ~azure.ai.contentsafety.models.AgentJsonObject
+    """
+
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Tool name. Required."""
+    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional tool description."""
+    schema: Optional["_models.AgentJsonObject"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional tool schema as a JSON object."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        description: Optional[str] = None,
+        schema: Optional["_models.AgentJsonObject"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentToolResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A completed tool result.
+
+    :ivar value: The native JSON result value, including null. Required.
+    :vartype value: any
+    :ivar is_error: Whether the tool returned an error. Required.
+    :vartype is_error: bool
+    :ivar duration_ms: Optional non-negative call duration in milliseconds.
+    :vartype duration_ms: float
+    """
+
+    value: Any = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The native JSON result value, including null. Required."""
+    is_error: bool = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Whether the tool returned an error. Required."""
+    duration_ms: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional non-negative call duration in milliseconds."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        value: Any,
+        is_error: bool,
+        duration_ms: Optional[float] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentTrace(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Optional trace identifiers.
+
+    :ivar trace_id: Trace identifier.
+    :vartype trace_id: str
+    :ivar span_id: Span identifier.
+    :vartype span_id: str
+    """
+
+    trace_id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Trace identifier."""
+    span_id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Span identifier."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        trace_id: Optional[str] = None,
+        span_id: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentTransform(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A replacement the host applies to its target, not a transform already applied by the service.
+
+    :ivar path: Path rooted at $target using dot members, bracket indices or quoted members. The
+     deprecated $policy_target alias is accepted by Agent Hooks 0.1. The host rejects unresolvable
+     paths and startup/shutdown transforms. Required.
+    :vartype path: str
+    :ivar value: Native JSON replacement value, including null. An absent member is equivalent to
+     null; structured values are never JSON-encoded strings.
+    :vartype value: any
+    """
+
+    path: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Path rooted at $target using dot members, bracket indices or quoted members. The deprecated
+     $policy_target alias is accepted by Agent Hooks 0.1. The host rejects unresolvable paths and
+     startup/shutdown transforms. Required."""
+    value: Optional[Any] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Native JSON replacement value, including null. An absent member is equivalent to null;
+     structured values are never JSON-encoded strings."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        path: str,
+        value: Optional[Any] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentTransformVerdict(
+    AgentVerdict, discriminator="transform"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Permit only after the host applies the specified transform. The service does not apply it.
+
+    :ivar reason: Optional machine-readable reason. host_error: is reserved for host-synthesized
+     failures.
+    :vartype reason: str
+    :ivar message: Optional human-readable message.
+    :vartype message: str
+    :ivar warnings: Optional structured, non-blocking warnings.
+    :vartype warnings: list[~azure.ai.contentsafety.models.AgentWarning]
+    :ivar evidence: Optional opaque evidence pointer.
+    :vartype evidence: ~azure.ai.contentsafety.models.AgentEvidence
+    :ivar result_labels: Optional labels. The host persists labels with produced data only if the
+     action proceeds and resurfaces them on later derived contexts.
+    :vartype result_labels: list[str]
+    :ivar decision: Required. Permit after the host applies a transform.
+    :vartype decision: str or ~azure.ai.contentsafety.models.AgentDecision
+    :ivar transform: Required transform metadata. Required.
+    :vartype transform: ~azure.ai.contentsafety.models.AgentTransform
+    """
+
+    decision: Literal[AgentDecision.TRANSFORM] = rest_discriminator(name="decision", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Permit after the host applies a transform."""
+    transform: "_models.AgentTransform" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required transform metadata. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        transform: "_models.AgentTransform",
+        reason: Optional[str] = None,
+        message: Optional[str] = None,
+        warnings: Optional[list["_models.AgentWarning"]] = None,
+        evidence: Optional["_models.AgentEvidence"] = None,
+        result_labels: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.decision = AgentDecision.TRANSFORM  # type: ignore
+
+
+class AgentWarning(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A non-blocking concern. Both reason and message are preserved when present.
+
+    :ivar reason: Optional machine-readable reason, excluding the host_error: namespace.
+    :vartype reason: str
+    :ivar message: Optional human-readable message.
+    :vartype message: str
+    """
+
+    reason: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional machine-readable reason, excluding the host_error: namespace."""
+    message: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional human-readable message."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        reason: Optional[str] = None,
+        message: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -455,6 +3004,10 @@ class AnalyzeTextOptions(_Model):  # pylint: disable=docstring-keyword-should-ma
      the default value will be "FourSeverityLevels". Known values are: "FourSeverityLevels" and
      "EightSeverityLevels".
     :vartype output_type: str or ~azure.ai.contentsafety.models.AnalyzeTextOutputType
+    :ivar include_category_descriptions: When set to true, each category analysis result can
+     include a description of the category. When omitted or set to false, descriptions are not
+     returned.
+    :vartype include_category_descriptions: bool
     """
 
     text: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -481,6 +3034,11 @@ class AnalyzeTextOptions(_Model):  # pylint: disable=docstring-keyword-should-ma
     """This refers to the type of text analysis output. If no value is assigned, the default value
      will be \"FourSeverityLevels\". Known values are: \"FourSeverityLevels\" and
      \"EightSeverityLevels\"."""
+    include_category_descriptions: Optional[bool] = rest_field(
+        name="includeCategoryDescriptions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """When set to true, each category analysis result can include a description of the category. When
+     omitted or set to false, descriptions are not returned."""
 
     @overload
     def __init__(
@@ -491,6 +3049,7 @@ class AnalyzeTextOptions(_Model):  # pylint: disable=docstring-keyword-should-ma
         blocklist_names: Optional[list[str]] = None,
         halt_on_blocklist_hit: Optional[bool] = None,
         output_type: Optional[Union[str, "_models.AnalyzeTextOutputType"]] = None,
+        include_category_descriptions: Optional[bool] = None,
     ) -> None: ...
 
     @overload
@@ -542,9 +3101,10 @@ class AnalyzeTextResult(_Model):  # pylint: disable=docstring-keyword-should-mat
 
 
 class DetectedProvenance(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """A Microsoft-issued provenance signal indicating the media was created or modified using AI.
+    """A provenance signal indicating the content was created or modified using AI.
 
-    :ivar type: Detected provenance record type. Known values are: "C2PA" and "Watermark".
+    :ivar type: Detected provenance record type. Known values are: "C2PA", "Watermark", and
+     "Metadata".
     :vartype type: str or ~azure.ai.contentsafety.models.DetectedProvenanceType
     :ivar provider: Identifier of the Microsoft provider that generated the content.
     :vartype provider: str
@@ -557,7 +3117,7 @@ class DetectedProvenance(_Model):  # pylint: disable=docstring-keyword-should-ma
     type: Optional[Union[str, "_models.DetectedProvenanceType"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Detected provenance record type. Known values are: \"C2PA\" and \"Watermark\"."""
+    """Detected provenance record type. Known values are: \"C2PA\", \"Watermark\", and \"Metadata\"."""
     provider: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Identifier of the Microsoft provider that generated the content."""
     model_name: Optional[str] = rest_field(name="modelName", visibility=["read", "create", "update", "delete", "query"])
@@ -589,7 +3149,7 @@ class DetectedProvenance(_Model):  # pylint: disable=docstring-keyword-should-ma
 
 
 class DetectProvenanceOptions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Input describing the media to inspect using Content Provenance Detection.
+    """Input describing the content to inspect using Content Provenance Detection.
 
     :ivar content: Source content to inspect. Required.
     :vartype content: ~azure.ai.contentsafety.models.ProvenanceContent
@@ -826,14 +3386,13 @@ class ImageData(_Model):  # pylint: disable=docstring-keyword-should-match-keywo
 class ProvenanceContent(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Source content descriptor for a Content Provenance Detection operation.
 
-    :ivar uri: Blob URI of the media to inspect. Media up to 100 MB is supported. Supported
-     formats: image (JPEG, PNG, GIF, WebP), audio (MP3, WAV), and video (MP4). Required.
+    :ivar uri: Blob URI of the content to inspect. Supported content: image, audio, video, and
+     text. Required.
     :vartype uri: str
     """
 
     uri: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Blob URI of the media to inspect. Media up to 100 MB is supported. Supported formats: image
-     (JPEG, PNG, GIF, WebP), audio (MP3, WAV), and video (MP4). Required."""
+    """Blob URI of the content to inspect. Supported content: image, audio, video, and text. Required."""
 
     @overload
     def __init__(
@@ -1151,6 +3710,9 @@ class TextCategoriesAnalysis(_Model):  # pylint: disable=docstring-keyword-shoul
      ‘FourSeverityLevels’ or ‘EightSeverity Levels’, and the output value can be 0, 2, 4, 6 or 0, 1,
      2, 3, 4, 5, 6, or 7.
     :vartype severity: int
+    :ivar description: A description of the category. Returned only when
+     includeCategoryDescriptions is set to true in the request.
+    :vartype description: str
     """
 
     category: Union[str, "_models.TextCategory"] = rest_field(
@@ -1163,6 +3725,9 @@ class TextCategoriesAnalysis(_Model):  # pylint: disable=docstring-keyword-shoul
      determined by the output type specified in the request. The output type could be
      ‘FourSeverityLevels’ or ‘EightSeverity Levels’, and the output value can be 0, 2, 4, 6 or 0, 1,
      2, 3, 4, 5, 6, or 7."""
+    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A description of the category. Returned only when includeCategoryDescriptions is set to true in
+     the request."""
 
     @overload
     def __init__(
@@ -1170,6 +3735,7 @@ class TextCategoriesAnalysis(_Model):  # pylint: disable=docstring-keyword-shoul
         *,
         category: Union[str, "_models.TextCategory"],
         severity: Optional[int] = None,
+        description: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -1198,235 +3764,6 @@ class TextProtectedMaterialAnalysisResult(_Model):  # pylint: disable=docstring-
         self,
         *,
         detected: bool,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class UnifiedModerateContext(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Optional agent, session, and request context supplied to policy evaluation.
-
-    :ivar agent_id: Caller-provided identifier of the agent associated with the event.
-    :vartype agent_id: str
-    :ivar session_id: Caller-provided identifier of the session associated with the event.
-    :vartype session_id: str
-    :ivar sequence: Zero-based event sequence within the session, when available.
-    :vartype sequence: int
-    :ivar correlation_id: Caller-provided end-to-end correlation identifier.
-    :vartype correlation_id: str
-    :ivar user_id: Caller-provided workload user identifier.
-    :vartype user_id: str
-    :ivar tenant_id: Caller-provided workload tenant identifier.
-    :vartype tenant_id: str
-    :ivar extensions: A string containing a JSON-encoded object with validated host-specific
-     context extensions.
-    :vartype extensions: str
-    """
-
-    agent_id: Optional[str] = rest_field(name="agentId", visibility=["read", "create", "update", "delete", "query"])
-    """Caller-provided identifier of the agent associated with the event."""
-    session_id: Optional[str] = rest_field(name="sessionId", visibility=["read", "create", "update", "delete", "query"])
-    """Caller-provided identifier of the session associated with the event."""
-    sequence: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Zero-based event sequence within the session, when available."""
-    correlation_id: Optional[str] = rest_field(
-        name="correlationId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Caller-provided end-to-end correlation identifier."""
-    user_id: Optional[str] = rest_field(name="userId", visibility=["read", "create", "update", "delete", "query"])
-    """Caller-provided workload user identifier."""
-    tenant_id: Optional[str] = rest_field(name="tenantId", visibility=["read", "create", "update", "delete", "query"])
-    """Caller-provided workload tenant identifier."""
-    extensions: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """A string containing a JSON-encoded object with validated host-specific context extensions."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        agent_id: Optional[str] = None,
-        session_id: Optional[str] = None,
-        sequence: Optional[int] = None,
-        correlation_id: Optional[str] = None,
-        user_id: Optional[str] = None,
-        tenant_id: Optional[str] = None,
-        extensions: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class UnifiedModerateOptions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """A request to evaluate and enforce an applicable policy for one workload event. The service uses
-    the first policy it can resolve from policyId and then from the policy binding for
-    targetResourceId, in that order. The request fails if neither selector resolves a policy.
-
-    :ivar policy_id: The identifier of a policy available to the Content Safety resource. When
-     provided, the service attempts to resolve this policy before using the policy bound to
-     targetResourceId.
-    :vartype policy_id: str
-    :ivar target_resource_id: The Azure resource identifier whose policy binding is resolved if no
-     policy is resolved from policyId. The target resource must already have a policy binding
-     available to the Content Safety resource.
-    :vartype target_resource_id: str
-    :ivar source: The workload event source. The source selects the policy intervention point.
-     Required. Known values are: "input", "output", "pre_tool_call", and "post_tool_call".
-    :vartype source: str or ~azure.ai.contentsafety.models.UnifiedModerateSource
-    :ivar content: The content to evaluate. For input and output sources, provide nonempty plain
-     text. For pre_tool_call, provide a string containing a JSON-encoded object with the proposed
-     tool arguments. For post_tool_call, provide a string containing the JSON-encoded tool result.
-     Required.
-    :vartype content: str
-    :ivar tool_name: The tool name. Required and nonempty for tool-call sources and not allowed for
-     input or output sources.
-    :vartype tool_name: str
-    :ivar tool_call_id: An optional caller-provided tool-call identifier. The service generates one
-     when omitted for a tool-call source.
-    :vartype tool_call_id: str
-    :ivar tool_arguments: A string containing a JSON-encoded object with the original arguments for
-     a completed tool call. This property applies only to post_tool_call. The service uses an empty
-     object when omitted.
-    :vartype tool_arguments: str
-    :ivar tool_result_is_error: Whether the completed tool call returned an error. This property
-     applies only to post_tool_call.
-    :vartype tool_result_is_error: bool
-    :ivar tool_duration_ms: The non-negative duration of the completed tool call, in milliseconds.
-     This property applies only to post_tool_call.
-    :vartype tool_duration_ms: float
-    :ivar context: Optional agent, session, and request context supplied to policy evaluation.
-    :vartype context: ~azure.ai.contentsafety.models.UnifiedModerateContext
-    """
-
-    policy_id: Optional[str] = rest_field(name="policyId", visibility=["read", "create", "update", "delete", "query"])
-    """The identifier of a policy available to the Content Safety resource. When provided, the service
-     attempts to resolve this policy before using the policy bound to targetResourceId."""
-    target_resource_id: Optional[str] = rest_field(
-        name="targetResourceId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The Azure resource identifier whose policy binding is resolved if no policy is resolved from
-     policyId. The target resource must already have a policy binding available to the Content
-     Safety resource."""
-    source: Union[str, "_models.UnifiedModerateSource"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The workload event source. The source selects the policy intervention point. Required. Known
-     values are: \"input\", \"output\", \"pre_tool_call\", and \"post_tool_call\"."""
-    content: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The content to evaluate. For input and output sources, provide nonempty plain text. For
-     pre_tool_call, provide a string containing a JSON-encoded object with the proposed tool
-     arguments. For post_tool_call, provide a string containing the JSON-encoded tool result.
-     Required."""
-    tool_name: Optional[str] = rest_field(name="toolName", visibility=["read", "create", "update", "delete", "query"])
-    """The tool name. Required and nonempty for tool-call sources and not allowed for input or output
-     sources."""
-    tool_call_id: Optional[str] = rest_field(
-        name="toolCallId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """An optional caller-provided tool-call identifier. The service generates one when omitted for a
-     tool-call source."""
-    tool_arguments: Optional[str] = rest_field(
-        name="toolArguments", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """A string containing a JSON-encoded object with the original arguments for a completed tool
-     call. This property applies only to post_tool_call. The service uses an empty object when
-     omitted."""
-    tool_result_is_error: Optional[bool] = rest_field(
-        name="toolResultIsError", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Whether the completed tool call returned an error. This property applies only to
-     post_tool_call."""
-    tool_duration_ms: Optional[float] = rest_field(
-        name="toolDurationMs", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The non-negative duration of the completed tool call, in milliseconds. This property applies
-     only to post_tool_call."""
-    context: Optional["_models.UnifiedModerateContext"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Optional agent, session, and request context supplied to policy evaluation."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        source: Union[str, "_models.UnifiedModerateSource"],
-        content: str,
-        policy_id: Optional[str] = None,
-        target_resource_id: Optional[str] = None,
-        tool_name: Optional[str] = None,
-        tool_call_id: Optional[str] = None,
-        tool_arguments: Optional[str] = None,
-        tool_result_is_error: Optional[bool] = None,
-        tool_duration_ms: Optional[float] = None,
-        context: Optional["_models.UnifiedModerateContext"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class UnifiedModerateResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """The enforced result of unified moderation.
-
-    :ivar verdict: The caller-facing enforcement outcome. Required. Known values are: "allowed" and
-     "blocked".
-    :vartype verdict: str or ~azure.ai.contentsafety.models.UnifiedModerateVerdict
-    :ivar reason: An optional machine-readable policy reason.
-    :vartype reason: str
-    :ivar content: The original or transformed content when allowed, using the same source-specific
-     representation as the request content. Structured content is returned as a string containing
-     the JSON-encoded value. This property is omitted when blocked.
-    :vartype content: str
-    :ivar acs_verdict: The complete Agent Control Specification policy verdict. Required.
-    :vartype acs_verdict: ~azure.ai.contentsafety.models.AcsVerdict
-    """
-
-    verdict: Union[str, "_models.UnifiedModerateVerdict"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The caller-facing enforcement outcome. Required. Known values are: \"allowed\" and \"blocked\"."""
-    reason: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An optional machine-readable policy reason."""
-    content: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The original or transformed content when allowed, using the same source-specific representation
-     as the request content. Structured content is returned as a string containing the JSON-encoded
-     value. This property is omitted when blocked."""
-    acs_verdict: "_models.AcsVerdict" = rest_field(
-        name="acsVerdict", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The complete Agent Control Specification policy verdict. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        verdict: Union[str, "_models.UnifiedModerateVerdict"],
-        acs_verdict: "_models.AcsVerdict",
-        reason: Optional[str] = None,
-        content: Optional[str] = None,
     ) -> None: ...
 
     @overload

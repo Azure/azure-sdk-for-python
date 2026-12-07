@@ -1,3 +1,4 @@
+# pylint: disable=too-many-lines
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -6,17 +7,44 @@
 # Changes may cause incorrect behavior and will be lost if the code is regenerated.
 # --------------------------------------------------------------------------
 
-from typing import TYPE_CHECKING, Union
+from typing import Any, Literal, TYPE_CHECKING, Union
 from typing_extensions import Required, TypedDict
+
+from .models._enums import AgentInterceptionPoint
 
 if TYPE_CHECKING:
     from .models import (
+        AacsSubjectRole,
+        AgentActorKind,
+        AgentInputRole,
+        AgentShutdownReason,
         AnalyzeImageOutputType,
         AnalyzeTextOutputType,
         ImageCategory,
         TextCategory,
-        UnifiedModerateSource,
     )
+
+
+class AacsContextExtension(TypedDict, total=False):
+    """Content Safety classifier metadata for inputs that need a subject role not represented by the
+    canonical payload.
+
+    :ivar role: Optional original classifier subject role for existing Azure AI Content Safety
+     (AACS) prompt, completion and tool paths when the canonical payload cannot represent it.
+     Canonical payload roles take precedence; contradictory claims, unsupported roles, and use at
+     model/startup/shutdown points are rejected. Point-derived roles are defaults only. This does
+     not authorize a caller or change the interception point. Known values are: "user", "system",
+     "assistant", "tool", and "function".
+    :vartype role: Union[str, "AacsSubjectRole"]
+    """
+
+    role: Union[str, "AacsSubjectRole"]
+    """Optional original classifier subject role for existing Azure AI Content Safety (AACS) prompt,
+     completion and tool paths when the canonical payload cannot represent it. Canonical payload
+     roles take precedence; contradictory claims, unsupported roles, and use at
+     model/startup/shutdown points are rejected. Point-derived roles are defaults only. This does
+     not authorize a caller or change the interception point. Known values are: \"user\",
+     \"system\", \"assistant\", \"tool\", and \"function\"."""
 
 
 class AddOrUpdateTextBlocklistItemsOptions(TypedDict, total=False):
@@ -28,6 +56,1245 @@ class AddOrUpdateTextBlocklistItemsOptions(TypedDict, total=False):
 
     blocklistItems: Required[list["TextBlocklistItem"]]
     """Array of blocklistItems to add. Required."""
+
+
+class AgentActor(TypedDict, total=False):
+    """Caller-reported actor metadata, not an authorization fact.
+
+    :ivar id: Optional actor identifier.
+    :vartype id: str
+    :ivar kind: Optional actor kind. Known values are: "human", "service", and "agent".
+    :vartype kind: Union[str, "AgentActorKind"]
+    """
+
+    id: str
+    """Optional actor identifier."""
+    kind: Union[str, "AgentActorKind"]
+    """Optional actor kind. Known values are: \"human\", \"service\", and \"agent\"."""
+
+
+class AgentBudgets(TypedDict, total=False):
+    """Optional caller-reported budget counters.
+
+    :ivar tool_call_count: Host-reported tool-call budget counter. Agent Hooks 0.1 represents
+     budget counters as JSON numbers, unlike the integer tool_calls in the shutdown summary.
+    :vartype tool_call_count: float
+    :ivar token_count: Host-reported token budget counter. Agent Hooks 0.1 represents budget
+     counters as JSON numbers, unlike the integer token counts in model usage.
+    :vartype token_count: float
+    :ivar elapsed_seconds: Reported elapsed seconds.
+    :vartype elapsed_seconds: float
+    :ivar cost_usd: Reported cost in US dollars.
+    :vartype cost_usd: float
+    """
+
+    tool_call_count: float
+    """Host-reported tool-call budget counter. Agent Hooks 0.1 represents budget counters as JSON
+     numbers, unlike the integer tool_calls in the shutdown summary."""
+    token_count: float
+    """Host-reported token budget counter. Agent Hooks 0.1 represents budget counters as JSON numbers,
+     unlike the integer token counts in model usage."""
+    elapsed_seconds: float
+    """Reported elapsed seconds."""
+    cost_usd: float
+    """Reported cost in US dollars."""
+
+
+class AgentContextExtensions(TypedDict, total=False):
+    """Canonical namespaced extensions, including the optional Azure AI Content Safety (AACS)
+    classifier-role bridge.
+
+    :ivar aacs: Optional Content Safety classifier metadata.
+    :vartype aacs: "AacsContextExtension"
+    """
+
+    aacs: "AacsContextExtension"
+    """Optional Content Safety classifier metadata."""
+
+
+class AgentDefinition(TypedDict, total=False):
+    """Caller-supplied agent definition metadata. This metadata does not authorize policy selection or
+    resource access.
+
+    :ivar id: Stable identifier of the agent definition, shared across its sessions. Required.
+    :vartype id: str
+    :ivar framework: Lowercase framework identifier. Required.
+    :vartype framework: str
+    :ivar name: Optional display name.
+    :vartype name: str
+    :ivar version: Optional agent definition version.
+    :vartype version: str
+    """
+
+    id: Required[str]
+    """Stable identifier of the agent definition, shared across its sessions. Required."""
+    framework: Required[str]
+    """Lowercase framework identifier. Required."""
+    name: str
+    """Optional display name."""
+    version: str
+    """Optional agent definition version."""
+
+
+class AgentInitialization(TypedDict, total=False):
+    """The execution-session initialization payload.
+
+    :ivar tools_registered: Names of tools registered for this session. Required.
+    :vartype tools_registered: list[str]
+    """
+
+    tools_registered: Required[list[str]]
+    """Names of tools registered for this session. Required."""
+
+
+class AgentInput(TypedDict, total=False):
+    """An input payload. Content is native JSON, not a JSON-encoded string.
+
+    :ivar content: The input content as a native JSON value. Required.
+    :vartype content: Any
+    :ivar role: The input origin. Required. Known values are: "user", "system", and "external".
+    :vartype role: Union[str, "AgentInputRole"]
+    """
+
+    content: Required[Any]
+    """The input content as a native JSON value. Required."""
+    role: Required[Union[str, "AgentInputRole"]]
+    """The input origin. Required. Known values are: \"user\", \"system\", and \"external\"."""
+
+
+class AgentInputContext(TypedDict, total=False):
+    """Input context. target equals the complete input object, not only its content.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: "AgentModel"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. Before accepting input.
+    :vartype interception_point: Literal[AgentInterceptionPoint.INPUT]
+    :ivar input: Required.
+    :vartype input: "AgentInput"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    model: "AgentModel"
+    """Model metadata when available; required at both model-call points."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_call: "AgentToolCall"
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.INPUT]]
+    """Required. Before accepting input."""
+    input: Required["AgentInput"]
+    """Required."""
+
+
+class AgentJsonObject(TypedDict, total=False):
+    """A native JSON object whose member values may be any JSON type, including null."""
+
+
+class AgentMessage(TypedDict, total=False):
+    """One model message.
+
+    :ivar role: The message role. Required.
+    :vartype role: str
+    :ivar content: The message content as a native JSON value. Required.
+    :vartype content: Any
+    """
+
+    role: Required[str]
+    """The message role. Required."""
+    content: Required[Any]
+    """The message content as a native JSON value. Required."""
+
+
+class AgentModel(TypedDict, total=False):
+    """Metadata for a model request or response.
+
+    :ivar id: Logical model identifier. Required.
+    :vartype id: str
+    :ivar vendor: Optional model vendor.
+    :vartype vendor: str
+    :ivar params: Optional model parameters as a JSON object.
+    :vartype params: "AgentJsonObject"
+    """
+
+    id: Required[str]
+    """Logical model identifier. Required."""
+    vendor: str
+    """Optional model vendor."""
+    params: "AgentJsonObject"
+    """Optional model parameters as a JSON object."""
+
+
+class AgentModelResult(TypedDict, total=False):
+    """A completed model response. tool_calls is present even when it is an empty array.
+
+    :ivar content: Response content as a native JSON value, including null. Required.
+    :vartype content: Any
+    :ivar tool_calls: Tool calls proposed by the model, or an empty array. Required.
+    :vartype tool_calls: list["AgentModelToolCall"]
+    :ivar finish_reason: The model's finish reason. Required.
+    :vartype finish_reason: str
+    """
+
+    content: Required[Any]
+    """Response content as a native JSON value, including null. Required."""
+    tool_calls: Required[list["AgentModelToolCall"]]
+    """Tool calls proposed by the model, or an empty array. Required."""
+    finish_reason: Required[str]
+    """The model's finish reason. Required."""
+
+
+class AgentModelToolCall(TypedDict, total=False):
+    """A tool call proposed by a model.
+
+    :ivar id: Optional model-supplied call identifier.
+    :vartype id: str
+    :ivar name: The proposed tool name. Required.
+    :vartype name: str
+    :ivar args: Proposed arguments as a native JSON object. Required.
+    :vartype args: "AgentJsonObject"
+    """
+
+    id: str
+    """Optional model-supplied call identifier."""
+    name: Required[str]
+    """The proposed tool name. Required."""
+    args: Required["AgentJsonObject"]
+    """Proposed arguments as a native JSON object. Required."""
+
+
+class AgentModelUsage(TypedDict, total=False):
+    """Optional model token usage.
+
+    :ivar prompt_tokens: Non-negative prompt token count.
+    :vartype prompt_tokens: int
+    :ivar completion_tokens: Non-negative completion token count.
+    :vartype completion_tokens: int
+    """
+
+    prompt_tokens: int
+    """Non-negative prompt token count."""
+    completion_tokens: int
+    """Non-negative completion token count."""
+
+
+class AgentOutput(TypedDict, total=False):
+    """Output that the host has not yet released.
+
+    :ivar content: Output content as a native JSON value. Required.
+    :vartype content: Any
+    """
+
+    content: Required[Any]
+    """Output content as a native JSON value. Required."""
+
+
+class AgentOutputContext(TypedDict, total=False):
+    """Output context. target equals the complete output object.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: "AgentModel"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. Before releasing output.
+    :vartype interception_point: Literal[AgentInterceptionPoint.OUTPUT]
+    :ivar output: Required.
+    :vartype output: "AgentOutput"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    model: "AgentModel"
+    """Model metadata when available; required at both model-call points."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_call: "AgentToolCall"
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.OUTPUT]]
+    """Required. Before releasing output."""
+    output: Required["AgentOutput"]
+    """Required."""
+
+
+class AgentPostModelCallContext(TypedDict, total=False):
+    """Post-model context. target equals the complete response object; the service cannot undo the
+    model call.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. After receiving a model response.
+    :vartype interception_point: Literal[AgentInterceptionPoint.POST_MODEL_CALL]
+    :ivar model: Required.
+    :vartype model: "AgentModel"
+    :ivar response: Required.
+    :vartype response: "AgentModelResult"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_call: "AgentToolCall"
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.POST_MODEL_CALL]]
+    """Required. After receiving a model response."""
+    model: Required["AgentModel"]
+    """Required."""
+    response: Required["AgentModelResult"]
+    """Required."""
+
+
+class AgentPostToolCallContext(TypedDict, total=False):
+    """Post-tool context. target equals tool_result.value; the service cannot undo the tool call.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: "AgentModel"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. After receiving a tool result.
+    :vartype interception_point: Literal[AgentInterceptionPoint.POST_TOOL_CALL]
+    :ivar tool_call: Required.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Required.
+    :vartype tool_result: "AgentToolResult"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    model: "AgentModel"
+    """Model metadata when available; required at both model-call points."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.POST_TOOL_CALL]]
+    """Required. After receiving a tool result."""
+    tool_call: Required["AgentToolCall"]
+    """Required."""
+    tool_result: Required["AgentToolResult"]
+    """Required."""
+
+
+class AgentPreModelCallContext(TypedDict, total=False):
+    """Pre-model context. target equals the messages array actually proposed for dispatch.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. Before dispatching a model request.
+    :vartype interception_point: Literal[AgentInterceptionPoint.PRE_MODEL_CALL]
+    :ivar model: Required.
+    :vartype model: "AgentModel"
+    :ivar messages: Required.
+    :vartype messages: list["AgentMessage"]
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_call: "AgentToolCall"
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.PRE_MODEL_CALL]]
+    """Required. Before dispatching a model request."""
+    model: Required["AgentModel"]
+    """Required."""
+    messages: Required[list["AgentMessage"]]
+    """Required."""
+
+
+class AgentPreToolCallContext(TypedDict, total=False):
+    """Pre-tool context. target equals tool_call.args.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: "AgentModel"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. Before dispatching a tool invocation.
+    :vartype interception_point: Literal[AgentInterceptionPoint.PRE_TOOL_CALL]
+    :ivar tool_call: Required.
+    :vartype tool_call: "AgentToolCall"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    model: "AgentModel"
+    """Model metadata when available; required at both model-call points."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.PRE_TOOL_CALL]]
+    """Required. Before dispatching a tool invocation."""
+    tool_call: Required["AgentToolCall"]
+    """Required."""
+
+
+class AgentSession(TypedDict, total=False):
+    """Caller-supplied execution-session metadata.
+
+    :ivar id: Stable identifier of the run or conversation. Required.
+    :vartype id: str
+    :ivar started_at: Time the session started.
+    :vartype started_at: str
+    :ivar turn: Non-negative turn number, when available.
+    :vartype turn: int
+    """
+
+    id: Required[str]
+    """Stable identifier of the run or conversation. Required."""
+    started_at: str
+    """Time the session started."""
+    turn: int
+    """Non-negative turn number, when available."""
+
+
+class AgentShutdownContext(TypedDict, total=False):
+    """Shutdown context. target equals summary; a host must reject shutdown transforms.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar agent_init: Initialization payload when available; required at agent_startup.
+    :vartype agent_init: "AgentInitialization"
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: "AgentModel"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. When the execution session shuts down.
+    :vartype interception_point: Literal[AgentInterceptionPoint.AGENT_SHUTDOWN]
+    :ivar summary: Required.
+    :vartype summary: "AgentSummary"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    agent_init: "AgentInitialization"
+    """Initialization payload when available; required at agent_startup."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    model: "AgentModel"
+    """Model metadata when available; required at both model-call points."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_call: "AgentToolCall"
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.AGENT_SHUTDOWN]]
+    """Required. When the execution session shuts down."""
+    summary: Required["AgentSummary"]
+    """Required."""
+
+
+class AgentStartupContext(TypedDict, total=False):
+    """Startup context. target equals agent_init; a host must reject startup transforms.
+
+    :ivar spec: The supported Agent Hooks specification identifier. Required. Default value is
+     "agent-hooks/0.1".
+    :vartype spec: Literal["agent-hooks/0.1"]
+    :ivar timestamp: UTC instant when the host constructed this context, not when the agent or
+     session was created. Required.
+    :vartype timestamp: str
+    :ivar sequence: Strictly increasing, non-negative emission sequence within the session.
+     Required.
+    :vartype sequence: int
+    :ivar agent: Agent definition metadata. Required.
+    :vartype agent: "AgentDefinition"
+    :ivar session: Execution-session metadata. Required.
+    :vartype session: "AgentSession"
+    :ivar target: The native JSON value under evaluation. It must equal the corresponding point
+     payload and is the root addressed by a transform. Required.
+    :vartype target: Any
+    :ivar input: Input payload when available; required at input.
+    :vartype input: "AgentInput"
+    :ivar model: Model metadata when available; required at both model-call points.
+    :vartype model: "AgentModel"
+    :ivar messages: Model messages when available; required at pre_model_call.
+    :vartype messages: list["AgentMessage"]
+    :ivar request_id: Optional model-request correlation identifier.
+    :vartype request_id: str
+    :ivar response: Model response when available; required at post_model_call.
+    :vartype response: "AgentModelResult"
+    :ivar usage: Optional model token usage.
+    :vartype usage: "AgentModelUsage"
+    :ivar tool_call: Tool-call payload when available; required at both tool-call points.
+    :vartype tool_call: "AgentToolCall"
+    :ivar tool_result: Tool-result payload when available; required at post_tool_call.
+    :vartype tool_result: "AgentToolResult"
+    :ivar tools: Optional tools available to the host.
+    :vartype tools: list["AgentToolDeclaration"]
+    :ivar output: Output payload when available; required at output.
+    :vartype output: "AgentOutput"
+    :ivar summary: Session summary when available; required at agent_shutdown.
+    :vartype summary: "AgentSummary"
+    :ivar trace: Optional trace identifiers.
+    :vartype trace: "AgentTrace"
+    :ivar tenant: Optional caller-reported tenant metadata.
+    :vartype tenant: "AgentTenant"
+    :ivar actor: Optional caller-reported actor metadata.
+    :vartype actor: "AgentActor"
+    :ivar budgets: Optional caller-reported budget counters.
+    :vartype budgets: "AgentBudgets"
+    :ivar extensions: Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values
+     are native JSON; caller extensions cannot override trusted service annotations.
+    :vartype extensions: "AgentContextExtensions"
+    :ivar interception_point: Required. Before the execution session starts.
+    :vartype interception_point: Literal[AgentInterceptionPoint.AGENT_STARTUP]
+    :ivar agent_init: Required.
+    :vartype agent_init: "AgentInitialization"
+    """
+
+    spec: Required[Literal["agent-hooks/0.1"]]
+    """The supported Agent Hooks specification identifier. Required. Default value is
+     \"agent-hooks/0.1\"."""
+    timestamp: Required[str]
+    """UTC instant when the host constructed this context, not when the agent or session was created.
+     Required."""
+    sequence: Required[int]
+    """Strictly increasing, non-negative emission sequence within the session. Required."""
+    agent: Required["AgentDefinition"]
+    """Agent definition metadata. Required."""
+    session: Required["AgentSession"]
+    """Execution-session metadata. Required."""
+    target: Required[Any]
+    """The native JSON value under evaluation. It must equal the corresponding point payload and is
+     the root addressed by a transform. Required."""
+    input: "AgentInput"
+    """Input payload when available; required at input."""
+    model: "AgentModel"
+    """Model metadata when available; required at both model-call points."""
+    messages: list["AgentMessage"]
+    """Model messages when available; required at pre_model_call."""
+    request_id: str
+    """Optional model-request correlation identifier."""
+    response: "AgentModelResult"
+    """Model response when available; required at post_model_call."""
+    usage: "AgentModelUsage"
+    """Optional model token usage."""
+    tool_call: "AgentToolCall"
+    """Tool-call payload when available; required at both tool-call points."""
+    tool_result: "AgentToolResult"
+    """Tool-result payload when available; required at post_tool_call."""
+    tools: list["AgentToolDeclaration"]
+    """Optional tools available to the host."""
+    output: "AgentOutput"
+    """Output payload when available; required at output."""
+    summary: "AgentSummary"
+    """Session summary when available; required at agent_shutdown."""
+    trace: "AgentTrace"
+    """Optional trace identifiers."""
+    tenant: "AgentTenant"
+    """Optional caller-reported tenant metadata."""
+    actor: "AgentActor"
+    """Optional caller-reported actor metadata."""
+    budgets: "AgentBudgets"
+    """Optional caller-reported budget counters."""
+    extensions: "AgentContextExtensions"
+    """Namespaced extension values. Namespace keys match ^[a-z][a-z0-9_]*$. Values are native JSON;
+     caller extensions cannot override trusted service annotations."""
+    interception_point: Required[Literal[AgentInterceptionPoint.AGENT_STARTUP]]
+    """Required. Before the execution session starts."""
+    agent_init: Required["AgentInitialization"]
+    """Required."""
+
+
+class AgentSummary(TypedDict, total=False):
+    """Caller-reported execution-session summary. Reporting shutdown does not undo actions already
+    taken.
+
+    :ivar reason: Why the session ended. Required. Known values are: "completed", "error", and
+     "cancelled".
+    :vartype reason: Union[str, "AgentShutdownReason"]
+    :ivar tool_calls: Optional non-negative tool-call count.
+    :vartype tool_calls: int
+    :ivar errors: Optional non-negative error count.
+    :vartype errors: int
+    :ivar duration_seconds: Optional non-negative session duration in seconds.
+    :vartype duration_seconds: float
+    """
+
+    reason: Required[Union[str, "AgentShutdownReason"]]
+    """Why the session ended. Required. Known values are: \"completed\", \"error\", and \"cancelled\"."""
+    tool_calls: int
+    """Optional non-negative tool-call count."""
+    errors: int
+    """Optional non-negative error count."""
+    duration_seconds: float
+    """Optional non-negative session duration in seconds."""
+
+
+class AgentTenant(TypedDict, total=False):
+    """Caller-reported tenant metadata, not an authorization fact.
+
+    :ivar id: Optional tenant identifier.
+    :vartype id: str
+    :ivar name: Optional tenant name.
+    :vartype name: str
+    """
+
+    id: str
+    """Optional tenant identifier."""
+    name: str
+    """Optional tenant name."""
+
+
+class AgentToolCall(TypedDict, total=False):
+    """A tool invocation. For a completed call, args contains the arguments actually dispatched after
+    any host-applied transform.
+
+    :ivar id: Tool-call identifier. Required.
+    :vartype id: str
+    :ivar name: Tool name. Required.
+    :vartype name: str
+    :ivar args: Arguments as a native JSON object. Required.
+    :vartype args: "AgentJsonObject"
+    :ivar content_hash: Optional host-defined content hash, comparable only within that host.
+    :vartype content_hash: str
+    """
+
+    id: Required[str]
+    """Tool-call identifier. Required."""
+    name: Required[str]
+    """Tool name. Required."""
+    args: Required["AgentJsonObject"]
+    """Arguments as a native JSON object. Required."""
+    content_hash: str
+    """Optional host-defined content hash, comparable only within that host."""
+
+
+class AgentToolDeclaration(TypedDict, total=False):
+    """A tool declaration available to the host.
+
+    :ivar name: Tool name. Required.
+    :vartype name: str
+    :ivar description: Optional tool description.
+    :vartype description: str
+    :ivar schema: Optional tool schema as a JSON object.
+    :vartype schema: "AgentJsonObject"
+    """
+
+    name: Required[str]
+    """Tool name. Required."""
+    description: str
+    """Optional tool description."""
+    schema: "AgentJsonObject"
+    """Optional tool schema as a JSON object."""
+
+
+class AgentToolResult(TypedDict, total=False):
+    """A completed tool result.
+
+    :ivar value: The native JSON result value, including null. Required.
+    :vartype value: Any
+    :ivar is_error: Whether the tool returned an error. Required.
+    :vartype is_error: bool
+    :ivar duration_ms: Optional non-negative call duration in milliseconds.
+    :vartype duration_ms: float
+    """
+
+    value: Required[Any]
+    """The native JSON result value, including null. Required."""
+    is_error: Required[bool]
+    """Whether the tool returned an error. Required."""
+    duration_ms: float
+    """Optional non-negative call duration in milliseconds."""
+
+
+class AgentTrace(TypedDict, total=False):
+    """Optional trace identifiers.
+
+    :ivar trace_id: Trace identifier.
+    :vartype trace_id: str
+    :ivar span_id: Span identifier.
+    :vartype span_id: str
+    """
+
+    trace_id: str
+    """Trace identifier."""
+    span_id: str
+    """Span identifier."""
 
 
 class AnalyzeImageOptions(TypedDict, total=False):
@@ -72,6 +1339,9 @@ class AnalyzeTextOptions(TypedDict, total=False):
      default value will be "FourSeverityLevels". Known values are: "FourSeverityLevels" and
      "EightSeverityLevels".
     :vartype outputType: Union[str, "AnalyzeTextOutputType"]
+    :ivar includeCategoryDescriptions: When set to true, each category analysis result can include
+     a description of the category. When omitted or set to false, descriptions are not returned.
+    :vartype includeCategoryDescriptions: bool
     """
 
     text: Required[str]
@@ -90,10 +1360,13 @@ class AnalyzeTextOptions(TypedDict, total=False):
     """This refers to the type of text analysis output. If no value is assigned, the default value
      will be \"FourSeverityLevels\". Known values are: \"FourSeverityLevels\" and
      \"EightSeverityLevels\"."""
+    includeCategoryDescriptions: bool
+    """When set to true, each category analysis result can include a description of the category. When
+     omitted or set to false, descriptions are not returned."""
 
 
 class DetectProvenanceOptions(TypedDict, total=False):
-    """Input describing the media to inspect using Content Provenance Detection.
+    """Input describing the content to inspect using Content Provenance Detection.
 
     :ivar content: Source content to inspect. Required.
     :vartype content: "ProvenanceContent"
@@ -136,14 +1409,13 @@ class ImageData(TypedDict, total=False):
 class ProvenanceContent(TypedDict, total=False):
     """Source content descriptor for a Content Provenance Detection operation.
 
-    :ivar uri: Blob URI of the media to inspect. Media up to 100 MB is supported. Supported
-     formats: image (JPEG, PNG, GIF, WebP), audio (MP3, WAV), and video (MP4). Required.
+    :ivar uri: Blob URI of the content to inspect. Supported content: image, audio, video, and
+     text. Required.
     :vartype uri: str
     """
 
     uri: Required[str]
-    """Blob URI of the media to inspect. Media up to 100 MB is supported. Supported formats: image
-     (JPEG, PNG, GIF, WebP), audio (MP3, WAV), and video (MP4). Required."""
+    """Blob URI of the content to inspect. Supported content: image, audio, video, and text. Required."""
 
 
 class RemoveTextBlocklistItemsOptions(TypedDict, total=False):
@@ -192,6 +1464,7 @@ class TextBlocklistItem(TypedDict, total=False):
     """Item in a TextBlocklist.
 
     :ivar blocklistItemId: The service will generate a BlocklistItemId, which will be a UUID.
+     Required.
     :vartype blocklistItemId: str
     :ivar description: BlocklistItem description.
     :vartype description: str
@@ -202,8 +1475,8 @@ class TextBlocklistItem(TypedDict, total=False):
     :vartype isRegex: bool
     """
 
-    blocklistItemId: str
-    """The service will generate a BlocklistItemId, which will be a UUID."""
+    blocklistItemId: Required[str]
+    """The service will generate a BlocklistItemId, which will be a UUID. Required."""
     description: str
     """BlocklistItem description."""
     text: Required[str]
@@ -212,113 +1485,13 @@ class TextBlocklistItem(TypedDict, total=False):
     """An optional properties indicating whether this item is to be matched as a regular expression."""
 
 
-class UnifiedModerateContext(TypedDict, total=False):
-    """Optional agent, session, and request context supplied to policy evaluation.
-
-    :ivar agentId: Caller-provided identifier of the agent associated with the event.
-    :vartype agentId: str
-    :ivar sessionId: Caller-provided identifier of the session associated with the event.
-    :vartype sessionId: str
-    :ivar sequence: Zero-based event sequence within the session, when available.
-    :vartype sequence: int
-    :ivar correlationId: Caller-provided end-to-end correlation identifier.
-    :vartype correlationId: str
-    :ivar userId: Caller-provided workload user identifier.
-    :vartype userId: str
-    :ivar tenantId: Caller-provided workload tenant identifier.
-    :vartype tenantId: str
-    :ivar extensions: A string containing a JSON-encoded object with validated host-specific
-     context extensions.
-    :vartype extensions: str
-    """
-
-    agentId: str
-    """Caller-provided identifier of the agent associated with the event."""
-    sessionId: str
-    """Caller-provided identifier of the session associated with the event."""
-    sequence: int
-    """Zero-based event sequence within the session, when available."""
-    correlationId: str
-    """Caller-provided end-to-end correlation identifier."""
-    userId: str
-    """Caller-provided workload user identifier."""
-    tenantId: str
-    """Caller-provided workload tenant identifier."""
-    extensions: str
-    """A string containing a JSON-encoded object with validated host-specific context extensions."""
-
-
-class UnifiedModerateOptions(TypedDict, total=False):
-    """A request to evaluate and enforce an applicable policy for one workload event. The service uses
-    the first policy it can resolve from policyId and then from the policy binding for
-    targetResourceId, in that order. The request fails if neither selector resolves a policy.
-
-    :ivar policyId: The identifier of a policy available to the Content Safety resource. When
-     provided, the service attempts to resolve this policy before using the policy bound to
-     targetResourceId.
-    :vartype policyId: str
-    :ivar targetResourceId: The Azure resource identifier whose policy binding is resolved if no
-     policy is resolved from policyId. The target resource must already have a policy binding
-     available to the Content Safety resource.
-    :vartype targetResourceId: str
-    :ivar source: The workload event source. The source selects the policy intervention point.
-     Required. Known values are: "input", "output", "pre_tool_call", and "post_tool_call".
-    :vartype source: Union[str, "UnifiedModerateSource"]
-    :ivar content: The content to evaluate. For input and output sources, provide nonempty plain
-     text. For pre_tool_call, provide a string containing a JSON-encoded object with the proposed
-     tool arguments. For post_tool_call, provide a string containing the JSON-encoded tool result.
-     Required.
-    :vartype content: str
-    :ivar toolName: The tool name. Required and nonempty for tool-call sources and not allowed for
-     input or output sources.
-    :vartype toolName: str
-    :ivar toolCallId: An optional caller-provided tool-call identifier. The service generates one
-     when omitted for a tool-call source.
-    :vartype toolCallId: str
-    :ivar toolArguments: A string containing a JSON-encoded object with the original arguments for
-     a completed tool call. This property applies only to post_tool_call. The service uses an empty
-     object when omitted.
-    :vartype toolArguments: str
-    :ivar toolResultIsError: Whether the completed tool call returned an error. This property
-     applies only to post_tool_call.
-    :vartype toolResultIsError: bool
-    :ivar toolDurationMs: The non-negative duration of the completed tool call, in milliseconds.
-     This property applies only to post_tool_call.
-    :vartype toolDurationMs: float
-    :ivar context: Optional agent, session, and request context supplied to policy evaluation.
-    :vartype context: "UnifiedModerateContext"
-    """
-
-    policyId: str
-    """The identifier of a policy available to the Content Safety resource. When provided, the service
-     attempts to resolve this policy before using the policy bound to targetResourceId."""
-    targetResourceId: str
-    """The Azure resource identifier whose policy binding is resolved if no policy is resolved from
-     policyId. The target resource must already have a policy binding available to the Content
-     Safety resource."""
-    source: Required[Union[str, "UnifiedModerateSource"]]
-    """The workload event source. The source selects the policy intervention point. Required. Known
-     values are: \"input\", \"output\", \"pre_tool_call\", and \"post_tool_call\"."""
-    content: Required[str]
-    """The content to evaluate. For input and output sources, provide nonempty plain text. For
-     pre_tool_call, provide a string containing a JSON-encoded object with the proposed tool
-     arguments. For post_tool_call, provide a string containing the JSON-encoded tool result.
-     Required."""
-    toolName: str
-    """The tool name. Required and nonempty for tool-call sources and not allowed for input or output
-     sources."""
-    toolCallId: str
-    """An optional caller-provided tool-call identifier. The service generates one when omitted for a
-     tool-call source."""
-    toolArguments: str
-    """A string containing a JSON-encoded object with the original arguments for a completed tool
-     call. This property applies only to post_tool_call. The service uses an empty object when
-     omitted."""
-    toolResultIsError: bool
-    """Whether the completed tool call returned an error. This property applies only to
-     post_tool_call."""
-    toolDurationMs: float
-    """The non-negative duration of the completed tool call, in milliseconds. This property applies
-     only to post_tool_call."""
-    context: "UnifiedModerateContext"
-    """Optional agent, session, and request context supplied to policy evaluation."""
+AgentContext = Union[
+    AgentShutdownContext,
+    AgentStartupContext,
+    AgentInputContext,
+    AgentOutputContext,
+    AgentPostModelCallContext,
+    AgentPostToolCallContext,
+    AgentPreModelCallContext,
+    AgentPreToolCallContext,
+]

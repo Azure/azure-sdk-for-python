@@ -27,13 +27,14 @@ def main():
             "text": "str",
             "blocklistNames": ["str"],
             "categories": ["str"],
-            "haltOnBlocklistHit": False,
+            "haltOnBlocklistHit": bool,
+            "includeCategoryDescriptions": bool,
             "outputType": "str",
         },
     )
     print(response)
 
 
-# x-ms-original-file: 2026-09-01-preview/AnalyzeText.json
+# x-ms-original-file: 2027-02-01-preview/AnalyzeText.json
 if __name__ == "__main__":
     main()

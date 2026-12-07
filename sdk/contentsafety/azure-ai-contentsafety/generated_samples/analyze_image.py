@@ -24,7 +24,7 @@ def main():
 
     response = client.analyze_image(
         options={
-            "image": {"blobUrl": "https://example.com/image.png"},
+            "image": {"blobUrl": "str", "content": bytes("bytes", encoding="utf-8")},
             "categories": ["str"],
             "outputType": "str",
         },
@@ -32,6 +32,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-09-01-preview/AnalyzeImage.json
+# x-ms-original-file: 2027-02-01-preview/AnalyzeImage.json
 if __name__ == "__main__":
     main()

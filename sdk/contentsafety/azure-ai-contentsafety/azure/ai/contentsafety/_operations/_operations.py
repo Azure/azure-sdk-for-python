@@ -37,7 +37,7 @@ from .._configuration import (
     ContentProvenanceClientConfiguration,
     ContentSafetyClientConfiguration,
 )
-from .._utils.model_base import SdkJSONEncoder, _deserialize
+from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Serializer
 from .._utils.utils import ClientMixinABC
 from .._validation import api_version_validation
@@ -54,7 +54,7 @@ def build_content_safety_analyze_image_request(**kwargs: Any) -> HttpRequest:  #
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -76,7 +76,7 @@ def build_content_safety_analyze_text_request(**kwargs: Any) -> HttpRequest:  # 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -100,7 +100,7 @@ def build_content_safety_detect_text_protected_material_request(  # pylint: disa
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -122,7 +122,7 @@ def build_content_safety_shield_prompt_request(**kwargs: Any) -> HttpRequest:  #
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -139,12 +139,20 @@ def build_content_safety_shield_prompt_request(**kwargs: Any) -> HttpRequest:  #
     return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
 
 
-def build_content_safety_unified_moderate_request(**kwargs: Any) -> HttpRequest:  # pylint: disable=name-too-long
+def build_content_safety_unified_moderate_request(  # pylint: disable=name-too-long
+    *,
+    target_resource_id: Optional[str] = None,
+    policy_id: Optional[str] = None,
+    selected_policy_id: Optional[str] = None,
+    selected_policy_revision: Optional[str] = None,
+    selected_policy_semantic_digest: Optional[str] = None,
+    **kwargs: Any,
+) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -152,6 +160,20 @@ def build_content_safety_unified_moderate_request(**kwargs: Any) -> HttpRequest:
 
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+    if target_resource_id is not None:
+        _params["targetResourceId"] = _SERIALIZER.query("target_resource_id", target_resource_id, "str")
+    if policy_id is not None:
+        _params["policyId"] = _SERIALIZER.query("policy_id", policy_id, "str")
+    if selected_policy_id is not None:
+        _params["selectedPolicyId"] = _SERIALIZER.query("selected_policy_id", selected_policy_id, "str")
+    if selected_policy_revision is not None:
+        _params["selectedPolicyRevision"] = _SERIALIZER.query(
+            "selected_policy_revision", selected_policy_revision, "str"
+        )
+    if selected_policy_semantic_digest is not None:
+        _params["selectedPolicySemanticDigest"] = _SERIALIZER.query(
+            "selected_policy_semantic_digest", selected_policy_semantic_digest, "str"
+        )
 
     # Construct headers
     if content_type is not None:
@@ -166,7 +188,7 @@ def build_content_provenance_detect_request(**kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -189,7 +211,7 @@ def build_content_provenance_get_operation_status_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -216,7 +238,7 @@ def build_blocklist_add_or_update_blocklist_items_request(  # pylint: disable=na
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -245,7 +267,7 @@ def build_blocklist_create_or_update_text_blocklist_request(  # pylint: disable=
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -272,7 +294,7 @@ def build_blocklist_delete_text_blocklist_request(  # pylint: disable=name-too-l
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/text/blocklists/{blocklistName}"
     path_format_arguments = {
@@ -293,7 +315,7 @@ def build_blocklist_get_text_blocklist_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -319,7 +341,7 @@ def build_blocklist_get_text_blocklist_item_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -351,7 +373,7 @@ def build_blocklist_list_text_blocklist_items_request(  # pylint: disable=name-t
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -381,7 +403,7 @@ def build_blocklist_list_text_blocklists_request(**kwargs: Any) -> HttpRequest: 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -403,7 +425,7 @@ def build_blocklist_remove_blocklist_items_request(  # pylint: disable=name-too-
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-09-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/text/blocklists/{blocklistName}:removeBlocklistItems"
     path_format_arguments = {
@@ -766,7 +788,7 @@ class _ContentSafetyClientOperationsMixin(
     @api_version_validation(
         method_added_on="2024-09-01",
         params_added_on={"2024-09-01": ["api_version", "content_type", "accept"]},
-        api_versions_list=["2024-09-01", "2026-09-01-preview"],
+        api_versions_list=["2024-09-01", "2026-09-01-preview", "2026-10-15-preview", "2027-02-01-preview"],
     )
     def detect_text_protected_material(
         self,
@@ -909,7 +931,7 @@ class _ContentSafetyClientOperationsMixin(
     @api_version_validation(
         method_added_on="2024-09-01",
         params_added_on={"2024-09-01": ["api_version", "content_type", "accept"]},
-        api_versions_list=["2024-09-01", "2026-09-01-preview"],
+        api_versions_list=["2024-09-01", "2026-09-01-preview", "2026-10-15-preview", "2027-02-01-preview"],
     )
     def shield_prompt(
         self, options: Union[_models.ShieldPromptOptions, _types.ShieldPromptOptions, IO[bytes]], **kwargs: Any
@@ -988,80 +1010,246 @@ class _ContentSafetyClientOperationsMixin(
 
     @overload
     def unified_moderate(
-        self, options: _models.UnifiedModerateOptions, *, content_type: str = "application/json", **kwargs: Any
-    ) -> _models.UnifiedModerateResult:
+        self,
+        options: _models.AgentContext,
+        *,
+        target_resource_id: Optional[str] = None,
+        policy_id: Optional[str] = None,
+        selected_policy_id: Optional[str] = None,
+        selected_policy_revision: Optional[str] = None,
+        selected_policy_semantic_digest: Optional[str] = None,
+        content_type: str = "application/json",
+        **kwargs: Any,
+    ) -> _models.AgentEvaluationResult:
         """Unified Moderate.
 
-        A synchronous API that evaluates input, output, a proposed tool call, or a completed tool
-        result against an applicable Agent Control Specification policy and returns the enforced
-        content and policy verdict.
+        Evaluate one Agent Hooks 0.1 context. Supply either policyId or a project target and the exact
+        selected Guardrail tuple, never both. Project evaluation includes any administrator policies
+        bound to the target or its ancestors; an administrator binding is not required. HTTP 200 means
+        evaluation completed, not that the action is allowed. The host validates the envelope and the
+        request binding in extensions.aacs.receipt before enforcing verdict. Only the host can apply a
+        transform, obtain approval, or release an action. Identity fields in the context do not grant
+        access. Each request and response is limited to 1,048,576 bytes of decoded UTF-8 JSON and a
+        container depth of 64 including the root. Duplicate object members and over-limit messages are
+        invalid.
 
-        :param options: The unified moderation request. Required.
-        :type options: ~azure.ai.contentsafety.models.UnifiedModerateOptions
+        :param options: Canonical Agent Hooks context with native JSON point payloads. Azure AI Content
+         Safety (AACS) classifier role metadata, when needed by a non-Hooks caller, belongs in
+         extensions.aacs.role. Required.
+        :type options: ~azure.ai.contentsafety.models.AgentContext
+        :keyword target_resource_id: Resource ID of the governed Foundry project under the
+         authenticated serving account. Supply it with selectedPolicyId, selectedPolicyRevision and
+         selectedPolicySemanticDigest; omit it when using policyId. Default value is None.
+        :paramtype target_resource_id: str
+        :keyword policy_id: Policy name or full policy resource ID for evaluation against the serving
+         account. Supply it alone, without any project selectors. Default value is None.
+        :paramtype policy_id: str
+        :keyword selected_policy_id: Full resource ID of the Guardrail selected by the Foundry agent
+         version. Required with targetResourceId for the Foundry-project profile. selectedPolicyRevision
+         and selectedPolicySemanticDigest are required. The exact tuple must match the policy admitted
+         for the agent operation; missing, stale, mismatched or deleted revisions fail closed and never
+         follow mutable policy content. Default value is None.
+        :paramtype selected_policy_id: str
+        :keyword selected_policy_revision: Exact revision of the selected Guardrail. Preserve the
+         revision verbatim, including quoting when it is an ETag. Required with selectedPolicyId.
+         Default value is None.
+        :paramtype selected_policy_revision: str
+        :keyword selected_policy_semantic_digest: SHA-256 digest of the admitted selected Guardrail
+         semantic closure. Required exactly when selectedPolicyId is present and verified with
+         selectedPolicyRevision before evaluation. Default value is None.
+        :paramtype selected_policy_semantic_digest: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: UnifiedModerateResult. The UnifiedModerateResult is compatible with MutableMapping
-        :rtype: ~azure.ai.contentsafety.models.UnifiedModerateResult
+        :return: AgentEvaluationResult. The AgentEvaluationResult is compatible with MutableMapping
+        :rtype: ~azure.ai.contentsafety.models.AgentEvaluationResult
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @overload
     def unified_moderate(
-        self, options: _types.UnifiedModerateOptions, *, content_type: str = "application/json", **kwargs: Any
-    ) -> _models.UnifiedModerateResult:
+        self,
+        options: _types.AgentContext,
+        *,
+        target_resource_id: Optional[str] = None,
+        policy_id: Optional[str] = None,
+        selected_policy_id: Optional[str] = None,
+        selected_policy_revision: Optional[str] = None,
+        selected_policy_semantic_digest: Optional[str] = None,
+        content_type: str = "application/json",
+        **kwargs: Any,
+    ) -> _models.AgentEvaluationResult:
         """Unified Moderate.
 
-        A synchronous API that evaluates input, output, a proposed tool call, or a completed tool
-        result against an applicable Agent Control Specification policy and returns the enforced
-        content and policy verdict.
+        Evaluate one Agent Hooks 0.1 context. Supply either policyId or a project target and the exact
+        selected Guardrail tuple, never both. Project evaluation includes any administrator policies
+        bound to the target or its ancestors; an administrator binding is not required. HTTP 200 means
+        evaluation completed, not that the action is allowed. The host validates the envelope and the
+        request binding in extensions.aacs.receipt before enforcing verdict. Only the host can apply a
+        transform, obtain approval, or release an action. Identity fields in the context do not grant
+        access. Each request and response is limited to 1,048,576 bytes of decoded UTF-8 JSON and a
+        container depth of 64 including the root. Duplicate object members and over-limit messages are
+        invalid.
 
-        :param options: The unified moderation request. Required.
-        :type options: ~azure.ai.contentsafety.types.UnifiedModerateOptions
+        :param options: Canonical Agent Hooks context with native JSON point payloads. Azure AI Content
+         Safety (AACS) classifier role metadata, when needed by a non-Hooks caller, belongs in
+         extensions.aacs.role. Required.
+        :type options: ~azure.ai.contentsafety.types.AgentContext
+        :keyword target_resource_id: Resource ID of the governed Foundry project under the
+         authenticated serving account. Supply it with selectedPolicyId, selectedPolicyRevision and
+         selectedPolicySemanticDigest; omit it when using policyId. Default value is None.
+        :paramtype target_resource_id: str
+        :keyword policy_id: Policy name or full policy resource ID for evaluation against the serving
+         account. Supply it alone, without any project selectors. Default value is None.
+        :paramtype policy_id: str
+        :keyword selected_policy_id: Full resource ID of the Guardrail selected by the Foundry agent
+         version. Required with targetResourceId for the Foundry-project profile. selectedPolicyRevision
+         and selectedPolicySemanticDigest are required. The exact tuple must match the policy admitted
+         for the agent operation; missing, stale, mismatched or deleted revisions fail closed and never
+         follow mutable policy content. Default value is None.
+        :paramtype selected_policy_id: str
+        :keyword selected_policy_revision: Exact revision of the selected Guardrail. Preserve the
+         revision verbatim, including quoting when it is an ETag. Required with selectedPolicyId.
+         Default value is None.
+        :paramtype selected_policy_revision: str
+        :keyword selected_policy_semantic_digest: SHA-256 digest of the admitted selected Guardrail
+         semantic closure. Required exactly when selectedPolicyId is present and verified with
+         selectedPolicyRevision before evaluation. Default value is None.
+        :paramtype selected_policy_semantic_digest: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: UnifiedModerateResult. The UnifiedModerateResult is compatible with MutableMapping
-        :rtype: ~azure.ai.contentsafety.models.UnifiedModerateResult
+        :return: AgentEvaluationResult. The AgentEvaluationResult is compatible with MutableMapping
+        :rtype: ~azure.ai.contentsafety.models.AgentEvaluationResult
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @overload
     def unified_moderate(
-        self, options: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
-    ) -> _models.UnifiedModerateResult:
+        self,
+        options: IO[bytes],
+        *,
+        target_resource_id: Optional[str] = None,
+        policy_id: Optional[str] = None,
+        selected_policy_id: Optional[str] = None,
+        selected_policy_revision: Optional[str] = None,
+        selected_policy_semantic_digest: Optional[str] = None,
+        content_type: str = "application/json",
+        **kwargs: Any,
+    ) -> _models.AgentEvaluationResult:
         """Unified Moderate.
 
-        A synchronous API that evaluates input, output, a proposed tool call, or a completed tool
-        result against an applicable Agent Control Specification policy and returns the enforced
-        content and policy verdict.
+        Evaluate one Agent Hooks 0.1 context. Supply either policyId or a project target and the exact
+        selected Guardrail tuple, never both. Project evaluation includes any administrator policies
+        bound to the target or its ancestors; an administrator binding is not required. HTTP 200 means
+        evaluation completed, not that the action is allowed. The host validates the envelope and the
+        request binding in extensions.aacs.receipt before enforcing verdict. Only the host can apply a
+        transform, obtain approval, or release an action. Identity fields in the context do not grant
+        access. Each request and response is limited to 1,048,576 bytes of decoded UTF-8 JSON and a
+        container depth of 64 including the root. Duplicate object members and over-limit messages are
+        invalid.
 
-        :param options: The unified moderation request. Required.
+        :param options: Canonical Agent Hooks context with native JSON point payloads. Azure AI Content
+         Safety (AACS) classifier role metadata, when needed by a non-Hooks caller, belongs in
+         extensions.aacs.role. Required.
         :type options: IO[bytes]
+        :keyword target_resource_id: Resource ID of the governed Foundry project under the
+         authenticated serving account. Supply it with selectedPolicyId, selectedPolicyRevision and
+         selectedPolicySemanticDigest; omit it when using policyId. Default value is None.
+        :paramtype target_resource_id: str
+        :keyword policy_id: Policy name or full policy resource ID for evaluation against the serving
+         account. Supply it alone, without any project selectors. Default value is None.
+        :paramtype policy_id: str
+        :keyword selected_policy_id: Full resource ID of the Guardrail selected by the Foundry agent
+         version. Required with targetResourceId for the Foundry-project profile. selectedPolicyRevision
+         and selectedPolicySemanticDigest are required. The exact tuple must match the policy admitted
+         for the agent operation; missing, stale, mismatched or deleted revisions fail closed and never
+         follow mutable policy content. Default value is None.
+        :paramtype selected_policy_id: str
+        :keyword selected_policy_revision: Exact revision of the selected Guardrail. Preserve the
+         revision verbatim, including quoting when it is an ETag. Required with selectedPolicyId.
+         Default value is None.
+        :paramtype selected_policy_revision: str
+        :keyword selected_policy_semantic_digest: SHA-256 digest of the admitted selected Guardrail
+         semantic closure. Required exactly when selectedPolicyId is present and verified with
+         selectedPolicyRevision before evaluation. Default value is None.
+        :paramtype selected_policy_semantic_digest: str
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: UnifiedModerateResult. The UnifiedModerateResult is compatible with MutableMapping
-        :rtype: ~azure.ai.contentsafety.models.UnifiedModerateResult
+        :return: AgentEvaluationResult. The AgentEvaluationResult is compatible with MutableMapping
+        :rtype: ~azure.ai.contentsafety.models.AgentEvaluationResult
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-10-15-preview",
+        params_added_on={
+            "2026-10-15-preview": [
+                "api_version",
+                "target_resource_id",
+                "policy_id",
+                "selected_policy_id",
+                "selected_policy_revision",
+                "selected_policy_semantic_digest",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-10-15-preview", "2027-02-01-preview"],
+    )
     def unified_moderate(
-        self, options: Union[_models.UnifiedModerateOptions, _types.UnifiedModerateOptions, IO[bytes]], **kwargs: Any
-    ) -> _models.UnifiedModerateResult:
+        self,
+        options: Union[_models.AgentContext, _types.AgentContext, IO[bytes]],
+        *,
+        target_resource_id: Optional[str] = None,
+        policy_id: Optional[str] = None,
+        selected_policy_id: Optional[str] = None,
+        selected_policy_revision: Optional[str] = None,
+        selected_policy_semantic_digest: Optional[str] = None,
+        **kwargs: Any,
+    ) -> _models.AgentEvaluationResult:
         """Unified Moderate.
 
-        A synchronous API that evaluates input, output, a proposed tool call, or a completed tool
-        result against an applicable Agent Control Specification policy and returns the enforced
-        content and policy verdict.
+        Evaluate one Agent Hooks 0.1 context. Supply either policyId or a project target and the exact
+        selected Guardrail tuple, never both. Project evaluation includes any administrator policies
+        bound to the target or its ancestors; an administrator binding is not required. HTTP 200 means
+        evaluation completed, not that the action is allowed. The host validates the envelope and the
+        request binding in extensions.aacs.receipt before enforcing verdict. Only the host can apply a
+        transform, obtain approval, or release an action. Identity fields in the context do not grant
+        access. Each request and response is limited to 1,048,576 bytes of decoded UTF-8 JSON and a
+        container depth of 64 including the root. Duplicate object members and over-limit messages are
+        invalid.
 
-        :param options: The unified moderation request. Is either a UnifiedModerateOptions type or a
-         IO[bytes] type. Required.
-        :type options: ~azure.ai.contentsafety.models.UnifiedModerateOptions or
-         ~azure.ai.contentsafety.types.UnifiedModerateOptions or IO[bytes]
-        :return: UnifiedModerateResult. The UnifiedModerateResult is compatible with MutableMapping
-        :rtype: ~azure.ai.contentsafety.models.UnifiedModerateResult
+        :param options: Canonical Agent Hooks context with native JSON point payloads. Azure AI Content
+         Safety (AACS) classifier role metadata, when needed by a non-Hooks caller, belongs in
+         extensions.aacs.role. Is either a AgentContext type or a IO[bytes] type. Required.
+        :type options: ~azure.ai.contentsafety.models.AgentContext or
+         ~azure.ai.contentsafety.types.AgentContext or IO[bytes]
+        :keyword target_resource_id: Resource ID of the governed Foundry project under the
+         authenticated serving account. Supply it with selectedPolicyId, selectedPolicyRevision and
+         selectedPolicySemanticDigest; omit it when using policyId. Default value is None.
+        :paramtype target_resource_id: str
+        :keyword policy_id: Policy name or full policy resource ID for evaluation against the serving
+         account. Supply it alone, without any project selectors. Default value is None.
+        :paramtype policy_id: str
+        :keyword selected_policy_id: Full resource ID of the Guardrail selected by the Foundry agent
+         version. Required with targetResourceId for the Foundry-project profile. selectedPolicyRevision
+         and selectedPolicySemanticDigest are required. The exact tuple must match the policy admitted
+         for the agent operation; missing, stale, mismatched or deleted revisions fail closed and never
+         follow mutable policy content. Default value is None.
+        :paramtype selected_policy_id: str
+        :keyword selected_policy_revision: Exact revision of the selected Guardrail. Preserve the
+         revision verbatim, including quoting when it is an ETag. Required with selectedPolicyId.
+         Default value is None.
+        :paramtype selected_policy_revision: str
+        :keyword selected_policy_semantic_digest: SHA-256 digest of the admitted selected Guardrail
+         semantic closure. Required exactly when selectedPolicyId is present and verified with
+         selectedPolicyRevision before evaluation. Default value is None.
+        :paramtype selected_policy_semantic_digest: str
+        :return: AgentEvaluationResult. The AgentEvaluationResult is compatible with MutableMapping
+        :rtype: ~azure.ai.contentsafety.models.AgentEvaluationResult
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         error_map: MutableMapping = {
@@ -1076,7 +1264,7 @@ class _ContentSafetyClientOperationsMixin(
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.UnifiedModerateResult] = kwargs.pop("cls", None)
+        cls: ClsType[_models.AgentEvaluationResult] = kwargs.pop("cls", None)
 
         content_type = content_type or "application/json"
         _content = None
@@ -1086,6 +1274,11 @@ class _ContentSafetyClientOperationsMixin(
             _content = json.dumps(options, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
 
         _request = build_content_safety_unified_moderate_request(
+            target_resource_id=target_resource_id,
+            policy_id=policy_id,
+            selected_policy_id=selected_policy_id,
+            selected_policy_revision=selected_policy_revision,
+            selected_policy_semantic_digest=selected_policy_semantic_digest,
             content_type=content_type,
             api_version=self._config.api_version,
             content=_content,
@@ -1112,12 +1305,16 @@ class _ContentSafetyClientOperationsMixin(
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            raise HttpResponseError(response=response)
+            error = _failsafe_deserialize(
+                _models.AgentEvaluationError,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
 
         if _stream:
             deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
-            deserialized = _deserialize(_models.UnifiedModerateResult, response.json())
+            deserialized = _deserialize(_models.AgentEvaluationResult, response.json())
 
         if cls:
             return cls(pipeline_response, deserialized, {})  # type: ignore
@@ -1197,11 +1394,12 @@ class _ContentProvenanceClientOperationsMixin(
     ) -> LROPoller[_models.DetectProvenanceResult]:
         """Start Content Provenance Detection.
 
-        Starts an asynchronous Content Provenance Detection operation that inspects the supplied media
-        for Microsoft-issued C2PA and imperceptible watermark signals indicating the content was
-        created or modified using AI.
+        Starts an asynchronous Content Provenance Detection operation that inspects the supplied image,
+        audio, video, or text content for signals indicating the content was created or modified using
+        AI: Microsoft-issued C2PA credentials, imperceptible watermarks in media, and AI declarations
+        in metadata.
 
-        :param options: Options describing the media to inspect using Content Provenance Detection.
+        :param options: Options describing the content to inspect using Content Provenance Detection.
          Required.
         :type options: ~azure.ai.contentsafety.models.DetectProvenanceOptions
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1219,11 +1417,12 @@ class _ContentProvenanceClientOperationsMixin(
     ) -> LROPoller[_models.DetectProvenanceResult]:
         """Start Content Provenance Detection.
 
-        Starts an asynchronous Content Provenance Detection operation that inspects the supplied media
-        for Microsoft-issued C2PA and imperceptible watermark signals indicating the content was
-        created or modified using AI.
+        Starts an asynchronous Content Provenance Detection operation that inspects the supplied image,
+        audio, video, or text content for signals indicating the content was created or modified using
+        AI: Microsoft-issued C2PA credentials, imperceptible watermarks in media, and AI declarations
+        in metadata.
 
-        :param options: Options describing the media to inspect using Content Provenance Detection.
+        :param options: Options describing the content to inspect using Content Provenance Detection.
          Required.
         :type options: ~azure.ai.contentsafety.types.DetectProvenanceOptions
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1241,11 +1440,12 @@ class _ContentProvenanceClientOperationsMixin(
     ) -> LROPoller[_models.DetectProvenanceResult]:
         """Start Content Provenance Detection.
 
-        Starts an asynchronous Content Provenance Detection operation that inspects the supplied media
-        for Microsoft-issued C2PA and imperceptible watermark signals indicating the content was
-        created or modified using AI.
+        Starts an asynchronous Content Provenance Detection operation that inspects the supplied image,
+        audio, video, or text content for signals indicating the content was created or modified using
+        AI: Microsoft-issued C2PA credentials, imperceptible watermarks in media, and AI declarations
+        in metadata.
 
-        :param options: Options describing the media to inspect using Content Provenance Detection.
+        :param options: Options describing the content to inspect using Content Provenance Detection.
          Required.
         :type options: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
@@ -1263,12 +1463,13 @@ class _ContentProvenanceClientOperationsMixin(
     ) -> LROPoller[_models.DetectProvenanceResult]:
         """Start Content Provenance Detection.
 
-        Starts an asynchronous Content Provenance Detection operation that inspects the supplied media
-        for Microsoft-issued C2PA and imperceptible watermark signals indicating the content was
-        created or modified using AI.
+        Starts an asynchronous Content Provenance Detection operation that inspects the supplied image,
+        audio, video, or text content for signals indicating the content was created or modified using
+        AI: Microsoft-issued C2PA credentials, imperceptible watermarks in media, and AI declarations
+        in metadata.
 
-        :param options: Options describing the media to inspect using Content Provenance Detection. Is
-         either a DetectProvenanceOptions type or a IO[bytes] type. Required.
+        :param options: Options describing the content to inspect using Content Provenance Detection.
+         Is either a DetectProvenanceOptions type or a IO[bytes] type. Required.
         :type options: ~azure.ai.contentsafety.models.DetectProvenanceOptions or
          ~azure.ai.contentsafety.types.DetectProvenanceOptions or IO[bytes]
         :return: An instance of LROPoller that returns DetectProvenanceResult. The
