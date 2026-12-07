@@ -21,8 +21,10 @@ jobs:
     fetchTags: true
   - task: UsePythonVersion@0
     name: ''
-    displayName: Use Python 3.x
+    displayName: Use Python 3.13
     condition: succeededOrFailed()
+    inputs:
+      versionSpec: '3.13'
   - task: Bash@3
     displayName: Install azpysdk
     condition: succeededOrFailed()
@@ -37,7 +39,7 @@ jobs:
       script: >-
         cd ./sdk/cosmos/azure-cosmos
 
-        azpysdk --pypi whl --pytest-args -k 'not cosmosEmulator and not cosmosMultiRegion and not cosmosCircuitBreaker and not cosmosCircuitBreakerMultiRegion and not semanticReranker' # cspell:ignore Reranker
+        azpysdk whl --pytest-args -k 'not cosmosEmulator and not cosmosMultiRegion and not cosmosCircuitBreaker and not cosmosCircuitBreakerMultiRegion and not semanticReranker' # cspell:ignore Reranker
     env:
       ACCOUNT_KEY: $(ACCOUNT_KEY) # Maps the secret variable $(token) from my-var-group
   - task: AzurePowerShell@5
