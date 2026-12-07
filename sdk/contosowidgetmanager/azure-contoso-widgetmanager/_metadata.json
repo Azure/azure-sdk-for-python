@@ -1,0 +1,10 @@
+{
+  "apiVersion": "2027-04-01-preview",
+  "apiVersions": {
+    "Azure.Contoso.WidgetManager": "2027-04-01-preview"
+  },
+  "commit": "8ac99ef72eebcd4352737f5cab31c53db447bc14",
+  "repository_url": "Azure/azure-rest-api-specs",
+  "typespec_src": "specification/contosowidgetmanager/Contoso.WidgetManager",
+  "emitterVersion": "0.63.12"
+}
