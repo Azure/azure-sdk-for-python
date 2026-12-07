@@ -165,6 +165,11 @@ the
 
 SDK tests utilize the [Azure SDK Tools Test Proxy][proxy_general_docs] to record and playback HTTP interactions, while also automatically sanitizing sensitive information from recordings.
 
+By default, playback matching ignores the value of the `api-version` query parameter. Recording and live tests still
+send the requested API version to the service. Playback does not validate service behavior for a new API version;
+run live tests and re-record when API changes affect the tested behavior. Tests that register their own custom matcher
+must include `ignored_query_parameters="api-version"` to retain this behavior.
+
 ### Set up test resources
 
 Live Azure resources will be necessary in order to run live tests and produce recordings. There are PowerShell test

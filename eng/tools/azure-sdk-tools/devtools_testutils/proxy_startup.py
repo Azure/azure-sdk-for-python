@@ -328,7 +328,7 @@ def set_common_sanitizers() -> None:
     # Remove headers from recordings if we don't need them, and ignore them if present
     # Authorization, for example, can contain sensitive info and can cause matching failures during challenge auth
     headers_to_ignore = "Authorization, x-ms-client-request-id, x-ms-request-id, Accept-Encoding"
-    set_custom_default_matcher(excluded_headers=headers_to_ignore)
+    set_custom_default_matcher(excluded_headers=headers_to_ignore, ignored_query_parameters="api-version")
     batch_sanitizers[Sanitizer.REMOVE_HEADER] = [{"headers": headers_to_ignore}]
 
     # Remove OAuth interactions, which can contain client secrets and aren't necessary for playback testing
