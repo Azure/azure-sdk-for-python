@@ -29,6 +29,7 @@ from azure.confidentialledger.certificate.aio import (
 from azure.core.exceptions import HttpResponseError
 from azure.identity.aio import DefaultAzureCredential
 
+
 logging.basicConfig(level=logging.ERROR)
 LOG = logging.getLogger()
 

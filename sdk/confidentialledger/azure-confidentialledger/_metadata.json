@@ -6,6 +6,6 @@
   "commit": "6b4ca6ed06cc700a24e9ad015c9b4da9c15a881c",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/confidentialledger/data-plane/ConfidentialLedger",
-  "emitterVersion": "0.63.12",
-  "httpClientPythonVersion": "0.40.1"
+  "emitterVersion": "0.63.1",
+  "httpClientPythonVersion": "^0.31.1"
 }

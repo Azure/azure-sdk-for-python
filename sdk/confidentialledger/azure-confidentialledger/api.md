@@ -1,51 +1,59 @@
 ```py
 namespace azure.confidentialledger
 
-    class azure.confidentialledger.ConfidentialLedgerClient(_ConfidentialLedgerClientOperationsMixin): implements ContextManager 
+    class azure.confidentialledger.ConfidentialLedgerCertificateCredential:
+        property certificate_path: Union[bytes, str, PathLike]    # Read-only
+
+        def __init__(self, certificate_path: Union[bytes, str, PathLike]): ...
+
+
+    class azure.confidentialledger.ConfidentialLedgerClient(GeneratedClient): implements ContextManager 
 
         def __init__(
                 self, 
-                ledger_endpoint: str, 
+                endpoint: str, 
+                credential: Union[ConfidentialLedgerCertificateCredential, TokenCredential], 
                 *, 
                 api_version: str = ..., 
+                ledger_certificate_path: Union[bytes, str, PathLike], 
                 **kwargs: Any
             ) -> None: ...
 
+        def begin_create_ledger_entry(
+                self, 
+                entry: Union[LedgerEntry, JSON, IO[bytes]], 
+                *, 
+                collection_id: Optional[str] = ..., 
+                **kwargs: Any
+            ) -> LROPoller[TransactionStatus]: ...
+
+        def begin_get_ledger_entry(
+                self, 
+                transaction_id: str, 
+                *, 
+                collection_id: Optional[str] = ..., 
+                **kwargs: Any
+            ) -> LROPoller[LedgerQueryResult]: ...
+
+        def begin_get_receipt(
+                self, 
+                transaction_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[TransactionReceipt]: ...
+
+        def begin_wait_for_commit(
+                self, 
+                transaction_id: str, 
+                **kwargs
+            ) -> LROPoller[TransactionStatus]: ...
+
         def close(self) -> None: ...
 
-        @overload
         def create_ledger_entry(
                 self, 
-                entry: LedgerEntry, 
+                entry: Union[LedgerEntry, JSON, IO[bytes]], 
                 *, 
                 collection_id: Optional[str] = ..., 
-                content_type: str = "application/json", 
-                tags: Optional[str] = ..., 
-                wait_for_commit: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> LedgerWriteResult: ...
-
-        @overload
-        def create_ledger_entry(
-                self, 
-                entry: LedgerEntry, 
-                *, 
-                collection_id: Optional[str] = ..., 
-                content_type: str = "application/json", 
-                tags: Optional[str] = ..., 
-                wait_for_commit: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> LedgerWriteResult: ...
-
-        @overload
-        def create_ledger_entry(
-                self, 
-                entry: IO[bytes], 
-                *, 
-                collection_id: Optional[str] = ..., 
-                content_type: str = "application/json", 
-                tags: Optional[str] = ..., 
-                wait_for_commit: Optional[bool] = ..., 
                 **kwargs: Any
             ) -> LedgerWriteResult: ...
 
@@ -63,7 +71,7 @@ namespace azure.confidentialledger
         def create_or_update_ledger_user(
                 self, 
                 user_id: str, 
-                user_multiple_roles: LedgerUserMultipleRoles, 
+                user_multiple_roles: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -93,7 +101,7 @@ namespace azure.confidentialledger
         def create_or_update_user(
                 self, 
                 user_id: str, 
-                user_details: LedgerUser, 
+                user_details: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -121,7 +129,7 @@ namespace azure.confidentialledger
         @overload
         def create_user_defined_endpoint(
                 self, 
-                bundle: Bundle, 
+                bundle: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -150,7 +158,7 @@ namespace azure.confidentialledger
         def create_user_defined_function(
                 self, 
                 function_id: str, 
-                user_defined_function: UserDefinedFunction, 
+                user_defined_function: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -178,7 +186,7 @@ namespace azure.confidentialledger
         @overload
         def create_user_defined_role_stable(
                 self, 
-                body: UserDefinedRoles, 
+                body: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -215,7 +223,7 @@ namespace azure.confidentialledger
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'role_name']}, api_versions_list=['2026-02-23', '2026-07-31-preview', '2027-02-01-preview'])
+        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'role_name']}, api_versions_list=['2026-02-23'])
         def delete_user_defined_role_stable(
                 self, 
                 *, 
@@ -237,7 +245,7 @@ namespace azure.confidentialledger
         def execute_user_defined_function(
                 self, 
                 function_id: str, 
-                user_defined_function_execution_properties: Optional[UserDefinedFunctionExecutionProperties] = None, 
+                user_defined_function_execution_properties: Optional[JSON] = None, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -340,13 +348,11 @@ namespace azure.confidentialledger
         def list_consortium_members(self, **kwargs: Any) -> ItemPaged[ConsortiumMember]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2027-02-01-preview': ['include_pending']}, api_versions_list=['2024-12-09-preview', '2026-02-23', '2026-07-31-preview', '2027-02-01-preview'])
         def list_ledger_entries(
                 self, 
                 *, 
                 collection_id: Optional[str] = ..., 
                 from_transaction_id: Optional[str] = ..., 
-                include_pending: Optional[bool] = ..., 
                 tag: Optional[str] = ..., 
                 to_transaction_id: Optional[str] = ..., 
                 **kwargs: Any
@@ -356,7 +362,7 @@ namespace azure.confidentialledger
         def list_ledger_users(self, **kwargs: Any) -> ItemPaged[LedgerUserMultipleRoles]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'collection_id', 'accept']}, api_versions_list=['2026-02-23', '2026-07-31-preview', '2027-02-01-preview'])
+        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'collection_id', 'accept']}, api_versions_list=['2026-02-23'])
         def list_tags(
                 self, 
                 *, 
@@ -390,7 +396,7 @@ namespace azure.confidentialledger
         @overload
         def update_runtime_options_stable(
                 self, 
-                js_runtime_options: JsRuntimeOptions, 
+                js_runtime_options: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -417,7 +423,7 @@ namespace azure.confidentialledger
         @overload
         def update_user_defined_role_stable(
                 self, 
-                body: UserDefinedRoles, 
+                body: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -435,51 +441,53 @@ namespace azure.confidentialledger
 
 namespace azure.confidentialledger.aio
 
-    class azure.confidentialledger.aio.ConfidentialLedgerClient(_ConfidentialLedgerClientOperationsMixin): implements AsyncContextManager 
+    class azure.confidentialledger.aio.ConfidentialLedgerClient(GeneratedClient): implements AsyncContextManager 
 
         def __init__(
                 self, 
-                ledger_endpoint: str, 
+                endpoint: str, 
+                credential: Union[ConfidentialLedgerCertificateCredential, AsyncTokenCredential], 
                 *, 
                 api_version: str = ..., 
+                ledger_certificate_path: Union[bytes, str, PathLike], 
                 **kwargs: Any
             ) -> None: ...
 
+        async def begin_create_ledger_entry(
+                self, 
+                entry: Union[LedgerEntry, JSON, IO[bytes]], 
+                *, 
+                collection_id: Optional[str] = ..., 
+                **kwargs: Any
+            ) -> AsyncLROPoller[TransactionStatus]: ...
+
+        async def begin_get_ledger_entry(
+                self, 
+                transaction_id: str, 
+                *, 
+                collection_id: Optional[str] = ..., 
+                **kwargs: Any
+            ) -> AsyncLROPoller[LedgerQueryResult]: ...
+
+        async def begin_get_receipt(
+                self, 
+                transaction_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[TransactionReceipt]: ...
+
+        async def begin_wait_for_commit(
+                self, 
+                transaction_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[TransactionStatus]: ...
+
         async def close(self) -> None: ...
 
-        @overload
         async def create_ledger_entry(
                 self, 
-                entry: LedgerEntry, 
+                entry: Union[LedgerEntry, JSON, IO[bytes]], 
                 *, 
                 collection_id: Optional[str] = ..., 
-                content_type: str = "application/json", 
-                tags: Optional[str] = ..., 
-                wait_for_commit: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> LedgerWriteResult: ...
-
-        @overload
-        async def create_ledger_entry(
-                self, 
-                entry: LedgerEntry, 
-                *, 
-                collection_id: Optional[str] = ..., 
-                content_type: str = "application/json", 
-                tags: Optional[str] = ..., 
-                wait_for_commit: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> LedgerWriteResult: ...
-
-        @overload
-        async def create_ledger_entry(
-                self, 
-                entry: IO[bytes], 
-                *, 
-                collection_id: Optional[str] = ..., 
-                content_type: str = "application/json", 
-                tags: Optional[str] = ..., 
-                wait_for_commit: Optional[bool] = ..., 
                 **kwargs: Any
             ) -> LedgerWriteResult: ...
 
@@ -497,7 +505,7 @@ namespace azure.confidentialledger.aio
         async def create_or_update_ledger_user(
                 self, 
                 user_id: str, 
-                user_multiple_roles: LedgerUserMultipleRoles, 
+                user_multiple_roles: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -527,7 +535,7 @@ namespace azure.confidentialledger.aio
         async def create_or_update_user(
                 self, 
                 user_id: str, 
-                user_details: LedgerUser, 
+                user_details: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -555,7 +563,7 @@ namespace azure.confidentialledger.aio
         @overload
         async def create_user_defined_endpoint(
                 self, 
-                bundle: Bundle, 
+                bundle: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -584,7 +592,7 @@ namespace azure.confidentialledger.aio
         async def create_user_defined_function(
                 self, 
                 function_id: str, 
-                user_defined_function: UserDefinedFunction, 
+                user_defined_function: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -612,7 +620,7 @@ namespace azure.confidentialledger.aio
         @overload
         async def create_user_defined_role_stable(
                 self, 
-                body: UserDefinedRoles, 
+                body: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -649,7 +657,7 @@ namespace azure.confidentialledger.aio
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'role_name']}, api_versions_list=['2026-02-23', '2026-07-31-preview', '2027-02-01-preview'])
+        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'role_name']}, api_versions_list=['2026-02-23'])
         async def delete_user_defined_role_stable(
                 self, 
                 *, 
@@ -671,7 +679,7 @@ namespace azure.confidentialledger.aio
         async def execute_user_defined_function(
                 self, 
                 function_id: str, 
-                user_defined_function_execution_properties: Optional[UserDefinedFunctionExecutionProperties] = None, 
+                user_defined_function_execution_properties: Optional[JSON] = None, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
@@ -774,13 +782,11 @@ namespace azure.confidentialledger.aio
         def list_consortium_members(self, **kwargs: Any) -> AsyncItemPaged[ConsortiumMember]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2027-02-01-preview': ['include_pending']}, api_versions_list=['2024-12-09-preview', '2026-02-23', '2026-07-31-preview', '2027-02-01-preview'])
         def list_ledger_entries(
                 self, 
                 *, 
                 collection_id: Optional[str] = ..., 
                 from_transaction_id: Optional[str] = ..., 
-                include_pending: Optional[bool] = ..., 
                 tag: Optional[str] = ..., 
                 to_transaction_id: Optional[str] = ..., 
                 **kwargs: Any
@@ -790,7 +796,7 @@ namespace azure.confidentialledger.aio
         def list_ledger_users(self, **kwargs: Any) -> AsyncItemPaged[LedgerUserMultipleRoles]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'collection_id', 'accept']}, api_versions_list=['2026-02-23', '2026-07-31-preview', '2027-02-01-preview'])
+        @api_version_validation(method_added_on='2026-02-23', params_added_on={'2026-02-23': ['api_version', 'collection_id', 'accept']}, api_versions_list=['2026-02-23'])
         def list_tags(
                 self, 
                 *, 
@@ -824,7 +830,7 @@ namespace azure.confidentialledger.aio
         @overload
         async def update_runtime_options_stable(
                 self, 
-                js_runtime_options: JsRuntimeOptions, 
+                js_runtime_options: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -851,7 +857,7 @@ namespace azure.confidentialledger.aio
         @overload
         async def update_user_defined_role_stable(
                 self, 
-                body: UserDefinedRoles, 
+                body: JSON, 
                 *, 
                 content_type: str = "application/merge-patch+json", 
                 **kwargs: Any
@@ -1191,19 +1197,13 @@ namespace azure.confidentialledger.models
 
 
     class azure.confidentialledger.models.LedgerWriteResult(_Model):
-        application_claims: Optional[list[ApplicationClaim]]
         collection_id: str
-        receipt: Optional[ReceiptContents]
-        state: Union[str, TransactionState]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                application_claims: Optional[list[ApplicationClaim]] = ..., 
-                collection_id: str, 
-                receipt: Optional[ReceiptContents] = ..., 
-                state: Union[str, TransactionState]
+                collection_id: str
             ) -> None: ...
 
         @overload
@@ -1519,134 +1519,17 @@ namespace azure.confidentialledger.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-namespace azure.confidentialledger.types
+namespace azure.confidentialledger.receipt
 
-    class azure.confidentialledger.types.Bundle(TypedDict, total=False):
-        key "metadata": Required[Metadata]
-        key "modules": Required[list[ModuleDef]]
-        metadata: Metadata
-        modules: list[ModuleDef]
+    def azure.confidentialledger.receipt.compute_claims_digest(application_claims: List[Dict[str, Any]]) -> str: ...
 
 
-    class azure.confidentialledger.types.EndpointProperties(TypedDict, total=False):
-        key "authn_policies": Required[list[dict[str, Any]]]
-        key "forwarding_required": Required[Union[str, ForwardingRequired]]
-        key "interpreter_reuse": ForwardRef('InterpreterReusePolicy', module='types')
-        key "js_function": str
-        key "js_module": str
-        key "mode": Union[str, Mode]
-        key "openapi_hidden": bool
-        key "redirection_strategy": Union[str, RedirectionStrategy]
-        authn_policies: list[dict[str, Any]]
-        forwarding_required: Union[str, ForwardingRequired]
-        interpreter_reuse: InterpreterReusePolicy
-        js_function: str
-        js_module: str
-        mode: Union[str, Mode]
-        openapi: dict[str, Any]
-        openapi_hidden: bool
-        redirection_strategy: Union[str, RedirectionStrategy]
-
-
-    class azure.confidentialledger.types.InterpreterReusePolicy(TypedDict, total=False):
-        key "key": Required[str]
-        key: str
-
-
-    class azure.confidentialledger.types.JsRuntimeOptions(TypedDict, total=False):
-        key "log_exception_details": bool
-        key "max_cached_interpreters": int
-        key "max_execution_time_ms": int
-        key "max_heap_bytes": int
-        key "max_stack_bytes": int
-        key "return_exception_details": bool
-        log_exception_details: bool
-        max_cached_interpreters: int
-        max_execution_time_ms: int
-        max_heap_bytes: int
-        max_stack_bytes: int
-        return_exception_details: bool
-
-
-    class azure.confidentialledger.types.LedgerEntry(TypedDict, total=False):
-        key "collectionId": str
-        key "contents": Required[str]
-        key "transactionId": str
-        collectionId: str
-        contents: str
-        postHooks: list[UserDefinedFunctionHook]
-        preHooks: list[UserDefinedFunctionHook]
-        transactionId: str
-
-
-    class azure.confidentialledger.types.LedgerUser(TypedDict, total=False):
-        key "assignedRole": Required[Union[str, ConfidentialLedgerUserRoleName]]
-        key "userId": str
-        assignedRole: Union[str, ConfidentialLedgerUserRoleName]
-        userId: str
-
-
-    class azure.confidentialledger.types.LedgerUserMultipleRoles(TypedDict, total=False):
-        key "assignedRoles": Required[list[Union[str, ConfidentialLedgerUserRoleName]]]
-        key "userId": str
-        assignedRoles: list[Union[str, ConfidentialLedgerUserRoleName]]
-        userId: str
-
-
-    class azure.confidentialledger.types.Metadata(TypedDict, total=False):
-        key "endpoints": Required[dict[str, MethodToEndpointProperties]]
-        endpoints: dict[str, MethodToEndpointProperties]
-
-
-    class azure.confidentialledger.types.MethodToEndpointProperties(TypedDict, total=False):
-        key "delete": ForwardRef('EndpointProperties', module='types')
-        key "get": ForwardRef('EndpointProperties', module='types')
-        key "patch": ForwardRef('EndpointProperties', module='types')
-        key "put": ForwardRef('EndpointProperties', module='types')
-        delete: EndpointProperties
-        get: EndpointProperties
-        patch: EndpointProperties
-        put: EndpointProperties
-
-
-    class azure.confidentialledger.types.ModuleDef(TypedDict, total=False):
-        key "module": Required[str]
-        key "name": Required[str]
-        module: str
-        name: str
-
-
-    class azure.confidentialledger.types.Role(TypedDict, total=False):
-        key "roleName": str
-        roleActions: list[str]
-        roleName: str
-
-
-    class azure.confidentialledger.types.UserDefinedFunction(TypedDict, total=False):
-        key "code": Required[str]
-        key "id": str
-        code: str
-        id: str
-
-
-    class azure.confidentialledger.types.UserDefinedFunctionExecutionProperties(TypedDict, total=False):
-        key "exportedFunctionName": str
-        key "runtimeOptions": ForwardRef('JsRuntimeOptions', module='types')
-        arguments: list[str]
-        exportedFunctionName: str
-        runtimeOptions: JsRuntimeOptions
-
-
-    class azure.confidentialledger.types.UserDefinedFunctionHook(TypedDict, total=False):
-        key "functionId": Required[str]
-        key "properties": ForwardRef('UserDefinedFunctionExecutionProperties', module='types')
-        functionId: str
-        properties: UserDefinedFunctionExecutionProperties
-
-
-    class azure.confidentialledger.types.UserDefinedRoles(TypedDict, total=False):
-        key "roles": Required[list[Role]]
-        roles: list[Role]
+    def azure.confidentialledger.receipt.verify_receipt(
+            receipt: Dict[str, Any], 
+            service_cert: str, 
+            *, 
+            application_claims: Optional[List[Dict[str, Any]]] = ...
+        ) -> None: ...
 
 
 ```

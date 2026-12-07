@@ -1,4 +1,3 @@
-# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -14,7 +13,7 @@ from azure.core.pipeline import policies
 from .._version import VERSION
 
 
-class ConfidentialLedgerClientConfiguration:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
+class ConfidentialLedgerClientConfiguration:  # pylint: disable=too-many-instance-attributes
     """Configuration for ConfidentialLedgerClient.
 
     Note that all parameters used to create this instance are saved as instance
@@ -24,10 +23,9 @@ class ConfidentialLedgerClientConfiguration:  # pylint: disable=too-many-instanc
      `https://contoso.confidentialledger.azure.com <https://contoso.confidentialledger.azure.com>`_.
      Required.
     :type ledger_endpoint: str
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2027-02-01-preview" and None. Default value is None. If not set, the operation's default API
-     version will be used. Note that overriding this default value may result in unsupported
-     behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2027-02-01-preview"
+     and None. Default value is "2027-02-01-preview". If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     """
 

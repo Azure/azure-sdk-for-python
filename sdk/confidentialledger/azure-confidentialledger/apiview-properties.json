@@ -38,9 +38,9 @@
         "azure.confidentialledger.models.UserDefinedRole": "ConfidentialLedger.UserDefinedRole",
         "azure.confidentialledger.models.UserDefinedRoles": "ConfidentialLedger.UserDefinedRoles",
         "azure.confidentialledger.models.ConfidentialLedgerQueryState": "ConfidentialLedger.ConfidentialLedgerQueryState",
-        "azure.confidentialledger.models.TransactionState": "ConfidentialLedger.TransactionState",
         "azure.confidentialledger.models.ApplicationClaimProtocol": "ConfidentialLedger.ApplicationClaimProtocol",
         "azure.confidentialledger.models.ApplicationClaimKind": "ConfidentialLedger.ApplicationClaimKind",
+        "azure.confidentialledger.models.TransactionState": "ConfidentialLedger.TransactionState",
         "azure.confidentialledger.models.ConfidentialLedgerUserRoleName": "ConfidentialLedger.ConfidentialLedgerUserRoleName",
         "azure.confidentialledger.models.ForwardingRequired": "ConfidentialLedger.ForwardingRequired",
         "azure.confidentialledger.models.Mode": "ConfidentialLedger.Mode",
@@ -113,5 +113,5 @@
         "azure.confidentialledger.ConfidentialLedgerClient.delete_user_defined_role_stable": "ConfidentialLedger.deleteUserDefinedRoleStable",
         "azure.confidentialledger.aio.ConfidentialLedgerClient.delete_user_defined_role_stable": "ConfidentialLedger.deleteUserDefinedRoleStable"
     },
-    "CrossLanguageVersion": "cb1e8128ccde"
+    "CrossLanguageVersion": "4c5f007c40fa"
 }

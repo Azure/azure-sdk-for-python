@@ -24,19 +24,16 @@ else:
     from typing_extensions import Self  # type: ignore
 
 
-class ConfidentialLedgerClient(
-    _ConfidentialLedgerClientOperationsMixin
-):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ConfidentialLedgerClient(_ConfidentialLedgerClientOperationsMixin):
     """Write and retrieve ledger entries against the Confidential Ledger service.
 
     :param ledger_endpoint: The Confidential Ledger URL, for example
      `https://contoso.confidentialledger.azure.com <https://contoso.confidentialledger.azure.com>`_.
      Required.
     :type ledger_endpoint: str
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2027-02-01-preview" and None. Default value is None. If not set, the operation's default API
-     version will be used. Note that overriding this default value may result in unsupported
-     behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2027-02-01-preview"
+     and None. Default value is None. If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     """
 

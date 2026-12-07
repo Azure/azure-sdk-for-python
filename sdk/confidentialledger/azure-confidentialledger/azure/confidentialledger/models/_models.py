@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class ApplicationClaim(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ApplicationClaim(_Model):
     """A claim of a ledger application.
 
     :ivar digest: An application claim in digested form.
@@ -60,7 +60,7 @@ class ApplicationClaim(_Model):  # pylint: disable=docstring-keyword-should-matc
         super().__init__(*args, **kwargs)
 
 
-class Bundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class Bundle(_Model):
     """bundle for the user defined endpoints.
 
     :ivar metadata: Metadata information for the bundle. Required.
@@ -93,7 +93,7 @@ class Bundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-
         super().__init__(*args, **kwargs)
 
 
-class ClaimDigest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ClaimDigest(_Model):
     """An application claim in digested form.
 
     :ivar value: The digest of the application claim, in hexadecimal form.
@@ -130,7 +130,7 @@ class ClaimDigest(_Model):  # pylint: disable=docstring-keyword-should-match-key
         super().__init__(*args, **kwargs)
 
 
-class Collection(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class Collection(_Model):
     """Identifier for collections.
 
     :ivar collection_id: Identifier for the collection. Required.
@@ -158,7 +158,7 @@ class Collection(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
         super().__init__(*args, **kwargs)
 
 
-class ConfidentialLedgerEnclaves(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ConfidentialLedgerEnclaves(_Model):
     """Information about the enclaves running the Confidential Ledger.
 
     :ivar current_node_id: Id of the Confidential Ledger node responding to the request. Required.
@@ -219,7 +219,7 @@ class ConfidentialLedgerErrorBody(_Model):
     """The error message."""
 
 
-class ConsortiumMember(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ConsortiumMember(_Model):
     """Describes a member of the consortium.
 
     :ivar certificate: PEM-encoded certificate associated with the member. Required.
@@ -252,7 +252,7 @@ class ConsortiumMember(_Model):  # pylint: disable=docstring-keyword-should-matc
         super().__init__(*args, **kwargs)
 
 
-class Constitution(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class Constitution(_Model):
     """The governance script for the application.
 
     :ivar digest: SHA256 digest of the constitution script. Required.
@@ -285,7 +285,7 @@ class Constitution(_Model):  # pylint: disable=docstring-keyword-should-match-ke
         super().__init__(*args, **kwargs)
 
 
-class EnclaveQuote(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class EnclaveQuote(_Model):
     """Contains the enclave quote.
 
     :ivar node_id: ID assigned to this node. Required.
@@ -328,7 +328,7 @@ class EnclaveQuote(_Model):  # pylint: disable=docstring-keyword-should-match-ke
         super().__init__(*args, **kwargs)
 
 
-class EndpointProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class EndpointProperties(_Model):
     """Endpoint properties.
 
     :ivar authn_policies: Authentication policies for the endpoint. Required.
@@ -407,7 +407,7 @@ class EndpointProperties(_Model):  # pylint: disable=docstring-keyword-should-ma
         super().__init__(*args, **kwargs)
 
 
-class InterpreterReusePolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class InterpreterReusePolicy(_Model):
     """Policy for interpreter reuse.
 
     :ivar key: Key for the interpreter reuse policy. Required.
@@ -435,7 +435,7 @@ class InterpreterReusePolicy(_Model):  # pylint: disable=docstring-keyword-shoul
         super().__init__(*args, **kwargs)
 
 
-class JsRuntimeOptions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class JsRuntimeOptions(_Model):
     """JS runtime options for user defined endpoints and functions.
 
     :ivar log_exception_details: Whether to log exception details in the runtime.
@@ -488,7 +488,7 @@ class JsRuntimeOptions(_Model):  # pylint: disable=docstring-keyword-should-matc
         super().__init__(*args, **kwargs)
 
 
-class LedgerEntry(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class LedgerEntry(_Model):
     """An entry in the ledger.
 
     :ivar contents: Contents of the ledger entry. Required.
@@ -542,7 +542,7 @@ class LedgerEntry(_Model):  # pylint: disable=docstring-keyword-should-match-key
         super().__init__(*args, **kwargs)
 
 
-class LedgerEntryClaim(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class LedgerEntryClaim(_Model):
     """An application claim derived from ledger entry data.
 
     :ivar collection_id: Identifier of a collection.
@@ -591,7 +591,7 @@ class LedgerEntryClaim(_Model):  # pylint: disable=docstring-keyword-should-matc
         super().__init__(*args, **kwargs)
 
 
-class LedgerQueryResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class LedgerQueryResult(_Model):
     """The result of querying for a ledger entry from an older transaction id. The ledger entry is
     available in the response only if the returned state is Ready.
 
@@ -629,7 +629,7 @@ class LedgerQueryResult(_Model):  # pylint: disable=docstring-keyword-should-mat
         super().__init__(*args, **kwargs)
 
 
-class LedgerUser(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class LedgerUser(_Model):
     """Details about a Confidential Ledger user.
 
     :ivar assigned_role: Represents an assignable role. Required. Known values are:
@@ -666,7 +666,7 @@ class LedgerUser(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
         super().__init__(*args, **kwargs)
 
 
-class LedgerUserMultipleRoles(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class LedgerUserMultipleRoles(_Model):
     """Details about a Confidential Ledger user.
 
     :ivar assigned_roles: Represents an assignable role. Required.
@@ -702,44 +702,22 @@ class LedgerUserMultipleRoles(_Model):  # pylint: disable=docstring-keyword-shou
         super().__init__(*args, **kwargs)
 
 
-class LedgerWriteResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class LedgerWriteResult(_Model):
     """Returned as a result of a write to the Confidential Ledger, the transaction id in the response
     indicates when the write will become durable.
 
     :ivar collection_id: The collection identifier of the ledger entry. Required.
     :vartype collection_id: str
-    :ivar receipt: The receipt certifying the committed transaction.
-    :vartype receipt: ~azure.confidentialledger.models.ReceiptContents
-    :ivar state: State of the write transaction. Required. Known values are: "Committed" and
-     "Pending".
-    :vartype state: str or ~azure.confidentialledger.models.TransactionState
-    :ivar application_claims: The list of application claims.
-    :vartype application_claims: list[~azure.confidentialledger.models.ApplicationClaim]
     """
 
     collection_id: str = rest_field(name="collectionId", visibility=["read", "create", "update", "delete", "query"])
     """The collection identifier of the ledger entry. Required."""
-    receipt: Optional["_models.ReceiptContents"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The receipt certifying the committed transaction."""
-    state: Union[str, "_models.TransactionState"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """State of the write transaction. Required. Known values are: \"Committed\" and \"Pending\"."""
-    application_claims: Optional[list["_models.ApplicationClaim"]] = rest_field(
-        name="applicationClaims", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The list of application claims."""
 
     @overload
     def __init__(
         self,
         *,
         collection_id: str,
-        state: Union[str, "_models.TransactionState"],
-        receipt: Optional["_models.ReceiptContents"] = None,
-        application_claims: Optional[list["_models.ApplicationClaim"]] = None,
     ) -> None: ...
 
     @overload
@@ -753,7 +731,7 @@ class LedgerWriteResult(_Model):  # pylint: disable=docstring-keyword-should-mat
         super().__init__(*args, **kwargs)
 
 
-class Metadata(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class Metadata(_Model):
     """Metadata for endpoints.
 
     :ivar endpoints: A map of path to method endpoints for the path. Required.
@@ -783,7 +761,7 @@ class Metadata(_Model):  # pylint: disable=docstring-keyword-should-match-keywor
         super().__init__(*args, **kwargs)
 
 
-class MethodToEndpointProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class MethodToEndpointProperties(_Model):
     """Maps methods to their corresponding endpoint properties.
 
     :ivar get_property: Properties for GET method endpoint.
@@ -832,7 +810,7 @@ class MethodToEndpointProperties(_Model):  # pylint: disable=docstring-keyword-s
         super().__init__(*args, **kwargs)
 
 
-class ModuleDef(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ModuleDef(_Model):
     """Module definition.
 
     :ivar module: Module. Required.
@@ -865,7 +843,7 @@ class ModuleDef(_Model):  # pylint: disable=docstring-keyword-should-match-keywo
         super().__init__(*args, **kwargs)
 
 
-class ReceiptContents(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ReceiptContents(_Model):
     """The contents of a receipt.
 
     :ivar cert: Certificate.
@@ -932,7 +910,7 @@ class ReceiptContents(_Model):  # pylint: disable=docstring-keyword-should-match
         super().__init__(*args, **kwargs)
 
 
-class ReceiptElement(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ReceiptElement(_Model):
     """Receipt element.
 
     :ivar left: Left.
@@ -965,7 +943,7 @@ class ReceiptElement(_Model):  # pylint: disable=docstring-keyword-should-match-
         super().__init__(*args, **kwargs)
 
 
-class ReceiptLeafComponents(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ReceiptLeafComponents(_Model):
     """Components that make up a receipt leaf node.
 
     :ivar claims_digest: Claims digest.
@@ -1009,7 +987,7 @@ class ReceiptLeafComponents(_Model):  # pylint: disable=docstring-keyword-should
         super().__init__(*args, **kwargs)
 
 
-class Role(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class Role(_Model):
     """Definition for roles.
 
     :ivar role_name: name of the user defined role.
@@ -1044,7 +1022,7 @@ class Role(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-on
         super().__init__(*args, **kwargs)
 
 
-class TransactionReceipt(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class TransactionReceipt(_Model):
     """A receipt certifying the transaction at the specified id.
 
     :ivar application_claims: List of application claims.
@@ -1095,7 +1073,7 @@ class TransactionReceipt(_Model):  # pylint: disable=docstring-keyword-should-ma
         super().__init__(*args, **kwargs)
 
 
-class TransactionStatus(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class TransactionStatus(_Model):
     """Response returned to a query for the transaction status.
 
     :ivar state: Represents the state of the transaction. Required. Known values are: "Committed"
@@ -1134,7 +1112,7 @@ class TransactionStatus(_Model):  # pylint: disable=docstring-keyword-should-mat
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedFunction(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedFunction(_Model):
     """A user defined function in the ledger.
 
     :ivar code: Code of the user defined function in JavaScript. Required.
@@ -1166,7 +1144,7 @@ class UserDefinedFunction(_Model):  # pylint: disable=docstring-keyword-should-m
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedFunctionExecutionError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedFunctionExecutionError(_Model):
     """The error object of a user defined function execution. This is returned only when the user
     defined function execution throws an exception.
 
@@ -1195,7 +1173,7 @@ class UserDefinedFunctionExecutionError(_Model):  # pylint: disable=docstring-ke
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedFunctionExecutionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedFunctionExecutionProperties(_Model):
     """The properties for executing a user defined function.
 
     :ivar arguments: Runtime arguments of the user defined function. Defaults to an empty list.
@@ -1239,7 +1217,7 @@ class UserDefinedFunctionExecutionProperties(_Model):  # pylint: disable=docstri
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedFunctionExecutionResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedFunctionExecutionResponse(_Model):
     """The result of a user defined function execution.
 
     :ivar error: The error object of a user defined function execution. This is returned only when
@@ -1289,7 +1267,7 @@ class UserDefinedFunctionExecutionResponse(_Model):  # pylint: disable=docstring
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedFunctionExecutionResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedFunctionExecutionResult(_Model):
     """The result object of a user defined function execution. This is returned only when the user
     defined function executes successfully.
 
@@ -1322,7 +1300,7 @@ class UserDefinedFunctionExecutionResult(_Model):  # pylint: disable=docstring-k
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedFunctionHook(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedFunctionHook(_Model):
     """Hook for a user defined function execution.
 
     :ivar function_id: ID of the user defined function to execute. Required.
@@ -1357,7 +1335,7 @@ class UserDefinedFunctionHook(_Model):  # pylint: disable=docstring-keyword-shou
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedRole(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedRole(_Model):
     """User defined role.
 
     :ivar role: User defined role. Required.
@@ -1385,7 +1363,7 @@ class UserDefinedRole(_Model):  # pylint: disable=docstring-keyword-should-match
         super().__init__(*args, **kwargs)
 
 
-class UserDefinedRoles(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class UserDefinedRoles(_Model):
     """Roles.
 
     :ivar roles: Roles. Required.

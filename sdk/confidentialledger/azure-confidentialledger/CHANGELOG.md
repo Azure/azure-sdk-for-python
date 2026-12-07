@@ -1,12 +1,11 @@
 # Release History
 
-## 2.0.0b3 (2026-12-07)
-
-skip changelog generation for data-plane package and please add changelog manually.
+## 2.0.0b5 (2026-12-07)
 
 ### Features Added
 
-  - Package API versions: ConfidentialLedger: `2027-02-01-preview`.
+- Updated to API version `2027-02-01-preview`.
+- Added optional `include_pending` keyword to `list_ledger_entries` to include pending entries in the result.
 
 ## 2.0.0b4 (2026-10-09)
 
