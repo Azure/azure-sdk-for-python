@@ -2,20 +2,19 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Sync CRUD tests that patch items.
 
-Both clients use Rust. A key client creates a uniquely named database with the ``/pk``
-multi-partition container the original class setup provided, and deletes it afterwards; the
-data client (AAD in AAD lanes) does the item work.
+Like legacy, the tests use the shared ``/pk`` multi-partition container created at session
+start, through the data client (AAD in AAD lanes). Each test uses its own item id or
+partition key value.
 """
 
 import pytest
-from types import SimpleNamespace
 import unittest
 import uuid
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
-from azure.cosmos.partition_key import PartitionKey
-from config.clients import create_data_client, create_setup_client
+from config.clients import create_data_client
+from config.settings import TestSettings
 
 
 class _PatchSetup(unittest.TestCase):
@@ -23,26 +22,17 @@ class _PatchSetup(unittest.TestCase):
     no_response_on_write = False
 
     def setUp(self):
-        # Key client owns the database and container; the data client (AAD in
-        # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client()
-        self.addCleanup(self.key_client.close)
         self.client = create_data_client(no_response_on_write=self.no_response_on_write)
         self.addCleanup(self.client.close)
-        self._db_id = "patch_item_crud_" + uuid.uuid4().hex
-        key_database = self.key_client.create_database(self._db_id)
-        self.addCleanup(self.key_client.delete_database, self._db_id)
-        self.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-        key_database.create_container(
-            id=self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
-        self.databaseForTest = self.client.get_database_client(self._db_id)
+        self.configs = TestSettings
+        self.databaseForTest = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
 
 
 @pytest.mark.cosmosEmulator
 class TestNoneOptions(_PatchSetup):
     def test_patch_item_none_options(self):
         orders = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        item = orders.create_item({"id": "order", "pk": "customer"})
+        item = orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"})
         for trigger in ("pre_trigger_include", "post_trigger_include"):
             with pytest.raises(TypeError, match="trigger"):
                 orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],

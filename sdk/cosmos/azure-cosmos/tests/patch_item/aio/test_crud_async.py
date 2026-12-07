@@ -2,20 +2,18 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async CRUD tests that patch items.
 
-Both clients use Rust. A key client creates a uniquely named database with the ``/pk``
-multi-partition container the original setup provided, and deletes it afterwards; the data
-client (AAD in AAD lanes) does the item work.
+Like legacy, the tests use the shared ``/pk`` multi-partition container created at session
+start, through the data client (AAD in AAD lanes). Each test uses its own item id.
 """
 
 import pytest
-from types import SimpleNamespace
 import unittest
 import uuid
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
-from azure.cosmos.partition_key import PartitionKey
-from config.clients import create_data_client_async, create_setup_client_async
+from config.clients import create_data_client_async
+from config.settings import TestSettings
 
 
 class _PatchSetup(unittest.IsolatedAsyncioTestCase):
@@ -23,39 +21,18 @@ class _PatchSetup(unittest.IsolatedAsyncioTestCase):
     no_response_on_write = False
 
     async def asyncSetUp(self):
-        # Key client owns the database and container; the data client (AAD in
-        # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client_async()
         self.client = create_data_client_async(no_response_on_write=self.no_response_on_write)
-        self._db_id = "patch_item_crud_async_" + uuid.uuid4().hex
-        self.database_for_test = None
-        try:
-            await self.key_client.__aenter__()
-            await self.client.__aenter__()
-            key_database = await self.key_client.create_database(self._db_id)
-            self.database_for_test = self.client.get_database_client(self._db_id)
-            self.configs = SimpleNamespace(
-                TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-            await key_database.create_container(
-                id=self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
-        except BaseException:
-            await self.asyncTearDown()
-            raise
-
-    async def asyncTearDown(self):
-        try:
-            if self.database_for_test is not None:
-                await self.key_client.delete_database(self._db_id)
-        finally:
-            await self.client.close()
-            await self.key_client.close()
+        self.addAsyncCleanup(self.client.close)
+        await self.client.__aenter__()
+        self.configs = TestSettings
+        self.database_for_test = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
 
 
 @pytest.mark.cosmosEmulator
 class TestNoneOptionsAsync(_PatchSetup):
     async def test_patch_item_none_options_async(self):
         orders = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        item = await orders.create_item({"id": "order", "pk": "customer"})
+        item = await orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"})
         for trigger in ("pre_trigger_include", "post_trigger_include"):
             with pytest.raises(TypeError, match="trigger"):
                 await orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],

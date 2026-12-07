@@ -80,7 +80,10 @@ async def check_patch(orders, row, asynchronous, account_regions):
             if asynchronous:
                 result = await result
             call.assert_called_once()
-        assert result["test_data"] == orders.read_item(item_id, key)["test_data"] == item_id
+        assert result["test_data"] == item_id
+        # The independent setup client may read from a different replica.
+        token = result.get_response_headers()["x-ms-session-token"]
+        assert orders.read_item(item_id, key, session_token=token)["test_data"] == item_id
         if account_regions is not None:
             expected_read = WRITE_LOCATION if expected == DEFAULT_LOCATION else expected
             assert {normalize_region(a["region"]) for a in attempts} == {
