@@ -110,7 +110,9 @@ streams.use_file_backed_replay(
   created and closed without ever emitting stays in CLOSED forever
   (or until `streams.delete(id)`).
 - **`storage_dir`** (file-backed only) — directory that holds one
-  `<id>.jsonl` file per stream. Created if it doesn't exist.
+  `<id>.jsonl` file per stream. Created if it doesn't exist. See
+  [local filesystem security](state-store-guide.md#local-filesystem-security)
+  for directory requirements, POSIX permissions, and Windows ACL configuration.
 - **`serializer` / `deserializer`** (file-backed only) — bring your
   own codec for non-JSON-serializable payloads. Defaults assume the
   payload is JSON-serializable.
