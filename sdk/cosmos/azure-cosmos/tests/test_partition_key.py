@@ -5,9 +5,8 @@ import unittest
 import uuid
 
 import pytest
-from azure.core.exceptions import AzureError
 
-from azure.cosmos.exceptions import CosmosResourceNotFoundError, CosmosHttpResponseError
+from azure.cosmos.exceptions import CosmosHttpResponseError
 
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.partition_key as partition_key
@@ -119,24 +118,6 @@ def setup():
     }
 
 
-def _assert_no_conflicts(container: ContainerProxy, pk_value: PkField) -> None:
-    conflict_definition: ItemDict = {'id': 'new conflict', 'resourceId': 'doc1', 'operationType': 'create', 'resourceType': 'document'}
-    if pk_value:
-        assert len(list(container.query_conflicts(query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'', partition_key=pk_value))) == 0
-    else:
-        try:
-            list(container.query_conflicts(query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'', partition_key=pk_value))
-            pytest.fail("Should have thrown since cross partition query not allowed")
-        except CosmosHttpResponseError as ex:
-            assert ex.status_code, 400
-    for api_call in (container.get_conflict, container.delete_conflict):
-        try:
-            api_call(conflict_definition['id'], partition_key=pk_value)
-            pytest.fail("Should have thrown since there are no conflicts")
-        except AzureError as ex:
-            assert isinstance(ex, CosmosResourceNotFoundError)
-
-
 def _perform_operations_on_pk(created_container, pk_field, pk_value):
     # Create initial null PK doc
     document_definition = _new_null_pk_doc(pk_field)
@@ -153,23 +134,13 @@ def _perform_operations_on_pk(created_container, pk_field, pk_value):
     if pk_field:
         _change_feed_and_assert(created_container, pk_field, pk_value)
     # Query
-    if pk_value:
-        _query_and_assert_single(created_container, pk_field, pk_value)
-    else:
-        try:
-            # passing None directly should throw as requires cross partition param
-            _query_and_assert_single(created_container, pk_field, pk_value)
-            pytest.fail("Should have thrown")
-        except CosmosHttpResponseError as ex:
-            assert ex.status_code, 400
+    _query_and_assert_single(created_container, pk_field, pk_value)
     # Replace / Upsert cycle
     _replace_update_cycle(created_container, document_definition, pk_field)
     # Patch
     _patch_and_assert(created_container, document_definition['id'], pk_field, pk_value)
     # Batch
     _batch_and_assert(created_container, pk_field, pk_value)
-    # Conflicts
-    _assert_no_conflicts(created_container, pk_value)
     # Get Feed Range
     feed_range = created_container.feed_range_from_partition_key(partition_key=pk_value)
     assert feed_range is not None

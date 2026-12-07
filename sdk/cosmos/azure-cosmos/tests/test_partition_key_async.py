@@ -6,17 +6,16 @@ import uuid
 
 import pytest
 import pytest_asyncio
-from azure.core.exceptions import AzureError
 from azure.cosmos import PartitionKey
 
-from azure.cosmos.exceptions import CosmosResourceNotFoundError, CosmosHttpResponseError
+from azure.cosmos.exceptions import CosmosHttpResponseError
 
 import azure.cosmos.partition_key as partition_key
 import test_config
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
 from typing import Any, Optional
 
-from test_partition_key import ItemDict, PkField, _assert_pk, VERSIONS, _new_null_pk_doc
+from test_partition_key import ItemDict, _assert_pk, VERSIONS, _new_null_pk_doc
 
 COLLECTION = "created_collection"
 DATABASE = "created_db"
@@ -98,19 +97,6 @@ async def setup_async():
     await key_client.close()
     await data_client.close()
 
-async def _assert_no_conflicts(container: ContainerProxy, pk_value: PkField) -> None:
-    conflict_definition: ItemDict = {'id': 'new conflict', 'resourceId': 'doc1', 'operationType': 'create', 'resourceType': 'document'}
-    if pk_value:
-        conflicts_iter = container.query_conflicts(query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'', partition_key=pk_value)
-        conflicts = [c async for c in conflicts_iter]
-        assert len(conflicts) == 0
-    for api_call in (container.get_conflict, container.delete_conflict):
-        try:
-            await api_call(conflict_definition['id'], partition_key=pk_value)
-            pytest.fail("Should have thrown since there are no conflicts")
-        except AzureError as ex:
-            assert isinstance(ex, CosmosResourceNotFoundError)
-
 async def _perform_operations_on_pk(created_container, pk_field, pk_value):
     # Create initial null PK doc
     document_definition = _new_null_pk_doc(pk_field)
@@ -134,8 +120,6 @@ async def _perform_operations_on_pk(created_container, pk_field, pk_value):
     await _patch_and_assert(created_container, document_definition['id'], pk_field, pk_value)
     # Batch
     await _batch_and_assert(created_container, pk_field, pk_value)
-    # Conflicts
-    await _assert_no_conflicts(created_container, pk_value)
     # Get Feed Range
     feed_range = await created_container.feed_range_from_partition_key(partition_key=pk_value)
     assert feed_range is not None

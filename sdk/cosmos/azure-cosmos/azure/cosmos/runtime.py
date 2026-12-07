@@ -27,10 +27,8 @@ class ConnectionPoolOptions:
     These settings apply to item, database, and container operations, and to
     reading or changing throughput. Data requests are requests that read or
     write items. Metadata requests are the other requests these operations
-    send, such as reading the account, a database, or a container. Some
-    operations don't use these settings: get_database_account, user and
-    permission operations, conflict operations, semantic reranking, and
-    scripts such as stored procedures, triggers, and user-defined functions.
+    send, such as reading the account, a database, or a container. Semantic
+    reranking doesn't use these settings.
 
     A request timeout covers one try at sending a request and getting the
     whole response. If the SDK retries, each retry gets its own timeout.

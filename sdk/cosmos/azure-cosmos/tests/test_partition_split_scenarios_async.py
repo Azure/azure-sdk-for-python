@@ -9,7 +9,6 @@ import pytest
 from _split_test_utils import (
     assert_no_stage_failures,
     create_item,
-    snapshot_split_routing_map,
     split_stage,
     wait_for_split_ranges_async,
 )
@@ -52,7 +51,7 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
         container = self.database.get_container_client(container_ref.id)
         key_container_for_split = self.key_database.get_container_client(container.id)
 
-        # Keep continuation and session state separate; routing maps are endpoint-shared.
+        # Use separate clients so continuation and session state stay separate.
         change_feed_client = test_config.TestConfig.create_data_client_async()
         self.addAsyncCleanup(change_feed_client.close)
         await change_feed_client.__aenter__()
@@ -121,18 +120,14 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
             assert continuation != ''
 
         with split_stage("split_and_convergence"):
-            initial_ranges = [r async for r in key_container_for_split.client_connection._ReadPartitionKeyRanges(
-                key_container_for_split.container_link)]
+            initial_ranges = [r async for r in key_container_for_split.read_feed_ranges(force_refresh=True)]
             self.assertEqual(len(initial_ranges), 1)
-            collection_rid = (await key_container_for_split.read())["_rid"]
-            restore_routing_map = snapshot_split_routing_map(container, collection_rid)
             deadline = time.monotonic() + test_config.SPLIT_TIMEOUT
             await test_config.TestConfig.trigger_split_async(key_container_for_split, 11000)
-            await wait_for_split_ranges_async(key_container_for_split, initial_ranges[0]["id"], deadline)
+            await wait_for_split_ranges_async(key_container_for_split, initial_ranges[0], deadline)
 
         failures = []
         with split_stage("read_items_after", failures) as diagnostics:
-            restore_routing_map()
             final_read_items = await read_items_container.read_items(items=items_to_read)
             diagnostics.update(expected_count=len(items_to_read), actual_count=len(final_read_items))
             self.assertEqual(len(final_read_items), len(items_to_read))
@@ -144,14 +139,12 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
             self.assertSetEqual(final_read_ids, set(item_ids))
 
         with split_stage("change_feed_after", failures) as diagnostics:
-            restore_routing_map()
             # The token from before the split now covers two partitions. Reading it must fail
             # instead of returning only part of the feed.
             with pytest.raises(ValueError, match="more than one partition"):
                 [item async for item in created_collection.query_items_change_feed(continuation=continuation)]
 
         with split_stage("logical_session_token_after", failures) as diagnostics:
-            restore_routing_map()
             target_session_token, _ = await self.create_items_logical_pk_async(
                 container, target_feed_range, session_token, feed_ranges_and_session_tokens)
             target_feed_range = await container.feed_range_from_partition_key(target_pk)

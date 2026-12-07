@@ -30,7 +30,7 @@ import time
 import os
 import urllib.parse
 from logging import Logger
-from typing import Optional, Union, TYPE_CHECKING, Set, Tuple, Type, Any
+from typing import Optional, Union, TYPE_CHECKING, Set, Tuple, Type
 import types
 
 from azure.core.pipeline import PipelineRequest, PipelineResponse
@@ -38,7 +38,6 @@ from azure.core.pipeline.policies import HttpLoggingPolicy
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 
 from .http_constants import HttpHeaders, _cosmos_allow_list
-from ._global_endpoint_manager import _GlobalEndpointManager
 from .exceptions import CosmosHttpResponseError
 
 if TYPE_CHECKING:
@@ -50,167 +49,10 @@ if TYPE_CHECKING:
     )
     from azure.core.pipeline.transport._base import _HttpResponseBase as LegacySansIOHttpResponse
     from azure.core.rest._rest_py3 import _HttpResponseBase as SansIOHttpResponse
-    from ._location_cache import LocationCache
-    from .documents import DatabaseAccount, ConnectionPolicy
 
 HTTPRequestType = Union["LegacyHttpRequest", "HttpRequest"]
 HTTPResponseType = Union["LegacyHttpResponse", "HttpResponse", "LegacyAsyncHttpResponse",
 "AsyncHttpResponse", "SansIOHttpResponse", "LegacySansIOHttpResponse"]
-
-
-# These Helper functions are used to Log Diagnostics for the SDK outside on_request and on_response
-def _populate_logger_attributes(  # type: ignore[attr-defined, union-attr]
-                            logger_attributes: Optional[dict[str, Any]] = None,
-                            request: Optional[Union[PipelineRequest[HTTPRequestType], Any]] = None,
-                            exception: Optional[Union[CosmosHttpResponseError,
-                            ServiceRequestError, ServiceResponseError]] = None) -> dict[str, Any]:
-    """Populates the logger attributes with the request and response details.
-
-    :param logger_attributes: Optional[dict[str, Any]], The logger attributes to populate.
-    :type logger_attributes: Optional[dict[str, Any]]
-    :param request: Optional[Union[PipelineRequest[HTTPRequestType], Any]], The request object containing HTTP details.
-    :type request: Optional[Union[PipelineRequest[HTTPRequestType], Any]]
-    :param exception: Optional[Union[CosmosHttpResponseError, ServiceRequestError, ServiceResponseError]],
-        The exception object, if any.
-    :type exception: Optional[Union[CosmosHttpResponseError, ServiceRequestError, ServiceResponseError]]
-    :return: The logger attributes populated with the request and response details.
-    :rtype: dict[str, Any]
-    """
-
-    if not logger_attributes:
-        logger_attributes = {}
-
-    http_request = request.http_request if isinstance(request, PipelineRequest) else None
-
-    if http_request:
-        logger_attributes["activity_id"] = http_request.headers.get(HttpHeaders.ActivityId, "")
-        logger_attributes["verb"] = http_request.method
-        logger_attributes["url"] = http_request.url
-        logger_attributes["operation_type"] = http_request.headers.get(
-            'x-ms-thinclient-proxy-operation-type')
-        logger_attributes["resource_type"] = http_request.headers.get(
-            'x-ms-thinclient-proxy-resource-type')
-        if logger_attributes["url"]:
-            url_parts = logger_attributes["url"].split('/')
-            if 'dbs' in url_parts:
-                dbs_index = url_parts.index('dbs')
-                if dbs_index + 1 < len(url_parts):
-                    logger_attributes["database_name"] = url_parts[dbs_index + 1]
-            if 'colls' in url_parts:
-                colls_index = url_parts.index('colls')
-                if colls_index + 1 < len(url_parts):
-                    logger_attributes["collection_name"] = url_parts[colls_index + 1]
-
-    if exception:
-        if hasattr(exception, 'status_code'):
-            logger_attributes["status_code"] = exception.status_code
-        if hasattr(exception, 'sub_status'):
-            logger_attributes["sub_status_code"] = exception.sub_status
-
-    logger_attributes["is_request"] = False
-    return logger_attributes
-
-
-def _log_diagnostics_error(  # type: ignore[attr-defined, union-attr]
-                            diagnostics_enabled: bool = False,
-                            request: Optional[PipelineRequest[HTTPRequestType]] = None,
-                            response_headers: Optional[dict] = None, error: Optional[Union[CosmosHttpResponseError,
-                            ServiceRequestError, ServiceResponseError]] = None,
-                            logger_attributes: Optional[dict] = None,
-                            global_endpoint_manager: Optional[_GlobalEndpointManager] = None,
-                            logger: Optional[Logger] = None):
-    """Logs the request and response error details to the logger.
-
-    :param diagnostics_enabled: Whether diagnostics logging is enabled.
-    :type diagnostics_enabled: bool
-    :param request: The request object containing HTTP details.
-    :type request: Optional[PipelineRequest[HTTPRequestType]]
-    :param response_headers: The response headers from the HTTP response.
-    :type response_headers: Optional[dict[str, Any]]
-    :param error: The error object, if any.
-    :type error: Optional[Union[CosmosHttpResponseError, ServiceRequestError, ServiceResponseError]]
-    :param logger_attributes: The logger attributes to populate.
-    :type logger_attributes: Optional[dict[str, Any]]
-    :param global_endpoint_manager: The global endpoint manager instance.
-    :type global_endpoint_manager: Optional[_GlobalEndpointManager]
-    :param logger: The logger instance to use.
-    :type logger: Optional[logging.Logger]
-    """
-    if diagnostics_enabled:
-        logger = logger or logging.getLogger("azure.cosmos._cosmos_http_logging_policy")
-        logger_attributes = _populate_logger_attributes(logger_attributes,
-                                                        request, error)
-        log_string: str = _get_client_settings(global_endpoint_manager)
-        log_string += _get_database_account_settings(global_endpoint_manager)
-        http_request = request.http_request if request else None
-        if http_request:
-            log_string += f"\nRequest URL: {http_request.url}"
-            log_string += f"\nRequest method: {http_request.method}"
-            log_string += "\nRequest Activity ID: {}".format(http_request.headers.get(HttpHeaders.ActivityId))
-            log_string += "\nRequest headers:"
-            for header, value in http_request.headers.items():
-                value = _redact_header(header, value)
-                if value and value != "REDACTED":
-                    log_string += "\n    '{}': '{}'".format(header, value)
-        log_string += "\nResponse status: {}".format(logger_attributes.get("status_code", ""))
-        if response_headers:
-            log_string += "\nResponse Activity ID: {}".format(
-                response_headers.get(HttpHeaders.ActivityId, logger_attributes.get("activity_id", "")))
-            log_string += "\nResponse headers: "
-            for res_header, value in response_headers.items():
-                value = _redact_header(res_header, value)
-                if value and value != "REDACTED":
-                    log_string += "\n    '{}': '{}'".format(res_header, value)
-        if "duration" in logger_attributes:
-            seconds = logger_attributes["duration"] / 1000  # type: ignore[operator]
-            log_string += f"\nElapsed time in seconds: {seconds:.6f}".rstrip('0').rstrip('.')
-        log_string += "\nResponse error message: {}".format(_format_error(getattr(error, 'message', str(error))))
-        logger.info(log_string, extra=logger_attributes)
-
-
-def _get_client_settings(global_endpoint_manager: Optional[_GlobalEndpointManager]) -> str:
-    # Place any client settings we want to log here
-    client_preferred_regions = []
-    client_excluded_regions: Optional[list[str]] = []
-    client_account_read_regions = []
-    client_account_write_regions = []
-
-    if global_endpoint_manager:
-        if hasattr(global_endpoint_manager, 'client'):
-            gem_client = global_endpoint_manager.client
-            if gem_client and gem_client.connection_policy:
-                connection_policy: ConnectionPolicy = gem_client.connection_policy
-                client_preferred_regions = global_endpoint_manager.location_cache.effective_preferred_locations
-                client_excluded_regions = connection_policy.ExcludedLocations
-
-        if global_endpoint_manager.location_cache:
-            location_cache: LocationCache = global_endpoint_manager.location_cache
-            client_account_read_regions = location_cache.account_read_locations
-            client_account_write_regions = location_cache.account_write_locations
-    logger_str = "Client Settings: \n"
-    client_settings = {"Preferred Regions": client_preferred_regions,
-                       "Excluded Regions": client_excluded_regions,
-                       "Account Read Regions": client_account_read_regions,
-                       "Account Write Regions": client_account_write_regions}
-    if client_settings and isinstance(client_settings, dict):
-        logger_str += ''.join([f"\t{k}: {v}\n" for k, v in client_settings.items()])
-    return logger_str
-
-
-def _get_database_account_settings(global_endpoint_manager: Optional[_GlobalEndpointManager]) \
-        -> str:
-    database_account: Optional["DatabaseAccount"] = None
-    if global_endpoint_manager and hasattr(global_endpoint_manager, '_database_account_cache'):
-        database_account = global_endpoint_manager._database_account_cache  # pylint: disable=protected-access, line-too-long
-
-    logger_str = "\nDatabase Account Settings: \n"
-    if database_account and database_account.ConsistencyPolicy:
-        logger_str += f"\tConsistency Level: {database_account.ConsistencyPolicy.get('defaultConsistencyLevel')}\n"
-        logger_str += f"\tWritable Locations: {database_account.WritableLocations}\n"
-        logger_str += f"\tReadable Locations: {database_account.ReadableLocations}\n"
-        logger_str += f"\tMulti-Region Writes: {database_account._EnableMultipleWritableLocations}\n"  # pylint: disable=protected-access, line-too-long
-
-    return logger_str
 
 
 def _redact_header(key: str, value: str) -> str:
@@ -244,7 +86,6 @@ class CosmosHttpLoggingPolicy(HttpLoggingPolicy):
     def __init__(
             self,
             logger: Optional[logging.Logger] = None,
-            global_endpoint_manager: Optional[_GlobalEndpointManager] = None,
             *,
             enable_diagnostics_logging: bool = False,
             **kwargs
@@ -252,7 +93,6 @@ class CosmosHttpLoggingPolicy(HttpLoggingPolicy):
         super().__init__(logger, **kwargs)
         self.logger: logging.Logger = logger or logging.getLogger("azure.cosmos._cosmos_http_logging_policy")
         self._enable_diagnostics_logging = enable_diagnostics_logging
-        self.__global_endpoint_manager = global_endpoint_manager
         # The list of headers we do not want to log, it needs to be updated if any new headers should not be logged
         cosmos_allow_list = _cosmos_allow_list
         self.allowed_header_names = set(cosmos_allow_list)
@@ -342,11 +182,7 @@ class CosmosHttpLoggingPolicy(HttpLoggingPolicy):
                         'exception_type': "",
                         'is_request': True}
 
-                client_settings = self._log_client_settings()
-                db_settings = self._log_database_account_settings()
                 if multi_record:
-                    logger.info(client_settings, extra=cosmos_logger_attributes)
-                    logger.info(db_settings, extra=cosmos_logger_attributes)
                     logger.info("Request URL: %r", redacted_url, extra=cosmos_logger_attributes)
                     logger.info("Request method: %r", http_request.method, extra=cosmos_logger_attributes)
                     logger.info("Request Activity ID: %r", http_request.headers.get(HttpHeaders.ActivityId, ""),
@@ -370,9 +206,7 @@ class CosmosHttpLoggingPolicy(HttpLoggingPolicy):
                         return
                     logger.info("No body was attached to the request", extra=cosmos_logger_attributes)
                     return
-                log_string = client_settings
-                log_string += db_settings
-                log_string += "\nRequest URL: '{}'".format(redacted_url)
+                log_string = "Request URL: '{}'".format(redacted_url)
                 log_string += "\nRequest method: '{}'".format(http_request.method)
                 log_string += "\nRequest Activity ID: '{}'".format(http_request.headers.get(HttpHeaders.ActivityId, ""))
                 log_string += "\nRequest headers:"
@@ -581,10 +415,3 @@ class CosmosHttpLoggingPolicy(HttpLoggingPolicy):
             logger.info(log_string, extra=logger_attributes)
         else:
             super().on_exception(request)
-
-    def _log_client_settings(self) -> str:
-        return _get_client_settings(self.__global_endpoint_manager)
-
-    # pylint: disable=protected-access
-    def _log_database_account_settings(self) -> str:
-        return _get_database_account_settings(self.__global_endpoint_manager)

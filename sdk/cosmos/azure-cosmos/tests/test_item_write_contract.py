@@ -25,7 +25,6 @@ import pytest
 from azure.cosmos._backend import _write_request, item_client as item_client_module
 from azure.cosmos._backend.item_client import ItemOperationClient, _finish
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey
-from azure.cosmos._cosmos_client_connection import CosmosClientConnection
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import (
@@ -68,8 +67,6 @@ class _Writes:
                 "paths": ["/pk"], "kind": "Hash", "version": 2}}},
             _enable_compact_utf8_item_writes=False, _routing_map_provider=None, item_client=self.client,
         )
-        for name in ("_ExtractPartitionKey", "_retrieve_partition_key"):
-            setattr(self.connection, name, partial(getattr(CosmosClientConnection, name), self.connection))
         self.proxy = SimpleNamespace(container_link=CONTAINER_LINK, client_connection=self.connection)
         self.fake_module = fake_module = SimpleNamespace(
             _DriverResponseError=_ResponseError, _DriverTransportError=ConnectionError,

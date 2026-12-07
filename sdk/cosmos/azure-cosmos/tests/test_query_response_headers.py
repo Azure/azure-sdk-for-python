@@ -2,7 +2,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import gc
-import os
 import threading
 import tracemalloc
 import unittest
@@ -37,12 +36,9 @@ class TestQueryResponseHeaders(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            use_multiple_write_locations = True
         # Key-auth client for control-plane operations (create/delete containers)
         cls.key_client, cls.key_db, cls.client, cls.created_db = (
-            test_config.TestConfig.create_test_clients(cls.TEST_DATABASE_ID, multiple_write_locations=use_multiple_write_locations))
+            test_config.TestConfig.create_test_clients(cls.TEST_DATABASE_ID))
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""

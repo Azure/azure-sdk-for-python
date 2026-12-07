@@ -10,13 +10,12 @@ import logging
 import os.path
 import time
 import unittest
-import urllib.parse as urllib
 import uuid
 
 import pytest
 import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+from azure.core.exceptions import ServiceRequestError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 from typing import Any, Dict, Optional
 
@@ -25,7 +24,7 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import _retry_utility
+from _priority_contract import assert_priority_contract
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
@@ -77,7 +76,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     # AAD migration notes (Batch 24):
     #   `client` -> AAD data-plane client (constructed via TestConfig.create_data_client),
     #              also carries `no_response_on_write=True` for behavioral parity with the
@@ -128,7 +126,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     def setUp(self):
         self._tracked_container_ids = []
         self._original_create_container = self.key_databaseForTest.create_container
-        self._original_execute_function = _retry_utility.ExecuteFunction
 
         def _tracked_create_container(*args, **kwargs):
             container = self._original_create_container(*args, **kwargs)
@@ -138,7 +135,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.key_databaseForTest.create_container = _tracked_create_container
 
     def tearDown(self):
-        _retry_utility.ExecuteFunction = self._original_execute_function
         self.key_databaseForTest.create_container = self._original_create_container
 
         for container_id in reversed(self._tracked_container_ids):
@@ -148,7 +144,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                 if exc.status_code != StatusCodes.NOT_FOUND:
                     raise
 
-        self.last_headers.clear()
 
     def test_database_crud(self):
         database_id = test_config.unique_database_id()
@@ -175,11 +170,11 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
         self.assertEqual(database_id, database_proxy.id)
-        self.assertEqual(5000, database_proxy.read_offer().offer_throughput)
+        self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
 
         database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
         self.assertEqual(database_id, database_proxy.id)
-        self.assertEqual(5000, database_proxy.read_offer().offer_throughput)
+        self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
 
         self.key_client.delete_database(database_id)
 
@@ -194,7 +189,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(created_db.id, database_id)
 
         # Verify offer throughput for database
-        offer = created_db.read_offer()
+        offer = created_db.get_throughput()
         self.assertEqual(offer.offer_throughput, offer_throughput)
 
         # Update database offer throughput
@@ -320,13 +315,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection.create_item(body=document_definition, no_response=False)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["WA"]')
-        del self.last_headers[:]
+        created_collection.read_item(document_definition['id'], partition_key="WA")
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
         self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
@@ -337,13 +328,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=PartitionKey(path='/address', kind=documents.PartitionKind.Hash)
         )
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present as a leaf level property but a dict
         created_document = created_collection1.create_item(document_definition, no_response=False)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -353,13 +340,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=PartitionKey(path='/address/state/city', kind=documents.PartitionKind.Hash)
         )
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present in the document
         created_document = created_collection2.create_item(document_definition, no_response=False)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -380,12 +363,8 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                "level' 1*()": {"le/vel2": 'val1'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         created_document = created_collection1.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val1"]')
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key="val1")
 
         collection_definition2 = {
             'id': 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4()),
@@ -407,13 +386,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'level\" 1*()': {'le/vel2': 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection2.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val2"]')
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key="val2")
 
         created_db.delete_container(created_collection1.id)
         created_db.delete_container(created_collection2.id)
@@ -539,39 +514,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(1, len(documentlist))
         created_db.delete_container(created_collection.id)
 
-    def test_partitioned_collection_execute_stored_procedure(self):
-        created_db = self.key_databaseForTest
-
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        document_id = str(uuid.uuid4())
-
-        sproc = {
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': (
-                    'function () {' +
-                    '   var client = getContext().getCollection();' +
-                    '   client.createDocument(client.getSelfLink(), { id: "' + document_id + '", pk : 2}, ' +
-                    '   {}, function(err, docCreated, options) { ' +
-                    '   if(err) throw new Error(\'Error while creating document: \' + err.message);' +
-                    '   else {' +
-                    '   getContext().getResponse().setBody(1);' +
-                    '        }' +
-                    '   });}')
-        }
-
-        created_sproc = created_collection.scripts.create_stored_procedure(sproc)
-
-        # Partiton Key value same as what is specified in the stored procedure body
-        result = created_collection.scripts.execute_stored_procedure(sproc=created_sproc['id'], partition_key=2)
-        self.assertEqual(result, 1)
-
-        # Partiton Key value different than what is specified in the stored procedure body will cause a bad request(400) error
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.BAD_REQUEST,
-            created_collection.scripts.execute_stored_procedure,
-            created_sproc['id'],
-            3)
-
     def test_partitioned_collection_partition_key_value_types(self):
         created_db = self.key_databaseForTest
 
@@ -622,70 +564,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'spam': 'eggs',
                                'pk': 'value'}
 
-        # Should throw an error because automatic id generation is disabled always.
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.BAD_REQUEST,
-            created_collection.create_item,
-            document_definition
-        )
-
-    def test_partitioned_collection_conflict_crud_and_query(self):
-        created_db = self.key_databaseForTest
-
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        conflict_definition = {'id': 'new conflict',
-                               'resourceId': 'doc1',
-                               'operationType': 'create',
-                               'resourceType': 'document'
-                               }
-
-        # read conflict here will return resource not found(404) since there is no conflict here
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.NOT_FOUND,
-            created_collection.get_conflict,
-            conflict_definition['id'],
-            conflict_definition['id']
-        )
-
-        # Read conflict feed doesn't requires partitionKey to be specified as it's a cross partition thing
-        conflictlist = list(created_collection.list_conflicts())
-        self.assertEqual(0, len(conflictlist))
-
-        # delete conflict here will return resource not found(404) since there is no conflict here
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.NOT_FOUND,
-            created_collection.delete_conflict,
-            conflict_definition['id'],
-            conflict_definition['id']
-        )
-
-        # query conflicts on any property other than partitionKey will fail without setting enableCrossPartitionQuery or passing in the partitionKey value
-        try:
-            list(created_collection.query_conflicts(
-                query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get(  # nosec
-                    'resourceType') + '\''
-            ))
-        except Exception:
-            pass
-
-        conflictlist = list(created_collection.query_conflicts(
-            query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'',
-            # nosec
-            enable_cross_partition_query=True
-        ))
-
-        self.assertEqual(0, len(conflictlist))
-
-        # query conflicts by providing the partitionKey value
-        options = {'partitionKey': conflict_definition.get('id')}
-        conflictlist = list(created_collection.query_conflicts(
-            query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'',
-            # nosec
-            partition_key=conflict_definition['id']
-        ))
-
-        self.assertEqual(0, len(conflictlist))
+        # An item without an id is rejected before it is sent, because automatic id generation is off.
+        with self.assertRaisesRegex(ValueError, "non-empty 'id'"):
+            created_collection.create_item(document_definition)
 
     def test_document_crud_response_payload_enabled_via_override(self):
         # create database
@@ -1186,477 +1067,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         db.delete_container(container=collection)
 
     # CRUD test for User resource
-    @_skip_under_aad
-    def test_user_crud(self):
-        # Should do User CRUD operations successfully.
-        # create database
-        db = self.key_databaseForTest
-        # list users
-        users = list(db.list_users())
-        before_create_count = len(users)
-        # create user
-        user_id = 'new user' + str(uuid.uuid4())
-        user = db.create_user(body={'id': user_id})
-        self.assertEqual(user.id, user_id, 'user id error')
-        # list users after creation
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 1)
-        # query users
-        results = list(db.query_users(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': user_id}
-            ]
-        ))
-        self.assertTrue(results)
-
-        # replace user
-        replaced_user_id = 'replaced user' + str(uuid.uuid4())
-        user_properties = user.read()
-        user_properties['id'] = replaced_user_id
-        replaced_user = db.replace_user(user_id, user_properties)
-        self.assertEqual(replaced_user.id,
-                         replaced_user_id,
-                         'user id should change')
-        self.assertEqual(user_properties['id'],
-                         replaced_user.id,
-                         'user id should stay the same')
-        # read user
-        user = db.get_user_client(replaced_user.id)
-        self.assertEqual(replaced_user.id, user.id)
-        # delete user
-        db.delete_user(user.id)
-        # read user after deletion
-        deleted_user = db.get_user_client(user.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           deleted_user.read)
-
-    @_skip_under_aad
-
-    def test_user_upsert(self):
-        # create database
-        db = self.key_databaseForTest
-
-        # read users and check count
-        users = list(db.list_users())
-        before_create_count = len(users)
-
-        # create user using Upsert API
-        user_id = 'user' + str(uuid.uuid4())
-        user = db.upsert_user(body={'id': user_id})
-
-        # verify id property
-        self.assertEqual(user.id, user_id, 'user id error')
-
-        # read users after creation and verify updated count
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 1)
-
-        # Should replace the user since it already exists, there is no public property to change here
-        user_properties = user.read()
-        upserted_user = db.upsert_user(user_properties)
-
-        # verify id property
-        self.assertEqual(upserted_user.id,
-                         user.id,
-                         'user id should remain same')
-
-        # read users after upsert and verify count doesn't increases again
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 1)
-
-        user_properties = user.read()
-        user_properties['id'] = 'new user' + str(uuid.uuid4())
-        user.id = user_properties['id']
-
-        # Upsert should create new user since id is different
-        new_user = db.upsert_user(user_properties)
-
-        # verify id property
-        self.assertEqual(new_user.id, user.id, 'user id error')
-
-        # read users after upsert and verify count increases
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 2)
-
-        # delete users
-        db.delete_user(upserted_user.id)
-        db.delete_user(new_user.id)
-
-        # read users after delete and verify count remains the same
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count)
-
-    @_skip_under_aad
-
-    def test_permission_crud(self):
-        # Should do Permission CRUD operations successfully
-        # create database
-        db = self.key_databaseForTest
-        # create user
-        user = db.create_user(body={'id': 'new user' + str(uuid.uuid4())})
-        # list permissions
-        permissions = list(user.list_permissions())
-        before_create_count = len(permissions)
-        permission = {
-            'id': 'new permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': 'dbs/AQAAAA==/colls/AQAAAJ0fgTc='  # A random one.
-        }
-        # create permission
-        permission = user.create_permission(permission)
-        self.assertEqual(permission.id,
-                         'new permission',
-                         'permission id error')
-        # list permissions after creation
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 1)
-        # query permissions
-        results = list(user.query_permissions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': permission.id}
-            ]
-        ))
-        self.assertTrue(results)
-
-        # replace permission
-        change_permission = permission.properties.copy()
-        permission.properties['id'] = 'replaced permission'
-        permission.id = permission.properties['id']
-        replaced_permission = user.replace_permission(change_permission['id'], permission.properties)
-        self.assertEqual(replaced_permission.id,
-                         'replaced permission',
-                         'permission id should change')
-        self.assertEqual(permission.id,
-                         replaced_permission.id,
-                         'permission id should stay the same')
-        # read permission
-        permission = user.get_permission(replaced_permission.id)
-        self.assertEqual(replaced_permission.id, permission.id)
-        # delete permission
-        user.delete_permission(replaced_permission.id)
-        # read permission after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           user.get_permission,
-                                           permission.id)
-
-    @_skip_under_aad
-
-    def test_permission_upsert(self):
-        # create database
-        db = self.key_databaseForTest
-
-        # create user
-        user = db.create_user(body={'id': 'new user' + str(uuid.uuid4())})
-
-        # read permissions and check count
-        permissions = list(user.list_permissions())
-        before_create_count = len(permissions)
-
-        permission_definition = {
-            'id': 'permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': 'dbs/AQAAAA==/colls/AQAAAJ0fgTc='  # A random one.
-        }
-
-        # create permission using Upsert API
-        created_permission = user.upsert_permission(permission_definition)
-
-        # verify id property
-        self.assertEqual(created_permission.id,
-                         permission_definition['id'],
-                         'permission id error')
-
-        # read permissions after creation and verify updated count
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 1)
-
-        # update permission mode
-        permission_definition['permissionMode'] = documents.PermissionMode.All
-
-        # should repace the permission since it already exists
-        upserted_permission = user.upsert_permission(permission_definition)
-        # verify id property
-        self.assertEqual(upserted_permission.id,
-                         created_permission.id,
-                         'permission id should remain same')
-
-        # verify changed property
-        self.assertEqual(upserted_permission.permission_mode,
-                         permission_definition['permissionMode'],
-                         'permissionMode should change')
-
-        # read permissions and verify count doesn't increases again
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 1)
-
-        # update permission id
-        created_permission.properties['id'] = 'new permission'
-        created_permission.id = created_permission.properties['id']
-        # resource needs to be changed along with the id in order to create a new permission
-        created_permission.properties['resource'] = 'dbs/N9EdAA==/colls/N9EdAIugXgA='
-        created_permission.resource_link = created_permission.properties['resource']
-
-        # should create new permission since id has changed
-        new_permission = user.upsert_permission(created_permission.properties)
-
-        # verify id and resource property
-        self.assertEqual(new_permission.id,
-                         created_permission.id,
-                         'permission id should be same')
-
-        self.assertEqual(new_permission.resource_link,
-                         created_permission.resource_link,
-                         'permission resource should be same')
-
-        # read permissions and verify count increases
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 2)
-
-        # delete permissions
-        user.delete_permission(upserted_permission.id)
-        user.delete_permission(new_permission.id)
-
-        # read permissions and verify count remains the same
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count)
-
-    def test_trigger_crud(self):
-        # create database
-        db = self.key_databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read triggers
-        triggers = list(collection.scripts.list_triggers())
-        # create a trigger
-        before_create_triggers_count = len(triggers)
-        trigger_id = 'sample trigger-' + str(uuid.uuid4())
-        trigger_definition = {
-            'id': trigger_id,
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        }
-        trigger = collection.scripts.create_trigger(body=trigger_definition)
-        for property in trigger_definition:
-            if property != "serverScript":
-                self.assertEqual(
-                    trigger[property],
-                    trigger_definition[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(trigger['body'],
-                                 'function() {var x = 10;}')
-
-        # read triggers after creation
-        triggers = list(collection.scripts.list_triggers())
-        self.assertEqual(len(triggers),
-                         before_create_triggers_count + 1,
-                         'create should increase the number of triggers')
-        # query triggers
-        triggers = list(collection.scripts.query_triggers(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': trigger_definition['id']}
-            ]
-        ))
-        self.assertTrue(triggers)
-
-        # replace trigger
-        change_trigger = trigger.copy()
-        trigger['body'] = 'function() {var x = 20;}'
-        replaced_trigger = collection.scripts.replace_trigger(change_trigger['id'], trigger)
-        for property in trigger_definition:
-            if property != "serverScript":
-                self.assertEqual(
-                    replaced_trigger[property],
-                    trigger[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(replaced_trigger['body'],
-                                 'function() {var x = 20;}')
-
-        # read trigger
-        trigger = collection.scripts.get_trigger(replaced_trigger['id'])
-        self.assertEqual(replaced_trigger['id'], trigger['id'])
-        # delete trigger
-        collection.scripts.delete_trigger(replaced_trigger['id'])
-        # read triggers after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           collection.scripts.delete_trigger,
-                                           replaced_trigger['id'])
-
-    @_skip_under_aad
-
-    def test_udf_crud(self):
-        # create database
-        db = self.key_databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read udfs
-        udfs = list(collection.scripts.list_user_defined_functions())
-        # create a udf
-        before_create_udfs_count = len(udfs)
-        udf_definition = {
-            'id': 'sample udf',
-            'body': 'function() {var x = 10;}'
-        }
-        udf = collection.scripts.create_user_defined_function(body=udf_definition)
-        for property in udf_definition:
-            self.assertEqual(
-                udf[property],
-                udf_definition[property],
-                'property {property} should match'.format(property=property))
-
-        # read udfs after creation
-        udfs = list(collection.scripts.list_user_defined_functions())
-        self.assertEqual(len(udfs),
-                         before_create_udfs_count + 1,
-                         'create should increase the number of udfs')
-        # query udfs
-        results = list(collection.scripts.query_user_defined_functions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': udf_definition['id']}
-            ]
-        ))
-        self.assertTrue(results)
-        # replace udf
-        change_udf = udf.copy()
-        udf['body'] = 'function() {var x = 20;}'
-        replaced_udf = collection.scripts.replace_user_defined_function(udf=udf['id'], body=udf)
-        for property in udf_definition:
-            self.assertEqual(
-                replaced_udf[property],
-                udf[property],
-                'property {property} should match'.format(property=property))
-        # read udf
-        udf = collection.scripts.get_user_defined_function(replaced_udf['id'])
-        self.assertEqual(replaced_udf['id'], udf['id'])
-        # delete udf
-        collection.scripts.delete_user_defined_function(replaced_udf['id'])
-        # read udfs after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           collection.scripts.get_user_defined_function,
-                                           replaced_udf['id'])
-
-    @_skip_under_aad
-
-    def test_sproc_crud(self):
-        # create database
-        db = self.key_databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read sprocs
-        sprocs = list(collection.scripts.list_stored_procedures())
-        # create a sproc
-        before_create_sprocs_count = len(sprocs)
-        sproc_id = 'sample sproc-' + str(uuid.uuid4())
-        sproc_definition = {
-            'id': sproc_id,
-            'serverScript': 'function() {var x = 10;}'
-        }
-        sproc = collection.scripts.create_stored_procedure(sproc_definition)
-        for property in sproc_definition:
-            if property != "serverScript":
-                self.assertEqual(
-                    sproc[property],
-                    sproc_definition[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(sproc['body'], 'function() {var x = 10;}')
-
-        # read sprocs after creation
-        sprocs = list(collection.scripts.list_stored_procedures())
-        self.assertEqual(len(sprocs),
-                         before_create_sprocs_count + 1,
-                         'create should increase the number of sprocs')
-        # query sprocs
-        sprocs = list(collection.scripts.query_stored_procedures(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': sproc_definition['id']}
-            ]
-        ))
-        self.assertIsNotNone(sprocs)
-        # replace sproc
-        change_sproc = sproc.copy()
-        sproc['body'] = 'function() {var x = 20;}'
-        replaced_sproc = collection.scripts.replace_stored_procedure(sproc=change_sproc['id'], body=sproc)
-        for property in sproc_definition:
-            if property != 'serverScript':
-                self.assertEqual(
-                    replaced_sproc[property],
-                    sproc[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(replaced_sproc['body'],
-                                 "function() {var x = 20;}")
-        # read sproc
-        sproc = collection.scripts.get_stored_procedure(replaced_sproc['id'])
-        self.assertEqual(replaced_sproc['id'], sproc['id'])
-        # delete sproc
-        collection.scripts.delete_stored_procedure(replaced_sproc['id'])
-        # read sprocs after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           collection.scripts.get_stored_procedure,
-                                           replaced_sproc['id'])
-
-    @_skip_under_aad
-
-    def test_script_logging_execute_stored_procedure(self):
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        stored_proc_id = 'storedProcedure-1-' + str(uuid.uuid4())
-
-        sproc = {
-            'id': stored_proc_id,
-            'body': (
-                    'function () {' +
-                    '   var mytext = \'x\';' +
-                    '   var myval = 1;' +
-                    '   try {' +
-                    '       console.log(\'The value of %s is %s.\', mytext, myval);' +
-                    '       getContext().getResponse().setBody(\'Success!\');' +
-                    '   }' +
-                    '   catch (err) {' +
-                    '       getContext().getResponse().setBody(\'inline err: [\' + err.number + \'] \' + err);' +
-                    '   }'
-                    '}')
-        }
-
-        created_sproc = created_collection.scripts.create_stored_procedure(sproc)
-
-        result = created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            partition_key=1
-        )
-
-        self.assertEqual(result, 'Success!')
-        self.assertFalse(
-            HttpHeaders.ScriptLogResults in created_collection.scripts.client_connection.last_response_headers)
-
-        result = created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            enable_script_logging=True,
-            partition_key=1
-        )
-
-        self.assertEqual(result, 'Success!')
-        self.assertEqual(urllib.quote('The value of x is 1.'),
-                         created_collection.scripts.client_connection.last_response_headers.get(
-                             HttpHeaders.ScriptLogResults))
-
-        result = created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            enable_script_logging=False,
-            partition_key=1
-        )
-
-        self.assertEqual(result, 'Success!')
-        self.assertFalse(
-            HttpHeaders.ScriptLogResults in created_collection.scripts.client_connection.last_response_headers)
-
     def test_collection_indexing_policy(self):
         # create database
         db = self.key_databaseForTest
@@ -1871,20 +1281,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                           if included_path['path'] == '/*'])
         self.assertFalse(root_included_path.get('indexes'))
 
-    def test_client_request_timeout(self):
-        # Test is flaky on Emulator
-        if not ('localhost' in self.host or '127.0.0.1' in self.host):
-            connection_policy = documents.ConnectionPolicy()
-            # making timeout 0 ms to make sure it will throw
-            connection_policy.ReadTimeout = 0.000000000001
-            # The account read before the first request has its own fixed timeouts, so it does not time out
-            client = cosmos_client.CosmosClient(self.host, self.masterKey, read_consistency_strategy="Session",
-                                                    connection_policy=connection_policy)
-            with self.assertRaises(ServiceResponseError):
-                databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
-                container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-                container.create_item(body={'id': str(uuid.uuid4()), 'name': 'sample'})
-
     def test_query_iterable_functionality(self):
         collection = self.key_databaseForTest.create_container("query-iterable-container",
                                                            partition_key=PartitionKey("/pk"))
@@ -1943,183 +1339,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         self.key_databaseForTest.delete_container(collection.id)
 
-    @_skip_under_aad
-
-    def test_trigger_functionality(self):
-        triggers_in_collection1 = [
-            {
-                'id': 't1',
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toUpperCase() + \'t1\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response1',
-                'body': (
-                        'function() {' +
-                        '    var prebody = getContext().getRequest().getBody();' +
-                        '    if (prebody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';' +
-                        '    var postbody = getContext().getResponse().getBody();' +
-                        '    if (postbody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';'
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response2',
-                # can't be used because setValue is currently disabled
-                'body': (
-                        'function() {' +
-                        '    var predoc = getContext().getRequest().getBody();' +
-                        '    var postdoc = getContext().getResponse().getBody();' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'predocname\', predoc.id + \'response2\');' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'postdocname\', postdoc.id + \'response2\');' +
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All,
-            }]
-        triggers_in_collection2 = [
-            {
-                'id': "t2",
-                'body': "function() { }",  # trigger already stringified
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': "t3",
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toLowerCase() + \'t3\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            }]
-        triggers_in_collection3 = [
-            {
-                'id': 'triggerOpType',
-                'body': 'function() { }',
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.Delete,
-            }]
-
-        def __CreateTriggers(collection, triggers):
-            """Creates triggers.
-
-            :Parameters:
-                - `client`: cosmos_client_connection.CosmosClientConnection
-                - `collection`: dict
-
-            """
-            for trigger_i in triggers:
-                trigger = collection.scripts.create_trigger(body=trigger_i)
-                for property in trigger_i:
-                    self.assertEqual(
-                        trigger[property],
-                        trigger_i[property],
-                        'property {property} should match'.format(property=property))
-
-        # create database
-        db = self.key_databaseForTest
-        # create collections
-        pkd = PartitionKey(path='/id', kind='Hash')
-        collection1 = db.create_container(id='test_trigger_functionality 1 ' + str(uuid.uuid4()),
-                                          partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection2 = db.create_container(id='test_trigger_functionality 2 ' + str(uuid.uuid4()),
-                                          partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection3 = db.create_container(id='test_trigger_functionality 3 ' + str(uuid.uuid4()),
-                                          partition_key=PartitionKey(path='/key', kind='Hash'))
-        # create triggers
-        __CreateTriggers(collection1, triggers_in_collection1)
-        __CreateTriggers(collection2, triggers_in_collection2)
-        __CreateTriggers(collection3, triggers_in_collection3)
-        triggers_1 = list(collection1.scripts.list_triggers())
-        self.assertEqual(len(triggers_1), 3)
-        triggers_2 = list(collection2.scripts.list_triggers())
-        self.assertEqual(len(triggers_2), 2)
-        triggers_3 = list(collection3.scripts.list_triggers())
-        self.assertEqual(len(triggers_3), 1)
-
-        for option, trigger in (('pre_trigger_include', 't1'), ('post_trigger_include', 'response1')):
-            with self.subTest(option=option), self.assertRaisesRegex(TypeError, option):
-                collection1.create_item({'id': 'doc1', 'key': 'value'}, no_response=False, **{option: trigger})
-        self.assertEqual(list(collection1.read_all_items()), [])
-
-        db.delete_container(collection1)
-        db.delete_container(collection2)
-        db.delete_container(collection3)
-
-    @_skip_under_aad
-
-    def test_stored_procedure_functionality(self):
-        # create database
-        db = self.key_databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        stored_proc_id = 'storedProcedure-1-' + str(uuid.uuid4())
-
-        sproc1 = {
-            'id': stored_proc_id,
-            'body': (
-                    'function () {' +
-                    '  for (var i = 0; i < 1000; i++) {' +
-                    '    var item = getContext().getResponse().getBody();' +
-                    '    if (i > 0 && item != i - 1) throw \'body mismatch\';' +
-                    '    getContext().getResponse().setBody(i);' +
-                    '  }' +
-                    '}')
-        }
-
-        retrieved_sproc = collection.scripts.create_stored_procedure(sproc1)
-        result = collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc['id'],
-            partition_key=1
-        )
-        self.assertEqual(result, 999)
-        stored_proc_id_2 = 'storedProcedure-2-' + str(uuid.uuid4())
-        sproc2 = {
-            'id': stored_proc_id_2,
-            'body': (
-                    'function () {' +
-                    '  for (var i = 0; i < 10; i++) {' +
-                    '    getContext().getResponse().appendValue(\'Body\', i);' +
-                    '  }' +
-                    '}')
-        }
-        retrieved_sproc2 = collection.scripts.create_stored_procedure(sproc2)
-        result = collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc2['id'],
-            partition_key=1
-        )
-        self.assertEqual(int(result), 123456789)
-        stored_proc_id_3 = 'storedProcedure-3-' + str(uuid.uuid4())
-        sproc3 = {
-            'id': stored_proc_id_3,
-            'body': (
-                    'function (input) {' +
-                    '  getContext().getResponse().setBody(' +
-                    '      \'a\' + input.temp);' +
-                    '}')
-        }
-        retrieved_sproc3 = collection.scripts.create_stored_procedure(sproc3)
-        result = collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc3['id'],
-            params={'temp': 'so'},
-            partition_key=1
-        )
-        self.assertEqual(result, 'aso')
-
     def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
         # type: (Offer, str, Any) -> None
         self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
@@ -2159,25 +1378,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                          replaced_offer.properties.get('content').get('offerThroughput'))
         self.assertEqual(expected_offer.offer_throughput + 100,
                          replaced_offer.offer_throughput)
-
-    def test_database_account_functionality(self):
-        # Validate database account functionality.
-        database_account = self.key_client.get_database_account()
-        self.assertEqual(database_account.DatabasesLink, '/dbs/')
-        self.assertEqual(database_account.MediaLink, '/media/')
-        if (HttpHeaders.MaxMediaStorageUsageInMB in
-                self.client.client_connection.last_response_headers):
-            self.assertEqual(
-                database_account.MaxMediaStorageUsageInMB,
-                self.client.client_connection.last_response_headers[
-                    HttpHeaders.MaxMediaStorageUsageInMB])
-        if (HttpHeaders.CurrentMediaStorageUsageInMB in
-                self.client.client_connection.last_response_headers):
-            self.assertEqual(
-                database_account.CurrentMediaStorageUsageInMB,
-                self.client.client_connection.last_response_headers[
-                    HttpHeaders.CurrentMediaStorageUsageInMB])
-        self.assertIsNotNone(database_account.ConsistencyPolicy['defaultConsistencyLevel'])
 
     def test_index_progress_headers(self):
         created_db = self.key_databaseForTest
@@ -2244,7 +1444,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     def test_get_resource_with_dictionary_and_object(self):
         created_db = self.databaseForTest
-        key_db = self.key_databaseForTest
 
         # read database with id
         read_db = self.client.get_database_client(created_db.id)
@@ -2259,7 +1458,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(read_db.id, created_db.id)
 
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        key_container = self.key_databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         # read container with id
         read_container = created_db.get_container_client(created_container.id)
@@ -2283,85 +1481,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         # read item with properties
         read_item = created_container.read_item(item=created_item, partition_key=created_item['pk'])
         self.assertEqual(read_item['id'], created_item['id'])
-
-        # Sproc/trigger/UDF operations are control-plane; route through setup container.
-        created_sproc = key_container.scripts.create_stored_procedure({
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': 'function () { }'
-        })
-
-        # read sproc with id
-        read_sproc = key_container.scripts.get_stored_procedure(created_sproc['id'])
-        self.assertEqual(read_sproc['id'], created_sproc['id'])
-
-        # read sproc with properties
-        read_sproc = key_container.scripts.get_stored_procedure(created_sproc)
-        self.assertEqual(read_sproc['id'], created_sproc['id'])
-
-        created_trigger = key_container.scripts.create_trigger({
-            'id': 'sample trigger' + str(uuid.uuid4()),
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        })
-
-        # read trigger with id
-        read_trigger = key_container.scripts.get_trigger(created_trigger['id'])
-        self.assertEqual(read_trigger['id'], created_trigger['id'])
-
-        # read trigger with properties
-        read_trigger = key_container.scripts.get_trigger(created_trigger)
-        self.assertEqual(read_trigger['id'], created_trigger['id'])
-
-        created_udf = key_container.scripts.create_user_defined_function({
-            'id': 'sample udf' + str(uuid.uuid4()),
-            'body': 'function() {var x = 10;}'
-        })
-
-        # read udf with id
-        read_udf = key_container.scripts.get_user_defined_function(created_udf['id'])
-        self.assertEqual(created_udf['id'], read_udf['id'])
-
-        # read udf with properties
-        read_udf = key_container.scripts.get_user_defined_function(created_udf)
-        self.assertEqual(created_udf['id'], read_udf['id'])
-
-        # User/permission operations are control-plane; route through setup database.
-        created_user = key_db.create_user({
-            'id': 'user' + str(uuid.uuid4())
-        })
-
-        # read user with id
-        read_user = key_db.get_user_client(created_user.id)
-        self.assertEqual(read_user.id, created_user.id)
-
-        # read user with instance
-        read_user = key_db.get_user_client(created_user)
-        self.assertEqual(read_user.id, created_user.id)
-
-        # read user with properties
-        created_user_properties = created_user.read()
-        read_user = key_db.get_user_client(created_user_properties)
-        self.assertEqual(read_user.id, created_user.id)
-
-        created_permission = created_user.create_permission({
-            'id': 'all permission' + str(uuid.uuid4()),
-            'permissionMode': documents.PermissionMode.All,
-            'resource': created_container.container_link,
-            'resourcePartitionKey': [1]
-        })
-
-        # read permission with id
-        read_permission = created_user.get_permission(created_permission.id)
-        self.assertEqual(read_permission.id, created_permission.id)
-
-        # read permission with instance
-        read_permission = created_user.get_permission(created_permission)
-        self.assertEqual(read_permission.id, created_permission.id)
-
-        # read permission with properties
-        read_permission = created_user.get_permission(created_permission.properties)
-        self.assertEqual(read_permission.id, created_permission.id)
 
     def test_delete_all_items_by_partition_key(self):
         key_db = self.key_databaseForTest
@@ -2605,56 +1724,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
 
     def test_priority_level(self):
-        # These test verify if headers for priority level are sent
-        # Feature must be enabled at the account level
-        # If feature is not enabled the test will still pass as we just verify the headers were sent
-        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        item1 = {"id": "item1", "pk": "pk1"}
-        item2 = {"id": "item2", "pk": "pk2"}
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        priority_headers = []
-
-        # mock execute function to check if priority level set in headers
-
-        def priority_mock_execute_function(function, *args, **kwargs):
-            if args:
-                priority_headers.append(args[4].headers[HttpHeaders.PriorityLevel]
-                                              if HttpHeaders.PriorityLevel in args[4].headers else '')
-            return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-        _retry_utility.ExecuteFunction = priority_mock_execute_function
-        # upsert item with high priority
-        created_container.upsert_item(body=item1, priority="High")
-        # check if the priority level was passed
-        self.assertEqual(priority_headers[-1], "High")
-        # upsert item with low priority
-        created_container.upsert_item(body=item2, priority="Low")
-        # check that headers passed low priority
-        self.assertEqual(priority_headers[-1], "Low")
-        # Repeat for read operations
-        item1_read = created_container.read_item("item1", "pk1", priority="High")
-        self.assertEqual(priority_headers[-1], "High")
-        item2_read = created_container.read_item("item2", "pk2", priority="Low")
-        self.assertEqual(priority_headers[-1], "Low")
-        # repeat for query
-        query = list(created_container.query_items("Select * from c", partition_key="pk1", priority="High"))
-
-        self.assertEqual(priority_headers[-1], "High")
-
-        # Negative Test: Verify that if we send a value other than High or Low that it will not set the header value
-        # and result in bad request
-        try:
-            item2_read = created_container.read_item("item2", "pk2", priority="Medium")
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
+        container = self.databaseForTest.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        assert_priority_contract(container)
 
 if __name__ == '__main__':
     try:

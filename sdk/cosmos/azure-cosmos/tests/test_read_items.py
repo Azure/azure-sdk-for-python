@@ -367,8 +367,7 @@ class TestReadItems(unittest.TestCase):
         multi_partition_container = self.database.get_container_client(container_id)
         try:
             # 1. Verify that we have more than one physical partition
-            pk_ranges = list(multi_partition_container.client_connection._ReadPartitionKeyRanges(
-                multi_partition_container.container_link))
+            pk_ranges = list(multi_partition_container.read_feed_ranges())
             self.assertGreater(len(pk_ranges), 1, "Container should have multiple physical partitions.")
 
             # 2. Create items across different logical partitions
@@ -383,12 +382,11 @@ class TestReadItems(unittest.TestCase):
 
             # 3. Check item distribution across physical partitions
             partition_item_map = {}
-            for pk_range in pk_ranges:
-                pk_range_id = pk_range['id']
+            for pk_range_id, pk_range in enumerate(pk_ranges):
                 # Query items within this specific physical partition
                 items_in_partition = list(multi_partition_container.query_items(
                     "SELECT c.id FROM c",
-                    partition_key_range_id=pk_range_id
+                    feed_range=pk_range
                 ))
                 if items_in_partition:
                     partition_item_map[pk_range_id] = {item['id'] for item in items_in_partition}

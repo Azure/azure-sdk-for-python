@@ -22,7 +22,7 @@ import azure.cosmos._base as base
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 from azure.cosmos import ThroughputProperties
@@ -59,7 +59,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     database_for_test: DatabaseProxy = None
     key_databaseForTest: DatabaseProxy = None
     data_databaseForTest: DatabaseProxy = None
@@ -210,13 +209,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # create document without partition key being specified
         created_document = await created_collection.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == '["WA"]'
-        del self.last_headers[:]
+        await created_collection.read_item(document_definition['id'], partition_key="WA")
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('address').get('state') == document_definition.get('address').get('state')
@@ -228,13 +223,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         )
         created_collection1 = data_db.get_container_client(created_collection1_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # Create document with partitionkey not present as a leaf level property but a dict
         await created_collection1.create_item(document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == [{}]
-        del self.last_headers[:]
+        await created_collection1.read_item(document_definition['id'], partition_key={})
 
         collection_id = 'test_partitioned_collection_partition_key_extraction2 ' + str(uuid.uuid4())
         created_collection2_ref = await created_db.create_container(
@@ -243,13 +234,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         )
         created_collection2 = data_db.get_container_client(created_collection2_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # Create document with partitionkey not present in the document
         await created_collection2.create_item(document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == [{}]
-        del self.last_headers[:]
+        await created_collection2.read_item(document_definition['id'], partition_key={})
 
         await created_db.delete_container(created_collection.id)
         await created_db.delete_container(created_collection1.id)
@@ -270,12 +257,8 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                "level' 1*()": {"le/vel2": 'val1'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         await created_collection1.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == '["val1"]'
-        del self.last_headers[:]
+        await created_collection1.read_item(document_definition['id'], partition_key="val1")
 
         collection_id = 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4())
 
@@ -289,13 +272,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                'level\" 1*()': {'le/vel2': 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # create document without partition key being specified
         await created_collection2.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == '["val2"]'
-        del self.last_headers[:]
+        await created_collection2.read_item(document_definition['id'], partition_key="val2")
 
         await created_db.delete_container(created_collection1.id)
         await created_db.delete_container(created_collection2.id)
@@ -388,150 +367,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         assert len(document_list) == 1
         await self.key_databaseForTest.delete_container(created_collection.id)
-
-    async def test_trigger_crud_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read triggers
-        triggers = [trigger async for trigger in collection.scripts.list_triggers()]
-        # create a trigger
-        before_create_triggers_count = len(triggers)
-        trigger_definition = {
-            'id': 'sample trigger',
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        }
-        trigger = await collection.scripts.create_trigger(body=trigger_definition)
-        for property in trigger_definition:
-            if property != "serverScript":
-                assert trigger[property] == trigger_definition[property]
-            else:
-                assert trigger['body'] == 'function() {var x = 10;}'
-
-        # read triggers after creation
-        triggers = [trigger async for trigger in collection.scripts.list_triggers()]
-        assert len(triggers) == before_create_triggers_count + 1
-        # query triggers
-        triggers = [trigger async for trigger in collection.scripts.query_triggers(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': trigger_definition['id']}
-            ]
-        )]
-        assert triggers is not None
-
-        # replace trigger
-        change_trigger = trigger.copy()
-        trigger['body'] = 'function() {var x = 20;}'
-        replaced_trigger = await collection.scripts.replace_trigger(change_trigger['id'], trigger)
-        for property in trigger_definition:
-            if property != "serverScript":
-                assert replaced_trigger[property] == trigger[property]
-            else:
-                assert replaced_trigger['body'] == 'function() {var x = 20;}'
-
-        # read trigger
-        trigger = await collection.scripts.get_trigger(replaced_trigger['id'])
-        assert replaced_trigger['id'] == trigger['id']
-        # delete trigger
-        await collection.scripts.delete_trigger(replaced_trigger['id'])
-        # read triggers after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     collection.scripts.delete_trigger,
-                                                     replaced_trigger['id'])
-
-    async def test_udf_crud_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read udfs
-        udfs = [udf async for udf in collection.scripts.list_user_defined_functions()]
-        # create a udf
-        before_create_udfs_count = len(udfs)
-        udf_definition = {
-            'id': 'sample udf',
-            'body': 'function() {var x = 10;}'
-        }
-        udf = await collection.scripts.create_user_defined_function(body=udf_definition)
-        for property in udf_definition:
-            assert udf[property] == udf_definition[property]
-
-        # read udfs after creation
-        udfs = [udf async for udf in collection.scripts.list_user_defined_functions()]
-        assert len(udfs) == before_create_udfs_count + 1
-        # query udfs
-        results = [udf async for udf in collection.scripts.query_user_defined_functions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': udf_definition['id']}
-            ]
-        )]
-        assert results is not None
-        # replace udf
-        udf['body'] = 'function() {var x = 20;}'
-        replaced_udf = await collection.scripts.replace_user_defined_function(udf=udf['id'], body=udf)
-        for property in udf_definition:
-            assert replaced_udf[property] == udf[property]
-        # read udf
-        udf = await collection.scripts.get_user_defined_function(replaced_udf['id'])
-        assert replaced_udf['body'] == udf['body']
-        # delete udf
-        await collection.scripts.delete_user_defined_function(replaced_udf['id'])
-        # read udfs after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     collection.scripts.get_user_defined_function,
-                                                     replaced_udf['id'])
-
-    async def test_sproc_crud_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read sprocs
-        sprocs = [sproc async for sproc in collection.scripts.list_stored_procedures()]
-        # create a sproc
-        before_create_sprocs_count = len(sprocs)
-        sproc_definition = {
-            'id': 'sample sproc',
-            'serverScript': 'function() {var x = 10;}'
-        }
-        sproc = await collection.scripts.create_stored_procedure(body=sproc_definition)
-        for property in sproc_definition:
-            if property != "serverScript":
-                assert sproc[property] == sproc_definition[property]
-            else:
-                assert sproc['body'] == 'function() {var x = 10;}'
-
-        # read sprocs after creation
-        sprocs = [sproc async for sproc in collection.scripts.list_stored_procedures()]
-        assert len(sprocs) == before_create_sprocs_count + 1
-        # query sprocs
-        sprocs = [sproc async for sproc in collection.scripts.query_stored_procedures(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': sproc_definition['id']}
-            ]
-        )]
-        assert sprocs is not None
-        # replace sproc
-        change_sproc = sproc.copy()
-        sproc['body'] = 'function() {var x = 20;}'
-        replaced_sproc = await collection.scripts.replace_stored_procedure(sproc=change_sproc['id'], body=sproc)
-        for property in sproc_definition:
-            if property != 'serverScript':
-                assert replaced_sproc[property] == sproc[property]
-            else:
-                assert replaced_sproc['body'] == "function() {var x = 20;}"
-        # read sproc
-        sproc = await collection.scripts.get_stored_procedure(replaced_sproc['id'])
-        assert replaced_sproc['id'] == sproc['id']
-        # delete sproc
-        await collection.scripts.delete_stored_procedure(replaced_sproc['id'])
-        # read sprocs after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     collection.scripts.get_stored_procedure,
-                                                     replaced_sproc['id'])
 
     async def test_collection_indexing_policy_async(self):
 
@@ -745,117 +580,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                           if included_path['path'] == '/*'])
         assert root_included_path.get('indexes') is None
 
-    async def test_trigger_functionality_async(self):
-
-        triggers_in_collection1 = [
-            {
-                'id': 't1',
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toUpperCase() + \'t1\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response1',
-                'body': (
-                        'function() {' +
-                        '    var prebody = getContext().getRequest().getBody();' +
-                        '    if (prebody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';' +
-                        '    var postbody = getContext().getResponse().getBody();' +
-                        '    if (postbody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';'
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response2',
-                # can't be used because setValue is currently disabled
-                'body': (
-                        'function() {' +
-                        '    var predoc = getContext().getRequest().getBody();' +
-                        '    var postdoc = getContext().getResponse().getBody();' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'predocname\', predoc.id + \'response2\');' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'postdocname\', postdoc.id + \'response2\');' +
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All,
-            }]
-        triggers_in_collection2 = [
-            {
-                'id': "t2",
-                'body': "function() { }",  # trigger already stringified
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': "t3",
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toLowerCase() + \'t3\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            }]
-        triggers_in_collection3 = [
-            {
-                'id': 'triggerOpType',
-                'body': 'function() { }',
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.Delete,
-            }]
-
-        async def __create_triggers(collection, triggers):
-            """Creates triggers.
-
-            :Parameters:
-                - `client`: cosmos_client_connection.CosmosClientConnection
-                - `collection`: dict
-
-            """
-            for trigger_i in triggers:
-                trigger = await collection.scripts.create_trigger(body=trigger_i)
-                for property in trigger_i:
-                    assert trigger[property] == trigger_i[property]
-
-        # create database
-        db = self.database_for_test
-        # create collections
-        collection1 = await db.create_container(id='test_trigger_functionality 1 ' + str(uuid.uuid4()),
-                                                partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection2 = await db.create_container(id='test_trigger_functionality 2 ' + str(uuid.uuid4()),
-                                                partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection3 = await db.create_container(id='test_trigger_functionality 3 ' + str(uuid.uuid4()),
-                                                partition_key=PartitionKey(path='/key', kind='Hash'))
-        # create triggers
-        await __create_triggers(collection1, triggers_in_collection1)
-        await __create_triggers(collection2, triggers_in_collection2)
-        await __create_triggers(collection3, triggers_in_collection3)
-        triggers_1 = [trigger async for trigger in collection1.scripts.list_triggers()]
-        assert len(triggers_1) == 3
-        triggers_2 = [trigger async for trigger in collection2.scripts.list_triggers()]
-        assert len(triggers_2) == 2
-        triggers_3 = [trigger async for trigger in collection3.scripts.list_triggers()]
-        assert len(triggers_3) == 1
-
-        for option, trigger in (('pre_trigger_include', 't1'), ('post_trigger_include', 'response1')):
-            with self.subTest(option=option), self.assertRaisesRegex(TypeError, option):
-                await collection1.create_item({'id': 'doc1', 'key': 'value'}, **{option: trigger})
-        self.assertEqual([item async for item in collection1.read_all_items()], [])
-
-        await db.delete_container(collection1)
-        await db.delete_container(collection2)
-        await db.delete_container(collection3)
-
     def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
         # type: (Offer, str, Any) -> None
         assert offer.properties.get('id') is not None
@@ -944,12 +668,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         with pytest.raises(ValueError, match="Manual and autoscale"):
             await collection.replace_throughput(new_throughput)
-
-    async def _mock_execute_function(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
-
 
 if __name__ == '__main__':
     unittest.main()

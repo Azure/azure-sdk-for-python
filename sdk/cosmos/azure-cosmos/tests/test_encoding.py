@@ -80,25 +80,6 @@ class TestEncoding(unittest.TestCase):
         read_doc = self.created_container.read_item(item=created_doc['id'], partition_key='pk')
         self.assertEqual(read_doc['unicode_content'], test_string)
 
-    @pytest.mark.skipif(
-        test_config.TestConfig.data_auth_mode == 'aad',
-        reason="Stored-procedure creation is a control-plane operation that needs key auth; "
-               "the account under test may have local auth disabled.",
-    )
-    def test_create_stored_procedure_with_line_separator_para_seperator_next_line_unicodes(self):
-        # scripts.create_stored_procedure and scripts.get_stored_procedure are control-plane.
-        # operations that will return 403 under AAD Data Contributor role. This test uses key_container
-        # (key-auth) for these operations.
-        test_string = 'Line Separator (\u2028) & Paragraph Separator (\u2029) & Next Line (\x85) & نیم\u200cفاصله'  # cspell:disable-line
-
-        test_string_unicode = u'Line Separator (\u2028) & Paragraph Separator (\u2029) & Next Line (\x85) & نیم\u200cفاصله'  # cspell:disable-line
-
-        stored_proc_definition = {'id': 'myid' + str(uuid.uuid4()), 'body': test_string}
-        created_sp = self.key_container.scripts.create_stored_procedure(body=stored_proc_definition)
-
-        read_sp = self.key_container.scripts.get_stored_procedure(created_sp['id'])
-        self.assertEqual(read_sp['body'], test_string_unicode)
-
     # Round-trip tests for documents that contain 4-byte UTF-8
     # characters (emoji). These exercise both writing and reading
     # of multi-byte content.

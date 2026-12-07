@@ -7,7 +7,6 @@ import azure.cosmos.documents as documents
 from azure.cosmos.aio import CosmosClient
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.partition_key import PartitionKey
-import urllib3
 
 import asyncio
 import config
@@ -44,10 +43,6 @@ find_entity_by_id_query = {
     }
 
 def obtain_client():
-    # Try to setup the cacert.pem
-    # connection_policy.SSLConfiguration.SSLCaCerts = CaCertPath
-    # Else, disable verification
-    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
     return CosmosClient(HOST, MASTER_KEY)
 
 

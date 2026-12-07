@@ -3,7 +3,6 @@
 
 import unittest
 import uuid
-import os
 from asyncio import sleep
 from datetime import datetime, timedelta, timezone
 
@@ -19,9 +18,6 @@ from azure.cosmos.partition_key import PartitionKey
 
 @pytest_asyncio.fixture()
 async def setup():
-    use_multiple_write_locations = False
-    if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-        use_multiple_write_locations = True
     config = test_config.TestConfig()
     if config.masterKey == '[YOUR_KEY_HERE]' or config.host == '[YOUR_ENDPOINT_HERE]':
         raise Exception(
@@ -29,7 +25,7 @@ async def setup():
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
     # Key-auth client for control-plane operations (create/delete containers)
-    key_client = CosmosClient(config.host, config.masterKey, multiple_write_locations=use_multiple_write_locations)
+    key_client = CosmosClient(config.host, config.masterKey)
     await key_client.__aenter__()
     key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
 

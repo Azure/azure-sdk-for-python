@@ -23,22 +23,18 @@ from _split_test_utils import (
     assert_change_feed_ids,
     assert_no_stage_failures,
     create_item,
-    snapshot_split_routing_map,
     split_stage,
     wait_for_split_ranges,
     wait_for_split_ranges_async,
 )
 
 
-PARENT = {"id": "0", "parents": []}
-CHILDREN = [{"id": "1", "parents": ["0"]}, {"id": "2", "parents": ["0"]}]
+PARENT = {"Range": {"min": "", "max": "FF"}}
+CHILDREN = [{"Range": {"min": "", "max": "7F"}}, {"Range": {"min": "7F", "max": "FF"}}]
 
 
 def _container(read_ranges):
-    connection = SimpleNamespace(_ReadPartitionKeyRanges=read_ranges)
-    return SimpleNamespace(
-        client_connection=connection, container_link="test-container"
-    )
+    return SimpleNamespace(read_feed_ranges=read_ranges)
 
 
 @pytest.mark.cosmosEmulator
@@ -78,54 +74,18 @@ class TestSplitTestUtils(unittest.TestCase):
                 generate_id.assert_called_once_with()
                 random_number.assert_called_once_with(1, 10)
 
-    def test_restores_only_this_containers_name_and_rid_entries(self):
-        link = "dbs/test/colls/split"
-        parent_map = object()
-        children_map = object()
-        cache = {"container-rid": parent_map, "unrelated-rid": object()}
-        container = SimpleNamespace(
-            container_link=link,
-            client_connection=SimpleNamespace(
-                _routing_map_provider=SimpleNamespace(
-                    _collection_routing_map_by_item=cache
-                )
-            ),
-        )
-        restore = snapshot_split_routing_map(container, "container-rid")
-        for _ in range(2):
-            cache["container-rid"] = children_map
-            cache[link] = children_map
-            unrelated_map = object()
-            cache["unrelated-rid"] = unrelated_map
-            restore()
-            self.assertIs(cache["container-rid"], parent_map)
-            self.assertNotIn(link, cache)
-            self.assertIs(cache["unrelated-rid"], unrelated_map)
-
-    def test_snapshot_requires_a_warmed_routing_map(self):
-        container = SimpleNamespace(
-            container_link="dbs/test/colls/split",
-            client_connection=SimpleNamespace(
-                _routing_map_provider=SimpleNamespace(
-                    _collection_routing_map_by_item={}
-                )
-            ),
-        )
-        with self.assertRaisesRegex(AssertionError, "warm"):
-            snapshot_split_routing_map(container, "container-rid")
-
     def test_waits_for_both_children(self):
         snapshots = iter(([PARENT], [CHILDREN[0]], CHILDREN))
-        container = _container(lambda link: iter(next(snapshots)))
+        container = _container(lambda force_refresh: iter(next(snapshots)))
         with redirect_stdout(io.StringIO()):
-            wait_for_split_ranges(container, "0", time.monotonic() + 1, poll_interval=0)
+            wait_for_split_ranges(container, PARENT, time.monotonic() + 1, poll_interval=0)
 
     def test_offer_completion_without_children_skips(self):
-        container = _container(lambda link: iter([PARENT]))
+        container = _container(lambda force_refresh: iter([PARENT]))
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(
             unittest.SkipTest, "last ranges"
         ):
-            wait_for_split_ranges(container, "0", time.monotonic() - 1)
+            wait_for_split_ranges(container, PARENT, time.monotonic() - 1)
 
     def test_collects_independent_failures_without_exposing_error_messages(self):
         def first_failure():
@@ -222,22 +182,22 @@ class TestSplitTestUtilsAsync(unittest.IsolatedAsyncioTestCase):
     async def test_waits_for_both_children_async(self):
         snapshots = iter(([PARENT], [CHILDREN[0]], CHILDREN))
 
-        async def read_ranges(link):
+        async def read_ranges(force_refresh):
             for item in next(snapshots):
                 yield item
 
         with redirect_stdout(io.StringIO()):
             await wait_for_split_ranges_async(
-                _container(read_ranges), "0", time.monotonic() + 1, poll_interval=0
+                _container(read_ranges), PARENT, time.monotonic() + 1, poll_interval=0
             )
 
     async def test_times_out_without_physical_split_async(self):
-        async def read_ranges(link):
+        async def read_ranges(force_refresh):
             yield PARENT
 
         with redirect_stdout(io.StringIO()), self.assertRaises(unittest.SkipTest):
             await wait_for_split_ranges_async(
-                _container(read_ranges), "0", time.monotonic() - 1
+                _container(read_ranges), PARENT, time.monotonic() - 1
             )
 
 

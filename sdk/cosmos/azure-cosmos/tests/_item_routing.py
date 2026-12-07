@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 from contextlib import contextmanager
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -10,6 +11,15 @@ def needs_python_transport(*case):
     return pytest.param(*case, marks=pytest.mark.skip(
         reason="Queries and read-all do not accept a custom transport, so this test cannot make one region fail."
     ))
+
+
+
+def regional_endpoint(endpoint, region):
+    """Return the account URL for one region, for example contoso-eastus for East US."""
+    url = urlsplit(endpoint)
+    account = url.hostname.split(".", 1)[0]
+    suffix = "".join(region.lower().split()).replace("-", "").replace("_", "")
+    return url._replace(netloc=url.netloc.lower().replace(account, f"{account}-{suffix}", 1)).geturl()
 
 
 @contextmanager

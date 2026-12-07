@@ -17,10 +17,7 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import _retry_utility
-from azure.cosmos._routing import routing_range
-from azure.cosmos._routing.collection_routing_map import CollectionRoutingMap
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
+from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
 
@@ -50,7 +47,6 @@ class TestSubpartitionCrud(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     client: cosmos_client.CosmosClient = None
     key_client: cosmos_client.CosmosClient = None
 
@@ -89,7 +85,6 @@ class TestSubpartitionCrud(unittest.TestCase):
     def setUp(self):
         self._tracked_container_ids = []
         self._original_create_container = self.key_databaseForTest.create_container
-        self._original_execute_function = _retry_utility.ExecuteFunction
 
         def _tracked_create_container(*args, **kwargs):
             container = self._original_create_container(*args, **kwargs)
@@ -99,7 +94,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         self.key_databaseForTest.create_container = _tracked_create_container
 
     def tearDown(self):
-        _retry_utility.ExecuteFunction = self._original_execute_function
         self.key_databaseForTest.create_container = self._original_create_container
 
         for container_id in reversed(self._tracked_container_ids):
@@ -108,8 +102,6 @@ class TestSubpartitionCrud(unittest.TestCase):
             except exceptions.CosmosHttpResponseError as exc:
                 if exc.status_code != StatusCodes.NOT_FOUND:
                     raise
-
-        self.last_headers.clear()
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""
@@ -255,13 +247,10 @@ class TestSubpartitionCrud(unittest.TestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self._assert_partition_key_header_captured('["WA","Redmond"]')
-        del self.last_headers[:]
+        # The key taken from the document finds the item.
+        created_collection.read_item(item='document1', partition_key=['WA', 'Redmond'])
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
         self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
@@ -273,19 +262,13 @@ class TestSubpartitionCrud(unittest.TestCase):
                                        kind=documents.PartitionKind.MultiHash)
         )
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partition key not present in the document
         try:
             created_document = created_collection2.create_item(document_definition)
-            del self.last_headers[:]
             self.fail('Operation Should Fail.')
         except exceptions.CosmosHttpResponseError as error:
             self.assertEqual(error.status_code, StatusCodes.BAD_REQUEST)
             self.assertEqual(error.sub_status, SubStatusCodes.PARTITION_KEY_MISMATCH)
-            del self.last_headers[:]
-        finally:
-            _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
 
         self._delete_container_for_test(created_collection.id)
         self._delete_container_for_test(created_collection2.id)
@@ -305,12 +288,9 @@ class TestSubpartitionCrud(unittest.TestCase):
                                "first level' 1*()": {"le/vel2": 'val1'},
                                "second level' 1*()": {"le/vel2": 'val2'}
                                }
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         created_document = created_collection1.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self._assert_partition_key_header_captured('["val1","val2"]')
-        del self.last_headers[:]
+        # The key taken from the document finds the item.
+        created_collection1.read_item(item='document1', partition_key=['val1', 'val2'])
 
         collection_definition2 = {
             'id': 'test_partitioned_collection_partition_key_extraction_special_chars_MH_2 ' + str(uuid.uuid4()),
@@ -333,13 +313,10 @@ class TestSubpartitionCrud(unittest.TestCase):
                                'second level\" 1*()': {'second le/vel2': 'val4'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection2.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self._assert_partition_key_header_captured('["val3","val4"]')
-        del self.last_headers[:]
+        # The key taken from the document finds the item.
+        created_collection2.read_item(item='document2', partition_key=['val3', 'val4'])
 
         self._delete_container_for_test(created_collection1.id)
         self._delete_container_for_test(created_collection2.id)
@@ -710,103 +687,6 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         created_db.delete_container(created_collection.id)
 
-    def test_partition_key_range_overlap_subpartition(self):
-        Id = 'id'
-        MinInclusive = 'minInclusive'
-        MaxExclusive = 'maxExclusive'
-        partitionKeyRanges = \
-            [
-                ({Id: "2",
-                  MinInclusive: "0000000050",
-                  MaxExclusive: "0000000070"},
-                 2),
-                ({Id: "0",
-                  MinInclusive: "",
-                  MaxExclusive: "0000000030"},
-                 0),
-                ({Id: "1",
-                  MinInclusive: "0000000030",
-                  MaxExclusive: "0000000050"},
-                 1),
-                ({Id: "3",
-                  MinInclusive: "0000000070",
-                  MaxExclusive: "FF"},
-                 3)
-            ]
-
-        crm = CollectionRoutingMap.CompleteRoutingMap(partitionKeyRanges, "")
-
-        # Case 1: EPK range matches a single entire physical partition
-        EPK_range_1 = routing_range.Range(range_min="0000000030", range_max="0000000050",
-                                          isMinInclusive=True, isMaxInclusive=False)
-        over_lapping_ranges_1 = crm.get_overlapping_ranges([EPK_range_1])
-        # Should only have 1 over lapping range
-        self.assertEqual(len(over_lapping_ranges_1), 1)
-        # EPK range 1 should be overlapping physical partition 1
-        self.assertEqual(over_lapping_ranges_1[0][Id], "1")
-        # Partition 1 and EPK range 1 should have same range min and range max
-        over_lapping_range_1 = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_1[0])
-        self.assertEqual(over_lapping_range_1.min, EPK_range_1.min)
-        self.assertEqual(over_lapping_range_1.max, EPK_range_1.max)
-
-        # Case 2: EPK range is a sub range of a single physical partition
-
-        EPK_range_2 = routing_range.Range(range_min="0000000035", range_max="0000000045",
-                                          isMinInclusive=True, isMaxInclusive=False)
-        over_lapping_ranges_2 = crm.get_overlapping_ranges([EPK_range_2])
-        # Should only have 1 over lapping range
-        self.assertEqual(len(over_lapping_ranges_2), 1)
-        # EPK range 2 should be overlapping physical partition 1
-        self.assertEqual(over_lapping_ranges_2[0][Id], "1")
-        # EPK range 2 min should be higher than over lapping partition and the max should be lower
-        over_lapping_range_2 = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_2[0])
-        self.assertLess(over_lapping_range_2.min, EPK_range_2.min)
-        self.assertLess(EPK_range_2.max, over_lapping_range_2.max)
-
-        # Case 3: EPK range partially spans 2 physical partitions
-
-        EPK_range_3 = routing_range.Range(range_min="0000000035", range_max="0000000055",
-                                          isMinInclusive=True, isMaxInclusive=False)
-        over_lapping_ranges_3 = crm.get_overlapping_ranges([EPK_range_3])
-        # Should overlap exactly two partition ranges
-        self.assertEqual(len(over_lapping_ranges_3), 2)
-        # EPK range 3 should be over lapping partition 1 and partition 2
-        self.assertEqual(over_lapping_ranges_3[0][Id], "1")
-        self.assertEqual(over_lapping_ranges_3[1][Id], "2")
-        # EPK Range 3 range min should be higher than partition 1's min, but lower than partition 2's, vice versa with max
-        over_lapping_range_3A = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_3[0])
-        over_lapping_range_3B = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_3[1])
-        self.assertLess(over_lapping_range_3A.min, EPK_range_3.min)
-        self.assertLess(EPK_range_3.min, over_lapping_range_3B.min)
-        self.assertGreater(EPK_range_3.max, over_lapping_range_3A.max)
-        self.assertGreater(over_lapping_range_3B.max, EPK_range_3.max)
-
-        # Case 4: EPK range spans multiple physical partitions, including entire physical partitions
-
-        EPK_range_4 = routing_range.Range(range_min="0000000020", range_max="0000000060",
-                                          isMinInclusive=True, isMaxInclusive=False)
-        over_lapping_ranges_4 = crm.get_overlapping_ranges([EPK_range_4])
-        # should overlap 3 partitions
-        self.assertEqual(len(over_lapping_ranges_4), 3)
-        # EPK range 4 should be over lapping partitions 0, 1, and 2
-        self.assertEqual(over_lapping_ranges_4[0][Id], "0")
-        self.assertEqual(over_lapping_ranges_4[1][Id], "1")
-        self.assertEqual(over_lapping_ranges_4[2][Id], "2")
-
-        # individual ranges for each partition
-        olr_4_a = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_4[0])
-        olr_4_b = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_4[1])
-        olr_4_c = routing_range.Range.PartitionKeyRangeToRange(over_lapping_ranges_4[2])
-        # both EPK range 4 min and max should be greater than partitions 0 min and max
-        self.assertGreater(EPK_range_4.min, olr_4_a.min)
-        self.assertGreater(EPK_range_4.max, olr_4_a.max)
-        # EPK range 4 should contain partition 1's range entirely
-        self.assertTrue(EPK_range_4.contains(olr_4_b.min))
-        self.assertTrue(EPK_range_4.contains(olr_4_b.max))
-        # Both EPK range 4 min and max should be less than partition 2's min and max
-        self.assertLess(EPK_range_4.min, olr_4_c.min)
-        self.assertLess(EPK_range_4.max, olr_4_c.max)
-
     def test_partitioned_collection_query_with_tuples_subpartition(self):
         created_db = self.databaseForTest
 
@@ -877,20 +757,6 @@ class TestSubpartitionCrud(unittest.TestCase):
     #
     #     created_db.delete_container(created_collection)
 
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        try:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey]
-                                     if HttpHeaders.PartitionKey in args[4].headers else '')
-        except IndexError:
-            self.last_headers.append('')
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _assert_partition_key_header_captured(self, expected_header):
-        captured_headers = [header for header in self.last_headers if header]
-        self.assertTrue(
-            expected_header in captured_headers,
-            "Expected partition key header '{}' in captured headers {}".format(expected_header, captured_headers)
-        )
 
 
 if __name__ == '__main__':

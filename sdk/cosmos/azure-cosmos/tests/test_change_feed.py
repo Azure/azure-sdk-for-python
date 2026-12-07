@@ -1,6 +1,5 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import os
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -17,17 +16,13 @@ from azure.cosmos.partition_key import PartitionKey
 @pytest.fixture(scope="class")
 def setup():
     config = test_config.TestConfig()
-    use_multiple_write_locations = False
-    if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-        use_multiple_write_locations = True
     if (config.masterKey == '[YOUR_KEY_HERE]' or
             config.host == '[YOUR_ENDPOINT_HERE]'):
         raise Exception(
             "You must specify your Azure Cosmos account values for "
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
-    key_client = cosmos_client.CosmosClient(config.host, config.masterKey,
-                                              multiple_write_locations=use_multiple_write_locations)
+    key_client = cosmos_client.CosmosClient(config.host, config.masterKey)
     data_client = test_config.TestConfig.create_data_client()
     key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
     return {

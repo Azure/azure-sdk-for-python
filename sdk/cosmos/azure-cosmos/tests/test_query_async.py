@@ -1,15 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import asyncio
-import os
 import unittest
 import uuid
 from asyncio import gather
-from unittest.mock import patch
 
 import pytest
 
-import azure.cosmos.aio._asynchronous_request as _asynchronous_request
 import azure.cosmos.exceptions as exceptions
 import azure.cosmos.cosmos_client as sync_cosmos_client
 import test_config
@@ -38,9 +35,6 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            cls.use_multiple_write_locations = True
         if (cls.masterKey == '[YOUR_KEY_HERE]' or
                 cls.host == '[YOUR_ENDPOINT_HERE]'):
             raise Exception(
@@ -51,11 +45,7 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
         # (create/delete containers) inside async tests. This works but is not ideal  -  a future
         # cleanup could use an async key-auth client instead once the project decides on async
         # key-auth client handling.
-        # NOTE: pass ``multiple_write_locations`` so circuit-breaker runs keep
-        # multi-write-region routing aligned with sync ``test_query.py``.
-        cls.key_client = sync_cosmos_client.CosmosClient(
-            cls.host, cls.masterKey, multiple_write_locations=cls.use_multiple_write_locations
-        )
+        cls.key_client = sync_cosmos_client.CosmosClient(cls.host, cls.masterKey)
         cls.key_db = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
 
     @classmethod
@@ -893,64 +883,16 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
 
         self._delete_container_for_test(container_id)
 
-    def _capture_pipeline_read_timeouts_async(self):
-        # Wraps the outgoing async HTTP call so each request records
-        # its URL and the read_timeout the SDK passed along with it.
-        captured = []
-        original = _asynchronous_request._PipelineRunFunction
-
-        async def _wrapper(pipeline_client, request, **kwargs):
-            captured.append((str(request.url), kwargs.get("read_timeout")))
-            return await original(pipeline_client, request, **kwargs)
-
-        return captured, patch.object(
-            _asynchronous_request, "_PipelineRunFunction", side_effect=_wrapper
-        )
-
-    @staticmethod
-    def _doc_call_timeouts(captured):
-        # Keep only document page fetches. Other internal calls have
-        # their own timeout settings and are not part of these tests.
-        return [rt for (url, rt) in captured if "/docs" in url]
-
-    async def test_read_timeout_rejected_by_queries_and_kept_by_change_feed_pages_async(self):
-        container_id = "by_page_read_timeout_async_" + str(uuid.uuid4())
-        container = self._create_container_for_test(
-            container_id, PartitionKey(path="/pk"), offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                await container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i})
-
-            request_level_timeout = 25
-
-            with pytest.raises(TypeError, match="read_timeout"):
-                container.query_items("SELECT * FROM c", partition_key=0, read_timeout=request_level_timeout)
-            with pytest.raises(TypeError, match="read_timeout"):
-                container.query_items("SELECT * FROM c", read_timeout=request_level_timeout)
-            with pytest.raises(TypeError, match="read_timeout"):
-                container.read_all_items(read_timeout=request_level_timeout)
-
-            # Change feed paged with by_page().
-            captured, ctx = self._capture_pipeline_read_timeouts_async()
-            with ctx:
-                pages = container.query_items_change_feed(
-                    start_time="Beginning",
-                    max_item_count=2,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                async for page in pages:
-                    [item async for item in page]
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"change feed by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-        finally:
-            self._delete_container_for_test(container_id)
-
-
+    async def test_read_timeout_rejected_by_queries_and_change_feed_async(self):
+        container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT * FROM c", partition_key=0, read_timeout=25)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT * FROM c", read_timeout=25)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.read_all_items(read_timeout=25)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items_change_feed(start_time="Beginning", read_timeout=25)
 
     async def test_read_timeout_rejected_for_value_count_aggregate_async(self):
         container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)

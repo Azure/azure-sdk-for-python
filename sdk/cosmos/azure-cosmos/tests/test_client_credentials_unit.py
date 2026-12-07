@@ -3,8 +3,7 @@
 """Unit tests for the credential a client accepts and what happens when a client is created.
 
 A client checks its credential when it is created, so a wrong kind of credential fails
-right away instead of on the first operation. Creating a client and entering ``async with``
-send no request. No test contacts a Cosmos DB account.
+right away instead of on the first operation. No test contacts a Cosmos DB account.
 """
 
 import asyncio
@@ -12,8 +11,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from azure.cosmos import CosmosClient, _synchronized_request
-from azure.cosmos.aio import CosmosClient as AsyncCosmosClient, _asynchronous_request
+from azure.cosmos import CosmosClient
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 
 ENDPOINT = "https://example.documents.azure.com"
 
@@ -99,21 +98,3 @@ def test_client_refuses_response_hook_and_points_to_the_per_call_hook(client_typ
             _create(client_type, "test-key==", response_hook=hook)
     if hook is not None:
         hook.assert_not_called()
-
-
-def test_creating_a_client_sends_no_request(monkeypatch):
-    sync_send = Mock(side_effect=AssertionError("unexpected request"))
-    async_send = Mock(side_effect=AssertionError("unexpected request"))
-    monkeypatch.setattr(_synchronized_request, "_PipelineRunFunction", sync_send)
-    monkeypatch.setattr(_asynchronous_request, "_PipelineRunFunction", async_send)
-
-    with CosmosClient(ENDPOINT, "test-key=="):
-        pass
-
-    async def run():
-        async with AsyncCosmosClient(ENDPOINT, "test-key=="):
-            pass
-
-    asyncio.run(run())
-    sync_send.assert_not_called()
-    async_send.assert_not_called()

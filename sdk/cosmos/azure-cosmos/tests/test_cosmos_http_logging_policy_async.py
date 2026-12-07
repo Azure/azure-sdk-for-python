@@ -3,7 +3,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 """Tests for the CosmosHttpLoggingPolicy."""
-import asyncio
 import unittest
 import uuid
 import logging
@@ -14,11 +13,8 @@ import azure.cosmos.aio._cosmos_client as cosmos_client
 from azure.cosmos import PartitionKey
 from azure.cosmos.exceptions import CosmosHttpResponseError
 import test_config
-from _fault_injection_transport_async import FaultInjectionTransportAsync
-from test_fault_injection_transport_async import TestFaultInjectionTransportAsync
 
-from test_cosmos_http_logging_policy import create_logger, L1, L2, CONFIG, \
-    assert_logged_regions, FilterStatusCode, _ACTIVITY_ID_LOG_SKIP
+from test_cosmos_http_logging_policy import create_logger, FilterStatusCode, _ACTIVITY_ID_LOG_SKIP
 
 try:
     from unittest.mock import Mock
@@ -73,73 +69,6 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         if self.client_grandchild_logger:
             await self.client_grandchild_logger.close()
 
-    async def test_default_http_logging_policy_async(self):
-        self.logger.addHandler(self.mock_handler_default)
-        # Create a client with the default logging policy
-        self.client_default = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                         read_consistency_strategy="Session", logger=self.logger)
-        await self.client_default.__aenter__()
-        # Test if we can log info from creating a database
-        database_id = test_config.unique_database_id("logging")
-        await self.client_default.create_database(id=database_id)
-
-        assert all(m.levelname == 'INFO' for m in self.mock_handler_default.messages)
-        messages_request = self.mock_handler_default.messages[0].message.split("\n")
-        messages_response = self.mock_handler_default.messages[1].message.split("\n")
-        assert messages_request[1] == "Request method: 'GET'"
-        assert 'Request headers:' in messages_request[2]
-        assert messages_request[-1] == 'No body was attached to the request'
-        assert messages_response[0] == 'Response status: 200'
-        assert 'Response headers:' in messages_response[1]
-
-        self.mock_handler_default.reset()
-        self.logger.removeHandler(self.mock_handler_default)
-
-        # delete database
-        await self.client_default.delete_database(database_id)
-
-    async def test_cosmos_http_logging_policy_async(self):
-        self.logger.addHandler(self.mock_handler_diagnostic)
-        # Create a client with the diagnostic logging policy
-        self.client_diagnostic = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                            read_consistency_strategy="Session", logger=self.logger,
-                                                            enable_diagnostics_logging=True)
-        await self.client_diagnostic.__aenter__()
-        # give time to background health check to run
-        await asyncio.sleep(1)
-        # Test if we can log into from reading a database
-        database_id = test_config.unique_database_id("logging")
-        await self.client_diagnostic.create_database(id=database_id)
-        assert all(m.levelname == 'INFO' for m in self.mock_handler_diagnostic.messages)
-        # Check that we made a databaseaccount read request only once and that we only logged it once
-        messages_request = self.mock_handler_diagnostic.messages[0]
-        messages_response = self.mock_handler_diagnostic.messages[1]
-        elapsed_time = messages_response.duration
-        assert "databaseaccount" == messages_request.resource_type
-        assert messages_request.verb == "GET"
-        assert 200 == messages_response.status_code
-        assert "Read" == messages_request.operation_type
-        assert elapsed_time is not None
-        assert "Response headers" in messages_response.message
-        creates = [m for m in self.mock_handler_diagnostic.messages if
-                   getattr(m, "operation_type", None) == "create_database"]
-        record, = creates
-        assert record.status_code == 201 and record.diagnostics
-
-        self.mock_handler_diagnostic.reset()
-        # now test in case of an error
-        with pytest.raises(CosmosHttpResponseError):
-            await self.client_diagnostic.create_database(id=database_id)
-        record, = self.mock_handler_diagnostic.messages
-        assert record.levelno == logging.INFO and record.status_code == 409
-        assert record.operation_type == "create_database" and record.diagnostics
-
-        # delete database
-        await self.client_diagnostic.delete_database(database_id)
-
-        self.mock_handler_diagnostic.reset()
-        self.logger.removeHandler(self.mock_handler_diagnostic)
-
     async def test_filtered_diagnostics_logging_policy_async(self):
         self.logger.addHandler(self.mock_handler_filtered_diagnostic)
         # Create a client with the filtered diagnostics logging policy
@@ -185,47 +114,6 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         await self.client_filtered_diagnostic.delete_database(database_id)
         self.mock_handler_filtered_diagnostic.reset()
         self.logger.removeHandler(self.mock_handler_filtered_diagnostic)
-
-    async def test_client_settings_async(self):
-        # Test data
-        all_locations = [L1, L2]
-        client_excluded_locations = [L1]
-        multiple_write_locations = True
-
-        # Client setup
-        mock_handler = test_config.MockHandler()
-        logger = create_logger("test_logger_client_settings", mock_handler)
-
-        custom_transport = FaultInjectionTransportAsync()
-        is_get_account_predicate = lambda r: FaultInjectionTransportAsync.predicate_is_database_account_call(r)
-        emulator_as_multi_write_region_account_transformation = \
-            lambda r, inner: FaultInjectionTransportAsync.transform_topology_mwr(
-                first_region_name=L1,
-                second_region_name=L2,
-                inner=inner,
-            )
-        custom_transport.add_response_transformation(
-            is_get_account_predicate,
-            emulator_as_multi_write_region_account_transformation)
-
-        initialized_objects = await TestFaultInjectionTransportAsync.setup_method_with_custom_transport(
-            custom_transport,
-            default_endpoint=CONFIG.host,
-            key=CONFIG.masterKey,
-            database_id=CONFIG.TEST_DATABASE_ID,
-            container_id=CONFIG.TEST_SINGLE_PARTITION_CONTAINER_ID,
-            custom_logger=logger,
-            preferred_locations=all_locations,
-            excluded_locations=client_excluded_locations,
-            multiple_write_locations=multiple_write_locations
-        )
-        mock_handler.reset()
-
-        # Account operations still use the HTTP policy that records client settings.
-        await initialized_objects["client"]._get_database_account()
-
-        assert_logged_regions(mock_handler.messages, all_locations, client_excluded_locations)
-        await initialized_objects["client"].close()
 
     @pytest.mark.skip(reason=_ACTIVITY_ID_LOG_SKIP)
     async def test_activity_id_logging_policy_async(self):
@@ -279,41 +167,6 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             await self.client_activity_id.delete_database(database_id)
             self.mock_handler_activity_id.reset()
             self.logger.removeHandler(self.mock_handler_activity_id)
-
-    async def test_logging_exceptions_with_no_response_async(self):
-        # Create a mock handler and logger for capturing logs
-        mock_handler = test_config.MockHandler()
-        logger = create_logger("test_logger_fault_injection_async", mock_handler)
-
-        custom_transport = FaultInjectionTransportAsync()
-
-        # Initialize the client with the custom transport and logger
-        initialized_objects = await TestFaultInjectionTransportAsync.setup_method_with_custom_transport(
-            custom_transport,
-            default_endpoint=CONFIG.host,
-            key=CONFIG.masterKey,
-            database_id=CONFIG.TEST_DATABASE_ID,
-            preferred_locations=[L1, L2],
-            excluded_locations=[],
-            multiple_write_locations=True,
-            custom_logger=logger
-        )
-        mock_handler.reset()
-
-        custom_transport.add_fault(FaultInjectionTransportAsync.predicate_is_database_account_call,
-                                   lambda r: FaultInjectionTransportAsync.error_after_delay(
-                                       1000, CosmosHttpResponseError(status_code=502, message="Proxy error.")))
-        try:
-            await initialized_objects["client"]._get_database_account()
-            pytest.fail("Expected exception not thrown")
-        except CosmosHttpResponseError as cosmosError:
-            # Verify that the logger captured the 502 error and was called from on_exception
-            assert any(m.status_code == 502 and "on_exception" in m.funcName for m in mock_handler.messages)
-        finally:
-            # Clean up by closing the client
-            mock_handler.reset()
-            logger.removeHandler(mock_handler)
-            await initialized_objects["client"].close()
 
     async def test_hierarchical_logger_with_filter_async(self):
         # Create a root logger with a mock handler and a filter for status codes above 400

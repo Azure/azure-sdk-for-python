@@ -1,17 +1,15 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import http_constants, DatabaseProxy, _synchronized_request
+from azure.cosmos import http_constants, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
 
 @pytest.mark.cosmosCircuitBreaker
@@ -33,15 +31,7 @@ class TestQuery(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            use_multiple_write_locations = True
-        # Keep multi-write-region routing enabled during circuit-breaker runs.
-        cls.key_client = cosmos_client.CosmosClient(
-            cls.host,
-            cls.credential,
-            multiple_write_locations=use_multiple_write_locations,
-        )
+        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.credential)
         cls.key_db = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
         cls.client = test_config.TestConfig.create_data_client()
         cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
@@ -837,74 +827,16 @@ class TestQuery(unittest.TestCase):
 
         self._delete_container_for_test(created_collection.id)
 
-    def _capture_pipeline_read_timeouts(self):
-        # Wraps the outgoing HTTP call so each request records its URL
-        # and the read_timeout the SDK passed along with it.
-        captured = []
-        original = _synchronized_request._PipelineRunFunction
-
-        def _wrapper(pipeline_client, request, **kwargs):
-            captured.append(
-                (
-                    str(request.url),
-                    kwargs.get("read_timeout"),
-                    request.headers.get(http_constants.HttpHeaders.IsQueryPlanRequest) is not None,
-                )
-            )
-            return original(pipeline_client, request, **kwargs)
-
-        return captured, patch.object(
-            _synchronized_request, "_PipelineRunFunction", side_effect=_wrapper
-        )
-
-    @staticmethod
-    def _doc_call_timeouts(captured):
-        # Keep only document page fetches. Other internal calls have
-        # their own timeout settings and are not part of these tests.
-        return [rt for (url, rt, _) in captured if "/docs" in url]
-
-
-    def test_read_timeout_rejected_by_queries_and_kept_by_change_feed_pages(self):
-        container = self._create_container_for_test(
-            "by_page_read_timeout_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            # Seed across two partition keys so the cross-partition
-            # path actually fans out.
-            for i in range(6):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i})
-
-            request_level_timeout = 25
-
-            with pytest.raises(TypeError, match="read_timeout"):
-                container.query_items("SELECT * FROM c", partition_key=0, read_timeout=request_level_timeout)
-            with pytest.raises(TypeError, match="read_timeout"):
-                container.query_items("SELECT * FROM c", read_timeout=request_level_timeout)
-            with pytest.raises(TypeError, match="read_timeout"):
-                container.read_all_items(read_timeout=request_level_timeout)
-
-            # Change feed paged with by_page().
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.query_items_change_feed(
-                    start_time="Beginning",
-                    max_item_count=2,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"change feed by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-        finally:
-            self._delete_container_for_test(container.id)
-
-
+    def test_read_timeout_rejected_by_queries_and_change_feed(self):
+        container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT * FROM c", partition_key=0, read_timeout=25)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT * FROM c", read_timeout=25)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.read_all_items(read_timeout=25)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items_change_feed(start_time="Beginning", read_timeout=25)
 
     def test_read_timeout_rejected_for_value_count_aggregate(self):
         container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)

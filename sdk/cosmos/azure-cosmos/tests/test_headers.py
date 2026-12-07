@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import uuid
@@ -12,31 +12,12 @@ import test_config
 from _write_settings_assertions import expect_write_settings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import _rust
-from azure.cosmos import http_constants, DatabaseProxy, _endpoint_discovery_retry_policy
+from azure.cosmos import http_constants, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
 
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
-
-def client_raw_response_hook(response):
-    assert (response.http_request.headers[http_constants.HttpHeaders.ThroughputBucket]
-            == str(client_throughput_bucket_number))
-
-def request_raw_response_hook(response):
-        assert (response.http_request.headers[http_constants.HttpHeaders.ThroughputBucket]
-                == str(request_throughput_bucket_number))
-
-def client_priority_raw_response_hook(response):
-    assert (response.http_request.headers[http_constants.HttpHeaders.PriorityLevel]
-            == client_priority)
-
-
-def partition_merge_support_response_hook(raw_response):
-    header = raw_response.http_request.headers
-    assert http_constants.HttpHeaders.SDKSupportedCapabilities in header
-    assert header[http_constants.HttpHeaders.SDKSupportedCapabilities] == \
-           http_constants.SDKSupportedCapabilities.PARTITION_MERGE
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
@@ -63,11 +44,6 @@ class TestHeaders(unittest.TestCase):
         cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
-    def side_effect_correlated_activity_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[3]["x-ms-cosmos-correlated-activityid"]  # cspell:disable-line
-        raise StopIteration
-
     def side_effect_client_id(self, *args, **kwargs):
         # Extract request headers from args
         assert args[2][http_constants.HttpHeaders.ClientId]
@@ -76,25 +52,13 @@ class TestHeaders(unittest.TestCase):
     def test_correlated_activity_id(self):
         query = 'SELECT * from c ORDER BY c._ts'
 
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_post = cosmos_client_connection._CosmosClientConnection__Post
-        cosmos_client_connection._CosmosClientConnection__Post = MagicMock(
-            side_effect=self.side_effect_correlated_activity_id)
-        try:
+        # Every page of one query carries the same correlated activity ID.
+        with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as fetch:
             list(self.data_container.query_items(query=query, partition_key="pk-1"))
-        except StopIteration:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Post = original_connection_post
-
-    def test_max_integrated_cache_staleness(self):
-        created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        # Check the cache staleness that each read sends.
-        for staleness in (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million):
-            with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
-                self.data_container.read_item(item=created_document["id"], partition_key="mypk",
-                                              max_integrated_cache_staleness_in_ms=staleness)
-            self.assertEqual(read.call_args.args[1].settings.item.max_staleness_ms, staleness)
+        self.assertTrue(fetch.called)
+        ids = {call.args[1].settings.correlated_activity_id for call in fetch.call_args_list}
+        self.assertEqual(len(ids), 1)
+        self.assertIsNotNone(uuid.UUID(ids.pop()))
 
     def test_negative_max_integrated_cache_staleness(self):
         try:
@@ -103,26 +67,12 @@ class TestHeaders(unittest.TestCase):
         except Exception as exception:
             assert isinstance(exception, ValueError)
 
-    @pytest.mark.skip(reason="The driver adds the client ID to each request it sends, so this test "
-                             "can't see it from the SDK.")
-    def test_client_id(self):
-        # Client ID should be sent on every request, Verify it is sent on a read_item request
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_get = cosmos_client_connection._CosmosClientConnection__Get
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_client_id)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1")
-        except StopIteration:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Get = original_connection_get
-
-
     def test_client_level_throughput_bucket(self):
-        cosmos_client.CosmosClient(self.host, self.masterKey,
-            throughput_bucket=client_throughput_bucket_number,
-            raw_response_hook=client_raw_response_hook)
+        with test_config.TestConfig.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
+            container = client.get_database_client(self.configs.TEST_DATABASE_ID).get_container_client(
+                self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+            with expect_write_settings('create_item', throughput_bucket=client_throughput_bucket_number):
+                container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'})
 
     def test_container_read_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
@@ -136,25 +86,21 @@ class TestHeaders(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "throughput_bucket"):
             self.data_container.read_item(item=created_document["id"], partition_key="mypk", throughput_bucket=-1)
 
-    def test_container_read_all_items_throughput_bucket(self):
-        for i in range(10):
-            self.data_container.create_item(body={'id': ''.format(i) + str(uuid.uuid4()), 'pk': 'mypk'})
-
-        self.data_container.read_all_items(
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
-
     def test_container_query_items_throughput_bucket(self):
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.data_container.create_item(body=document_definition)
 
         query = 'SELECT * from c'
-        self.data_container.query_items(
-            query=query,
-            partition_key='pk',
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        # Check the throughput bucket that each query page sends.
+        with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as fetch:
+            list(self.data_container.query_items(
+                query=query,
+                partition_key='pk',
+                throughput_bucket=request_throughput_bucket_number))
+        self.assertTrue(fetch.called)
+        for call in fetch.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
     def test_container_replace_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
@@ -199,22 +145,6 @@ class TestHeaders(unittest.TestCase):
                 patch_operations=operations,
                 throughput_bucket=request_throughput_bucket_number)
 
-    def test_container_execute_item_batch_throughput_bucket(self):
-        # Control-plane container creation.
-        created_collection_ref = self.database.create_container(
-            id='test_execute_item ' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path='/company'))
-        data_collection = self.data_database.get_container_client(created_collection_ref.id)
-        batch = []
-        for i in range(100):
-            batch.append(("create", ({"id": "item" + str(i), "company": "Microsoft"},)))
-
-        with expect_write_settings("execute_item_batch", throughput_bucket=request_throughput_bucket_number):
-            data_collection.execute_item_batch(
-                batch_operations=batch, partition_key="Microsoft", throughput_bucket=request_throughput_bucket_number)
-
-        self.database.delete_container(created_collection_ref.id)
-
     def test_container_delete_item_throughput_bucket(self):
         created_item = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
 
@@ -245,10 +175,11 @@ class TestHeaders(unittest.TestCase):
 
         try:
             # delete all items for partition key 1
-            data_collection.delete_all_items_by_partition_key(
-                partition_key1,
-                throughput_bucket=request_throughput_bucket_number,
-                raw_response_hook=request_raw_response_hook)
+            with expect_write_settings('delete_all_items_by_partition_key',
+                                       throughput_bucket=request_throughput_bucket_number):
+                data_collection.delete_all_items_by_partition_key(
+                    partition_key1,
+                    throughput_bucket=request_throughput_bucket_number)
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))
@@ -277,16 +208,38 @@ class TestHeaders(unittest.TestCase):
 
     """
 
-    def test_partition_merge_support_header(self):
-        # This test only runs read API to verify if the header was set correctly, because all APIs are using the same
-        # base method to set the header(GetHeaders).
-        self.data_container.read(raw_response_hook=partition_merge_support_response_hook)
-
     def test_client_level_priority(self):
         # Test that priority level set at client level is used for all requests
-        cosmos_client.CosmosClient(self.host, self.masterKey,
-            priority=client_priority,
-            raw_response_hook=client_priority_raw_response_hook)
+        with test_config.TestConfig.create_data_client(priority=client_priority) as client:
+            container = client.get_database_client(self.configs.TEST_DATABASE_ID).get_container_client(
+                self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+            with expect_write_settings('create_item', priority=client_priority):
+                container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'})
+
+    def test_max_integrated_cache_staleness(self):
+        created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        # Check the cache staleness that each read sends.
+        for staleness in (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million):
+            with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
+                self.data_container.read_item(item=created_document["id"], partition_key="mypk",
+                                              max_integrated_cache_staleness_in_ms=staleness)
+            self.assertEqual(read.call_args.args[1].settings.item.max_staleness_ms, staleness)
+
+    def test_container_execute_item_batch_throughput_bucket(self):
+        # Control-plane container creation.
+        created_collection_ref = self.database.create_container(
+            id='test_execute_item ' + str(uuid.uuid4()),
+            partition_key=PartitionKey(path='/company'))
+        data_collection = self.data_database.get_container_client(created_collection_ref.id)
+        batch = []
+        for i in range(100):
+            batch.append(("create", ({"id": "item" + str(i), "company": "Microsoft"},)))
+
+        with expect_write_settings("execute_item_batch", throughput_bucket=request_throughput_bucket_number):
+            data_collection.execute_item_batch(
+                batch_operations=batch, partition_key="Microsoft", throughput_bucket=request_throughput_bucket_number)
+
+        self.database.delete_container(created_collection_ref.id)
 
 
 if __name__ == "__main__":

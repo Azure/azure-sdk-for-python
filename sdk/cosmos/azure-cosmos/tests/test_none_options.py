@@ -7,6 +7,7 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
+from _partition_delete import assert_remaining_items, partition_delete_enabled
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
@@ -18,7 +19,7 @@ class TestNoneOptions(unittest.TestCase):
     connectionPolicy = configs.connectionPolicy
 
     def setUp(self) -> None:
-        # Key-auth client for control-plane operations (throughput, conflicts, etc.)
+        # Key-auth client for control-plane operations such as throughput
         self.key_client = cosmos_client.CosmosClient(self.host, self.masterKey)
         self.key_database = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
         self.key_container = self.key_database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
@@ -130,21 +131,6 @@ class TestNoneOptions(unittest.TestCase):
         tp = self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0
 
-    def test_list_conflicts_none_options(self):
-        # list_conflicts may be a control-plane operation. Uses key_container (key-auth)
-        # for now.
-        pager = self.key_container.list_conflicts(max_item_count=None, response_hook=None)
-        conflicts = list(pager)
-        assert conflicts == conflicts  # may be empty
-
-    def test_query_conflicts_none_options(self):
-        # query_conflicts may be a control-plane operation. Uses key_container (key-auth)
-        # for now.
-        pager = self.key_container.query_conflicts("SELECT * FROM c", parameters=None, partition_key=None,
-                                               max_item_count=None, response_hook=None, enable_cross_partition_query=True)
-        conflicts = list(pager)
-        assert conflicts == conflicts
-
     def test_delete_all_items_by_partition_key_none_options(self):
         pk_value = "delete-pk"
         for _ in range(2):
@@ -152,15 +138,16 @@ class TestNoneOptions(unittest.TestCase):
             self.container.create_item(item, indexing_directive=None,
                                        enable_automatic_id_generation=False, session_token=None, initial_headers=None,
                                        priority=None, no_response=None, throughput_bucket=None)
-        self.container.delete_all_items_by_partition_key(pk_value, pre_trigger_include=None, post_trigger_include=None,
-                                                         session_token=None, throughput_bucket=None)
-        pager = self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
+        with partition_delete_enabled():
+            self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
+        assert_remaining_items(
+            lambda: self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
                                            partition_key=None, continuation_token_limit=None, enable_scan_in_query=None,
                                            initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
                                            populate_index_metrics=None, populate_query_advice=None, populate_query_metrics=None, priority=None,
-                                           response_hook=None, session_token=None, throughput_bucket=None)
-        _items = list(pager)
-        assert _items == _items
+                                           response_hook=None, session_token=None, throughput_bucket=None),
+            [],
+        )
 
     def test_execute_item_batch_none_options(self):
         pk_value = "batch-pk"
@@ -176,12 +163,14 @@ class TestNoneOptions(unittest.TestCase):
         assert [response["resourceBody"]["id"] for response in batch_result] == [id1, id2]
 
     def test_query_items_change_feed_none_options(self):
-        #Create an item, then acquire the change feed pager to verify the item appears in the feed.
-        self.container.create_item({"id": str(uuid.uuid4()), "pk": "cf-pk", "value": 100},
+        # partition_key=None reads the items whose partition key is null.
+        item_id = str(uuid.uuid4())
+        self.container.create_item({"id": item_id, "pk": None, "value": 100},
                                    indexing_directive=None,
                                    enable_automatic_id_generation=False, session_token=None, initial_headers=None,
                                    priority=None, no_response=None, throughput_bucket=None)
         pager = self.container.query_items_change_feed(max_item_count=None, start_time="Beginning", partition_key=None,
                                                        priority=None, mode=None, response_hook=None)
         changes = list(pager)
-        assert len(changes) >= 1
+        assert item_id in [change["id"] for change in changes]
+        assert all(change["pk"] is None for change in changes)

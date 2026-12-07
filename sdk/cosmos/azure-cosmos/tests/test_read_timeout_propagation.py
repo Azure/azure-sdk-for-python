@@ -1,53 +1,20 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Timeout contracts for item, change-feed and metadata queries."""
+"""Tests for the read_timeout option on queries. Queries refuse a per-call
+read_timeout."""
 
 import unittest
-from typing import Any, Optional
 
 import pytest
-from azure.core.pipeline.transport import RequestsTransport
-
 import test_config
-from azure.cosmos import CosmosClient, documents
-
-
-def _is_query_document_fetch(url: str) -> bool:
-    """True for query/result fetches against ``/docs``.
-
-    Filters out SDK-internal calls (partition-range fetches, container
-    properties reads, account-info probes) as well as non-document query
-    surfaces that are asserted separately in dedicated tests.
-    """
-    stripped = url.rstrip("/")
-    return stripped.endswith("/docs")
-
-
-class _CaptureTransport(RequestsTransport):
-    """Forwards every request and records the timeout values used on the wire."""
-
-    def __init__(self):
-        super().__init__()
-        self.captured: list[dict[str, Any]] = []
-
-    def send(self, request, **kwargs):
-        self.captured.append({
-            "url": request.url,
-            "method": request.method,
-            "read_timeout": kwargs.get("read_timeout"),
-            "connection_timeout": kwargs.get("connection_timeout"),
-        })
-        return super().send(request, **kwargs)
-
-    def query_document_fetch_read_timeouts(self) -> list[Optional[float]]:
-        return [c["read_timeout"] for c in self.captured if _is_query_document_fetch(c["url"])]
+from azure.cosmos import CosmosClient
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADQuery
 class TestReadTimeoutPropagation(unittest.TestCase):
-    """``read_timeout`` propagation tests for the sync query surface."""
+    """Checks that sync queries refuse the per-call ``read_timeout`` option."""
 
     configs = test_config.TestConfig
     host = configs.host
@@ -90,29 +57,12 @@ class TestReadTimeoutPropagation(unittest.TestCase):
         except Exception:
             pass
 
-    def _build_client(self, capture: _CaptureTransport, **kw) -> CosmosClient:
-        """Builds a client routed through the capturing transport."""
-        return self.configs.create_data_client(transport=capture, **kw)
-
-    def _assert_all_query_document_fetch_read_timeouts_equal(
-        self, capture: _CaptureTransport, expected: float
-    ) -> None:
-        observed = capture.query_document_fetch_read_timeouts()
-        assert observed, (
-            "no /docs query requests captured; the test did not run a document query. "
-            "captured={}".format(capture.captured)
-        )
-        bad = [v for v in observed if v != expected]
-        assert not bad, (
-            "document query request used read_timeout={} (expected {}). "
-            "all /docs query read_timeouts: {}. all captures: {}".format(
-                bad, expected, observed, capture.captured
-            )
-        )
+    def _build_client(self) -> CosmosClient:
+        """Builds a data client."""
+        return self.configs.create_data_client()
 
     def test_per_call_read_timeout_rejected_on_single_partition_query(self):
-        capture = _CaptureTransport()
-        client = self._build_client(capture)
+        client = self._build_client()
         try:
             container = (
                 client.get_database_client(self.TEST_DATABASE_ID)
@@ -126,11 +76,9 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 ))
         finally:
             client.close()
-        assert not capture.query_document_fetch_read_timeouts()
 
     def test_per_call_read_timeout_rejected_on_cross_partition_query(self):
-        capture = _CaptureTransport()
-        client = self._build_client(capture)
+        client = self._build_client()
         try:
             container = (
                 client.get_database_client(self.TEST_DATABASE_ID)
@@ -144,121 +92,44 @@ class TestReadTimeoutPropagation(unittest.TestCase):
                 ))
         finally:
             client.close()
-        assert not capture.query_document_fetch_read_timeouts()
 
-    def test_per_call_read_timeout_propagates_to_change_feed(self):
-        """Per-call ``read_timeout`` reaches the wire for change-feed reads."""
-        capture = _CaptureTransport()
-        client = self._build_client(capture)
-        try:
-            container = (
-                client.get_database_client(self.TEST_DATABASE_ID)
-                .get_container_client(self.SINGLE_PARTITION_ID)
-            )
-            list(container.query_items_change_feed(
-                start_time="Beginning",
-                read_timeout=19.0,
-            ))
-        finally:
-            client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 19.0)
-
-    def test_per_call_read_timeout_propagates_to_database_query_containers(self):
-        """Per-call ``read_timeout`` reaches the wire when querying containers."""
-        capture = _CaptureTransport()
-        client = self._build_client(capture)
-        try:
-            db = client.get_database_client(self.TEST_DATABASE_ID)
-            list(db.query_containers(
-                query="SELECT * FROM c",
-                read_timeout=20.0,
-            ))
-        finally:
-            client.close()
-        # query_containers hits the /colls endpoint.
-        observed = [c["read_timeout"] for c in capture.captured if "/colls" in c["url"]]
-        assert observed, "no /colls request captured: {}".format(capture.captured)
-        assert all(v == 20.0 for v in observed), (
-            "db.query_containers dropped per-call read_timeout. captured={}".format(
-                capture.captured
-            )
-        )
-
-    def test_per_call_read_timeout_propagates_to_client_query_databases(self):
-        """Per-call ``read_timeout`` reaches the wire when querying databases."""
-        capture = _CaptureTransport()
-        client = self._build_client(capture)
-        try:
-            list(client.query_databases(
-                query="SELECT * FROM c",
-                read_timeout=21.0,
-            ))
-        finally:
-            client.close()
-        # query_databases hits the /dbs endpoint with no collection suffix.
-        observed = [c["read_timeout"] for c in capture.captured if "/dbs" in c["url"]]
-        assert observed, "no /dbs request captured: {}".format(capture.captured)
-        assert all(v == 21.0 for v in observed), (
-            "client.query_databases dropped per-call read_timeout. captured={}".format(
-                capture.captured
-            )
-        )
-
-    def test_per_call_read_timeout_is_rejected_even_with_client_default(self):
-        capture = _CaptureTransport()
-        client = self._build_client(capture, read_timeout=33.0)
+    def test_per_call_read_timeout_rejected_on_change_feed(self):
+        client = self._build_client()
         try:
             container = (
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
             with pytest.raises(TypeError, match="read_timeout"):
-                list(container.query_items(
-                    query="SELECT * FROM c",
-                    partition_key="pk0",
-                    read_timeout=5.0,
+                list(container.query_items_change_feed(
+                    start_time="Beginning",
+                    read_timeout=19.0,
                 ))
         finally:
             client.close()
-        assert not capture.query_document_fetch_read_timeouts()
 
-    def test_client_timeout_does_not_enable_custom_query_transport(self):
-        capture = _CaptureTransport()
-        client = self._build_client(capture, read_timeout=22.0)
+    def test_per_call_read_timeout_rejected_on_database_query_containers(self):
+        client = self._build_client()
         try:
-            assert client.client_connection.connection_policy.ReadTimeout == 22.0
-            container = (
-                client.get_database_client(self.TEST_DATABASE_ID)
-                .get_container_client(self.SINGLE_PARTITION_ID)
-            )
-            with pytest.raises(TypeError, match="transport"):
-                list(container.query_items(
+            db = client.get_database_client(self.TEST_DATABASE_ID)
+            with pytest.raises(TypeError, match="read_timeout"):
+                list(db.query_containers(
                     query="SELECT * FROM c",
-                    partition_key="pk0",
+                    read_timeout=20.0,
                 ))
         finally:
             client.close()
-        assert not capture.query_document_fetch_read_timeouts()
 
-    def test_connection_policy_timeout_does_not_enable_custom_query_transport(self):
-        cp = documents.ConnectionPolicy()
-        cp.DisableSSLVerification = self.configs.is_emulator
-        cp.ReadTimeout = 23.0
-        capture = _CaptureTransport()
-        client = self._build_client(capture, connection_policy=cp)
+    def test_per_call_read_timeout_rejected_on_client_query_databases(self):
+        client = self._build_client()
         try:
-            container = (
-                client.get_database_client(self.TEST_DATABASE_ID)
-                .get_container_client(self.SINGLE_PARTITION_ID)
-            )
-            with pytest.raises(TypeError, match="transport"):
-                list(container.query_items(
+            with pytest.raises(TypeError, match="read_timeout"):
+                list(client.query_databases(
                     query="SELECT * FROM c",
-                    partition_key="pk0",
+                    read_timeout=21.0,
                 ))
         finally:
             client.close()
-        assert not capture.query_document_fetch_read_timeouts()
 
 
 if __name__ == "__main__":

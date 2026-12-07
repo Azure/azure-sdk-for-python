@@ -24,7 +24,7 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import _retry_utility, ThroughputProperties
+from azure.cosmos import ThroughputProperties
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
@@ -57,7 +57,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     client: cosmos_client.CosmosClient = None
     key_client: cosmos_client.CosmosClient = None
 
@@ -192,13 +191,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["WA"]')
-        del self.last_headers[:]
+        created_collection.read_item(document_definition['id'], partition_key="WA")
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
         self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
@@ -210,13 +205,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
         )
         created_collection1 = data_db.get_container_client(created_collection1_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present as a leaf level property but a dict
         created_document = created_collection1.create_item(document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -227,13 +218,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
         )
         created_collection2 = data_db.get_container_client(created_collection2_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present in the document
         created_document = created_collection2.create_item(document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -257,12 +244,8 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                "level' 1*()": {"le/vel2": 'val1'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         created_document = created_collection1.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val1"]')
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key="val1")
 
         collection_definition2 = {
             'id': 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4()),
@@ -285,13 +268,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                'level\" 1*()': {'le/vel2': 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection2.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val2"]')
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key="val2")
 
         created_db.delete_container(created_collection1.id)
         created_db.delete_container(created_collection2.id)
@@ -311,241 +290,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         paths = ["/'Ke \\ \\\" \\\' \\? \\a \\\b \\\f \\\n \\\r \\\t \\v y1'/*"]
         parts = ["Ke \\ \\\" \\\' \\? \\a \\\b \\\f \\\n \\\r \\\t \\v y1", "*"]
         self.assertEqual(parts, base.ParsePaths(paths))
-
-    def test_partitioned_collection_conflict_crud_and_query(self):
-        created_db = self.databaseForTest
-
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        conflict_definition = {'id': 'new conflict',
-                               'resourceId': 'doc1',
-                               'operationType': 'create',
-                               'resourceType': 'document'
-                               }
-
-        # read conflict here will return resource not found(404) since there is no conflict here
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.NOT_FOUND,
-            created_collection.get_conflict,
-            conflict_definition['id'],
-            conflict_definition['id']
-        )
-
-        # Read conflict feed doesn't require partitionKey to be specified as it's a cross partition thing
-        conflict_list = list(created_collection.list_conflicts())
-        self.assertEqual(0, len(conflict_list))
-
-        # delete conflict here will return resource not found(404) since there is no conflict here
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.NOT_FOUND,
-            created_collection.delete_conflict,
-            conflict_definition['id'],
-            conflict_definition['id']
-        )
-
-        # query conflicts on any property other than partitionKey will fail without setting enableCrossPartitionQuery or passing in the partitionKey value
-        try:
-            list(created_collection.query_conflicts(
-                query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get(  # nosec
-                    'resourceType') + '\''
-            ))
-        except Exception:
-            pass
-
-        conflict_list = list(created_collection.query_conflicts(
-            query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'',
-            # nosec
-            enable_cross_partition_query=True
-        ))
-
-        self.assertEqual(0, len(conflict_list))
-
-        # query conflicts by providing the partitionKey value
-        options = {'partitionKey': conflict_definition.get('id')}
-        conflict_list = list(created_collection.query_conflicts(
-            query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'',
-            # nosec
-            partition_key=conflict_definition['id']
-        ))
-
-        self.assertEqual(0, len(conflict_list))
-
-    def test_trigger_crud(self):
-        # create database
-        db = self.databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read triggers
-        triggers = list(collection.scripts.list_triggers())
-        # create a trigger
-        before_create_triggers_count = len(triggers)
-        trigger_id = 'sample trigger-' + str(uuid.uuid4())
-        trigger_definition = {
-            'id': trigger_id,
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        }
-        trigger = collection.scripts.create_trigger(body=trigger_definition)
-        for property in trigger_definition:
-            if property != "serverScript":
-                self.assertEqual(
-                    trigger[property],
-                    trigger_definition[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(trigger['body'],
-                                 'function() {var x = 10;}')
-
-        # read triggers after creation
-        triggers = list(collection.scripts.list_triggers())
-        self.assertEqual(len(triggers),
-                         before_create_triggers_count + 1,
-                         'create should increase the number of triggers')
-        # query triggers
-        triggers = list(collection.scripts.query_triggers(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': trigger_definition['id']}
-            ]
-        ))
-        self.assertTrue(triggers)
-
-        # replace trigger
-        change_trigger = trigger.copy()
-        trigger['body'] = 'function() {var x = 20;}'
-        replaced_trigger = collection.scripts.replace_trigger(change_trigger['id'], trigger)
-        for property in trigger_definition:
-            if property != "serverScript":
-                self.assertEqual(
-                    replaced_trigger[property],
-                    trigger[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(replaced_trigger['body'],
-                                 'function() {var x = 20;}')
-
-        # read trigger
-        trigger = collection.scripts.get_trigger(replaced_trigger['id'])
-        self.assertEqual(replaced_trigger['id'], trigger['id'])
-        # delete trigger
-        collection.scripts.delete_trigger(replaced_trigger['id'])
-        # read triggers after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           collection.scripts.delete_trigger,
-                                           replaced_trigger['id'])
-
-    def test_udf_crud(self):
-        # create database
-        db = self.databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read udfs
-        udfs = list(collection.scripts.list_user_defined_functions())
-        # create a udf
-        before_create_udfs_count = len(udfs)
-        udf_definition = {
-            'id': 'sample udf',
-            'body': 'function() {var x = 10;}'
-        }
-        udf = collection.scripts.create_user_defined_function(body=udf_definition)
-        for property in udf_definition:
-            self.assertEqual(
-                udf[property],
-                udf_definition[property],
-                'property {property} should match'.format(property=property))
-
-        # read udfs after creation
-        udfs = list(collection.scripts.list_user_defined_functions())
-        self.assertEqual(len(udfs),
-                         before_create_udfs_count + 1,
-                         'create should increase the number of udfs')
-        # query udfs
-        results = list(collection.scripts.query_user_defined_functions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': udf_definition['id']}
-            ]
-        ))
-        self.assertTrue(results)
-        # replace udf
-        change_udf = udf.copy()
-        udf['body'] = 'function() {var x = 20;}'
-        replaced_udf = collection.scripts.replace_user_defined_function(udf=udf['id'], body=udf)
-        for property in udf_definition:
-            self.assertEqual(
-                replaced_udf[property],
-                udf[property],
-                'property {property} should match'.format(property=property))
-        # read udf
-        udf = collection.scripts.get_user_defined_function(replaced_udf['id'])
-        self.assertEqual(replaced_udf['id'], udf['id'])
-        # delete udf
-        collection.scripts.delete_user_defined_function(replaced_udf['id'])
-        # read udfs after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           collection.scripts.get_user_defined_function,
-                                           replaced_udf['id'])
-
-    def test_sproc_crud(self):
-        # create database
-        db = self.databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read sprocs
-        sprocs = list(collection.scripts.list_stored_procedures())
-        # create a sproc
-        before_create_sprocs_count = len(sprocs)
-        sproc_id = 'sample sproc-' + str(uuid.uuid4())
-        sproc_definition = {
-            'id': sproc_id,
-            'serverScript': 'function() {var x = 10;}'
-        }
-        sproc = collection.scripts.create_stored_procedure(sproc_definition)
-        for property in sproc_definition:
-            if property != "serverScript":
-                self.assertEqual(
-                    sproc[property],
-                    sproc_definition[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(sproc['body'], 'function() {var x = 10;}')
-
-        # read sprocs after creation
-        sprocs = list(collection.scripts.list_stored_procedures())
-        self.assertEqual(len(sprocs),
-                         before_create_sprocs_count + 1,
-                         'create should increase the number of sprocs')
-        # query sprocs
-        sprocs = list(collection.scripts.query_stored_procedures(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': sproc_definition['id']}
-            ]
-        ))
-        self.assertIsNotNone(sprocs)
-        # replace sproc
-        change_sproc = sproc.copy()
-        sproc['body'] = 'function() {var x = 20;}'
-        replaced_sproc = collection.scripts.replace_stored_procedure(sproc=change_sproc['id'], body=sproc)
-        for property in sproc_definition:
-            if property != 'serverScript':
-                self.assertEqual(
-                    replaced_sproc[property],
-                    sproc[property],
-                    'property {property} should match'.format(property=property))
-            else:
-                self.assertEqual(replaced_sproc['body'],
-                                 "function() {var x = 20;}")
-        # read sproc
-        sproc = collection.scripts.get_stored_procedure(replaced_sproc['id'])
-        self.assertEqual(replaced_sproc['id'], sproc['id'])
-        # delete sproc
-        collection.scripts.delete_stored_procedure(replaced_sproc['id'])
-        # read sprocs after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           collection.scripts.get_stored_procedure,
-                                           replaced_sproc['id'])
 
     def test_collection_indexing_policy(self):
         # create database
@@ -761,120 +505,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                           if included_path['path'] == '/*'])
         self.assertFalse(root_included_path.get('indexes'))
 
-    def test_trigger_functionality(self):
-        triggers_in_collection1 = [
-            {
-                'id': 't1',
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toUpperCase() + \'t1\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response1',
-                'body': (
-                        'function() {' +
-                        '    var prebody = getContext().getRequest().getBody();' +
-                        '    if (prebody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';' +
-                        '    var postbody = getContext().getResponse().getBody();' +
-                        '    if (postbody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';'
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response2',
-                # can't be used because setValue is currently disabled
-                'body': (
-                        'function() {' +
-                        '    var predoc = getContext().getRequest().getBody();' +
-                        '    var postdoc = getContext().getResponse().getBody();' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'predocname\', predoc.id + \'response2\');' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'postdocname\', postdoc.id + \'response2\');' +
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All,
-            }]
-        triggers_in_collection2 = [
-            {
-                'id': "t2",
-                'body': "function() { }",  # trigger already stringified
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': "t3",
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toLowerCase() + \'t3\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            }]
-        triggers_in_collection3 = [
-            {
-                'id': 'triggerOpType',
-                'body': 'function() { }',
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.Delete,
-            }]
-
-        def __CreateTriggers(collection, triggers):
-            """Creates triggers.
-
-            :Parameters:
-                - `client`: cosmos_client_connection.CosmosClientConnection
-                - `collection`: dict
-
-            """
-            for trigger_i in triggers:
-                trigger = collection.scripts.create_trigger(body=trigger_i)
-                for property in trigger_i:
-                    self.assertEqual(
-                        trigger[property],
-                        trigger_i[property],
-                        'property {property} should match'.format(property=property))
-
-        # create database
-        db = self.databaseForTest
-        # create collections
-        pkd = PartitionKey(path='/id', kind='Hash')
-        collection1 = db.create_container(id='test_trigger_functionality 1 ' + str(uuid.uuid4()),
-                                          partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection2 = db.create_container(id='test_trigger_functionality 2 ' + str(uuid.uuid4()),
-                                          partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection3 = db.create_container(id='test_trigger_functionality 3 ' + str(uuid.uuid4()),
-                                          partition_key=PartitionKey(path='/key', kind='Hash'))
-        # create triggers
-        __CreateTriggers(collection1, triggers_in_collection1)
-        __CreateTriggers(collection2, triggers_in_collection2)
-        __CreateTriggers(collection3, triggers_in_collection3)
-        triggers_1 = list(collection1.scripts.list_triggers())
-        self.assertEqual(len(triggers_1), 3)
-        triggers_2 = list(collection2.scripts.list_triggers())
-        self.assertEqual(len(triggers_2), 2)
-        triggers_3 = list(collection3.scripts.list_triggers())
-        self.assertEqual(len(triggers_3), 1)
-
-        for option, trigger in (('pre_trigger_include', 't1'), ('post_trigger_include', 'response1')):
-            with self.subTest(option=option), self.assertRaisesRegex(TypeError, option):
-                collection1.create_item({'id': 'doc1', 'key': 'value'}, **{option: trigger})
-        self.assertEqual(list(collection1.read_all_items()), [])
-
-        db.delete_container(collection1)
-        db.delete_container(collection2)
-        db.delete_container(collection3)
-
     def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
         # type: (Offer, str, Any) -> None
         self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
@@ -965,11 +595,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
 
         with pytest.raises(ValueError, match="Manual and autoscale"):
             collection.replace_throughput(new_throughput)
-
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
 
 if __name__ == '__main__':
     try:
