@@ -27,14 +27,14 @@
     "count": 0,
     "hasRootPackage": true,
     "hasSufficientRelationships": true,
-    "expectedMinimumRelationships": 308,
-    "actualRelationshipCount": 902
+    "expectedMinimumRelationships": 785,
+    "actualRelationshipCount": 1923
   },
   "targetValidation": {
     "count": 0,
     "hasRootPackage": true,
     "hasSufficientRelationships": true,
-    "expectedMinimumRelationships": 308,
-    "actualRelationshipCount": 902
+    "expectedMinimumRelationships": 785,
+    "actualRelationshipCount": 2297
   }
 }
