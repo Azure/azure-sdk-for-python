@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from unittest import mock
 
 from azure.monitor.opentelemetry.exporter._storage import (
@@ -360,6 +360,19 @@ class TestLocalFileStorage(unittest.TestCase):
                 with mock.patch("os.rename", side_effect=throw(Exception)):
                     self.assertIsNone(stor.get())
             self.assertIsNone(stor.get())
+
+    @mock.patch(f"{STORAGE_MODULE}.PeriodicTask")
+    def test_gets_allows_rotation_between_blobs(self, _task):
+        path = os.path.join(TEST_FOLDER, "retry")
+        with LocalFileStorage(path) as stor:
+            for value in (1, 2):
+                self.assertEqual(stor.put([value], lease_period=0), StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+            with closing(stor.gets()) as blobs:
+                next(blobs)
+                os.rename(path, path + "-old")
+                os.mkdir(path, 0o700)
+                self.assertEqual(list(blobs), [])
+                self.assertFalse(stor._enabled)
 
     def test_toggle_disable_makes_put_and_gets_noop(self):
         """disable() turns put()/gets() into no-ops without tearing down the instance."""

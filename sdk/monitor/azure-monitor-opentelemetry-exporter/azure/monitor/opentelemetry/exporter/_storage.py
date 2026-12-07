@@ -213,7 +213,6 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
         except Exception:
             pass  # keep silent
 
-    # pylint: disable=too-many-nested-blocks
     def gets(self) -> Generator[LocalFileBlob, None, None]:
         if self._enabled and self._active:
             now = _now()
@@ -222,17 +221,21 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
             timeout_deadline = _fmt(now - _seconds(self._write_timeout))
             try:
                 with self._access() as directory:
-                    yield from self._get_blobs(directory, lease_deadline, retention_deadline, timeout_deadline)
+                    names = sorted(os.listdir(directory.listing))
+                for name in names:
+                    blob = self._get_blob(name, lease_deadline, retention_deadline, timeout_deadline)
+                    if blob is not None:
+                        yield blob
             except Exception:
                 pass
 
-    def _get_blobs(
-        self, directory: _Directory, lease_deadline: str, retention_deadline: str, timeout_deadline: str
-    ) -> Generator[LocalFileBlob, None, None]:
-        for name in sorted(os.listdir(directory.listing)):
+    def _get_blob(
+        self, name: str, lease_deadline: str, retention_deadline: str, timeout_deadline: str
+    ) -> Optional[LocalFileBlob]:
+        with self._access() as directory:
             path = directory.entry(name)
             if not _storage_file(directory, name):
-                continue
+                return None
             if name.endswith(".tmp") and name < timeout_deadline:
                 try:
                     os.remove(path, dir_fd=directory.fd)
@@ -243,11 +246,11 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
             if name.endswith(".lock"):
                 base, sep, deadline = name.rpartition("@")
                 if not sep or deadline[:-5] > lease_deadline:
-                    continue
+                    return None
                 try:
                     os.rename(path, directory.entry(base), src_dir_fd=directory.fd, dst_dir_fd=directory.fd)
                 except OSError:
-                    continue
+                    return None
                 name = base
                 path = directory.entry(name)
             if name.endswith(".blob"):
@@ -259,7 +262,8 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
                     except OSError:
                         pass
                 else:
-                    yield LocalFileBlob(os.path.join(directory.path, name), self)
+                    return LocalFileBlob(os.path.join(directory.path, name), self)
+        return None
 
     def get(self) -> Optional[LocalFileBlob]:
         # gets() already gates on _enabled and _active, so no need to re-check _active here.
