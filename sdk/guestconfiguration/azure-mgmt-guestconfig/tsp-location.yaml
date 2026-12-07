@@ -1,0 +1,4 @@
+directory: specification/guestconfiguration/resource-manager/Microsoft.GuestConfiguration/Assignments
+commit: 986a06c86a8254b058997754c35c7b986e4136c0
+repo: hector-arroyo/azure-rest-api-specs
+additionalDirectories: 
