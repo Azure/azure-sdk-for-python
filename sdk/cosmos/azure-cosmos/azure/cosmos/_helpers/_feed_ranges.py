@@ -202,7 +202,7 @@ def finish(raw, prepared: PreparedFeedRange, deadline, call_telemetry: ItemTelem
     if connection is not None:
         connection.last_response_headers = response.headers.copy()
     if not 200 <= response.status_code < 300:
-        raise response.error(None, prepared.container_link)
+        raise response.error()
     parse = {READ_FEED_RANGES: _parse_ranges, FROM_PARTITION_KEY: _parse_partition_key_range,
              IS_SUBSET: _parse_subset}[prepared.op]
     result = parse(response)
@@ -251,8 +251,7 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
                 return deepcopy(result.ranges)
             prepared, deadline, call_telemetry = read_request(
                 connection, container.container_link, force_refresh, kwargs)
-            raw = connection.item_client._send_raw(
-                connection, prepared, deadline, None, call_telemetry, prepared.container_link)
+            raw = connection.item_client._send_raw(connection, prepared, deadline, call_telemetry)
             return result.keep(*finish(raw, prepared, deadline, call_telemetry))
 
     def extract_data(ranges):
@@ -265,7 +264,7 @@ def feed_range_from_partition_key(container, partition_key: Any) -> dict[str, An
     connection = container.client_connection
     prepared = prepare_from_partition_key(container.container_link, partition_key)
     call_telemetry = telemetry(connection, {}, prepared)
-    raw = connection.item_client._send_raw(connection, prepared, None, None, call_telemetry, prepared.container_link)
+    raw = connection.item_client._send_raw(connection, prepared, None, call_telemetry)
     return finish(raw, prepared, None, call_telemetry, connection)[1]
 
 
@@ -273,5 +272,5 @@ def is_feed_range_subset(container, parent_feed_range: Any, child_feed_range: An
     connection = container.client_connection
     prepared = prepare_subset(parent_feed_range, child_feed_range)
     call_telemetry = telemetry(connection, {}, prepared)
-    raw = connection.item_client._send_raw(connection, prepared, None, None, call_telemetry, "")
+    raw = connection.item_client._send_raw(connection, prepared, None, call_telemetry)
     return finish(raw, prepared, None, call_telemetry)[1]

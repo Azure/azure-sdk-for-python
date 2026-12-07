@@ -751,137 +751,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         permissions = [permission async for permission in user.list_permissions()]
         assert len(permissions) == before_create_count
 
-    async def test_authorization_async(self):
-
-        async def __setup_entities():
-            """
-            Sets up entities for this test.
-
-            :Parameters:
-                - `client`: cosmos_client_connection.CosmosClientConnection
-
-            :Returns:
-                dict
-
-            """
-            # create database
-            db = self.key_database_for_test
-            data_db = self.database_for_test
-            # create collection via setup (control-plane)
-            collection = await db.create_container(
-                id='test_authorization' + str(uuid.uuid4()),
-                partition_key=PartitionKey(path='/id', kind='Hash')
-            )
-            data_collection = data_db.get_container_client(collection.id)
-            # create document1
-            document = await data_collection.create_item(
-                body={'id': 'doc1',
-                      'spam': 'eggs',
-                      'key': 'value'},
-            )
-
-            # create user
-            user = await db.create_user(body={'id': 'user' + str(uuid.uuid4())})
-
-            # create permission for collection
-            permission = {
-                'id': 'permission On Coll',
-                'permissionMode': documents.PermissionMode.Read,
-                'resource': "dbs/" + db.id + "/colls/" + collection.id
-            }
-            permission_on_coll = await user.create_permission(body=permission)
-            assert permission_on_coll.properties['_token'] is not None
-
-            # create permission for document
-            permission = {
-                'id': 'permission On Doc',
-                'permissionMode': documents.PermissionMode.All,
-                'resource': "dbs/" + db.id + "/colls/" + collection.id + "/docs/" + document["id"]
-            }
-            permission_on_doc = await user.create_permission(body=permission)
-            assert permission_on_doc.properties['_token'] is not None
-
-            entities = {
-                'db': db,
-                'coll': collection,
-                'doc': document,
-                'user': user,
-                'permissionOnColl': permission_on_coll,
-                'permissionOnDoc': permission_on_doc,
-            }
-            return entities
-
-        # Client without any authorization will fail.
-        unauthorized_client = None
-        try:
-            unauthorized_client = CosmosClient(TestCRUDOperationsAsync.host, {})
-            try:
-                [db async for db in unauthorized_client.list_databases()]
-                self.fail("Test did not fail as expected.")
-            except exceptions.CosmosHttpResponseError as e:
-                assert e.status_code == StatusCodes.UNAUTHORIZED
-        finally:
-            if unauthorized_client:
-                await unauthorized_client.close()
-
-        # Client with master key.
-        async with CosmosClient(TestCRUDOperationsAsync.host,
-                                TestCRUDOperationsAsync.masterKey) as client:
-            # setup entities
-            entities = await __setup_entities()
-            resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id:
-                                   entities['permissionOnColl'].properties['_token']}
-
-        async with CosmosClient(
-                TestCRUDOperationsAsync.host, resource_tokens) as col_client:
-            db = entities['db']
-
-            old_client_connection = db.client_connection
-            db.client_connection = col_client.client_connection
-            # 1. Success-- Use Col Permission to Read
-            success_coll = db.get_container_client(container=entities['coll'])
-            # 2. Failure-- Use Col Permission to delete
-            await self.__assert_http_failure_with_status(StatusCodes.FORBIDDEN,
-                                                         db.delete_container,
-                                                         success_coll)
-            # 3. Success-- Use Col Permission to Read All Docs
-            success_documents = [document async for document in success_coll.read_all_items()]
-            assert success_documents is not None
-            assert len(success_documents) == 1
-            # 4. Success-- Use Col Permission to Read Doc
-
-            doc_id = entities['doc']['id']
-            success_doc = await success_coll.read_item(
-                item=doc_id,
-                partition_key=doc_id
-            )
-            assert success_doc is not None
-            assert success_doc['id'] == entities['doc']['id']
-
-            # 5. Failure-- Use Col Permission to Delete Doc
-            await self.__assert_http_failure_with_status(StatusCodes.FORBIDDEN,
-                                                         success_coll.delete_item,
-                                                         doc_id, doc_id)
-
-            resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id + "/docs/" + doc_id:
-                                   entities['permissionOnDoc'].properties['_token']}
-
-        async with CosmosClient(
-                TestCRUDOperationsAsync.host, resource_tokens) as doc_client:
-
-            # 6. Success-- Use Doc permission to read doc
-            read_doc = await doc_client.get_database_client(db.id).get_container_client(success_coll.id).read_item(
-                doc_id, doc_id)
-            assert read_doc["id"] == doc_id
-
-            # 6. Success-- Use Doc permission to delete doc
-            await doc_client.get_database_client(db.id).get_container_client(success_coll.id).delete_item(doc_id,
-                                                                                                          doc_id)
-            assert read_doc["id"] == doc_id
-
-            db.client_connection = old_client_connection
-            await db.delete_container(entities['coll'])
-
     @_skip_under_aad
     async def test_script_logging_execute_stored_procedure_async(self):
 
@@ -938,8 +807,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             connection_policy = documents.ConnectionPolicy()
             # making timeout 0 ms to make sure it will throw
             connection_policy.ReadTimeout = 0.000000000001
-            # client does a getDatabaseAccount on initialization, which will not time out because
-            # there is a forced timeout for those calls
+            # The account read before the first request has its own fixed timeouts, so it does not time out
             async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
                 with self.assertRaises(ServiceResponseError):
                     databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
@@ -953,14 +821,14 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         connection_policy = documents.ConnectionPolicy()
         # making timeout 0 ms to make sure it will throw
         connection_policy.DBAReadTimeout = 0.000000000001
-        # this will make a get database account call
-        async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
-            print('Async initialization')
+        # Creating a client sends no request, so read the account directly.
+        async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
+            await client.get_database_account()
 
         connection_policy.DBAConnectionTimeout = 0.000000000001
         with self.assertRaises(ServiceRequestError):
-            async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
-                print('Async initialization')
+            async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
+                await client.get_database_account()
 
     async def test_client_request_timeout_when_connection_retry_configuration_specified_async(self):
         connection_policy = documents.ConnectionPolicy()
@@ -1012,8 +880,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
             container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
             start_time = time.time()
-            # client does a getDatabaseAccount on initialization, which will not time out because
-            # there is a forced timeout for those calls
+            # The account read before the first request has its own fixed timeouts, so it does not time out
 
             try:
                 item = {'id': str(uuid.uuid4()), 'name': 'sample'}

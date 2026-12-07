@@ -16,13 +16,11 @@ from azure.core.exceptions import ServiceResponseError
 
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._cosmos_responses import CosmosList
-from azure.cosmos._session import Session
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import (
     CosmosBatchOperationError, CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError,
 )
-from azure.cosmos.http_constants import HttpHeaders
 
 pytestmark = pytest.mark.cosmosEmulator
 
@@ -48,7 +46,7 @@ class _Batch:
     def __init__(self, asynchronous):
         client = ItemOperationClient({"timeout": 15})
         self.connection = SimpleNamespace(
-            item_client=client, session=None, _item_session=None, default_headers={
+            item_client=client, default_headers={
                 "x-ms-cosmos-priority-level": "High", "x-ms-cosmos-throughput-bucket": 7,
             }, _container_properties_cache={}, _enable_compact_utf8_item_writes=False,
             UseMultipleWriteLocations=False, _routing_map_provider=None,
@@ -96,26 +94,6 @@ def test_batch_result_and_request_settings(batch):
     assert batch.prepared.settings.session_token == "0:1"
     assert batch.prepared.settings.excluded_locations == ("westus",)
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
-
-
-def test_batch_with_explicit_token_updates_shared_session_from_headers(batch, monkeypatch):
-    """A caller's session token is sent as given, and the response token is still saved for later calls."""
-    session = batch.connection.session = Session("https://unused.invalid")
-    link = batch.container.container_link
-    cache = batch.connection._container_properties_cache
-    cache[link] = {"_rid": "orders-rid"}
-    routing = batch.connection._routing_map_provider = SimpleNamespace(_collection_routing_map_by_item={})
-    lookup = AsyncMock() if batch.asynchronous else Mock()
-    monkeypatch.setattr(session, "get_session_token_async" if batch.asynchronous else "get_session_token", lookup)
-    headers = {
-        HttpHeaders.SessionToken: "0:1#100#1=20", HttpHeaders.AlternateContentPath: link, "x-ms-owner-id": "orders-rid",
-    }
-    batch.send.return_value = (200, 0, headers, b'[{"statusCode":204}]', None)
-    batch.call([("delete", ("order-1",))], session_token="0:1#90#1=10")
-    assert batch.prepared.settings.session_token == "0:1#90#1=10"
-    lookup.assert_not_called()
-    cached = session.session_container.get_session_token(link, None, cache, routing, "0", {})
-    assert cached == headers[HttpHeaders.SessionToken]
 
 
 @pytest.mark.parametrize("names", [

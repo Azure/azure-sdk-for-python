@@ -29,7 +29,7 @@ import threading
 import urllib.parse
 import uuid
 from concurrent.futures.thread import ThreadPoolExecutor
-from typing import Callable, Any, Dict, Iterable, Mapping, Optional, Tuple, Union
+from typing import Callable, Any, Dict, Mapping, Optional, Tuple, Union
 from typing_extensions import TypedDict
 from urllib3.util.retry import Retry
 
@@ -55,7 +55,6 @@ from ._user_agent_policy import CosmosUserAgentPolicy
 from ._global_partition_endpoint_manager_per_partition_automatic_failover import _GlobalPartitionEndpointManagerForPerPartitionAutomaticFailover # pylint: disable=line-too-long
 from . import _query_iterable as query_iterable
 from . import _runtime_constants as runtime_constants
-from . import _session
 from . import _synchronized_request as synchronized_request
 from . import _utils
 from . import documents
@@ -84,8 +83,6 @@ _LOGGER = logging.getLogger(__name__)
 
 class CredentialDict(TypedDict, total=False):
     masterKey: str
-    resourceTokens: Mapping[str, Any]
-    permissionFeed: Iterable[Mapping[str, Any]]
     clientSecretCredential: TokenCredential
 
 
@@ -118,7 +115,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         url_connection: str,
         auth: CredentialDict,
         connection_policy: Optional[ConnectionPolicy] = None,
-        consistency_level: Optional[str] = None,
         availability_strategy: Union[bool, dict[str, Any]] = False,
         availability_strategy_executor: Optional[ThreadPoolExecutor] = None,
         enable_compact_utf8_item_writes: bool = False,
@@ -129,14 +125,10 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         :param str url_connection:
             The URL for connecting to the DB server.
         :param dict auth:
-            Contains 'masterKey' or 'resourceTokens', where
-            auth['masterKey'] is the default authorization key to use to
-            create the client, and auth['resourceTokens'] is the alternative
-            authorization key.
+            Contains 'masterKey', the account key, or 'clientSecretCredential',
+            a Microsoft Entra token credential.
         :param documents.ConnectionPolicy connection_policy:
             The connection policy for the client.
-        :param documents.ConsistencyLevel consistency_level:
-            The default consistency policy for client operations.
         :param documents.'CrossRegionHedgingStrategyConfig' availability_strategy:
             The availability strategy configuration for routing requests across regions.
         :param concurrent.futures.ThreadPoolExecutor availability_strategy_executor:
@@ -153,25 +145,11 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         self.client_id = str(uuid.uuid4())
         self.url_connection = url_connection
         self.item_client = item_client or ItemOperationClient(kwargs)
-        self._item_session = _session.Session(url_connection)
         self.availability_strategy: Union[CrossRegionHedgingStrategy, None] =\
             validate_client_hedging_strategy(availability_strategy)
         self.availability_strategy_executor: Optional[ThreadPoolExecutor] = availability_strategy_executor
-        self.master_key: Optional[str] = None
-
-        self.resource_tokens: Optional[Mapping[str, Any]] = None
-        self.aad_credentials: Optional[TokenCredential] = None
-        if auth is not None:
-            self.master_key = auth.get("masterKey")
-            self.resource_tokens = auth.get("resourceTokens")
-            self.aad_credentials = auth.get("clientSecretCredential")
-
-            if auth.get("permissionFeed"):
-                self.resource_tokens = {}
-                for permission_feed in auth["permissionFeed"]:
-                    resource_parts = permission_feed["resource"].split("/")
-                    id_ = resource_parts[-1]
-                    self.resource_tokens[id_] = permission_feed["_token"]
+        self.master_key: Optional[str] = auth.get("masterKey")
+        self.aad_credentials: Optional[TokenCredential] = auth.get("clientSecretCredential")
 
         self.connection_policy = connection_policy or ConnectionPolicy()
         self.__container_properties_cache: dict[str, dict[str, Any]] = {}
@@ -276,13 +254,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         # Routing map provider
         self._routing_map_provider = routing_map_provider.SmartRoutingMapProvider(self)
 
-        database_account = self._global_endpoint_manager._GetDatabaseAccount(**kwargs)
-        self._global_endpoint_manager.force_refresh_on_startup(database_account)
-
-        # Use database_account if no consistency passed in to verify consistency level to be used
-        self.session: Optional[_session.Session] = None
-        self._set_client_consistency_level(database_account, consistency_level)
-
     @property
     def _container_properties_cache(self) -> dict[str, dict[str, Any]]:
         """Gets the container properties cache from the client.
@@ -304,36 +275,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         else:
             self.__container_properties_cache[container_link] = {}
 
-    def _set_client_consistency_level(
-        self,
-        database_account: DatabaseAccount,
-        consistency_level: Optional[str],
-    ) -> None:
-        """Checks if consistency level param was passed in by user and sets it to that value or to the account default.
-
-        :param database_account: The database account to be used to check consistency levels
-        :type database_account: ~azure.cosmos.documents.DatabaseAccount
-        :param consistency_level: The consistency level passed in by the user
-        :type consistency_level: Optional[str]
-        :rtype: None
-        """
-        if consistency_level is None and database_account.ConsistencyPolicy:
-            # Set to default level present in account
-            user_consistency_policy = database_account.ConsistencyPolicy
-            consistency_level = user_consistency_policy.get(Constants.DefaultConsistencyLevel)
-        else:
-            # Set consistency level header to be used for the client
-            self.default_headers[http_constants.HttpHeaders.ConsistencyLevel] = consistency_level
-
-        if consistency_level == documents.ConsistencyLevel.Session:
-            # create a session - this is maintained only if the default consistency level
-            # on the client is set to session, or if the user explicitly sets it as a property
-            # via setter
-            self.default_headers[http_constants.HttpHeaders.ConsistencyLevel] = consistency_level
-            self.session = self._item_session
-        else:
-            self.session = None
-
     def _get_inference_service(self) -> Optional[_InferenceService]:
         """Get inference service instance, lazily initializing on first access."""
         if self._inference_service is None and self.aad_credentials:
@@ -348,22 +289,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                             status_code=http_constants.StatusCodes.BAD_REQUEST
                         ) from e
         return self._inference_service
-
-    @property
-    def Session(self) -> Optional[_session.Session]:
-        """Gets the session object from the client.
-         :returns: the session for the client
-         :rtype: _session.Session
-         """
-        return self.session
-
-    @Session.setter
-    def Session(self, session: Optional[_session.Session]) -> None:
-        """Sets a session object on the document client.
-        This will override the existing session
-        :param _session.Session session: the session to set
-        """
-        self.session = session
 
     @property
     def WriteEndpoint(self) -> str:
@@ -1818,8 +1743,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         result, last_response_headers = self.__Post(path, request_params, body, headers, **kwargs)
         self.last_response_headers = last_response_headers
 
-        # update session for write request
-        self._UpdateSessionIfRequired(headers, result, last_response_headers)
         if response_hook:
             response_hook(last_response_headers, result)
         return CosmosDict(result, response_headers=last_response_headers)
@@ -1870,8 +1793,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         request_params.set_retry_write(options, self.connection_policy.RetryNonIdempotentWrites)
         result, last_response_headers = self.__Post(path, request_params, body, headers, **kwargs)
         self.last_response_headers = last_response_headers
-        # update session for write request
-        self._UpdateSessionIfRequired(headers, result, last_response_headers)
         if response_hook:
             response_hook(last_response_headers, result)
         return CosmosDict(result, response_headers=last_response_headers)
@@ -1922,8 +1843,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         result, last_response_headers = self.__Put(path, request_params, resource, headers, **kwargs)
         self.last_response_headers = last_response_headers
 
-        # update session for request mutates data on server side
-        self._UpdateSessionIfRequired(headers, result, last_response_headers)
         if response_hook:
             response_hook(last_response_headers, result)
         return CosmosDict(result, response_headers=last_response_headers)
@@ -1969,8 +1888,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         request_params.availability_strategy_executor = self.availability_strategy_executor
         base.set_session_token_header(self, headers, path, request_params, options)
         result, last_response_headers = self.__Get(path, request_params, headers, **kwargs)
-        # update session for request mutates data on server side
-        self._UpdateSessionIfRequired(headers, result, last_response_headers)
 
         self.last_response_headers = last_response_headers
         if response_hook:
@@ -2019,8 +1936,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         result, last_response_headers = self.__Delete(path, request_params, headers, **kwargs)
         self.last_response_headers = last_response_headers
 
-        # update session for request mutates data on server side
-        self._UpdateSessionIfRequired(headers, result, last_response_headers)
         if response_hook:
             response_hook(last_response_headers, None)
 
@@ -2284,7 +2199,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         self.last_response_headers = post_response_headers
         if internal_headers_capture is not None:
             _capture_internal_headers(post_response_headers)
-        self._UpdateSessionIfRequired(req_headers, result, post_response_headers)
         if post_response_headers.get(http_constants.HttpHeaders.IndexUtilization) is not None:
             INDEX_METRICS_HEADER = http_constants.HttpHeaders.IndexUtilization
             index_metrics_raw = post_response_headers[INDEX_METRICS_HEADER]
@@ -2468,34 +2382,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         container = self.ReadContainer(container_link, options=None)
         # Only cache Container Properties that will not change in the lifetime of the container
         self._set_container_properties_cache(container_link, _build_properties_cache(container, container_link))
-
-    def _UpdateSessionIfRequired(
-        self,
-        request_headers: Mapping[str, Any],
-        response_result: Optional[Mapping[str, Any]],
-        response_headers: Optional[Mapping[str, Any]]
-    ) -> None:
-        """
-        Updates session if necessary.
-
-        :param dict request_headers: The request headers.
-        :param dict response_result: The response result.
-        :param dict response_headers: The response headers.
-        """
-
-        if response_headers is None:
-            return
-        # deal with delete requests
-        if response_result is None:
-            response_result = {}
-
-        if (http_constants.HttpHeaders.SessionToken in response_headers and
-                not base.IsMasterResource(request_headers[http_constants.HttpHeaders.ThinClientProxyResourceType])):
-            # A later read can request Session consistency even if the write used the account default.
-            if self.session is None:
-                self._item_session.update_session(self, response_result, response_headers)
-            elif request_headers.get(http_constants.HttpHeaders.ConsistencyLevel) == documents.ConsistencyLevel.Session:
-                self.session.update_session(self, response_result, response_headers)
 
     def _get_partition_key_definition(
             self,

@@ -56,6 +56,8 @@ class TestHealthCheck:
         _cosmos_client_connection.CosmosClientConnection.health_check = mock_health_check
         try:
             client = CosmosClient(self.host, self.masterKey, preferred_locations=REGIONS)
+            # Creating a client sends no request, so read the account and start the health check here
+            client.client_connection._global_endpoint_manager.force_refresh_on_startup(None)
             # give some time for the health check to finish
             sleep(3)
         finally:
@@ -78,6 +80,8 @@ class TestHealthCheck:
             self.MockGetDatabaseAccount(REGIONS))
         try:
             client = CosmosClient(self.host, self.masterKey, preferred_locations=REGIONS)
+            # Creating a client sends no request, so read the account and start the health check here
+            client.client_connection._global_endpoint_manager.force_refresh_on_startup(None)
             # give some time for the health check to finish
             sleep(10)
         finally:

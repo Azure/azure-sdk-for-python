@@ -26,9 +26,9 @@ from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
 )
-from ..http_constants import HttpHeaders, StatusCodes, SubStatusCodes
-from ._async_credential_bridge import AsyncTokenCredentialBridge, _is_coroutine_method
+from ._async_credential_bridge import AsyncTokenCredentialBridge
 from ._batch import check_batch_results, prepare_batch
+from .credentials import is_async_credential
 from ._item_request import PreparedRead, binding_partition_key, item_settings, normalized_key
 from ._item_telemetry import ItemTelemetry
 from ._read_many import ReadManyRequest
@@ -79,18 +79,14 @@ class _Response:
     def body(self):
         return self._body
 
-    def error(self, session, resource_path, *, query=False):
+    def error(self, *, query=False):
         cls = {404: CosmosResourceNotFoundError, 409: CosmosResourceExistsError,
                412: CosmosAccessConditionFailedError}.get(self.status_code, CosmosHttpResponseError)
         kwargs = {"error_format": _RequestEntityTooLargeFormat} if self.status_code == 413 else {}
         if query and self.status_code == 400 and self.headers.get("x-ms-substatus", self.sub_status) in (1004, "1004"):
             kwargs["error_format"] = UnsupportedAggregateQueryFormat
-        error = cls(status_code=self.status_code, sub_status=self.sub_status or None,
-                    response=self, message=self.text(), **kwargs)
-        if (session is not None and error.status_code == StatusCodes.NOT_FOUND
-                and error.sub_status == SubStatusCodes.READ_SESSION_NOTAVAILABLE):
-            session.session_container.clear_session_token_for_read(resource_path)
-        return error
+        return cls(status_code=self.status_code, sub_status=self.sub_status or None,
+                   response=self, message=self.text(), **kwargs)
 
 
 def _timeout_error(exc, attributes):
@@ -109,7 +105,7 @@ def _timeout_error(exc, attributes):
 
 
 @contextmanager
-def _map_errors(binding, deadline, telemetry, session, resource_path):
+def _map_errors(binding, deadline, telemetry):
     try:
         yield
     except binding._DriverTransportError as exc:
@@ -122,7 +118,7 @@ def _map_errors(binding, deadline, telemetry, session, resource_path):
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
         telemetry.log(response)
-        raise response.error(session, resource_path, query=telemetry.operation == "query_items") from exc
+        raise response.error(query=telemetry.operation == "query_items") from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
         telemetry.error(exc)
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
@@ -136,7 +132,7 @@ def _map_errors(binding, deadline, telemetry, session, resource_path):
         raise
 
 
-def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
+def _finish(raw, connection, hook, deadline, telemetry):
     response = _Response(telemetry.response(raw))
     telemetry.log(response)
     headers = response.headers
@@ -145,15 +141,12 @@ def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
     if not 200 <= response.status_code < 300 and not (
         telemetry.operation == "read_item" and response.status_code == 304
     ):
-        raise response.error(session, resource_path)
+        raise response.error()
     data = json.loads(response.body().decode("utf-8")) if response.body() else {}
     is_batch = telemetry.operation == "execute_item_batch"
     if is_batch:
         check_batch_results(data, headers)
     item = None if is_batch else CosmosDict(data, response_headers=headers)
-    if session and headers.get(HttpHeaders.SessionToken):
-        # A batch has no single item's self link. Its headers identify the container.
-        session.update_session(connection, {} if is_batch else item, headers)
     deleted = telemetry.operation in ("delete_item", "delete_all_items_by_partition_key")
     if telemetry.operation != "upsert_item" and not deleted:
         _remaining(deadline)
@@ -245,10 +238,7 @@ class ItemOperationClient:
                 read_consistency_strategy=self._strategy,
             )
             bridge = None
-            if credential is not None and loop is not None and (
-                hasattr(credential, "__aenter__") or _is_coroutine_method(credential, "get_token")
-                or _is_coroutine_method(credential, "get_token_info")
-            ):
+            if credential is not None and loop is not None and is_async_credential(credential):
                 bridge = AsyncTokenCredentialBridge.acquire(credential, loop=loop)
                 credential = bridge
             future = Future()
@@ -355,45 +345,23 @@ class ItemOperationClient:
         if cached.get("_rid"):
             headers.pop("x-ms-cosmos-intended-collection-rid", None)
             settings = replace(settings, resource=replace(settings.resource, container_rid=cached["_rid"]))
-        strategy = settings.read_consistency_strategy or self._strategy
-        session = connection.session if strategy in (None, "Session", "Default") else None
-        if strategy == "Session" and session is None:
-            session = connection._item_session
-        return connection, headers, settings, deadline, item_id, link, session
-
-    @staticmethod
-    def _session_args(connection, path, pk, settings, deadline):
-        # For the SDK's session cache, None means "any partition". Wrap it so it is read as the JSON null key.
-        if pk is None:
-            pk = [None]
-        options = {"partitionKey": pk}
-        if settings.excluded_locations is not None:
-            options["excludedLocations"] = list(settings.excluded_locations)
-        if deadline is not None:
-            options["timeout"] = _remaining(deadline)
-        return (path, pk, connection._container_properties_cache, connection._routing_map_provider, None, options)
+        return connection, headers, settings, deadline, item_id, link
 
     def read(self, container, item, partition_key, hook, **kwargs):
         telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link)
-        connection, headers, settings, deadline, item_id, link, session = self._prepare(container, item, hook, kwargs)
-        pk = normalized_key(partition_key)
-        key = binding_partition_key(pk)
-        path = link or container.container_link
-        if session is not None and not settings.session_token:
-            token = session.get_session_token(*self._session_args(connection, path, pk, settings, deadline))
-            if token:
-                settings = replace(settings, session_token=token)
+        connection, headers, settings, deadline, item_id, link = self._prepare(container, item, hook, kwargs)
+        key = binding_partition_key(normalized_key(partition_key))
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
-        return self._send(connection, prepared, hook, deadline, session, telemetry, path)
+        return self._send(connection, prepared, hook, deadline, telemetry)
 
-    def _send(self, connection, prepared, hook, deadline, session, telemetry, path):
-        raw = self._send_raw(connection, prepared, deadline, session, telemetry, path)
-        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+    def _send(self, connection, prepared, hook, deadline, telemetry):
+        raw = self._send_raw(connection, prepared, deadline, telemetry)
+        return _finish(raw, connection, hook, deadline, telemetry)
 
-    def _send_raw(self, connection, prepared, deadline, session, telemetry, path, *, feed_state=None, **options):
+    def _send_raw(self, connection, prepared, deadline, telemetry, *, feed_state=None, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
-        with _map_errors(binding, deadline, telemetry, session, path):
+        with _map_errors(binding, deadline, telemetry):
             cursor = feed_state.ensure_cursor(binding) if feed_state is not None else None
             handle = future.result(_remaining(deadline))
             if cursor is not None:
@@ -405,26 +373,20 @@ class ItemOperationClient:
 
     async def read_async(self, container, item, partition_key, hook, **kwargs):
         telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link)
-        connection, headers, settings, deadline, item_id, link, session = self._prepare(container, item, hook, kwargs)
-        pk = normalized_key(partition_key)
-        key = binding_partition_key(pk)
-        path = link or container.container_link
-        if session is not None and not settings.session_token:
-            token = await session.get_session_token_async(*self._session_args(connection, path, pk, settings, deadline))
-            if token:
-                settings = replace(settings, session_token=token)
+        connection, headers, settings, deadline, item_id, link = self._prepare(container, item, hook, kwargs)
+        key = binding_partition_key(normalized_key(partition_key))
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
-        return await self._send_async(connection, prepared, hook, deadline, session, telemetry, path)
+        return await self._send_async(connection, prepared, hook, deadline, telemetry)
 
-    async def _send_async(self, connection, prepared, hook, deadline, session, telemetry, path):
-        raw = await self._send_raw_async(connection, prepared, deadline, session, telemetry, path)
-        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+    async def _send_async(self, connection, prepared, hook, deadline, telemetry):
+        raw = await self._send_raw_async(connection, prepared, deadline, telemetry)
+        return _finish(raw, connection, hook, deadline, telemetry)
 
-    async def _send_raw_async(self, connection, prepared, deadline, session, telemetry, path, *,
+    async def _send_raw_async(self, connection, prepared, deadline, telemetry, *,
                               feed_state=None, enforce_timeout=False, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
-        with _map_errors(binding, deadline, telemetry, session, path):
+        with _map_errors(binding, deadline, telemetry):
             if feed_state is not None:
                 cursor = feed_state.ensure_cursor(binding)
             if future.done():
@@ -454,14 +416,12 @@ class ItemOperationClient:
 
     def fetch_feed_page(self, state, deadline):
         prepared, telemetry = self._prepare_feed_page(state, deadline)
-        raw = self._send_raw(state.config.connection, prepared, deadline, None, telemetry,
-                             prepared.container_link, feed_state=state)
+        raw = self._send_raw(state.config.connection, prepared, deadline, telemetry, feed_state=state)
         return self._feed_response(raw, telemetry, state)
 
     async def fetch_feed_page_async(self, state, deadline):
         prepared, telemetry = self._prepare_feed_page(state, deadline)
-        raw = await self._send_raw_async(state.config.connection, prepared, deadline, None, telemetry,
-                                         prepared.container_link, feed_state=state)
+        raw = await self._send_raw_async(state.config.connection, prepared, deadline, telemetry, feed_state=state)
         return self._feed_response(raw, telemetry, state)
 
     @staticmethod
@@ -470,7 +430,7 @@ class ItemOperationClient:
         telemetry.log(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()
-            raise response.error(None, state.config.prepared.container_link, query=state.is_query)
+            raise response.error(query=state.is_query)
         return response
 
     @staticmethod
@@ -487,10 +447,7 @@ class ItemOperationClient:
         request = ReadManyRequest(container, items, kwargs, self._default_timeout)
         cursor = None
         while request.identities:
-            result = self._send_raw(
-                request.connection, request.prepared, request.deadline, None, telemetry, container.container_link,
-                cursor=cursor,
-            )
+            result = self._send_raw(request.connection, request.prepared, request.deadline, telemetry, cursor=cursor)
             cursor = self._consume_read_page(request, telemetry, result)
             if cursor is None:
                 break
@@ -502,8 +459,7 @@ class ItemOperationClient:
         cursor = None
         while request.identities:
             result = await self._send_raw_async(
-                request.connection, request.prepared, request.deadline, None, telemetry, container.container_link,
-                cursor=cursor,
+                request.connection, request.prepared, request.deadline, telemetry, cursor=cursor,
             )
             cursor = self._consume_read_page(request, telemetry, result)
             if cursor is None:
@@ -513,44 +469,18 @@ class ItemOperationClient:
     def _prepare_write(self, container, op, hook, kwargs):
         telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, op)
         if op == "execute_item_batch":
-            prepared, deadline, pk = prepare_batch(
+            prepared, deadline = prepare_batch(
                 container, kwargs.pop("batch_operations"), kwargs.pop("partition_key"),
                 kwargs, hook, self._default_timeout,
             )
         else:
-            prepared, deadline, pk = prepare_write(container, op, kwargs, hook, self._default_timeout)
-        connection = container.client_connection
-        path = prepared.item_self_link or container.container_link
-        session = connection.session if connection.session is not None else connection._item_session
-        args = None
-        use_session = connection.session is not None and (op == "execute_item_batch" or connection.UseMultipleWriteLocations)
-        if use_session and not prepared.settings.session_token:
-            # Use the SDK's session cache only when the container's partition key is
-            # already known. Otherwise the write itself looks up the container and reads the key.
-            if prepared.partition_key.kind == "extract":
-                cached = connection._container_properties_cache.get(container.container_link, {})
-                definition = cached.get("partitionKey")
-                if definition:
-                    pk = connection._ExtractPartitionKey(definition, json.loads(prepared.body_bytes))
-                    args = self._session_args(connection, path, pk, prepared.settings, deadline)
-            else:
-                args = self._session_args(connection, path, pk, prepared.settings, deadline)
-        return connection, prepared, deadline, session, telemetry, path, args
+            prepared, deadline = prepare_write(container, op, kwargs, hook, self._default_timeout)
+        return container.client_connection, prepared, deadline, telemetry
 
     def write(self, container, op, hook, **kwargs):
-        connection, prepared, deadline, session, telemetry, path, args = self._prepare_write(
-            container, op, hook, kwargs)
-        if args is not None:
-            token = session.get_session_token(*args)
-            if token:
-                prepared = replace(prepared, settings=replace(prepared.settings, session_token=token))
-        return self._send(connection, prepared, hook, deadline, session, telemetry, path)
+        connection, prepared, deadline, telemetry = self._prepare_write(container, op, hook, kwargs)
+        return self._send(connection, prepared, hook, deadline, telemetry)
 
     async def write_async(self, container, op, hook, **kwargs):
-        connection, prepared, deadline, session, telemetry, path, args = self._prepare_write(
-            container, op, hook, kwargs)
-        if args is not None:
-            token = await session.get_session_token_async(*args)
-            if token:
-                prepared = replace(prepared, settings=replace(prepared.settings, session_token=token))
-        return await self._send_async(connection, prepared, hook, deadline, session, telemetry, path)
+        connection, prepared, deadline, telemetry = self._prepare_write(container, op, hook, kwargs)
+        return await self._send_async(connection, prepared, hook, deadline, telemetry)

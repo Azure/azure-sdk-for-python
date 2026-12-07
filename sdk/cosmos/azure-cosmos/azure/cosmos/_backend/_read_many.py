@@ -188,7 +188,7 @@ class ReadManyRequest:
     def consume(self, response, paths):
         self.connection.last_response_headers = response.headers.copy()
         if not 200 <= response.status_code < 300:
-            raise response.error(None, self.prepared.container_link)
+            raise response.error()
         envelope = json.loads(response.body())
         rows = envelope.get("Documents") if isinstance(envelope, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):

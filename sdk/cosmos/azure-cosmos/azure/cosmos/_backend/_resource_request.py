@@ -287,7 +287,7 @@ def finish(raw, prepared, deadline, telemetry, hook):
     headers = response.headers
     conditional = response.status_code == 304 and prepared.op in ("read_container", "read_database")
     if not 200 <= response.status_code < 300 and not conditional:
-        raise response.error(None, prepared.container_link)
+        raise response.error()
     _remaining(deadline)
     data = CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
     if hook is not None:
@@ -300,12 +300,12 @@ def finish(raw, prepared, deadline, telemetry, hook):
 
 def request(connection, op, link, body, options, kwargs):
     prepared, deadline, telemetry = prepare(connection, op, link, body, options, kwargs)
-    raw = connection.item_client._send_raw(connection, prepared, deadline, None, telemetry, link)
+    raw = connection.item_client._send_raw(connection, prepared, deadline, telemetry)
     return finish(raw, prepared, deadline, telemetry, kwargs.get("response_hook"))
 
 
 async def request_async(connection, op, link, body, options, kwargs):
     prepared, deadline, telemetry = prepare(connection, op, link, body, options, kwargs)
-    raw = await connection.item_client._send_raw_async(connection, prepared, deadline, None, telemetry, link,
+    raw = await connection.item_client._send_raw_async(connection, prepared, deadline, telemetry,
                                                       enforce_timeout=True)
     return finish(raw, prepared, deadline, telemetry, kwargs.get("response_hook"))

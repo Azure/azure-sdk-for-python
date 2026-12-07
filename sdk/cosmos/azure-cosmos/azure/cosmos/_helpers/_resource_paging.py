@@ -42,11 +42,11 @@ class MetadataPages:
         query = replace(prepared.settings.query, continuation=self.continuation_token)
         prepared = replace(prepared, settings=replace(prepared.settings, query=query))
         telemetry = ResourceTelemetry(cfg.connection, cfg.tracing, prepared.container_link, prepared.op)
-        return cfg.connection, prepared, deadline, None, telemetry, prepared.container_link
+        return cfg.connection, prepared, deadline, telemetry
 
     def consume(self, raw, args):
         cfg = self.config
-        _, prepared, deadline, _, telemetry, _ = args
+        _, prepared, deadline, telemetry = args
         body = finish(raw, prepared, deadline, telemetry, None)
         rows = body.get(cfg.key)
         if not isinstance(rows, list) or (
