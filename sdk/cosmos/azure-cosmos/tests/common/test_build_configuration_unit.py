@@ -271,9 +271,10 @@ def test_windows_arm64_build_settings():
 
 
 def test_source_archive_lists_build_files():
-    """The source archive settings include the build scripts, version files, license,
-    tests, and the samples and docs main's archive carried, and the two scripts named
-    there exist. No archive is built.
+    """The source archive settings include the Python build helpers, version files, license,
+    tests, and the samples and docs main's archive carried. The internal Microsoft Rust
+    setup scripts stay out of the archive but must exist in the checkout, because the
+    Linux wheel build runs them. No archive is built.
     """
     config = _read_toml(PACKAGE_ROOT / "pyproject.toml")
     source_inputs = {
@@ -287,7 +288,6 @@ def test_source_archive_lists_build_files():
         "CHANGELOG.md",
         "LICENSE",
         "rust-toolchain.toml",
-        "scripts/*.sh",
         "api.md",
         "CONTRIBUTING.md",
         "doc/*.rst",
@@ -295,6 +295,7 @@ def test_source_archive_lists_build_files():
         "samples/**/*.md",
         "tests/**/*",
     } <= source_inputs
+    assert not [path for path in source_inputs if path.startswith("scripts/")]
     for name in ("install-msrustup.sh", "configure-cargo-feed.sh"):
         assert (PACKAGE_ROOT / "scripts" / name).is_file()
 

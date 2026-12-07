@@ -3429,7 +3429,7 @@ It must include all package-owned inputs required to start a clean build:
 | Python package files | Wrapper implementation, import structure, typing information, and package data |
 | Binding source and build checks | Rust code to compile and checks for supplied native libraries |
 | Both `Cargo.toml` files and `Cargo.lock` | Workspace, binding configuration, and selected dependencies |
-| `rust-toolchain.toml` and required setup scripts | Toolchain selection and preparation commands |
+| `rust-toolchain.toml` | Toolchain selection |
 | `pyproject.toml` and `azure_cosmos_package_builder.py` | Package information and the SDK package builder that prepares inputs and calls Maturin |
 | Version-check code and its inputs | The check must find `_version.py`, project metadata, API metadata, and the changelog inside the archive |
 | README, license, and referenced supporting files | Package description and distribution information |
@@ -3477,7 +3477,7 @@ the archive.** The list now names every file `main` carried, and
 `test_source_archive_lists_build_files` checks it.
 
 A Maturin source archive built from this branch has
-1,082 files:
+1,080 files:
 
 | Content | In main's archive | In this branch's archive |
 |---|---|---|
@@ -3489,6 +3489,7 @@ A Maturin source archive built from this branch has
 | `doc\*.rst` | Yes | Yes |
 | Python `tests\` | Yes, `.py` files only | Yes, every file, including the test scripts and data files |
 | Rust driver source | Not applicable | No; Cargo downloads it from crates.io during the build |
+| `scripts\*.sh`, which set up Microsoft Rust | Not applicable | No; our Linux wheel build reads them from the checkout |
 
 Only `LICENSE` is required by the table in the previous subsection. The
 package is MIT licensed, and the license text should travel with its source.
@@ -3510,8 +3511,8 @@ archives with and without the file.
 ### Use and validate the actual source-archive creation path
 
 The SDK package builder delegates internal sdist creation to Maturin.
-`pyproject.toml` explicitly includes `azure_cosmos_package_builder.py`, the toolchain file, and setup
-scripts in that archive.
+`pyproject.toml` explicitly includes `azure_cosmos_package_builder.py` and the toolchain file
+in that archive.
 
 The shared build tool creates the archive by default: `enable_sdist`
 defaults to `True` in `eng\tools\azure-sdk-tools\ci_tools\build.py`.

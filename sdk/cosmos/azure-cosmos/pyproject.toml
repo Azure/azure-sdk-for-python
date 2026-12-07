@@ -112,7 +112,8 @@ include = [
     { path = "CHANGELOG.md", format = "sdist" },
     { path = "LICENSE", format = "sdist" },
     { path = "rust-toolchain.toml", format = "sdist" },
-    { path = "scripts/*.sh", format = "sdist" },
+    # scripts/*.sh are left out on purpose. They set up Microsoft Rust in our Linux
+    # wheel-build container, which reads them from the checkout, not the archive.
     # Match the files main's setuptools archive carried through MANIFEST.in.
     { path = "api.md", format = "sdist" },
     { path = "CONTRIBUTING.md", format = "sdist" },
