@@ -21,6 +21,7 @@ from ._patch_jobs import (
     CommandJob,
     CommandJobLimits,
     Diagnostic,
+    JobResourceConfiguration,
     ServiceInstance,
     ValidationResult,
     load_job,
@@ -425,6 +426,7 @@ __all__: List[str] = [
     "CustomCredential",
     "DatasetsFolderUploadProgress",
     "Diagnostic",
+    "JobResourceConfiguration",
     "EvalCsvFileIdSource",
     "EvalCsvRunDataSource",
     "ModelSamplingConfigParam",
@@ -448,3 +450,7 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
+    # Keep generated Command job representations consistent without changing discriminator types.
+    from ._models import CommandJob as GeneratedCommandJob  # pylint: disable=import-outside-toplevel
+
+    GeneratedCommandJob.__repr__ = CommandJob.__repr__
