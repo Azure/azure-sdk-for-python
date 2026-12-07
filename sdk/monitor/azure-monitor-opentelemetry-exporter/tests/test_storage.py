@@ -886,6 +886,36 @@ class TestLocalFileStorage(unittest.TestCase):
         set_local_storage_setup_state_exception("")
 
     @unittest.skipUnless(os.name == "nt", "Windows access lists")
+    def test_windows_refuses_private_cache_under_default_program_data_grant(self):
+        import ntsecuritycon
+        import win32con
+        import win32file
+        import win32security
+
+        path = os.path.join(TEST_FOLDER, "ProgramData", "app", "cache")
+        _ensure_storage_directory(path)
+        users = win32security.CreateWellKnownSid(win32security.WinBuiltinUsersSid, None)
+        write = (
+            ntsecuritycon.FILE_ADD_FILE
+            | ntsecuritycon.FILE_ADD_SUBDIRECTORY
+            | ntsecuritycon.FILE_WRITE_EA
+            | ntsecuritycon.FILE_WRITE_ATTRIBUTES
+        )
+        get_info = win32security.GetSecurityInfo
+
+        def with_program_data_grant(handle, *args):
+            sd = get_info(handle, *args)
+            if os.path.basename(win32file.GetFinalPathNameByHandle(handle, 0)) == "ProgramData":
+                acl = sd.GetSecurityDescriptorDacl()
+                acl.AddAccessAllowedAceEx(win32security.ACL_REVISION, win32con.CONTAINER_INHERIT_ACE, write, users)
+                sd.SetSecurityDescriptorDacl(True, acl, False)
+            return sd
+
+        with mock.patch.object(win32security, "GetSecurityInfo", side_effect=with_program_data_grant):
+            with self.assertRaisesRegex(PermissionError, "unsafe access"):
+                _ensure_storage_directory(path)
+
+    @unittest.skipUnless(os.name == "nt", "Windows access lists")
     def test_windows_refuses_untrusted_access_list(self):
         import win32file
         import win32security

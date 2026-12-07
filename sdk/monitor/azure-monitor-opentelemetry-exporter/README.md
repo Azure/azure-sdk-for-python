@@ -137,6 +137,13 @@ All configuration options can be passed through the constructors of exporters th
 * `connection_string`: The connection string used for your Application Insights resource.
 * `disable_offline_storage`: Boolean value to determine whether to disable storing failed telemetry records for retry. Defaults to `False`.
 * `storage_directory`: Directory for offline retry files. By default the exporter creates a private directory under the system temporary directory. If you configure a path, use a dedicated directory owned by the service account under parents that other users cannot replace. Use the physical directory path, not a symlink or Windows junction. If the path cannot be secured or the directory is replaced while the exporter is running, live export continues without disk-backed retries.
+
+  On Windows, the default permissions on `%ProgramData%` let `Users` create entries and write directory attributes.
+  The exporter rejects this ancestor even if the application and cache directories beneath it are private.
+  If your cache uses this layout, let pending retries drain, then point `storage_directory` at a private path outside
+  `%ProgramData%` before upgrading. For example, use a dedicated directory under the service account's local
+  application data folder. The exporter does not migrate pending files to the new location.
+
 * `credential`: Token credential, such as ManagedIdentityCredential or ClientSecretCredential, used for [Azure Active Directory (AAD) authentication][aad_for_ai_docs]. Defaults to None. See [samples][exporter_samples] for examples. The credential will be automatically created from the `APPLICATIONINSIGHTS_AUTHENTICATION_STRING` environment variable if not explicitly passed in. See [documentation][aad_env_var_docs] for more.
 
 ### Experimental features
