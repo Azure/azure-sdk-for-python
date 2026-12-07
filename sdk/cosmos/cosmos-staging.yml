@@ -1,6 +1,5 @@
 # Variable 'ACCOUNT_HOST' was defined in the Variables tab
 # Variable 'ACCOUNT_KEY' was defined in the Variables tab
-# Variable 'AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER' was defined in the Variables tab
 # Agent Queue 'Azure Pipelines' was used with unrecognized Agent Specification, vmImage property must be specified to determine image - https://docs.microsoft.com/en-us/azure/devops/pipelines/agents/hosted?view=azure-devops&tabs=yaml#software
 name: $(date:yyyyMMdd)$(rev:.r)
 resources:

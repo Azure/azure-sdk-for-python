@@ -182,8 +182,6 @@ async def create_container(db, id):
 
     except exceptions.CosmosResourceExistsError:
         print('A container with id \'container_partition_key_v1\' already exists')
-    except Exception:
-        print("Skipping this step, account does not have Synapse Link activated")
 
     print("\n2.7 Create Container - With analytical store enabled")
 
@@ -202,9 +200,13 @@ async def create_container(db, id):
 
         except exceptions.CosmosResourceExistsError:
             print('A container with id \'_container_analytical_store\' already exists')
-        except Exception:
-            print(
-                'Creating container with analytical storage can only happen in synapse link activated accounts, skipping step')
+        except exceptions.CosmosHttpResponseError as error:
+            message = str(error).lower()
+            if error.status_code != 400 or not (
+                ("synapse link" in message or "analytical" in message) and "not enabled" in message
+            ):
+                raise
+            print("Skipping analytical storage because it is not enabled on this account.")
 
     print("\n2.8 Create Container - With autoscale settings")
 
@@ -235,14 +237,11 @@ async def manage_provisioned_throughput(db, id):
         # now use its _self to query for throughput offers
         offer = await container.get_throughput()
 
-        print('Found Offer \'{0}\' for Container \'{1}\' and its throughput is \'{2}\''.format(offer.properties['id'],
-                                                                                               container.id,
-                                                                                               offer.properties[
-                                                                                                   'content'][
-                                                                                                   'offerThroughput']))
+        print('Container \'{0}\' has throughput \'{1}\' RU/s'.format(container.id, offer.offer_throughput))
 
-    except exceptions.CosmosResourceExistsError:
+    except exceptions.CosmosResourceNotFoundError:
         print('A container with id \'{0}\' does not exist'.format(id))
+        return
 
     print("\n3.2 Change Provisioned Throughput of Container")
 
@@ -251,7 +250,7 @@ async def manage_provisioned_throughput(db, id):
     # The following code shows how you can change Container's throughput
     offer = await container.replace_throughput(offer.offer_throughput + 100)
     print(
-        'Replaced Offer. Provisioned Throughput is now \'{0}\''.format(offer.properties['content']['offerThroughput']))
+        'Replaced Offer. Provisioned Throughput is now \'{0}\''.format(offer.offer_throughput))
 
 
 async def read_container(db, id):
@@ -303,9 +302,8 @@ async def delete_container(db, id):
 
 async def run_sample():
     async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        db = await client.create_database(id=DATABASE_ID)
         try:
-            db = await client.create_database_if_not_exists(id=DATABASE_ID)
-
             # query for a container
             await find_container(db, CONTAINER_ID)
 
@@ -318,24 +316,18 @@ async def run_sample():
             # get a container using its id
             await read_container(db, CONTAINER_ID)
 
-            # list all container on an account
+            # list containers in this database
             await list_containers(db)
 
             # delete container by id
             await delete_container(db, CONTAINER_ID)
-
-            # cleanup database after sample
+        finally:
             try:
                 await client.delete_database(db)
-
             except exceptions.CosmosResourceNotFoundError:
                 pass
 
-        except exceptions.CosmosHttpResponseError as e:
-            print('\nrun_sample has caught an error. {0}'.format(e.message))
-
-        finally:
-            print("\nrun_sample done")
+    print("\nrun_sample done")
 
 if __name__ == '__main__':
     asyncio.run(run_sample())

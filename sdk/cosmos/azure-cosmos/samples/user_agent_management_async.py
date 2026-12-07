@@ -62,13 +62,13 @@ async def create_client_with_custom_user_agent():
     """
     Create an async Cosmos DB client with a custom user agent suffix.
     
-    The user_agent parameter appends a custom string to the default user agent,
+    The user_agent_suffix parameter appends a custom string to the default user agent,
     allowing you to identify your specific application or service.
     """
     print('\n2. Creating async client with custom user agent')
     
     # Add a custom suffix to identify your application
-    custom_user_agent = "MyAsyncApplication/1.0.0"
+    custom_user_agent = "MyAsyncApplication-1.0.0"
     
     async with CosmosClient(
         HOST,
@@ -84,21 +84,18 @@ async def create_client_with_detailed_user_agent():
     """
     Create an async client with a detailed custom user agent including multiple identifiers.
     
-    You can include multiple pieces of information to make diagnostics more useful:
-    - Application name and version
-    - Service or microservice name
-    - Environment (dev, staging, production)
-    - Instance or process identifier
+    You can include several pieces of information to make diagnostics more useful,
+    such as the application name, version and environment. The suffix can be at most
+    25 characters long and can contain only letters, digits, '-', '_', '.' and '~'.
     """
     print('\n3. Creating async client with detailed custom user agent')
     
     # Include detailed information about your application
-    app_name = "AsyncOrderProcessingService"
+    app_name = "AsyncOrders"
     app_version = "2.3.1"
-    environment = "production"
-    instance_id = "async-instance-42"
+    environment = "prod"
     
-    detailed_user_agent = f"{app_name}/{app_version} env:{environment} {instance_id}"
+    detailed_user_agent = f"{app_name}-{app_version}-{environment}"
     
     async with CosmosClient(
         HOST,
@@ -106,7 +103,7 @@ async def create_client_with_detailed_user_agent():
         user_agent_suffix=detailed_user_agent
     ) as client:
         print(f'Async client created with detailed user agent: {detailed_user_agent}')
-        print('This helps identify specific instances in diagnostics and logs')
+        print('This helps identify the application and environment in diagnostics and logs')
         return client
 
 
@@ -122,9 +119,9 @@ async def create_multiple_clients_with_different_user_agents():
     # Note: In production, you would manage these clients' lifecycles appropriately
     # Here we demonstrate the creation pattern
     
-    print('Creating async client for data ingestion: AsyncDataIngestionService/1.0.0')
-    print('Creating async client for queries: AsyncQueryService/1.0.0')
-    print('Creating async client for analytics: AsyncAnalyticsService/1.0.0')
+    print('Creating async client for data ingestion: AsyncIngestion-1.0.0')
+    print('Creating async client for queries: AsyncQueryService-1.0.0')
+    print('Creating async client for analytics: AsyncAnalytics-1.0.0')
     
     print('\nEach client can be created with its own user agent to track requests separately')
 
@@ -141,7 +138,7 @@ async def demonstrate_user_agent_in_operations():
     """
     print('\n5. Demonstrating user agent in async operations')
     
-    custom_suffix = "AsyncDemoClient/1.0.0"
+    custom_suffix = "AsyncDemoClient-1.0.0"
     
     async with CosmosClient(
         HOST,
@@ -186,6 +183,7 @@ async def demonstrate_user_agent_in_operations():
             
         except Exception as e:
             print(f'Error during async operations: {e}')
+            raise
 
 
 async def demonstrate_concurrent_operations_with_user_agents():
@@ -206,9 +204,9 @@ async def demonstrate_concurrent_operations_with_user_agents():
     
     # Run multiple operations concurrently with different user agents
     await asyncio.gather(
-        operation_with_user_agent("AsyncWorker1/1.0.0", "Worker 1"),
-        operation_with_user_agent("AsyncWorker2/1.0.0", "Worker 2"),
-        operation_with_user_agent("AsyncWorker3/1.0.0", "Worker 3")
+        operation_with_user_agent("AsyncWorker1-1.0.0", "Worker 1"),
+        operation_with_user_agent("AsyncWorker2-1.0.0", "Worker 2"),
+        operation_with_user_agent("AsyncWorker3-1.0.0", "Worker 3")
     )
     
     print('\nEach concurrent operation can be tracked separately in diagnostics')

@@ -28,8 +28,10 @@ Cosmos DB account.
 """
 
 import inspect
+from pathlib import Path
+import runpy
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -301,3 +303,42 @@ def test_subclass_factory_returns_subclass(client_type):
     constructor.assert_called_once_with(
         url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_connection_string_samples_run_and_close_client(
+    asynchronous, monkeypatch, capsys,
+):
+    """Each connection string sample (sync and async) runs and closes its client.
+
+    The factory returns a mock client, so no account is needed. The test checks
+    that the sample passes ``read_consistency_strategy="Session"``, reads
+    ``order-42`` from the ``orders`` container in the ``sales`` database, closes
+    the client with its ``with`` block, and prints the order id.
+    """
+    monkeypatch.setenv("AZURE_COSMOS_CONNECTION_STRING", CONNECTION_STRING)
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.__aenter__.return_value = client
+    orders = client.get_database_client.return_value.get_container_client.return_value
+    if asynchronous:
+        orders.read_item = AsyncMock(return_value={"id": "order-42"})
+    else:
+        orders.read_item.return_value = {"id": "order-42"}
+    client_class = AsyncCosmosClient if asynchronous else CosmosClient
+    suffix = "_async" if asynchronous else ""
+    sample = Path(__file__).resolve().parents[1] / "samples" / f"client_from_connection_string{suffix}.py"
+
+    with patch.object(client_class, "from_connection_string", return_value=client) as factory_mock:
+        runpy.run_path(str(sample), run_name="__main__")
+
+    factory_mock.assert_called_once_with(CONNECTION_STRING, read_consistency_strategy="Session")
+    client.get_database_client.assert_called_once_with("sales")
+    client.get_database_client.return_value.get_container_client.assert_called_once_with("orders")
+    if asynchronous:
+        orders.read_item.assert_awaited_once_with("order-42", partition_key="customer-17")
+        client.__aexit__.assert_awaited_once_with(None, None, None)
+    else:
+        orders.read_item.assert_called_once_with("order-42", partition_key="customer-17")
+        client.__exit__.assert_called_once_with(None, None, None)
+    assert capsys.readouterr().out == "Order ID: order-42\n"

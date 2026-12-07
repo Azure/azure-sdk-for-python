@@ -95,8 +95,9 @@ def run_sample():
     try:
         aad_client.delete_database(DATABASE_ID)
     except exceptions.CosmosHttpResponseError as e:
-        assert e.status_code == 403
-        print("403 error assertion success")
+        if e.status_code != 403:
+            raise
+        print("Database deletion was forbidden as expected.")
 
     # To clean up the sample, we use a master key client again to get access to deleting containers and databases.
     delete_sample_resources()

@@ -1,3 +1,10 @@
+# Compiled extension and build output for this package.
+# Cargo.lock is tracked on purpose: builds use locked dependencies.
 /target/
+/azure/cosmos/*.pdb
 /azure/cosmos/_rust*.so
-/azure/cosmos/azure_cosmos_rust.pdb
+/azure/cosmos/_rust*.pyd
+/azure/cosmos/_rust*.dylib
+
+# Local working notes. Kept on each machine and never committed.
+/docs/V5/

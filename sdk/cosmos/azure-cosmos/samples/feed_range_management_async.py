@@ -177,7 +177,7 @@ async def query_items_with_feed_range(container):
     print('\n--- 4. Querying items scoped to feed ranges ---\n')
 
     feed_ranges = [fr async for fr in container.read_feed_ranges()]
-    all_items = []
+    total_items = 0
 
     for i, feed_range in enumerate(feed_ranges):
         print('Querying items in feed range {}...'.format(i + 1))
@@ -194,9 +194,9 @@ async def query_items_with_feed_range(container):
         for item in items:
             print('    - {} (city: {})'.format(item['id'], item['city']))
 
-        all_items.extend(items)
+        total_items += len(items)
 
-    print('\nTotal items across all feed ranges: {}'.format(len(all_items)))
+    print('\nTotal items across all feed ranges: {}'.format(total_items))
     print('(This should equal the total number of items in the container)')
 
 
@@ -328,9 +328,8 @@ async def parallel_change_feed_processing(container):
 
     total_changes = sum(results)
     print('\nTotal changes across all workers: {}'.format(total_changes))
-    # NOTE: In production, each worker saves its page iterator's continuation token after
-    # processing each page, so it can resume after a restart. See change_feed_management_async.py for examples.
-    print('Each item was processed by exactly one worker (no duplicates, no gaps)')
+    # Each worker should save its page iterator's continuation token after
+    # processing each complete page, including the final empty page.
 
 
 async def get_session_token_for_feed_range(container):
@@ -354,7 +353,6 @@ async def get_session_token_for_feed_range(container):
     item = {'id': 'session-token-demo-' + str(uuid.uuid4())[:8], 'city': pk_value, 'note': 'session token demo'}
     response = await container.create_item(item)
     session_token = response.get_response_headers()['x-ms-session-token']
-    print('Session token from write: {}'.format(session_token))
 
     # Step 3: Build a list of (feed_range, session_token) pairs
     # In production, you would accumulate these from multiple writes or clients
@@ -362,23 +360,22 @@ async def get_session_token_for_feed_range(container):
 
     # Step 4: Get the latest session token for the target feed range
     latest_token = await container.get_latest_session_token(feed_ranges_and_tokens, target_feed_range)
-    print('Latest session token for feed range: {}'.format(latest_token))
-    print('This token can be passed as session_token= to a subsequent read for session consistency')
+    print('Session token ready for the next read.')
 
 
 async def resumable_change_feed_with_continuation(container):
     """Demonstrates resumable change feed processing using continuation tokens with feed ranges.
 
-    In production, you should save the page iterator's continuation token after processing each
-    page of changes. If a worker crashes or restarts, it can resume from where it left off by
-    passing the saved continuation token to query_items_change_feed(). Without continuation
-    tokens, a restarted worker must re-read from the beginning.
+    In production, you should save the page iterator's continuation token after processing each page
+    of changes. If a worker crashes or restarts, it can resume from where it left off by
+    passing the saved continuation token to query_items_change_feed(). Without the saved token,
+    this example starts from the beginning again and may process changes it has already seen.
 
     This scenario shows the full checkpoint-and-resume pattern scoped to a single feed range.
     """
     print('\n--- 9. Resumable change feed with continuation tokens ---\n')
 
-    # Step 1: Pick the feed range for the partition key where this example writes new items
+    # Select the range for the city where this example writes new items.
     target_feed_range = await container.feed_range_from_partition_key(PARTITION_KEY_VALUES[0])
     print('Processing change feed for feed range: {}'.format(
         (lambda s: s[:80] + '...' if len(s) > 80 else s)(json.dumps(target_feed_range))
@@ -395,11 +392,9 @@ async def resumable_change_feed_with_continuation(container):
     async for page in pages:
         async for item in page:
             pass1_count += 1
-
-    # Save the continuation token after every page is processed — this is your checkpoint
     continuation_token = pages.continuation_token
     print('Processed {} changes'.format(pass1_count))
-    print('Saved continuation token: {}...'.format(continuation_token[:60]))
+    print('Checkpoint ready for the next read.')
 
     # Step 3: Create new items to simulate changes arriving after the checkpoint
     print('\nCreating 3 new items to simulate incoming changes...')
@@ -412,10 +407,7 @@ async def resumable_change_feed_with_continuation(container):
 
     # Step 4: Resume from the saved continuation token — only new changes are returned
     print('\n[Pass 2] Resuming change feed from saved continuation token...')
-    response = container.query_items_change_feed(
-        feed_range=target_feed_range,
-        continuation=continuation_token
-    )
+    response = container.query_items_change_feed(continuation=continuation_token)
 
     pass2_count = 0
     async for item in response:
@@ -475,9 +467,6 @@ async def run_sample():
             # 9. Resumable change feed with continuation tokens
             await resumable_change_feed_with_continuation(container)
 
-        except exceptions.CosmosHttpResponseError as e:
-            print('\nrun_sample has caught an error. {0}'.format(e.message))
-
         finally:
             # Clean up the sample database if it was created by this run
             if db is not None:
@@ -486,7 +475,8 @@ async def run_sample():
                     print('\nSample database \'{0}\' deleted'.format(DATABASE_ID))
                 except exceptions.CosmosResourceNotFoundError:
                     pass
-            print("\nrun_sample done")
+
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

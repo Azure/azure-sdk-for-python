@@ -18,7 +18,7 @@ import config
 # Prerequisites -
 #
 # 1. An Azure Cosmos account -
-#    https:#azure.microsoft.com/documentation/articles/documentdb-create-account/
+#    https://azure.microsoft.com/documentation/articles/documentdb-create-account/
 #
 # 2. Microsoft Azure Cosmos PyPi package -
 #    https://pypi.python.org/pypi/azure-cosmos/
@@ -57,11 +57,12 @@ async def clean_up(container):
 async def read_change_feed(container):
     print('\nReading Change Feed from the beginning\n')
 
-    # For a particular Partition Key Range we can use partition_key_range_id]
-    # 'is_start_from_beginning = True' will read from the beginning of the history of the container
-    # If no is_start_from_beginning is specified, the read change feed loop will pickup the items that happen while the loop / process is active
+    # Start reading from the beginning. The default feed can skip intermediate
+    # versions of an item and does not report deletions.
+    # Without start_time, the feed returns only changes made after it starts reading.
+    # To read only part of the container, pass partition_key or feed_range.
     await create_items(container, 10, 'WA')
-    response_iterator = container.query_items_change_feed(is_start_from_beginning=True)
+    response_iterator = container.query_items_change_feed(start_time="Beginning")
 
     # Because the asynchronous client returns an asynchronous iterator object for methods using queries,
     # we do not need to await the function. However, attempting to cast this object into a list directly
@@ -116,7 +117,8 @@ async def read_change_feed_with_continuation(container):
     async for page in pages:
         async for doc in page:
             print(doc)
-    # Save the token only after every page is processed. It marks where the next read starts.
+    # The loop ends with an empty page when there are no more changes.
+    # Read the continuation token after the loop. It marks where the next read starts.
     continuation_token = pages.continuation_token
 
     # Create additional items
@@ -172,7 +174,9 @@ async def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(
     await create_items(container, 10, 'OR')
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
     # Should only print the created items with 'CA' partition key value
-    pages = container.query_items_change_feed(mode='AllVersionsAndDeletes', continuation=continuation_token).by_page()
+    pages = container.query_items_change_feed(
+        mode='AllVersionsAndDeletes', continuation=continuation_token
+    ).by_page()
     async for page in pages:
         async for doc in page:
             print(doc)
@@ -187,12 +191,7 @@ async def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(
 
 async def run_sample():
     async with CosmosClient(HOST, MASTER_KEY) as client:
-        # Delete pre-existing database
-        try:
-            await client.delete_database(DATABASE_ID)
-        except exceptions.CosmosResourceNotFoundError:
-            pass
-
+        db = None
         try:
             # setup database for this sample
             try:
@@ -205,7 +204,7 @@ async def run_sample():
                 container = await db.create_container(
                     id=CONTAINER_ID,
                     partition_key=partition_key.PartitionKey(path='/address/state', kind=documents.PartitionKind.Hash),
-                    offer_throughput = 11000
+                    offer_throughput=400
                 )
                 print('Container with id \'{0}\' created'.format(CONTAINER_ID))
 
@@ -236,17 +235,16 @@ async def run_sample():
             await read_change_feed_with_all_versions_and_delete_mode_with_partition_key(container)
             await clean_up(container)
 
-            # cleanup database after sample
-            try:
-                await client.delete_database(db)
-            except exceptions.CosmosResourceNotFoundError:
-                pass
-
         except exceptions.CosmosHttpResponseError as e:
             print('\nrun_sample has caught an error. {0}'.format(e.message))
+            raise
 
         finally:
-            print("\nrun_sample done")
+            if db is not None:
+                try:
+                    await client.delete_database(db)
+                except exceptions.CosmosResourceNotFoundError:
+                    pass
 
 
 if __name__ == '__main__':

@@ -106,8 +106,8 @@ async def storing_session_tokens_container_feed_ranges(container):
 
 async def run_sample():
     async with CosmosClient(HOST, CREDENTIAL) as client:
+        db = await client.create_database(id=DATABASE_ID)
         try:
-            db = await client.create_database_if_not_exists(id=DATABASE_ID)
             container = await db.create_container_if_not_exists(id=CONTAINER_ID, partition_key=PartitionKey('/pk'))
 
             # example of storing session tokens in cache by feed range from the partition key
@@ -115,19 +115,13 @@ async def run_sample():
 
             # example of storing session tokens in cache by feed range from the container
             await storing_session_tokens_container_feed_ranges(container)
-
-            # cleanup database after sample
+        finally:
             try:
                 await client.delete_database(db)
-
             except exceptions.CosmosResourceNotFoundError:
                 pass
 
-        except exceptions.CosmosHttpResponseError as e:
-            print('\nrun_sample has caught an error. {0}'.format(e.message))
-
-        finally:
-            print("\nrun_sample done")
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':
