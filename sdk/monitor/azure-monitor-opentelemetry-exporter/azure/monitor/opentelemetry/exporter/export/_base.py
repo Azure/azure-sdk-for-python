@@ -885,7 +885,9 @@ class BaseExporter:
                                 shutdown_customer_sdkstats_metrics,
                             )
 
-                            shutdown_statsbeat_metrics()
+                            # permanent=True also covers SDKStats that has not started yet because it
+                            # is still waiting for OneSettings, so it never starts for this key.
+                            shutdown_statsbeat_metrics(permanent=True)
                             # Also shutdown customer sdkstats on invalid code
                             shutdown_customer_sdkstats_metrics()
                     result = ExportResult.FAILED_NOT_RETRYABLE
@@ -1065,6 +1067,23 @@ class BaseExporter:
                     )
                 logger.error(message)
             return ExportResult.FAILED_NOT_RETRYABLE
+
+    def _statsbeat_configuration_callback(self, settings: Dict[str, str]) -> None:
+        """Apply OneSettings configuration to SDKStats for this exporter.
+
+        First runs when the initial OneSettings attempt completes, creating SDKStats with the configured
+        destination or the built-in fallback, then on every later configuration change. Registered as a
+        bound method so the configuration manager holds it weakly and does not keep the exporter alive.
+
+        :param settings: OneSettings configuration, or an empty dictionary if the first attempt failed.
+        :type settings: Dict[str, str]
+        """
+        from azure.monitor.opentelemetry.exporter.statsbeat._manager import StatsbeatConfig
+        from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat import get_statsbeat_configuration_callback
+
+        # Read the effective endpoint after any redirects accepted while fetching config.
+        with self._redirect_lock:
+            get_statsbeat_configuration_callback(settings, StatsbeatConfig.from_exporter(self))
 
     # OneSettings configuration-change callback: toggles local (offline) storage.
     def _local_storage_configuration_callback(self, settings: Dict[str, str]) -> None:
