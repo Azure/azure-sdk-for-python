@@ -105,16 +105,11 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        try:
+        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
             list(self.created_large_container.query_items(query=query, enable_cross_partition_query=True))
-            pytest.fail("Client should not allow queries without filters.")
-        except ValueError as e:
-            assert "Executing a vector search query without TOP or LIMIT can consume many RUs very fast and" \
-                   " have long runtimes. Please ensure you are using one of the two filters with your" \
-                   " vector search query." in e.args[0]
 
         # try to send a vector search query specifying the ordering as ASC or DESC
-        query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
+        query = "SELECT TOP 5 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}]) ASC".format(vector_string,
                                                                                                vector_string)
         try:
@@ -180,13 +175,16 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
                 "'cosine'}})".format(vector_string, vector_string)
 
-        response_hook = test_config.ResponseHookCaller()
-        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             enable_cross_partition_query=True,
-                                                                             response_hook=response_hook)
-        result_list = list(query_iterable)
-        assert len(result_list) == 5
-        assert response_hook.count == 2
+        hook_pages = []
+        query_iterable = self.created_quantized_cosine_container.query_items(
+            query=query,
+            enable_cross_partition_query=True,
+            response_hook=lambda _, body: hook_pages.append(body["Documents"]),
+        )
+        pages = [list(page) for page in query_iterable.by_page()]
+        assert sum(len(page) for page in pages) == 5
+        # The hook runs once per backend page; empty pages are never shown to the caller.
+        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
     def test_vector_query_partitioned_response_hook(self):
         # load up previously calculated embedding for the given string

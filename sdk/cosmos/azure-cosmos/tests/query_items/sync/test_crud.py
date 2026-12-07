@@ -21,6 +21,7 @@ from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
+from config.resources import wait_for_container_aad
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -59,12 +60,12 @@ class TestCRUDOperations(unittest.TestCase):
         self.configs = SimpleNamespace(
             TEST_DATABASE_ID=self._db_id,
             TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-        self.key_databaseForTest.create_container(
-            id=self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
+        self._create_container_for_test(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, PartitionKey(path="/pk"))
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""
         self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
+        wait_for_container_aad(self._db_id, container_id, query=True, read_feed=True)
         return self.databaseForTest.get_container_client(container_id)
 
     def _delete_container_for_test(self, container_id_or_container):

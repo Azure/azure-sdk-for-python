@@ -21,6 +21,7 @@ from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
+from config.resources import wait_for_container_aad_async
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
@@ -60,12 +61,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.configs = SimpleNamespace(
             TEST_DATABASE_ID=self._db_id,
             TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-        await self.key_database_for_test.create_container(
-            id=self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
+        await self._create_container_for_test(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, PartitionKey(path="/pk"))
 
     async def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""
         await self.key_database_for_test.create_container(id=container_id, partition_key=partition_key, **kwargs)
+        await wait_for_container_aad_async(self._db_id, container_id, query=True, read_feed=True)
         return self.database_for_test.get_container_client(container_id)
 
     async def _delete_container_for_test(self, container_id_or_container):

@@ -287,20 +287,19 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert count == 3
         assert len(all_fetched_res) == 13
 
-    @pytest.mark.skip(
-        reason="driver-gap: Rust combines the cross-partition hybrid statistics and component responses into one "
-        "ranked page, so response_hook fires once instead of 6 times."
-    )
     def test_hybrid_search_cross_partition_query_response_hook(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
-        response_hook = test_config.ResponseHookCaller()
+        hook_pages = []
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, enable_cross_partition_query=True, response_hook=response_hook)
-        result_list = list(results)
-        assert len(result_list) == 10
-        assert response_hook.count == 6 # one global stat query per partition, two queries per partition for each component query
+        results = self.test_container.query_items(
+            query, enable_cross_partition_query=True, response_hook=lambda _, body: hook_pages.append(body["Documents"])
+        )
+        pages = [list(page) for page in results.by_page()]
+        assert sum(len(page) for page in pages) == 10
+        # The hook runs once per backend page; empty pages are never shown to the caller.
+        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
     def test_hybrid_search_partitioned_query_response_hook(self):
         item_vector = self.test_container.read_item('50', '1')['vector']

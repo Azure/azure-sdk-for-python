@@ -11,6 +11,7 @@ separately so it does not skip the supported operations.
 import uuid
 
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 import pytest_asyncio
 from azure.cosmos import PartitionKey
 
@@ -24,6 +25,20 @@ from config import clients, settings
 ItemDict = Dict[str, Any]
 PkField = Union[str, None, type[partition_key.NonePartitionKeyValue], type[partition_key.NullPartitionKeyValue]]
 VERSIONS = [1, 2]
+
+
+PK_DELETE_DISABLED_SKIP_REASON = (
+    "environment-gap: the service returned 400 'partition key delete feature is disabled' for this "
+    "account, even though test-resources.bicep lists the DeleteAllItemsByPartitionKey capability."
+)
+
+
+def _is_pk_delete_feature_disabled_error(error: CosmosHttpResponseError) -> bool:
+    error_text = " ".join(
+        message for message in (getattr(error, "http_error_message", None), str(error))
+        if message
+    ).lower()
+    return error.status_code == 400 and "partition key delete feature is disabled" in error_text
 
 
 def _new_null_pk_doc(pk_field: PkField) -> ItemDict:
@@ -166,7 +181,12 @@ class TestPartitionKeyAsync:
         try:
             container = setup_async[DATABASE].get_container_client(name)
             await container.create_item(_new_null_pk_doc(pk_field))
-            await container.delete_all_items_by_partition_key(partition_key=pk_value)
+            try:
+                await container.delete_all_items_by_partition_key(partition_key=pk_value)
+            except CosmosHttpResponseError as error:
+                if _is_pk_delete_feature_disabled_error(error):
+                    pytest.skip(PK_DELETE_DISABLED_SKIP_REASON)
+                raise
         finally:
             await setup_async["key_db"].delete_container(name)
 

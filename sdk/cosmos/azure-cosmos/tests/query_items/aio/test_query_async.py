@@ -870,10 +870,6 @@ class TestQueryAsync(_QueryTestCase):
         finally:
             await self._delete_container_for_test(container_id)
 
-    @pytest.mark.skipif(
-        TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
-    )
     @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     async def test_distinct_on_different_types_and_field_orders_async(self):
         container_id = "test-distinct-container-" + str(uuid.uuid4())
