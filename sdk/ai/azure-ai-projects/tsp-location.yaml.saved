@@ -4,6 +4,8 @@ repo: Azure/azure-rest-api-specs
 additionalDirectories: 
 - specification/ai-foundry/data-plane/Foundry/src/agents
 - specification/ai-foundry/data-plane/Foundry/src/agent-insights
+- specification/ai-foundry/data-plane/Foundry/src/agents-connection-authorizations
+- specification/ai-foundry/data-plane/Foundry/src/agents-egress-credential-rules
 - specification/ai-foundry/data-plane/Foundry/src/agents-optimization
 - specification/ai-foundry/data-plane/Foundry/src/agents-session-files
 - specification/ai-foundry/data-plane/Foundry/src/agents-microsoft365
@@ -18,6 +20,7 @@ additionalDirectories:
 - specification/ai-foundry/data-plane/Foundry/src/indexes
 - specification/ai-foundry/data-plane/Foundry/src/insights
 - specification/ai-foundry/data-plane/Foundry/src/memory-stores
+- specification/ai-foundry/data-plane/Foundry/src/model-router
 - specification/ai-foundry/data-plane/Foundry/src/models
 - specification/ai-foundry/data-plane/Foundry/src/openai
 - specification/ai-foundry/data-plane/Foundry/src/red-teams
