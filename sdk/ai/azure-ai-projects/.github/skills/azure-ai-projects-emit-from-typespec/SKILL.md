@@ -245,17 +245,50 @@ git push -u origin <topic-branch>
 
 ---
 
-## Step 8: Run post-emitter fixes
+## Step 8: Reconcile the patched code with the emitted operation groups
 
-After a successful emit, run the PowerShell script named `PostEmitter.ps1` located in the `sdk/ai/azure-ai-projects` folder.
+Expect the emitted preview surface to change between regenerations. New beta operation groups appear, and existing ones are eventually promoted to GA: their operations move to a class without the `Beta` prefix, which the main client exposes as a property instead of under `.beta`. A promotion can be partial, leaving the remaining preview operations in the beta class. A beta operation group can also be removed. Never assume that a particular beta operation group or preview feature still exists, or that it is still in preview. Derive every change in this step from the emitted code.
 
-This script applies azure-ai-projects specific corrections to the emitted code (restores `pyproject.toml`, fixes enum names, patches Sphinx doc-string issues, and runs `black` formatting).
+This step must come before Step 9, because `PostEmitter.ps1` installs and imports the package: a hand-written reference to a class or enum value that the emitter removed makes it fail.
 
-**If the script fails**, stop and report the error to the user. Do not continue. Do not attempt to analyze the script failures and fix them with Copilot. The script should be fixed by the engineering team if it is not working.
+Compare these files with the emitted code:
+
+* `azure\ai\projects\operations\_operations.py` and `azure\ai\projects\aio\operations\_operations.py` define the emitted operations classes. In each, the emitted `BetaOperations` class creates the beta sub-clients. `azure\ai\projects\_client.py` and `azure\ai\projects\aio\_client.py` show which operation groups the main client exposes.
+* `azure\ai\projects\operations\_patch.py` and `azure\ai\projects\aio\operations\_patch.py` define the public `BetaOperations` classes for the sync and async clients. Each subclasses the emitted `BetaOperations`, declares typed attributes with docstrings for the beta sub-clients, and replaces some of them with customized subclasses. Each file imports the classes that it uses, and lists its public names in `__all__`, including customized GA classes, which replace the emitted classes of the same name. The other `_patch*.py` files in those folders customize individual operation groups.
+* `azure\ai\projects\models\_patch.py` defines `_BETA_OPERATION_FEATURE_HEADERS`, which maps beta sub-client property names to the preview feature values that their requests opt in to, from the emitted internal enums `_FoundryFeaturesOptInKeys` and `_AgentDefinitionOptInKeys`. Its keys must match the emitted beta sub-clients exactly. The patched `BetaOperations` wraps every listed property to send its header, so a key without a matching property makes client construction fail.
+
+Then update both `_patch.py` files, and `_BETA_OPERATION_FEATURE_HEADERS`, for each change:
+
+* **New beta operation group.** Add a typed attribute with a docstring to `BetaOperations`, following the existing ones. Import the new class and add it to `__all__`. Map the new sub-client to its feature value in `_BETA_OPERATION_FEATURE_HEADERS`.
+* **Promoted operation group** (its `Beta*Operations` class is gone, and the main client now exposes the same operations). Remove its attribute from `BetaOperations`, along with any line that replaces it with a customized subclass. Remove its import, its `__all__` entry, and its `_BETA_OPERATION_FEATURE_HEADERS` key. If a `_patch*.py` file customizes the beta class, move the customization to the GA class, and merge it with any existing customization of that class: subclass the emitted GA class under the same name, and add it to `__all__`, as the existing GA customizations do. The main client then uses the customized class.
+* **Partially promoted operation group** (its `Beta*Operations` class remains, but some of its operations moved to a GA class). Keep its beta wiring. Move any customization of the moved operations to the GA class, as for a promoted group.
+* **Removed operation group** with no GA replacement. Remove it as you would a promoted group, and report it as a breaking change.
+* **New feature value without a new operation group.** Add it to the matching `_BETA_OPERATION_FEATURE_HEADERS` entry, as a comma-separated join of the values.
+* **Removed feature value.** Remove every remaining reference to it from the `_patch*.py` files.
+
+If the emitted code no longer defines a `BetaOperations` class, stop and report this to the user.
+
+Make the matching changes to the dictionary `EXPECTED_FOUNDRY_FEATURES` in the test file `tests\foundry_features_header\foundry_features_header_test_base.py`, which needs a key for every beta sub-client.
+
+If a value was added to `_AgentDefinitionOptInKeys`, print a note on screen that names it, and tell the user that a review is needed to make sure this new value is properly used. But otherwise continue on.
+
+Search the `_patch*.py` files for every class, attribute, `_BETA_OPERATION_FEATURE_HEADERS` key, and feature value that you removed or renamed, and update the remaining references now. Where hand-written code reads a `_BETA_OPERATION_FEATURE_HEADERS` key that you removed, replace the lookup with the enum value that the key mapped to, unless the emitter removed that value too. Step 11 updates samples and tests, including code that reaches a promoted or removed operation group through `.beta`.
+
+Important: Under the `azure\ai\projects` folder, you are only allowed to edit Python source files that start with "_patch". If you see that changes are needed in other files, stop and report this to the user instead of making the changes yourself.
 
 ---
 
-## Step 9: Commit and push
+## Step 9: Run post-emitter fixes
+
+After a successful emit, run the PowerShell script named `PostEmitter.ps1` located in the `sdk/ai/azure-ai-projects` folder.
+
+This script applies azure-ai-projects specific corrections to the emitted code (restores `pyproject.toml`, fixes enum names, patches Sphinx doc-string issues, and runs `black` formatting). It then installs the package and regenerates the API review artifacts and the public method inventory.
+
+**If the script fails**, stop and report the error to the user. Do not continue. Do not attempt to analyze the script failures and fix them with Copilot. The script should be fixed by the engineering team if it is not working. There is one exception: if it fails with an `ImportError` or `AttributeError` that names a class or enum value the emitter removed or renamed, Step 8 missed a hand-written reference. Fix it under Step 8's rules, and rerun the script once.
+
+---
+
+## Step 10: Commit and push
 
 Stage all changes (excluding file names that start with `.env`), commit, and push the topic branch:
 
@@ -269,28 +302,13 @@ git push -u origin <topic-branch>
 
 ---
 
-## Step 10: Fix patched code related to preview feature headers
-
-The emitted code may have introduced another beta sub-client (a new property on class `BetaOperations`). It may have also added another enum value to the existing internal class `_FoundryFeaturesOptInKeys`. This means that the client library needs to set a new HTTP request header when making REST API calls to the service, to opt-in to the new service features which are still in preview. If that's the case, do the following:
-
-* Update the dictionary `_BETA_OPERATION_FEATURE_HEADERS` defined in `azure\ai\projects\models\_patch.py`, to include a new key-value pair to map the new beta sub-client name to the proper value from `_FoundryFeaturesOptInKeys`. If no new beta sub-client was introduced, but a new enum value was added to `_FoundryFeaturesOptInKeys`, you will need to update one of the existing key-value pairs in `_BETA_OPERATION_FEATURE_HEADERS` to a comma-separated join of multiple values from `_FoundryFeaturesOptInKeys`.
-
-* Do a similar change to the dictionary `EXPECTED_FOUNDRY_FEATURES` defined in the test file `tests\foundry_features_header\foundry_features_header_test_base.py`: add a new key-value pair if a new beta sub-client was introduced, or update an existing key-value pair to include the new enum value if no new beta sub-client was introduced. 
-
-* Finally, look at the two files `azure\ai\projects\operations\_patch.py` and `azure\ai\projects\aio\operations\_patch.py`. They define the public `BetaOperations` classes for the sync and async clients. To support a new sub-client, you will need to add a new property to this class with the proper doc string. You will need to update the import statement at the top of the file to import the new sub-client class. And you will need to update `__all__` statement at the bottom of the file to include the new sub-client class name. Follow the examples you see there for `BetaDatasetsOperations` or `BetaSkillsOperations`.
-
-If a new enum value was added to `_AgentDefinitionOptInKeys`, please print a note on screen that mentions which value was added, and tell the user that a review is needed to make sure this new value is properly used. But otherwise continue on.
-
-Important: Under the `azure\ai\projects` folder, you are only allowed to edit Python source files that start with "_patch". If you see that changes are needed in other files, stop and report this to the user instead of making the changes yourself.
-
----
-
 ## Step 11: Update samples and tests
 
-If there were any breaking changes in existing APIs, like class or method renames:
+If there were any breaking changes in existing APIs, like class or method renames, or operation groups that Step 8 found promoted out of, or removed from, `.beta`:
 * update the patched code accordingly in the client library to reflect those changes. Changes should be made to Python source file names that start with "_patch", under the `azure\ai\projects` folder.
 * update the samples accordingly to reflect those changes. Changes should be made under `sdk/ai/azure-ai-projects/samples` folder.
 * update the tests accordingly to reflect those changes. Changes should be made under `sdk/ai/azure-ai-projects/tests` folder.
+* update `sdk/ai/azure-ai-projects/README.md` where it describes those APIs, including the `.beta` access path and preview status of promoted operation groups.
 
 ---
 
