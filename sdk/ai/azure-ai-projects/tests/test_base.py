@@ -12,7 +12,13 @@ import tempfile
 from typing import Optional, Any, Dict, Final, IO, Union, overload, Literal, TextIO, BinaryIO
 from openai.types.responses import Response
 from openai.types.conversations import ConversationItem
-from devtools_testutils import AzureRecordedTestCase, EnvironmentVariableLoader
+from devtools_testutils import (
+    AzureRecordedTestCase,
+    EnvironmentVariableLoader,
+    add_body_key_sanitizer,
+    add_general_regex_sanitizer,
+    add_uri_regex_sanitizer,
+)
 from azure.ai.projects.models import (
     AzureAISearchIndex,
     Connection,
@@ -102,6 +108,52 @@ modelsServicePreparer = functools.partial(
     foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
     llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
 )
+
+# Slim preparer for agent connection authorization tests. These need a project connection that uses
+# OAuth2, and the URL of the MCP server behind it, which other tests don't require.
+SANITIZED_OAUTH2_CONNECTION_NAME: Final[str] = "sanitized-oauth2-mcp-connection"
+agentConnectionAuthorizationPreparer = functools.partial(
+    EnvironmentVariableLoader,
+    "",
+    foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
+    foundry_model_name="sanitized-model-deployment-name",
+    oauth2_mcp_project_connection_id=f"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/{SANITIZED_OAUTH2_CONNECTION_NAME}",
+    oauth2_mcp_server_url="https://sanitized-mcp-server.example.com/mcp",
+)
+
+
+def sanitize_connection_authorizations() -> None:
+    """Scrub the connection name and the secret sign-in link from this test's authorization calls."""
+    authorizations_route = r"/endpoint/authorizations/"
+    add_uri_regex_sanitizer(
+        regex=authorizations_route + r"([^/?:]+)",
+        group_for_replace="1",
+        value=SANITIZED_OAUTH2_CONNECTION_NAME,
+        function_scoped=True,
+    )
+    add_body_key_sanitizer(
+        json_path="$.connection",
+        value=SANITIZED_OAUTH2_CONNECTION_NAME,
+        condition={"uriRegex": authorizations_route},
+        function_scoped=True,
+    )
+    add_body_key_sanitizer(
+        json_path="$.url",
+        value="https://sanitized-sign-in.example.com/authorize",
+        condition={"uriRegex": authorizations_route + r"[^/?]+:grant"},
+        function_scoped=True,
+    )
+
+
+def sanitize_microsoft365_publishing() -> None:
+    """Scrub the Azure Bot Service name that Microsoft 365 publish defaults can return for this test."""
+    add_general_regex_sanitizer(
+        regex=r"/botServices/([-\w\._\(\)]+)",
+        value="sanitized-bot-service",
+        group_for_replace="1",
+        function_scoped=True,
+    )
+
 
 # Fine-tuning job type constants
 SFT_JOB_TYPE: Final[str] = "sft"
