@@ -19,7 +19,6 @@ from azure.confidentialledger._redirect_caching_policy import (
     _rewrite_url,
 )
 
-
 # ── test hosts ───────────────────────────────────────────────────────────────
 # The ledger endpoint (also the load-balancer host) and a valid node subdomain.
 LEDGER_URL = "https://test-ledger.confidential-ledger.azure.com/app/transactions"

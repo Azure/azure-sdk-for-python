@@ -29,14 +29,13 @@ from azure.core.rest import HttpRequest, HttpResponse
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.utils import case_insensitive_dict
 
-from .. import models as _models
+from .. import models as _models, types as _types
 from .._configuration import ConfidentialLedgerClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Serializer
 from .._utils.utils import ClientMixinABC
 from .._validation import api_version_validation
 
-JSON = MutableMapping[str, Any]
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dict[str, Any]], Any]]
 
@@ -48,7 +47,7 @@ def build_confidential_ledger_get_constitution_request(**kwargs: Any) -> HttpReq
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -69,7 +68,7 @@ def build_confidential_ledger_list_consortium_members_request(  # pylint: disabl
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -88,7 +87,7 @@ def build_confidential_ledger_get_enclave_quotes_request(**kwargs: Any) -> HttpR
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -107,7 +106,7 @@ def build_confidential_ledger_list_collections_request(**kwargs: Any) -> HttpReq
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -128,7 +127,7 @@ def build_confidential_ledger_list_tags_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -151,12 +150,13 @@ def build_confidential_ledger_list_ledger_entries_request(  # pylint: disable=na
     from_transaction_id: Optional[str] = None,
     to_transaction_id: Optional[str] = None,
     tag: Optional[str] = None,
+    include_pending: Optional[bool] = None,
     **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -172,6 +172,8 @@ def build_confidential_ledger_list_ledger_entries_request(  # pylint: disable=na
         _params["toTransactionId"] = _SERIALIZER.query("to_transaction_id", to_transaction_id, "str")
     if tag is not None:
         _params["tag"] = _SERIALIZER.query("tag", tag, "str")
+    if include_pending is not None:
+        _params["includePending"] = _SERIALIZER.query("include_pending", include_pending, "bool")
 
     # Construct headers
     _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
@@ -180,13 +182,17 @@ def build_confidential_ledger_list_ledger_entries_request(  # pylint: disable=na
 
 
 def build_confidential_ledger_create_ledger_entry_request(  # pylint: disable=name-too-long
-    *, collection_id: Optional[str] = None, tags: Optional[str] = None, **kwargs: Any
+    *,
+    collection_id: Optional[str] = None,
+    tags: Optional[str] = None,
+    wait_for_commit: Optional[bool] = None,
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -198,6 +204,8 @@ def build_confidential_ledger_create_ledger_entry_request(  # pylint: disable=na
         _params["collectionId"] = _SERIALIZER.query("collection_id", collection_id, "str")
     if tags is not None:
         _params["tags"] = _SERIALIZER.query("tags", tags, "str")
+    if wait_for_commit is not None:
+        _params["waitForCommit"] = _SERIALIZER.query("wait_for_commit", wait_for_commit, "bool")
 
     # Construct headers
     if content_type is not None:
@@ -213,7 +221,7 @@ def build_confidential_ledger_get_ledger_entry_request(  # pylint: disable=name-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -241,7 +249,7 @@ def build_confidential_ledger_get_receipt_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -267,7 +275,7 @@ def build_confidential_ledger_get_transaction_status_request(  # pylint: disable
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -293,7 +301,7 @@ def build_confidential_ledger_get_current_ledger_entry_request(  # pylint: disab
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -314,7 +322,7 @@ def build_confidential_ledger_list_users_request(**kwargs: Any) -> HttpRequest: 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -333,7 +341,7 @@ def build_confidential_ledger_list_ledger_users_request(**kwargs: Any) -> HttpRe
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -353,7 +361,7 @@ def build_confidential_ledger_delete_user_request(  # pylint: disable=name-too-l
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/users/{userId}"
     path_format_arguments = {
@@ -374,7 +382,7 @@ def build_confidential_ledger_get_user_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -401,7 +409,7 @@ def build_confidential_ledger_create_or_update_user_request(  # pylint: disable=
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -428,7 +436,7 @@ def build_confidential_ledger_delete_ledger_user_request(  # pylint: disable=nam
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/ledgerUsers/{userId}"
     path_format_arguments = {
@@ -449,7 +457,7 @@ def build_confidential_ledger_get_ledger_user_request(  # pylint: disable=name-t
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -476,7 +484,7 @@ def build_confidential_ledger_create_or_update_ledger_user_request(  # pylint: d
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -504,7 +512,7 @@ def build_confidential_ledger_get_user_defined_endpoint_request(  # pylint: disa
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -526,7 +534,7 @@ def build_confidential_ledger_create_user_defined_endpoint_request(  # pylint: d
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/userDefinedEndpoints"
 
@@ -546,7 +554,7 @@ def build_confidential_ledger_get_runtime_options_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -568,7 +576,7 @@ def build_confidential_ledger_update_runtime_options_stable_request(  # pylint: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -591,7 +599,7 @@ def build_confidential_ledger_get_user_defined_endpoints_module_request(  # pyli
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -613,7 +621,7 @@ def build_confidential_ledger_list_user_defined_functions_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -633,7 +641,7 @@ def build_confidential_ledger_delete_user_defined_function_request(  # pylint: d
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/userDefinedFunctions/{functionId}"
     path_format_arguments = {
@@ -654,7 +662,7 @@ def build_confidential_ledger_get_user_defined_function_request(  # pylint: disa
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -681,7 +689,7 @@ def build_confidential_ledger_create_user_defined_function_request(  # pylint: d
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -710,7 +718,7 @@ def build_confidential_ledger_execute_user_defined_function_request(  # pylint: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -738,7 +746,7 @@ def build_confidential_ledger_get_user_defined_role_request(  # pylint: disable=
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -761,7 +769,7 @@ def build_confidential_ledger_create_user_defined_role_stable_request(  # pylint
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -785,7 +793,7 @@ def build_confidential_ledger_update_user_defined_role_stable_request(  # pylint
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -807,7 +815,7 @@ def build_confidential_ledger_delete_user_defined_role_stable_request(  # pylint
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/roles"
 
@@ -1148,7 +1156,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     @api_version_validation(
         method_added_on="2026-02-23",
         params_added_on={"2026-02-23": ["api_version", "collection_id", "accept"]},
-        api_versions_list=["2026-02-23"],
+        api_versions_list=["2026-02-23", "2026-07-31-preview", "2027-02-01-preview"],
     )
     def list_tags(self, *, collection_id: Optional[str] = None, **kwargs: Any) -> ItemPaged[str]:
         """Gets a list of tags for a collection.
@@ -1247,6 +1255,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         return ItemPaged(get_next, extract_data)
 
     @distributed_trace
+    @api_version_validation(
+        params_added_on={"2027-02-01-preview": ["include_pending"]},
+        api_versions_list=["2024-12-09-preview", "2026-02-23", "2026-07-31-preview", "2027-02-01-preview"],
+    )
     def list_ledger_entries(
         self,
         *,
@@ -1254,6 +1266,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         from_transaction_id: Optional[str] = None,
         to_transaction_id: Optional[str] = None,
         tag: Optional[str] = None,
+        include_pending: Optional[bool] = None,
         **kwargs: Any,
     ) -> ItemPaged["_models.LedgerEntry"]:
         """Gets ledger entries from a collection corresponding to a range.
@@ -1270,6 +1283,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :paramtype to_transaction_id: str
         :keyword tag: Single tag. Default value is None.
         :paramtype tag: str
+        :keyword include_pending: If true, pending entries are included in the result. If omitted or
+         false,
+         only committed entries are returned. Default value is None.
+        :paramtype include_pending: bool
         :return: An iterator like instance of LedgerEntry
         :rtype: ~azure.core.paging.ItemPaged[~azure.confidentialledger.models.LedgerEntry]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1295,6 +1312,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
                     from_transaction_id=from_transaction_id,
                     to_transaction_id=to_transaction_id,
                     tag=tag,
+                    include_pending=include_pending,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,
@@ -1369,12 +1387,27 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         *,
         collection_id: Optional[str] = None,
         tags: Optional[str] = None,
+        wait_for_commit: Optional[bool] = None,
         content_type: str = "application/json",
         **kwargs: Any,
     ) -> _models.LedgerWriteResult:
         """Writes a ledger entry.
 
-        A collection id may optionally be specified.
+        A collection id may optionally be specified. By default, the operation
+        returns after local commit with an ``x-ms-ccf-transaction-id`` that callers can
+        use with the ``/app/transactions/{transactionId}/status`` and
+        ``/app/transactions/{transactionId}/receipt`` endpoints, including after
+        reconnecting.
+
+        When ``waitForCommit`` is true, the response is held until the transaction is
+        globally committed. If the connection is lost before the response is
+        received, the caller might not receive the transaction ID and cannot
+        uniquely recover the specific write. Clients that require unambiguous
+        per-request recovery should use the default behavior and poll using the
+        returned transaction ID.
+
+        For more information, see `Azure Confidential Ledger write transaction
+        receipts <https://learn.microsoft.com/azure/confidential-ledger/write-transaction-receipts>`_.
 
         :param entry: Ledger entry. Required.
         :type entry: ~azure.confidentialledger.models.LedgerEntry
@@ -1382,6 +1415,12 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :paramtype collection_id: str
         :keyword tags: Comma separated tags. Default value is None.
         :paramtype tags: str
+        :keyword wait_for_commit: Whether to wait for the transaction to be globally committed before
+         returning. When true, the response includes the transaction receipt, but
+         a disconnect before the response is received can prevent recovery of the
+         specific write. Use the default behavior and poll the transaction status
+         or receipt endpoints when unambiguous per-request recovery is required. Default value is None.
+        :paramtype wait_for_commit: bool
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1393,23 +1432,44 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     @overload
     def create_ledger_entry(
         self,
-        entry: JSON,
+        entry: _types.LedgerEntry,
         *,
         collection_id: Optional[str] = None,
         tags: Optional[str] = None,
+        wait_for_commit: Optional[bool] = None,
         content_type: str = "application/json",
         **kwargs: Any,
     ) -> _models.LedgerWriteResult:
         """Writes a ledger entry.
 
-        A collection id may optionally be specified.
+        A collection id may optionally be specified. By default, the operation
+        returns after local commit with an ``x-ms-ccf-transaction-id`` that callers can
+        use with the ``/app/transactions/{transactionId}/status`` and
+        ``/app/transactions/{transactionId}/receipt`` endpoints, including after
+        reconnecting.
+
+        When ``waitForCommit`` is true, the response is held until the transaction is
+        globally committed. If the connection is lost before the response is
+        received, the caller might not receive the transaction ID and cannot
+        uniquely recover the specific write. Clients that require unambiguous
+        per-request recovery should use the default behavior and poll using the
+        returned transaction ID.
+
+        For more information, see `Azure Confidential Ledger write transaction
+        receipts <https://learn.microsoft.com/azure/confidential-ledger/write-transaction-receipts>`_.
 
         :param entry: Ledger entry. Required.
-        :type entry: JSON
+        :type entry: ~azure.confidentialledger.types.LedgerEntry
         :keyword collection_id: The collection id. Default value is None.
         :paramtype collection_id: str
         :keyword tags: Comma separated tags. Default value is None.
         :paramtype tags: str
+        :keyword wait_for_commit: Whether to wait for the transaction to be globally committed before
+         returning. When true, the response includes the transaction receipt, but
+         a disconnect before the response is received can prevent recovery of the
+         specific write. Use the default behavior and poll the transaction status
+         or receipt endpoints when unambiguous per-request recovery is required. Default value is None.
+        :paramtype wait_for_commit: bool
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1425,12 +1485,27 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         *,
         collection_id: Optional[str] = None,
         tags: Optional[str] = None,
+        wait_for_commit: Optional[bool] = None,
         content_type: str = "application/json",
         **kwargs: Any,
     ) -> _models.LedgerWriteResult:
         """Writes a ledger entry.
 
-        A collection id may optionally be specified.
+        A collection id may optionally be specified. By default, the operation
+        returns after local commit with an ``x-ms-ccf-transaction-id`` that callers can
+        use with the ``/app/transactions/{transactionId}/status`` and
+        ``/app/transactions/{transactionId}/receipt`` endpoints, including after
+        reconnecting.
+
+        When ``waitForCommit`` is true, the response is held until the transaction is
+        globally committed. If the connection is lost before the response is
+        received, the caller might not receive the transaction ID and cannot
+        uniquely recover the specific write. Clients that require unambiguous
+        per-request recovery should use the default behavior and poll using the
+        returned transaction ID.
+
+        For more information, see `Azure Confidential Ledger write transaction
+        receipts <https://learn.microsoft.com/azure/confidential-ledger/write-transaction-receipts>`_.
 
         :param entry: Ledger entry. Required.
         :type entry: IO[bytes]
@@ -1438,6 +1513,12 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :paramtype collection_id: str
         :keyword tags: Comma separated tags. Default value is None.
         :paramtype tags: str
+        :keyword wait_for_commit: Whether to wait for the transaction to be globally committed before
+         returning. When true, the response includes the transaction receipt, but
+         a disconnect before the response is received can prevent recovery of the
+         specific write. Use the default behavior and poll the transaction status
+         or receipt endpoints when unambiguous per-request recovery is required. Default value is None.
+        :paramtype wait_for_commit: bool
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1447,25 +1528,53 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         """
 
     @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-07-31-preview",
+        params_added_on={
+            "2026-07-31-preview": ["api_version", "collection_id", "tags", "wait_for_commit", "content_type", "accept"]
+        },
+        api_versions_list=["2026-07-31-preview", "2027-02-01-preview"],
+    )
     def create_ledger_entry(
         self,
-        entry: Union[_models.LedgerEntry, JSON, IO[bytes]],
+        entry: Union[_models.LedgerEntry, _types.LedgerEntry, IO[bytes]],
         *,
         collection_id: Optional[str] = None,
         tags: Optional[str] = None,
+        wait_for_commit: Optional[bool] = None,
         **kwargs: Any,
     ) -> _models.LedgerWriteResult:
         """Writes a ledger entry.
 
-        A collection id may optionally be specified.
+        A collection id may optionally be specified. By default, the operation
+        returns after local commit with an ``x-ms-ccf-transaction-id`` that callers can
+        use with the ``/app/transactions/{transactionId}/status`` and
+        ``/app/transactions/{transactionId}/receipt`` endpoints, including after
+        reconnecting.
 
-        :param entry: Ledger entry. Is one of the following types: LedgerEntry, JSON, IO[bytes]
-         Required.
-        :type entry: ~azure.confidentialledger.models.LedgerEntry or JSON or IO[bytes]
+        When ``waitForCommit`` is true, the response is held until the transaction is
+        globally committed. If the connection is lost before the response is
+        received, the caller might not receive the transaction ID and cannot
+        uniquely recover the specific write. Clients that require unambiguous
+        per-request recovery should use the default behavior and poll using the
+        returned transaction ID.
+
+        For more information, see `Azure Confidential Ledger write transaction
+        receipts <https://learn.microsoft.com/azure/confidential-ledger/write-transaction-receipts>`_.
+
+        :param entry: Ledger entry. Is either a LedgerEntry type or a IO[bytes] type. Required.
+        :type entry: ~azure.confidentialledger.models.LedgerEntry or
+         ~azure.confidentialledger.types.LedgerEntry or IO[bytes]
         :keyword collection_id: The collection id. Default value is None.
         :paramtype collection_id: str
         :keyword tags: Comma separated tags. Default value is None.
         :paramtype tags: str
+        :keyword wait_for_commit: Whether to wait for the transaction to be globally committed before
+         returning. When true, the response includes the transaction receipt, but
+         a disconnect before the response is received can prevent recovery of the
+         specific write. Use the default behavior and poll the transaction status
+         or receipt endpoints when unambiguous per-request recovery is required. Default value is None.
+        :paramtype wait_for_commit: bool
         :return: LedgerWriteResult. The LedgerWriteResult is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.LedgerWriteResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1494,6 +1603,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         _request = build_confidential_ledger_create_ledger_entry_request(
             collection_id=collection_id,
             tags=tags,
+            wait_for_commit=wait_for_commit,
             content_type=content_type,
             api_version=self._config.api_version,
             content=_content,
@@ -1522,10 +1632,14 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ConfidentialLedgerError,
-                response,
-            )
+            error = None
+            if response.status_code == 503:
+                error = _failsafe_deserialize(_models.ConfidentialLedgerError, response)
+            else:
+                error = _failsafe_deserialize(
+                    _models.ConfidentialLedgerError,
+                    response,
+                )
             raise HttpResponseError(response=response, model=error)
 
         response_headers = {}
@@ -2167,7 +2281,12 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @overload
     def create_or_update_user(
-        self, user_id: str, user_details: JSON, *, content_type: str = "application/merge-patch+json", **kwargs: Any
+        self,
+        user_id: str,
+        user_details: _types.LedgerUser,
+        *,
+        content_type: str = "application/merge-patch+json",
+        **kwargs: Any,
     ) -> _models.LedgerUser:
         """Adds a user or updates a user's fields.
 
@@ -2176,7 +2295,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :param user_id: The user id, either an AAD object ID or certificate fingerprint. Required.
         :type user_id: str
         :param user_details: Details about a Confidential Ledger user. Required.
-        :type user_details: JSON
+        :type user_details: ~azure.confidentialledger.types.LedgerUser
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/merge-patch+json".
         :paramtype content_type: str
@@ -2212,7 +2331,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @distributed_trace
     def create_or_update_user(
-        self, user_id: str, user_details: Union[_models.LedgerUser, JSON, IO[bytes]], **kwargs: Any
+        self, user_id: str, user_details: Union[_models.LedgerUser, _types.LedgerUser, IO[bytes]], **kwargs: Any
     ) -> _models.LedgerUser:
         """Adds a user or updates a user's fields.
 
@@ -2220,9 +2339,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
         :param user_id: The user id, either an AAD object ID or certificate fingerprint. Required.
         :type user_id: str
-        :param user_details: Details about a Confidential Ledger user. Is one of the following types:
-         LedgerUser, JSON, IO[bytes] Required.
-        :type user_details: ~azure.confidentialledger.models.LedgerUser or JSON or IO[bytes]
+        :param user_details: Details about a Confidential Ledger user. Is either a LedgerUser type or a
+         IO[bytes] type. Required.
+        :type user_details: ~azure.confidentialledger.models.LedgerUser or
+         ~azure.confidentialledger.types.LedgerUser or IO[bytes]
         :return: LedgerUser. The LedgerUser is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.LedgerUser
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2449,7 +2569,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     def create_or_update_ledger_user(
         self,
         user_id: str,
-        user_multiple_roles: JSON,
+        user_multiple_roles: _types.LedgerUserMultipleRoles,
         *,
         content_type: str = "application/merge-patch+json",
         **kwargs: Any,
@@ -2462,7 +2582,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :type user_id: str
         :param user_multiple_roles: Details about a Confidential Ledger user with multiple roles.
          Required.
-        :type user_multiple_roles: JSON
+        :type user_multiple_roles: ~azure.confidentialledger.types.LedgerUserMultipleRoles
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/merge-patch+json".
         :paramtype content_type: str
@@ -2499,7 +2619,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @distributed_trace
     def create_or_update_ledger_user(
-        self, user_id: str, user_multiple_roles: Union[_models.LedgerUserMultipleRoles, JSON, IO[bytes]], **kwargs: Any
+        self,
+        user_id: str,
+        user_multiple_roles: Union[_models.LedgerUserMultipleRoles, _types.LedgerUserMultipleRoles, IO[bytes]],
+        **kwargs: Any,
     ) -> _models.LedgerUserMultipleRoles:
         """Adds a user or updates a user's fields.
 
@@ -2508,9 +2631,9 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :param user_id: The user id, either an AAD object ID or certificate fingerprint. Required.
         :type user_id: str
         :param user_multiple_roles: Details about a Confidential Ledger user with multiple roles. Is
-         one of the following types: LedgerUserMultipleRoles, JSON, IO[bytes] Required.
-        :type user_multiple_roles: ~azure.confidentialledger.models.LedgerUserMultipleRoles or JSON or
-         IO[bytes]
+         either a LedgerUserMultipleRoles type or a IO[bytes] type. Required.
+        :type user_multiple_roles: ~azure.confidentialledger.models.LedgerUserMultipleRoles or
+         ~azure.confidentialledger.types.LedgerUserMultipleRoles or IO[bytes]
         :return: LedgerUserMultipleRoles. The LedgerUserMultipleRoles is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.LedgerUserMultipleRoles
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2668,14 +2791,14 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @overload
     def create_user_defined_endpoint(
-        self, bundle: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, bundle: _types.Bundle, *, content_type: str = "application/json", **kwargs: Any
     ) -> None:
         """Creates a user defined endpoint.
 
         Creates the user defined endpoint in the ACL instance.
 
         :param bundle: Specify a user defined endpoint. Required.
-        :type bundle: JSON
+        :type bundle: ~azure.confidentialledger.types.Bundle
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2704,15 +2827,16 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @distributed_trace
     def create_user_defined_endpoint(  # pylint: disable=inconsistent-return-statements
-        self, bundle: Union[_models.Bundle, JSON, IO[bytes]], **kwargs: Any
+        self, bundle: Union[_models.Bundle, _types.Bundle, IO[bytes]], **kwargs: Any
     ) -> None:
         """Creates a user defined endpoint.
 
         Creates the user defined endpoint in the ACL instance.
 
-        :param bundle: Specify a user defined endpoint. Is one of the following types: Bundle, JSON,
-         IO[bytes] Required.
-        :type bundle: ~azure.confidentialledger.models.Bundle or JSON or IO[bytes]
+        :param bundle: Specify a user defined endpoint. Is either a Bundle type or a IO[bytes] type.
+         Required.
+        :type bundle: ~azure.confidentialledger.models.Bundle or ~azure.confidentialledger.types.Bundle
+         or IO[bytes]
         :return: None
         :rtype: None
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2860,14 +2984,18 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @overload
     def update_runtime_options_stable(
-        self, js_runtime_options: JSON, *, content_type: str = "application/merge-patch+json", **kwargs: Any
+        self,
+        js_runtime_options: _types.JsRuntimeOptions,
+        *,
+        content_type: str = "application/merge-patch+json",
+        **kwargs: Any,
     ) -> _models.JsRuntimeOptions:
         """Runtime options for user defined endpoints.
 
         Updates the runtime options.
 
         :param js_runtime_options: JS Runtime options. Required.
-        :type js_runtime_options: JSON
+        :type js_runtime_options: ~azure.confidentialledger.types.JsRuntimeOptions
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/merge-patch+json".
         :paramtype content_type: str
@@ -2898,19 +3026,19 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     @api_version_validation(
         method_added_on="2026-02-23",
         params_added_on={"2026-02-23": ["api_version", "content_type", "accept"]},
-        api_versions_list=["2026-02-23"],
+        api_versions_list=["2026-02-23", "2026-07-31-preview", "2027-02-01-preview"],
     )
     def update_runtime_options_stable(
-        self, js_runtime_options: Union[_models.JsRuntimeOptions, JSON, IO[bytes]], **kwargs: Any
+        self, js_runtime_options: Union[_models.JsRuntimeOptions, _types.JsRuntimeOptions, IO[bytes]], **kwargs: Any
     ) -> _models.JsRuntimeOptions:
         """Runtime options for user defined endpoints.
 
         Updates the runtime options.
 
-        :param js_runtime_options: JS Runtime options. Is one of the following types: JsRuntimeOptions,
-         JSON, IO[bytes] Required.
-        :type js_runtime_options: ~azure.confidentialledger.models.JsRuntimeOptions or JSON or
-         IO[bytes]
+        :param js_runtime_options: JS Runtime options. Is either a JsRuntimeOptions type or a IO[bytes]
+         type. Required.
+        :type js_runtime_options: ~azure.confidentialledger.models.JsRuntimeOptions or
+         ~azure.confidentialledger.types.JsRuntimeOptions or IO[bytes]
         :return: JsRuntimeOptions. The JsRuntimeOptions is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.JsRuntimeOptions
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3299,7 +3427,12 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @overload
     def create_user_defined_function(
-        self, function_id: str, user_defined_function: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        function_id: str,
+        user_defined_function: _types.UserDefinedFunction,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any,
     ) -> _models.UserDefinedFunction:
         """Creates a user defined function.
 
@@ -3309,7 +3442,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :type function_id: str
         :param user_defined_function: Specify a user defined function of a Confidential Ledger.
          Required.
-        :type user_defined_function: JSON
+        :type user_defined_function: ~azure.confidentialledger.types.UserDefinedFunction
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3348,7 +3481,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     def create_user_defined_function(
         self,
         function_id: str,
-        user_defined_function: Union[_models.UserDefinedFunction, JSON, IO[bytes]],
+        user_defined_function: Union[_models.UserDefinedFunction, _types.UserDefinedFunction, IO[bytes]],
         **kwargs: Any,
     ) -> _models.UserDefinedFunction:
         """Creates a user defined function.
@@ -3357,10 +3490,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
         :param function_id: Identifies a user defined function. Required.
         :type function_id: str
-        :param user_defined_function: Specify a user defined function of a Confidential Ledger. Is one
-         of the following types: UserDefinedFunction, JSON, IO[bytes] Required.
-        :type user_defined_function: ~azure.confidentialledger.models.UserDefinedFunction or JSON or
-         IO[bytes]
+        :param user_defined_function: Specify a user defined function of a Confidential Ledger. Is
+         either a UserDefinedFunction type or a IO[bytes] type. Required.
+        :type user_defined_function: ~azure.confidentialledger.models.UserDefinedFunction or
+         ~azure.confidentialledger.types.UserDefinedFunction or IO[bytes]
         :return: UserDefinedFunction. The UserDefinedFunction is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.UserDefinedFunction
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3469,7 +3602,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     def execute_user_defined_function(
         self,
         function_id: str,
-        user_defined_function_execution_properties: Optional[JSON] = None,
+        user_defined_function_execution_properties: Optional[_types.UserDefinedFunctionExecutionProperties] = None,
         *,
         content_type: str = "application/json",
         **kwargs: Any,
@@ -3482,7 +3615,8 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :type function_id: str
         :param user_defined_function_execution_properties: Specify user defined function execution
          properties. Default value is None.
-        :type user_defined_function_execution_properties: JSON
+        :type user_defined_function_execution_properties:
+         ~azure.confidentialledger.types.UserDefinedFunctionExecutionProperties
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3524,7 +3658,9 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         self,
         function_id: str,
         user_defined_function_execution_properties: Optional[
-            Union[_models.UserDefinedFunctionExecutionProperties, JSON, IO[bytes]]
+            Union[
+                _models.UserDefinedFunctionExecutionProperties, _types.UserDefinedFunctionExecutionProperties, IO[bytes]
+            ]
         ] = None,
         **kwargs: Any,
     ) -> _models.UserDefinedFunctionExecutionResponse:
@@ -3535,10 +3671,11 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :param function_id: Identifies a user defined function. Required.
         :type function_id: str
         :param user_defined_function_execution_properties: Specify user defined function execution
-         properties. Is one of the following types: UserDefinedFunctionExecutionProperties, JSON,
-         IO[bytes] Default value is None.
+         properties. Is either a UserDefinedFunctionExecutionProperties type or a IO[bytes] type.
+         Default value is None.
         :type user_defined_function_execution_properties:
-         ~azure.confidentialledger.models.UserDefinedFunctionExecutionProperties or JSON or IO[bytes]
+         ~azure.confidentialledger.models.UserDefinedFunctionExecutionProperties or
+         ~azure.confidentialledger.types.UserDefinedFunctionExecutionProperties or IO[bytes]
         :return: UserDefinedFunctionExecutionResponse. The UserDefinedFunctionExecutionResponse is
          compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.UserDefinedFunctionExecutionResponse
@@ -3704,14 +3841,14 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @overload
     def create_user_defined_role_stable(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.UserDefinedRoles, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.UserDefinedRoles:
         """Creates new roles and their actions.
 
         User defined roles allow users to define and manage app specific AuthZ policy.
 
         :param body: Request body. Required.
-        :type body: JSON
+        :type body: ~azure.confidentialledger.types.UserDefinedRoles
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3742,18 +3879,18 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     @api_version_validation(
         method_added_on="2026-02-23",
         params_added_on={"2026-02-23": ["api_version", "content_type", "accept"]},
-        api_versions_list=["2026-02-23"],
+        api_versions_list=["2026-02-23", "2026-07-31-preview", "2027-02-01-preview"],
     )
     def create_user_defined_role_stable(
-        self, body: Union[_models.UserDefinedRoles, JSON, IO[bytes]], **kwargs: Any
+        self, body: Union[_models.UserDefinedRoles, _types.UserDefinedRoles, IO[bytes]], **kwargs: Any
     ) -> _models.UserDefinedRoles:
         """Creates new roles and their actions.
 
         User defined roles allow users to define and manage app specific AuthZ policy.
 
-        :param body: Request body. Is one of the following types: UserDefinedRoles, JSON, IO[bytes]
-         Required.
-        :type body: ~azure.confidentialledger.models.UserDefinedRoles or JSON or IO[bytes]
+        :param body: Request body. Is either a UserDefinedRoles type or a IO[bytes] type. Required.
+        :type body: ~azure.confidentialledger.models.UserDefinedRoles or
+         ~azure.confidentialledger.types.UserDefinedRoles or IO[bytes]
         :return: UserDefinedRoles. The UserDefinedRoles is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.UserDefinedRoles
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3845,7 +3982,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
 
     @overload
     def update_user_defined_role_stable(
-        self, body: JSON, *, content_type: str = "application/merge-patch+json", **kwargs: Any
+        self, body: _types.UserDefinedRoles, *, content_type: str = "application/merge-patch+json", **kwargs: Any
     ) -> _models.UserDefinedRoles:
         """Patch replaces the allowed action on existing roles,if the desire is to remove an existing
         action, the role must be deleted and recreated.
@@ -3853,7 +3990,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         User defined roles allow users to define and manage app specific AuthZ policy.
 
         :param body: Request body. Required.
-        :type body: JSON
+        :type body: ~azure.confidentialledger.types.UserDefinedRoles
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/merge-patch+json".
         :paramtype content_type: str
@@ -3885,19 +4022,19 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     @api_version_validation(
         method_added_on="2026-02-23",
         params_added_on={"2026-02-23": ["api_version", "content_type", "accept"]},
-        api_versions_list=["2026-02-23"],
+        api_versions_list=["2026-02-23", "2026-07-31-preview", "2027-02-01-preview"],
     )
     def update_user_defined_role_stable(
-        self, body: Union[_models.UserDefinedRoles, JSON, IO[bytes]], **kwargs: Any
+        self, body: Union[_models.UserDefinedRoles, _types.UserDefinedRoles, IO[bytes]], **kwargs: Any
     ) -> _models.UserDefinedRoles:
         """Patch replaces the allowed action on existing roles,if the desire is to remove an existing
         action, the role must be deleted and recreated.
 
         User defined roles allow users to define and manage app specific AuthZ policy.
 
-        :param body: Request body. Is one of the following types: UserDefinedRoles, JSON, IO[bytes]
-         Required.
-        :type body: ~azure.confidentialledger.models.UserDefinedRoles or JSON or IO[bytes]
+        :param body: Request body. Is either a UserDefinedRoles type or a IO[bytes] type. Required.
+        :type body: ~azure.confidentialledger.models.UserDefinedRoles or
+         ~azure.confidentialledger.types.UserDefinedRoles or IO[bytes]
         :return: UserDefinedRoles. The UserDefinedRoles is compatible with MutableMapping
         :rtype: ~azure.confidentialledger.models.UserDefinedRoles
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3972,7 +4109,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
     @api_version_validation(
         method_added_on="2026-02-23",
         params_added_on={"2026-02-23": ["api_version", "role_name"]},
-        api_versions_list=["2026-02-23"],
+        api_versions_list=["2026-02-23", "2026-07-31-preview", "2027-02-01-preview"],
     )
     def delete_user_defined_role_stable(  # pylint: disable=inconsistent-return-statements
         self, *, role_name: str, **kwargs: Any

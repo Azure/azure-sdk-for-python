@@ -26,14 +26,10 @@ class TestClientConfiguration:
         """
         with (
             patch("azure.confidentialledger._client.PipelineClient") as mock_pipeline_client,
-            patch(
-                "azure.confidentialledger._patch.ConfidentialLedgerCertificateClient"
-            ) as mock_cert_client,
+            patch("azure.confidentialledger._patch.ConfidentialLedgerCertificateClient") as mock_cert_client,
         ):
             mock_pipeline_client.return_value = MagicMock()
-            mock_cert_client.return_value.get_ledger_identity.return_value = {
-                "ledgerTlsCertificate": "fake-cert"
-            }
+            mock_cert_client.return_value.get_ledger_identity.return_value = {"ledgerTlsCertificate": "fake-cert"}
 
             with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as f:
                 f.write("fake-cert")
@@ -77,14 +73,10 @@ class TestClientConfiguration:
         """Test that RedirectCachingPolicy is used as the redirect policy."""
         with (
             patch("azure.confidentialledger._client.PipelineClient") as mock_pipeline_client,
-            patch(
-                "azure.confidentialledger._patch.ConfidentialLedgerCertificateClient"
-            ) as mock_cert_client,
+            patch("azure.confidentialledger._patch.ConfidentialLedgerCertificateClient") as mock_cert_client,
         ):
             mock_pipeline_client.return_value = MagicMock()
-            mock_cert_client.return_value.get_ledger_identity.return_value = {
-                "ledgerTlsCertificate": "fake-cert"
-            }
+            mock_cert_client.return_value.get_ledger_identity.return_value = {"ledgerTlsCertificate": "fake-cert"}
 
             with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as f:
                 f.write("fake-cert")
@@ -112,9 +104,7 @@ class TestClientConfiguration:
                         redirect_policy = policy
                         break
 
-                assert redirect_policy is not None, (
-                    "RedirectCachingPolicy should be used as the redirect policy"
-                )
+                assert redirect_policy is not None, "RedirectCachingPolicy should be used as the redirect policy"
 
                 client.close()
             finally:

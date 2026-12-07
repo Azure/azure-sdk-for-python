@@ -1,5 +1,13 @@
 # Release History
 
+## 2.0.0b3 (2026-12-07)
+
+skip changelog generation for data-plane package and please add changelog manually.
+
+### Features Added
+
+  - Package API versions: ConfidentialLedger: `2027-02-01-preview`.
+
 ## 2.0.0b4 (2026-10-09)
 
 ### Features Added
