@@ -62,7 +62,8 @@ the `TypeSpec commit` from this issue and stages the upstream input in
 `azure-ai-projects-regen-input/`, next to the repository root:
 
 - `input.json`: the staged `commit`, the `baseCommit` that the base branch pins, and the TypeSpec
-  directories.
+  directories. `additionalDirectories` is the list in the project's `tspconfig.yaml` at that
+  commit, so it includes any directories the spec added since the last regeneration.
 - `typespec-commit-descriptions.md`: upstream commit subjects and bodies for
   `baseCommit..commit`. Use it to describe the upstream changes in the pull request.
 - `spec/`: the TypeSpec sources at `commit`.
@@ -111,7 +112,10 @@ themselves to apply these overrides.
   `ResolveStagedSpecInput.ps1` fails if staging failed, if nothing was staged, or if the staged
   commit or directory does not match the validated commit and `tsp-location.yaml`. In that case,
   or if `tsp-client` fails, complete Step 5c, then stop and report the failing command and its
-  output.
+  output. It also sets `additionalDirectories` in `tsp-location.yaml` to the staged list, because
+  `tsp-client` copies only the directories listed there, and reports any change on stderr. Keep
+  that change: Step 5c carries it into `tsp-location.yaml.saved`, and Step 7 commits it with the
+  new commit pin.
 - **`azure-ai-projects-emit-from-typespec` Steps 7, 9, and 14 (commit message quoting):** each
   step's `git commit -m "..."` snippet closes its quote after the title instead of after the
   trailer, leaving a stray unmatched quote on the `Co-authored-by` line; executed as shown, this

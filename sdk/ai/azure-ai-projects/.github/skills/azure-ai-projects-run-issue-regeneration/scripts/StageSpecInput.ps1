@@ -19,8 +19,11 @@
 #   For a regeneration, it writes <repository root>/../azure-ai-projects-regen-input/:
 #     input.json                       repo, commit, baseCommit, directory, and additionalDirectories
 #     typespec-commit-descriptions.md  upstream commit subjects and bodies for baseCommit..commit
-#     spec/                            the tsp-location directories at `commit`, in a new git repository
+#     spec/                            the TypeSpec directories at `commit`, in a new git repository
 #                                      with no history or remote, for `tsp-client update --local-spec-repo`
+#   additionalDirectories is the list in the TypeSpec project's tspconfig.yaml at `commit` (the option
+#   `tsp-client init` reads), so directories the spec added since the last regeneration are staged too. When
+#   tspconfig.yaml lists none, the package's tsp-location file is used instead.
 #   baseCommit is the commit that the pull request's base branch pins (or -BaseCommit). If staging fails,
 #   the script writes error.txt with the reason and exits 1, so the agent reports it instead of cloning.
 
@@ -84,6 +87,41 @@ function Read-TspLocation([string]$Content) {
     $location
 }
 
+# Reads options."@azure-tools/typespec-client-generator-cli".additionalDirectories from a TypeSpec project's
+# tspconfig.yaml. Returns $null when the option is absent.
+function Read-TspConfigAdditionalDirectories([string]$Content) {
+    $optionIndent = -1
+    $listIndent = -1
+    $directories = $null
+    foreach ($rawLine in $Content -split '\r?\n') {
+        $line = $rawLine -replace '\s+#.*$', ""
+        if ($line -match '^\s*(#|$)') { continue }
+        $indent = $line.Length - $line.TrimStart().Length
+        if ($optionIndent -lt 0) {
+            if ($line -match '^\s*["'']?@azure-tools/typespec-client-generator-cli["'']?:\s*$') { $optionIndent = $indent }
+        } elseif ($indent -le $optionIndent) {
+            break
+        } elseif ($listIndent -lt 0) {
+            if ($line -match '^\s*["'']?additionalDirectories["'']?:\s*$') {
+                $listIndent = $indent
+                $directories = @()
+            }
+        } elseif ($indent -ge $listIndent -and $line -match '^\s*-\s*["'']?([^"''\s]+)["'']?$') {
+            $directories += $Matches[1]
+        } elseif ($indent -le $listIndent) {
+            break
+        }
+    }
+    if ($null -eq $directories) { return $null }
+    , $directories
+}
+
+function Assert-SpecPath([string]$Path, [string]$Source) {
+    if ($Path -cnotmatch '^specification/[A-Za-z0-9._/-]+$' -or $Path -match '(^|/)\.\.?(/|$)') {
+        throw "Unexpected TypeSpec directory '$Path' in $Source."
+    }
+}
+
 function Find-RegenerationCommit {
     for ($attempt = 1; ; $attempt++) {
         $json = & gh pr view $Branch --repo $Repository --json "number,body,baseRefName,createdAt,closingIssuesReferences" 2>$null
@@ -142,12 +180,7 @@ try {
     if (-not $locationFile) { throw "No $($locationFileNames -join ' or ') in $packageRoot." }
     $location = Read-TspLocation (Get-Content -LiteralPath $locationFile -Raw)
     if ($location.repo -cne "Azure/azure-rest-api-specs") { throw "Unexpected TypeSpec repository '$($location.repo)'." }
-    $paths = @($location.directory) + $location.additionalDirectories
-    foreach ($path in $paths) {
-        if ($path -cnotmatch '^specification/[A-Za-z0-9._/-]+$' -or $path -match '(^|/)\.\.?(/|$)') {
-            throw "Unexpected TypeSpec directory '$path' in $locationFile."
-        }
-    }
+    Assert-SpecPath $location.directory $locationFile
 
     if (-not $BaseCommit) {
         $BaseCommit = $location.commit
@@ -176,6 +209,21 @@ try {
         & git -C $specRoot cat-file -e "$sha^{commit}" 2>$null
         if ($LASTEXITCODE -ne 0) { Invoke-Git -C $specRoot fetch --quiet --no-tags --filter=tree:0 origin $sha }
     }
+
+    # tsp-client copies only the directories that the location file lists. Stage the list that the project's
+    # tspconfig.yaml declares at this commit, so imports of directories added since the last regeneration resolve.
+    $tspConfig = (& git -C $specRoot show "$($Commit):$($location.directory)/tspconfig.yaml" 2>$null) -join "`n"
+    $declared = if ($LASTEXITCODE -eq 0) { Read-TspConfigAdditionalDirectories $tspConfig } else { $null }
+    if ($null -ne $declared) {
+        $additionalDirectories = @($declared)
+        $directoriesSource = "tspconfig.yaml"
+    } else {
+        $additionalDirectories = @($location.additionalDirectories)
+        $directoriesSource = "tsp-location"
+    }
+    foreach ($path in $additionalDirectories) { Assert-SpecPath $path "the $directoriesSource directory list" }
+    $paths = @($location.directory) + $additionalDirectories
+
     Invoke-Git -C $specRoot sparse-checkout init
     foreach ($path in $paths) { Invoke-Git -C $specRoot sparse-checkout add $path }
     Invoke-Git -C $specRoot checkout --quiet --detach $Commit
@@ -198,7 +246,8 @@ try {
         commit = $Commit
         baseCommit = $BaseCommit
         directory = $location.directory
-        additionalDirectories = @($location.additionalDirectories)
+        additionalDirectories = @($additionalDirectories)
+        additionalDirectoriesSource = $directoriesSource
         pullRequest = $pullRequest.number
         issues = @($issueNumbers)
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $staging "input.json")

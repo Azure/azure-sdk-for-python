@@ -202,7 +202,9 @@ Replace `<topic-branch>` with the name provided by the user in Step 2a.
 
 If you are emitting from latest commit or a given commit number, edit file `tsp-location.yaml` to update the full hash commit number, then in the folder `sdk/ai/azure-ai-projects` run the command: `tsp-client update --debug`
 
-If you are emitting from a local TypeSpec folder, do not edit the file `tsp-location.yaml`. Run the command: `tsp-client update --debug --local-spec-repo <local-folder-path>`, where `<local-folder-path>` is the full path to the local TypeSpec folder ending with `specification\ai-foundry\data-plane\Foundry\src\sdk-python-js-azure-ai-projects`.
+If you are emitting from a local TypeSpec folder, do not change the commit in the file `tsp-location.yaml`. Run the command: `tsp-client update --debug --local-spec-repo <local-folder-path>`, where `<local-folder-path>` is the full path to the local TypeSpec folder ending with `specification\ai-foundry\data-plane\Foundry\src\sdk-python-js-azure-ai-projects`.
+
+In both cases, before running the command, make the `additionalDirectories` list in `tsp-location.yaml` match the list under `options."@azure-tools/typespec-client-generator-cli".additionalDirectories` in the TypeSpec project's `tspconfig.yaml`, at the commit or in the local folder you emit from. `tsp-client update` copies only the directories that `tsp-location.yaml` lists, so a directory the spec added since the last regeneration otherwise fails to compile with `import-not-found`. Keep the updated list; it is committed with the emitted code.
 
 ### 5c. Restore the saved file name
 
