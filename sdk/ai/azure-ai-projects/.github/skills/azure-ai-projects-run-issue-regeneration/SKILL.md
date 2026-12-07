@@ -112,7 +112,7 @@ themselves to apply these overrides.
   commit or directory does not match the validated commit and `tsp-location.yaml`. In that case,
   or if `tsp-client` fails, complete Step 5c, then stop and report the failing command and its
   output.
-- **`azure-ai-projects-emit-from-typespec` Steps 7, 9, and 14 (commit message quoting):** each
+- **`azure-ai-projects-emit-from-typespec` Steps 7, 10, and 14 (commit message quoting):** each
   step's `git commit -m "..."` snippet closes its quote after the title instead of after the
   trailer, leaving a stray unmatched quote on the `Co-authored-by` line; executed as shown, this
   breaks the shell. Use two `-m` flags instead, which git joins with a blank line between them:
@@ -123,13 +123,13 @@ themselves to apply these overrides.
   git push -u origin HEAD
   ```
 
-  Substitute the matching title (`Part 2: Apply post-emitter-fixes.cmd` for Step 9, `Part 3:
+  Substitute the matching title (`Part 2: Apply post-emitter-fixes.cmd` for Step 10, `Part 3:
   Additional edits` for Step 14) and use `git push -u origin HEAD` for all three steps.
 - **`azure-ai-projects-emit-from-typespec` Step 13 (cleanup command):** `rmdir /s /q build` is a
   Windows `cmd.exe` command and does not run in this Linux session. Use `rm -rf build` instead.
 - **`azure-ai-projects-emit-from-typespec` Step 15 (create a Pull Request):** do not create a
   new pull request. The issue assignment already owns the working branch and draft pull request
-  confirmed above. Push the commits from Steps 7, 9, and 14 to the current branch and leave
+  confirmed above. Push the commits from Steps 7, 10, and 14 to the current branch and leave
   finalizing the pull request title and description to the last step of this skill, below.
 - All other steps of `azure-ai-projects-emit-from-typespec` (1, 4, and 6 through 14 excluding
   the overridden commands above) run exactly as written, including its own STOP conditions.
