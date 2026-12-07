@@ -161,6 +161,7 @@ jobs:
         inputs:
           targetPath: $(ArtifactOutputDirectory)
           artifactName: ${{ parameters.kind }}-$(System.JobAttempt)
+          sbomEnabled: false
 
       - task: AzurePowerShell@5
         displayName: Report ${{ parameters.kind }} completion

@@ -86,6 +86,7 @@ jobs:
         inputs:
           targetPath: $(BinOutputDirectory)
           artifactName: bin
+          sbomEnabled: false
 
       - template: /eng/common/pipelines/templates/steps/apireview-hub-failure-callback.yml
         parameters:
