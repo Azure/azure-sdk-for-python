@@ -163,6 +163,8 @@ def test_removes_job_pulled_images_after_their_last_package_use(engine):
 def test_retries_failed_image_removal_on_later_package(engine, monkeypatch, error):
     pulled_images = set()
     run = linux_wheels.subprocess.run
+    warnings = []
+    monkeypatch.setattr(linux_wheels.logger, "warning", warnings.append)
 
     def fail_remove(command, **kwargs):
         if command[2:] == ["rm", "pulled-image"]:
@@ -176,6 +178,7 @@ def test_retries_failed_image_removal_on_later_package(engine, monkeypatch, erro
         engine["present"].add("pulled-image")
 
     assert pulled_images == {("docker", "pulled-image")}
+    assert any(("engine unavailable" if error == "os_error" else "image in use") in warning for warning in warnings)
 
     monkeypatch.setattr(linux_wheels.subprocess, "run", run)
     with linux_wheels.linux_image_cleanup("second", pulled_images=pulled_images):
@@ -319,7 +322,8 @@ musllinux-aarch64-image = "musllinux_1_2"
 
     retained = linux_wheels.plan_image_retention([first, second])
 
-    removable = linux_wheels._container_images(first) - retained[first]
+    images = {(step.container_engine.name, step.container_image) for step in linux_wheels._linux_build_steps(first)}
+    removable = images - retained[first]
     assert sorted(image.split(":")[0].split("@")[0] for _, image in removable) == [
         "quay.io/pypa/musllinux_1_2_aarch64",
         "quay.io/pypa/musllinux_1_2_x86_64",
@@ -352,7 +356,7 @@ def test_build_failure_is_not_chained_to_cleanup_preparation_error(engine, monke
     def fail(_):
         raise ValueError("bad config")
 
-    monkeypatch.setattr(linux_wheels, "_container_images", fail)
+    monkeypatch.setattr(linux_wheels, "_linux_build_steps", fail)
     with pytest.raises(RuntimeError, match="build failed") as error:
         with linux_wheels.linux_image_cleanup("package"):
             raise RuntimeError("build failed")
@@ -496,7 +500,16 @@ def test_preserves_manifest_entries_when_orphan_removal_fails(engine, monkeypatc
     }
 
 
-def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, monkeypatch):
+@pytest.mark.parametrize(
+    "failure, message",
+    [
+        ("ls", "permission denied"),
+        ("rm", "permission denied"),
+        ("invalid_id", "invalid container ID"),
+        ("timeout", "timed out"),
+    ],
+)
+def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, monkeypatch, failure, message):
     monkeypatch.setattr(linux_wheels, "_owner_is_alive", lambda owner: False)
     owner = "abandoned:2"
     engine["present"].add("orphaned-image")
@@ -507,9 +520,16 @@ def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, m
         encoding="utf-8",
     )
     run = linux_wheels.subprocess.run
+    warnings = []
+    monkeypatch.setattr(linux_wheels.logger, "warning", warnings.append)
 
     def fail_container_removal(command, **kwargs):
-        if command[1:3] == ["container", "rm"]:
+        if command[1:3] == ["container", "ls"]:
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(command, linux_wheels.ENGINE_COMMAND_TIMEOUT_SECONDS)
+            if failure == "invalid_id":
+                return subprocess.CompletedProcess(command, 0, stdout="not-a-container-id")
+        if command[1:3] == ["container", failure]:
             return subprocess.CompletedProcess(command, 1, stderr="permission denied")
         return run(command, **kwargs)
 
@@ -519,6 +539,8 @@ def test_preserves_manifest_when_abandoned_container_cannot_be_removed(engine, m
         pass
 
     assert engine["removed"] == []
+    assert engine["removed_containers"] == []
+    assert any(message in warning for warning in warnings)
     assert json.loads(manifest.read_text(encoding="utf-8")) == {
         owner: {"engines": ["docker"], "images": [["docker", "orphaned-image"]]}
     }
@@ -618,7 +640,7 @@ def test_resolves_each_linux_build_image(monkeypatch):
     package = REPO_ROOT / "sdk" / "storage" / "azure-storage-extensions"
     monkeypatch.chdir(package)
 
-    images = linux_wheels._container_images(package)
+    images = {(step.container_engine.name, step.container_image) for step in linux_wheels._linux_build_steps(package)}
 
     assert {engine for engine, _ in images} == {"docker"}
     image_names = sorted(image.split("@")[0].split(":")[0] for _, image in images)
