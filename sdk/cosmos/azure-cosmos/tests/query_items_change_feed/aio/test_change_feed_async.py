@@ -10,6 +10,7 @@ import pytest_asyncio
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_data_client_async
 from config.settings import TestSettings, unique_database_id
+from config.resources import wait_for_container_aad_async
 
 
 @pytest_asyncio.fixture()
@@ -57,6 +58,7 @@ class TestChangeFeedAsync:
             "change_feed_test_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        await wait_for_container_aad_async(setup["data_db"].id, created_collection_ref.id, change_feed=True)
 
         if change_feed_filter_param == "partitionKey":
             filter_param = {"partition_key": "pk"}

@@ -8,6 +8,7 @@ import pytest
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 from config.settings import TestSettings, unique_database_id
+from config.resources import wait_for_container_aad
 
 
 @pytest.fixture(scope="class")
@@ -52,6 +53,7 @@ class TestChangeFeed:
             f"change_feed_test_{change_feed_filter_param}_{str(uuid.uuid4())}",
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        wait_for_container_aad(setup["data_db"].id, created_collection_ref.id, change_feed=True)
         # Read change feed without passing any options
         query_iterable = created_collection.query_items_change_feed()
         iter_list = list(query_iterable)

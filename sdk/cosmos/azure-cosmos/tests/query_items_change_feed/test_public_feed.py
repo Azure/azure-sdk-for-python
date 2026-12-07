@@ -168,13 +168,15 @@ async def test_query_change_feed_all_versions_and_deletes(containers, asynchrono
 async def test_query_change_feed_all_versions_and_deletes_errors(containers, asynchronous):
     _, create = containers
     container = create()
-    for options in ({"mode": "invalid"}, {"start_time": 1.2}, {"start_time": "invalid"},
+    for options in ({"mode": "invalid"}, {"start_time": "invalid"},
                     {"partition_key_range_id": "0", "mode": "AllVersionsAndDeletes"},
                     {"is_start_from_beginning": True, "mode": "AllVersionsAndDeletes"},
                     {"is_start_from_beginning": True, "start_time": "Now"},
                     {"start_time": "Beginning", "mode": "AllVersionsAndDeletes"}):
         with pytest.raises(ValueError):
             container.query_items_change_feed(**options)
+    with pytest.raises(TypeError, match="start_time"):
+        container.query_items_change_feed(start_time=1.2)
     with pytest.raises(TypeError):
         container.query_items_change_feed(is_start_from_beginning="Now")
     with pytest.raises(TypeError):
