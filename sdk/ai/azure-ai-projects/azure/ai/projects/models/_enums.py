@@ -30,6 +30,8 @@ class _AgentDefinitionOptInKeys(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """GITHUB_COPILOT_V1_PREVIEW."""
     SKILLS_V1_PREVIEW = "Skills=V1Preview"
     """SKILLS_V1_PREVIEW."""
+    EGRESS_CREDENTIAL_RULES_V1_PREVIEW = "EgressCredentialRules=V1Preview"
+    """Egress credential rules for hosted agents."""
     MICROSOFT_COPILOT_V1_PREVIEW = "MicrosoftCopilot=V1Preview"
     """The Microsoft Copilot V1 preview feature opt-in."""
 
@@ -59,6 +61,9 @@ class _FoundryFeaturesOptInKeys(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """MODEL_ROUTER_CONTROLS_V1_PREVIEW."""
     FINETUNING_SESSIONS_V1_PREVIEW = "FineTuningSessions=V1Preview"
     """FINETUNING_SESSIONS_V1_PREVIEW."""
+    CONNECTION_AUTHORIZATIONS_V1_PREVIEW = "ConnectionAuthorizations=V1Preview"
+    """Connection authorizations preview: get, grant, and revoke a user's authorization of a
+    connection for an agent."""
 
 
 class A2AProtocolVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -127,6 +132,8 @@ class AgentEndpointAuthorizationSchemeType(str, Enum, metaclass=CaseInsensitiveE
     """BOT_SERVICE_RBAC."""
     BOT_SERVICE_TENANT = "BotServiceTenant"
     """BOT_SERVICE_TENANT."""
+    ACCESS_BOUNDARY = "AccessBoundary"
+    """Use the Autopilot's instance read policy to authorize inbound Activity Protocol messages."""
 
 
 class AgentEndpointProtocol(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -644,6 +651,16 @@ class ComputerEnvironment(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """BROWSER."""
 
 
+class ConnectionAuthorizationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Whether the calling user has authorized a connection for an agent."""
+
+    AUTHORIZED = "authorized"
+    """The user has authorized the connection for this agent."""
+    AUTHORIZATION_REQUIRED = "authorization_required"
+    """The user must authorize the connection, for example because they never did, didn't finish, or
+    the grant expired or was revoked."""
+
+
 class ConnectionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The Type (or category) of the connection."""
 
@@ -724,6 +741,49 @@ class CreateTranscriptionResponseJsonUsageType(str, Enum, metaclass=CaseInsensit
     """TOKENS."""
     DURATION = "duration"
     """DURATION."""
+
+
+class CredentialHeaderType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """How a credential is written into a header."""
+
+    BEARER = "bearer"
+    """``Bearer <credential>``. The default on ``Authorization``."""
+    RAW = "raw"
+    """The credential inserted into ``format``. The default on other header names."""
+
+
+class CredentialRuleIdentity(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Who a credential rule acts as."""
+
+    AGENT = "agent"
+    """The agent's own Entra identity."""
+    AGENT_ON_BEHALF_OF_USER = "agent_on_behalf_of_user"
+    """The user bound to the session through Agent Blueprint sign-in (on-behalf-of). Requires a
+    user-bound session."""
+
+
+class CredentialRuleMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """How a credential is delivered to code in the hosted agent sandbox."""
+
+    MASK = "mask"
+    """Sandbox code receives a placeholder; Foundry attaches the real credential only at the rule's
+    destinations."""
+    REAL = "real"
+    """Sandbox code receives the real token. Foundry does not restrict where it is sent; only network
+    egress rules apply. Use only where masking cannot work, such as non-HTTP protocols or tokens
+    carried in a request body."""
+
+
+class CredentialRuleType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The source of the credential that a credential rule delivers."""
+
+    ENTRA = "entra"
+    """One Entra resource, such as ``https://graph.microsoft.com``."""
+    ENTRA_WILDCARD = "entra_wildcard"
+    """Every non-platform Entra resource that has no ``entra`` rule of its own. At most one per
+    version."""
+    CONNECTION = "connection"
+    """An egress-enabled project connection. The connection's auth type decides who acts."""
 
 
 class CredentialType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -1375,7 +1435,7 @@ class JobStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     CANCELLED = "cancelled"
     """Job was cancelled by the caller."""
     SKIPPED = "skipped"
-    """Job was skipped."""
+    """Job was skipped. This is terminal, but does not indicate that the requested work was performed."""
 
 
 class LiveAudioFormatType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -1918,6 +1978,15 @@ class RankerVersionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """DEFAULT_2024_11_15."""
 
 
+class ReadAccessResponder(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """A category of senders allowed to prompt an Autopilot. Additional values may be returned in
+    future responses.
+    """
+
+    ALLOWLISTED = "allowlisted"
+    """Uses the instance's existing interaction allowlist, including implicit manager access."""
+
+
 class RealtimeAudioFormatsType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Type of RealtimeAudioFormatsType."""
 
@@ -2181,6 +2250,25 @@ class ReasoningEffort(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     reasoning models support every value. See the `reasoning guide
     <https://developers.openai.com/api/docs/guides/reasoning>`_ for model-specific support.
     """
+
+    NONE = "none"
+    """NONE."""
+    MINIMAL = "minimal"
+    """MINIMAL."""
+    LOW = "low"
+    """LOW."""
+    MEDIUM = "medium"
+    """MEDIUM."""
+    HIGH = "high"
+    """HIGH."""
+    XHIGH = "xhigh"
+    """XHIGH."""
+    MAX = "max"
+    """MAX."""
+
+
+class ReasoningEffortEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Supported reasoning effort levels for the SVG author model."""
 
     NONE = "none"
     """NONE."""
@@ -3180,6 +3268,18 @@ class UserConversationSimulationAudioEffect(str, Enum, metaclass=CaseInsensitive
     """METRO_STATION."""
     TELEPHONIC_VOICE = "telephonic_voice"
     """TELEPHONIC_VOICE."""
+
+
+class UserConversationSimulationSimulatorType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Simulator strategy used to generate user turns during conversation simulation. The union is
+    extensible for additional simulators.
+    """
+
+    DEFAULT = "default"
+    """Standard task-oriented user conversation simulator."""
+    ADVERSARIAL = "adversarial"
+    """Adversarial and safety policy boundary simulator (uses service-managed simulator capacity to
+    probe disallowed and allowed rubric behaviors)."""
 
 
 class VersionIndicatorType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
