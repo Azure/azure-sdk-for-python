@@ -1040,7 +1040,9 @@ class BaseExporter:
                 if allowed and url is not None:
                     endpoint = "{}://{}".format(url.scheme, url.netloc)
                     try:
-                        if self._should_collect_stats():
+                        # Report the route even while SDKStats is shut down (for example, disabled by
+                        # OneSettings) or still waiting to start, so it starts on the latest redirect.
+                        if self._should_route_stats():
                             get_statsbeat_manager()._update_endpoint(endpoint)  # pylint: disable=protected-access
                     except Exception:  # pylint: disable=broad-except
                         logger.warning("Failed to update Statsbeat after an ingestion redirect.", exc_info=True)
@@ -1148,11 +1150,15 @@ class BaseExporter:
 
     # check to see whether its the case of stats collection
     def _should_collect_stats(self):
+        return self._should_route_stats() and not get_statsbeat_shutdown()
+
+    # check whether this exporter's accepted redirects should update the SDKStats route. Unlike
+    # _should_collect_stats, this ignores SDKStats shutdown so the route stays current while it is off.
+    def _should_route_stats(self):
         return (
             self._route is None
             and self._instrumentation_key is not None
             and is_statsbeat_enabled()
-            and not get_statsbeat_shutdown()
             and not self._is_stats_exporter()
             and not self._is_customer_sdkstats_exporter()
             and not self._instrumentation_collection

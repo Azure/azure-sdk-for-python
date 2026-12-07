@@ -258,6 +258,9 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
         self._start_time = time.monotonic()
         self._exporter: Optional[_StatsbeatExporter] = None
         self._redirected = False
+        # Latest customer ingestion endpoint accepted through a redirect. Recorded even when SDKStats is not
+        # running (waiting for OneSettings, or disabled) so the next start uses it; the latest redirect wins.
+        self._redirect_endpoint: Optional[str] = None
 
         # Set during first initialization, preserved in shutdown for potential re-initialization
         self._config: Optional[StatsbeatConfig] = None  # type: ignore
@@ -350,6 +353,11 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
     def _do_initialize(self, config: StatsbeatConfig) -> bool:
         # Internal initialization method.
         try:
+            # Start on the latest accepted redirect. It may have arrived while SDKStats was not running, through
+            # an exporter other than the one whose configuration started SDKStats, so config can be out of date.
+            if self._redirect_endpoint and config.endpoint.rstrip("/") != self._redirect_endpoint.rstrip("/"):
+                config = self._config_for_endpoint(config, self._redirect_endpoint)
+
             # Create statsbeat exporter
             # Use delayed import to avoid circular import
             from azure.monitor.opentelemetry.exporter.export.metrics._exporter import AzureMonitorMetricExporter
@@ -416,16 +424,52 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
             self._cleanup()
             return False
 
+    @staticmethod
+    def _config_for_endpoint(base: StatsbeatConfig, endpoint: str) -> StatsbeatConfig:
+        """Return base moved to a customer ingestion endpoint, with the SDKStats destination for its region.
+
+        The destination comes from the stats connection string environment variable, then the OneSettings
+        value for the endpoint's data boundary, then the built-in destination for the endpoint.
+
+        :param base: Configuration whose customer settings are kept.
+        :type base: StatsbeatConfig
+        :param endpoint: Customer ingestion endpoint.
+        :type endpoint: str
+        :return: Configuration for the endpoint.
+        :rtype: StatsbeatConfig
+        """
+        region = _get_region_from_endpoint(endpoint)
+        connection_string = os.environ.get(_APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME)
+        config_manager = get_configuration_manager()
+        if not connection_string and config_manager:
+            connection_string = _get_connection_string_for_region_from_config(
+                region or "", config_manager.get_settings()
+            )
+        return StatsbeatConfig(
+            endpoint=endpoint,
+            region=region,
+            instrumentation_key=base.instrumentation_key,
+            disable_offline_storage=base.disable_offline_storage,
+            credential=base.credential,
+            distro_version=base.distro_version,
+            connection_string=connection_string,
+        )
+
     def _update_endpoint(self, endpoint: str) -> None:
         """Apply an accepted customer ingestion route without resetting collection.
+
+        The route is remembered even when SDKStats is not running, so the next start uses it.
 
         :param endpoint: Accepted customer ingestion endpoint.
         :type endpoint: str
         """
         with self._configuration_lock:
             with self._lock:
+                self._redirect_endpoint = endpoint
+                self._redirected = True
                 exporter = self._exporter
             if exporter is None:
+                # Not running: _do_initialize applies the remembered route when SDKStats starts.
                 return
 
             # Collection and export (including storage replay) must finish before the
@@ -434,27 +478,11 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
                 with self._lock:
                     if not self._initialized or self._exporter is not exporter or not self._config or not self._metrics:
                         return
-                    region = _get_region_from_endpoint(endpoint)
-                    connection_string = os.environ.get(_APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME)
-                    config_manager = get_configuration_manager()
-                    if not connection_string and config_manager:
-                        connection_string = _get_connection_string_for_region_from_config(
-                            region or "", config_manager.get_settings()
-                        )
-                    config = StatsbeatConfig(
-                        endpoint=endpoint,
-                        region=region,
-                        instrumentation_key=self._config.instrumentation_key,
-                        disable_offline_storage=self._config.disable_offline_storage,
-                        credential=self._config.credential,
-                        distro_version=self._config.distro_version,
-                        connection_string=connection_string,
-                    )
+                    config = self._config_for_endpoint(self._config, endpoint)
                     if config.connection_string != self._config.connection_string:
                         exporter.update_connection_string(config)
                     self._metrics.update_endpoint(endpoint)
                     self._config = config
-                    self._redirected = True
 
     def _schedule_initial_export_flush(self) -> None:
         def _flush() -> None:
