@@ -220,49 +220,54 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
             retention_deadline = _fmt(now - _seconds(self._retention_period))
             timeout_deadline = _fmt(now - _seconds(self._write_timeout))
             try:
-                with self._access() as directory:
-                    names = sorted(os.listdir(directory.listing))
-                for name in names:
-                    blob = self._get_blob(name, lease_deadline, retention_deadline, timeout_deadline)
-                    if blob is not None:
-                        yield blob
+                with ExitStack() as handles:
+                    directory: Optional[_Directory]
+                    directory = handles.enter_context(self._access())
+                    for name in sorted(os.listdir(directory.listing)):
+                        if directory is None:
+                            directory = handles.enter_context(self._access())
+                        blob = self._get_blob(directory, name, lease_deadline, retention_deadline, timeout_deadline)
+                        if blob is not None:
+                            # Allow directory rotation while the caller processes the blob.
+                            handles.close()
+                            directory = None
+                            yield blob
             except Exception:
                 pass
 
     def _get_blob(
-        self, name: str, lease_deadline: str, retention_deadline: str, timeout_deadline: str
+        self, directory: _Directory, name: str, lease_deadline: str, retention_deadline: str, timeout_deadline: str
     ) -> Optional[LocalFileBlob]:
-        with self._access() as directory:
-            path = directory.entry(name)
-            if not _storage_file(directory, name):
+        path = directory.entry(name)
+        if not _storage_file(directory, name):
+            return None
+        if name.endswith(".tmp") and name < timeout_deadline:
+            try:
+                os.remove(path, dir_fd=directory.fd)
+                if self._capacity_lock is not None:
+                    logger.warning("Retry write timed out. Check storage write access.")
+            except OSError:
+                pass
+        if name.endswith(".lock"):
+            base, sep, deadline = name.rpartition("@")
+            if not sep or deadline[:-5] > lease_deadline:
                 return None
-            if name.endswith(".tmp") and name < timeout_deadline:
+            try:
+                os.rename(path, directory.entry(base), src_dir_fd=directory.fd, dst_dir_fd=directory.fd)
+            except OSError:
+                return None
+            name = base
+            path = directory.entry(name)
+        if name.endswith(".blob"):
+            if name < retention_deadline:
                 try:
                     os.remove(path, dir_fd=directory.fd)
                     if self._capacity_lock is not None:
-                        logger.warning("Retry write timed out. Check storage write access.")
+                        logger.warning("Data expired. Check storage_retention_period.")
                 except OSError:
                     pass
-            if name.endswith(".lock"):
-                base, sep, deadline = name.rpartition("@")
-                if not sep or deadline[:-5] > lease_deadline:
-                    return None
-                try:
-                    os.rename(path, directory.entry(base), src_dir_fd=directory.fd, dst_dir_fd=directory.fd)
-                except OSError:
-                    return None
-                name = base
-                path = directory.entry(name)
-            if name.endswith(".blob"):
-                if name < retention_deadline:
-                    try:
-                        os.remove(path, dir_fd=directory.fd)
-                        if self._capacity_lock is not None:
-                            logger.warning("Data expired. Check storage_retention_period.")
-                    except OSError:
-                        pass
-                else:
-                    return LocalFileBlob(os.path.join(directory.path, name), self)
+            else:
+                return LocalFileBlob(os.path.join(directory.path, name), self)
         return None
 
     def get(self) -> Optional[LocalFileBlob]:

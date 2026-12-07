@@ -362,6 +362,15 @@ class TestLocalFileStorage(unittest.TestCase):
             self.assertIsNone(stor.get())
 
     @mock.patch(f"{STORAGE_MODULE}.PeriodicTask")
+    def test_gets_validates_directory_once_for_leased_blobs(self, _task):
+        with LocalFileStorage(os.path.join(TEST_FOLDER, "retry")) as stor:
+            for value in range(3):
+                self.assertEqual(stor.put([value], lease_period=3600), StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+            with mock.patch.object(stor, "_access", wraps=stor._access) as access:
+                self.assertEqual(list(stor.gets()), [])
+                access.assert_called_once_with()
+
+    @mock.patch(f"{STORAGE_MODULE}.PeriodicTask")
     def test_gets_allows_rotation_between_blobs(self, _task):
         path = os.path.join(TEST_FOLDER, "retry")
         with LocalFileStorage(path) as stor:
