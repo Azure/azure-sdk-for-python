@@ -11,6 +11,7 @@ import re
 from collections.abc import Mapping
 from os import PathLike
 from pathlib import Path
+from reprlib import recursive_repr
 from typing import IO, Any, AnyStr, Dict, List, Optional, Union
 
 from ._models import (
@@ -31,13 +32,16 @@ from ._models import (
 
 def _format_compute_sku_label(value: Any) -> Any:
     if isinstance(value, str):
-        return re.sub(r"^Singularity\.(?=[a-z]+\d)", "", value, flags=re.IGNORECASE)
+        match = re.fullmatch(r"Singularity\.([a-z]+\d[a-z0-9]*(?:_[a-z0-9]+)*_v\d+(?:-n\d+)?)", value, re.IGNORECASE)
+        if match:
+            return match.group(1)
     return value
 
 
 class JobResourceConfiguration(_RestJobResourceConfiguration):
-    """Resources for a job, with a display-friendly SKU representation."""
+    __doc__ = _RestJobResourceConfiguration.__doc__
 
+    @recursive_repr()
     def __repr__(self) -> str:
         display = self._data.copy()
         if "instanceType" in display:
@@ -64,14 +68,15 @@ class CommandJob(_RestCommandJob):
         self._foundry_portal_url: Optional[str] = None
         self._base_path: Optional[Union[str, PathLike[str]]] = None
 
+    @recursive_repr()
     def __repr__(self) -> str:
         # Format a copy: request serialization and round trips need the service's canonical SKU.
         display = self._data.copy()
         if "computeId" in display:
             display["computeId"] = _format_compute_sku_label(display["computeId"])
         resources = display.get("resources")
-        if isinstance(resources, Mapping):
-            resources_display = dict(resources)
+        if isinstance(resources, Mapping) and not isinstance(resources, JobResourceConfiguration):
+            resources_display = dict(getattr(resources, "_data", resources))
             if "instanceType" in resources_display:
                 resources_display["instanceType"] = _format_compute_sku_label(resources_display["instanceType"])
             display["resources"] = resources_display
