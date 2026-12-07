@@ -61,6 +61,10 @@ This skill updates existing pytest coverage and authors complete sync/async Test
 
 This skill prompts for record-and-playback, record-only, playback-only, or live test locally, then runs one parameterized sample test. It scans required environment variables and passes effective `.env` values as pytest arguments.
 
+### azure-ai-projects-rerecord-tests
+
+This skill re-records pytest service tests with the Test Proxy, verifies the recordings in playback with sanitized default values only, and scans them for unsanitized secrets. With approval, it pushes the recordings to `Azure/azure-sdk-assets` and publishes the updated `assets.json` files, in a new draft pull request or in the open pull request of the current branch. Use it when PR validation reports missing recordings or recorded tests fail in playback. Sample tests are recorded with `azure-ai-projects-record-sample` instead.
+
 ### azure-ai-projects-model-reference-graph
 
 This skill generates structured and readable graphs that trace every generated model through direct references, inheritance, runtime ownership, and public operation methods. It supports model-usage investigation and TypeSpec removal analysis without treating static reachability as proof that a model is safe to remove.
