@@ -234,7 +234,10 @@ def _prepare_fault_response(
         )
     if error_type is not None and (status_code is not None or rule.get("sub_status", 0) != 0):
         raise ValueError("fault rule error_type cannot be combined with status_code or sub_status.")
-    if error_type is None and (
+    delay_only = status_code is None and error_type is None and bool(rule.get("delay_ms"))
+    if delay_only and any(rule.get(field) for field in ("sub_status", "response_body", "response_headers")):
+        raise ValueError("A delay-only fault rule cannot supply a response.")
+    if error_type is None and not delay_only and (
         isinstance(status_code, bool)
         or not isinstance(status_code, int)
         or not 100 <= status_code <= 599

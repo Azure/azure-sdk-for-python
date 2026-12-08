@@ -809,6 +809,11 @@ fn fault_rules_from_settings(settings: &ClientSettings) -> PyResult<Vec<Arc<Faul
         let probability = item.probability;
         let mut result = FaultInjectionResultBuilder::new().with_probability(probability);
         result = match (status_code, error_type.as_deref()) {
+            (None, None)
+                if delay_ms > 0 && sub_status == 0 && response_body.is_empty() && response_headers.is_empty() =>
+            {
+                result
+            }
             (Some(status), None) if (100..=599).contains(&status) => {
                 let mut response =
                     CustomResponseBuilder::new(azure_core::http::StatusCode::from(status));

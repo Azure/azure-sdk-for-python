@@ -131,6 +131,14 @@ def test_largest_integer_values_are_kept_without_changing_inputs():
     assert rule == before
 
 
+@pytest.mark.parametrize("extra", [
+    {"delay_ms": 0}, {"sub_status": 1}, {"response_body": b"body"}, {"response_headers": {"x-test": "value"}},
+])
+def test_delay_only_rule_requires_delay_and_no_synthetic_response(extra):
+    with pytest.raises(ValueError):
+        _prepare_fault_injection_rules([_rule(status_code=None, delay_ms=50) | extra])
+
+
 @pytest.mark.parametrize("error_type", ["ConnectionError", "ResponseTimeout", "ResponseTimeoutAfterService"])
 def test_transport_fault_has_no_synthetic_response(error_type):
     """A connection error or timeout rule has no status code, body or headers, and the
