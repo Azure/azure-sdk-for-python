@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.Confluent": "2026-10-21-preview"
   },
-  "commit": "78a3ae572e8cc365591cf14bdf92561d8b094c73",
+  "commit": "3dc6e93c2b2521f438d5c79f6fd394d07da84200",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/confluent/resource-manager/Microsoft.Confluent/Confluent",
   "emitterVersion": "0.63.12",
