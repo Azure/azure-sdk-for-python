@@ -437,7 +437,7 @@ class EvalRun(contextlib.AbstractContextManager):  # pylint: disable=too-many-in
         datastore = self._management_client.workspace_get_default_datastore(
             self._workspace_name, include_credentials=True
         )
-        account_url = f"{datastore.account_name}.blob.{datastore.endpoint}"
+        account_url = f"https://{datastore.account_name}.blob.{datastore.endpoint}"
 
         svc_client = BlobServiceClient(account_url=account_url, credential=datastore.credential)
         try:
