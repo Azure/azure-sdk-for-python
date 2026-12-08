@@ -11,7 +11,9 @@ from copy import deepcopy
 from dataclasses import replace
 import inspect
 import json
+import logging
 import os
+from pathlib import Path
 from threading import Lock, Thread
 import time
 from types import SimpleNamespace
@@ -36,6 +38,38 @@ from ._write_request import prepare_write
 from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error
+
+_LOGGER = logging.getLogger(__name__)
+
+_QUERY_PLAN_INTEROP_DIRECTORY_ENV = "AZURE_COSMOS_QUERYPLANINTEROP_DIR"
+_QUERY_PLAN_INTEROP_CONFIG_LOCK = Lock()
+
+
+def configure_packaged_query_plan_interop(extension_module):
+    """Use the packaged query-planning library when no directory is configured.
+
+    Leave AZURE_COSMOS_QUERYPLANINTEROP_DIR unchanged if set. If the package has no library
+    directory, let the extension locate the library.
+
+    :param extension_module: The azure.cosmos._rust module, or None when it is not installed.
+    :type extension_module: typing.Any
+    """
+    if extension_module is None:
+        return
+    module_file = getattr(extension_module, "__file__", None)
+    if not module_file or _QUERY_PLAN_INTEROP_DIRECTORY_ENV in os.environ:
+        return
+
+    try:
+        package_directory = Path(module_file).resolve().parent / ".libs"
+        if package_directory.is_dir():
+            with _QUERY_PLAN_INTEROP_CONFIG_LOCK:
+                os.environ.setdefault(_QUERY_PLAN_INTEROP_DIRECTORY_ENV, str(package_directory))
+    except OSError:
+        _LOGGER.warning(
+            "The SDK could not configure local query planning. Queries may need to request a plan from the service.",
+            exc_info=True,
+        )
 
 
 def _remaining(deadline):
@@ -253,6 +287,7 @@ class ItemOperationClient:
 
     def _initialize(self, future, binding, args, runtime=None):
         try:
+            configure_packaged_query_plan_interop(binding)
             # Without a runtime, the driver uses the shared default runtime.
             handle = (binding.acquire_driver_handle(*args) if runtime is None
                       else binding.acquire_driver_handle(*args, runtime=runtime))

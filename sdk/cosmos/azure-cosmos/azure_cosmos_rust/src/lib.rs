@@ -3,10 +3,16 @@
 
 use pyo3::prelude::*;
 
+#[cfg(test)]
+#[path = "../build_commit.rs"]
+mod build_commit;
 mod credential;
 mod driver_runtime;
 mod feed_range_subset;
 mod ffi;
+#[cfg(test)]
+#[path = "../query_plan_binary.rs"]
+mod query_plan_binary;
 mod runtime;
 #[cfg(test)]
 mod test_support;
@@ -115,6 +121,15 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add(
         "_DriverTransportError",
         m.py().get_type_bound::<wire::_DriverTransportError>(),
+    )?;
+    // The source versions used for this build.
+    m.add(
+        "__python_commit__",
+        env!("AZURE_COSMOS_BUILD_PYTHON_COMMIT"),
+    )?;
+    m.add(
+        "__driver_commit__",
+        env!("AZURE_COSMOS_BUILD_DRIVER_COMMIT"),
     )?;
     Ok(())
 }
