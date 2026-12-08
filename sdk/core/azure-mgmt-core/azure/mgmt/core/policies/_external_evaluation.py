@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-"""Experimental, opt-in orchestration for ARM external evaluation."""
+"""Experimental orchestration for ARM external evaluation."""
 
 import json
 import logging
@@ -23,6 +23,7 @@ from ..exceptions import ARMErrorFormat
 
 _LOGGER = logging.getLogger(__name__)
 _HEADER = "x-ms-policy-external-evaluations"
+_SKIP_EXTERNAL_EVALUATION = "_external_evaluation_acquire"
 _METHODS = frozenset(("PUT", "PATCH", "POST", "DELETE"))
 _SUBSCRIPTION = re.compile(
     r"^/subscriptions/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)",
@@ -244,7 +245,12 @@ def _acquisition_request(
     acquisition_options = dict(options)
     for name in ("raw_response_hook", "raw_request_hook", "request_id"):
         acquisition_options.pop(name, None)
-    acquisition_options.update(stream=False, logging_enable=False, permit_redirects=False)
+    acquisition_options.update(
+        stream=False,
+        logging_enable=False,
+        permit_redirects=False,
+        **{_SKIP_EXTERNAL_EVALUATION: True},
+    )
     return PipelineRequest(http_request, PipelineContext(request.context.transport, **acquisition_options))
 
 
@@ -271,17 +277,18 @@ def _replay_request(request: HTTPRequestType, context: PolicyTokenRequestContext
 
 
 class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
-    """Opt in to ARM external evaluation using a dedicated acquisition pipeline.
+    """Orchestrate ARM external evaluation by re-entering the ARM pipeline.
 
-    Use ``external_evaluation=True`` on the ARM client to configure acquisition.
-    Manual insertion requires an acquisition pipeline or an optional provider.
-    Only in-memory JSON and
-    bodyless write requests are supported. ChangeSafety is not automated.
+    Enabled by default on SDK-built ARM clients; pass ``external_evaluation=False``
+    to opt out. Manual insertion requires an ``acquisition_pipeline`` or an optional
+    provider. Only in-memory JSON and bodyless write requests are supported.
+    ChangeSafety is not automated.
 
     :param policy_token_provider: Optional callback returning the opaque ``token``.
     :type policy_token_provider: callable[
         [~azure.mgmt.core.policies.PolicyTokenRequestContext], Mapping[str, Any]]
-    :keyword acquisition_pipeline: A separate pipeline without external evaluation.
+    :keyword acquisition_pipeline: Pipeline used to send ``acquirePolicyToken`` requests.
+        May be the same ARM pipeline; external evaluation is bypassed during acquisition.
     :paramtype acquisition_pipeline: ~azure.core.pipeline.Pipeline
     """
 
@@ -291,6 +298,7 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         *,
         api_version: str = _API_VERSION,
         acquisition_pipeline: Optional[Pipeline] = None,
+        _pipeline_getter: Optional[Callable[[], Optional[Pipeline]]] = None,
     ) -> None:
         if policy_token_provider is not None and not callable(policy_token_provider):
             raise TypeError("policy_token_provider must be callable.")
@@ -298,6 +306,15 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         self._provider = policy_token_provider
         self._api_version = api_version
         self._acquisition_pipeline = acquisition_pipeline
+        self._pipeline_getter = _pipeline_getter
+
+    def _resolve_acquisition_pipeline(self) -> Pipeline:
+        pipeline = self._acquisition_pipeline
+        if pipeline is None and self._pipeline_getter is not None:
+            pipeline = self._pipeline_getter()
+        if pipeline is None:
+            raise ValueError("Use an ARM client with external evaluation enabled or supply an acquisition pipeline.")
+        return pipeline
 
     def _acquire(
         self,
@@ -307,9 +324,8 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         original_response: Any,
     ) -> str:
         acquisition = _acquisition_request(request, context, self._api_version, options)
-        if self._acquisition_pipeline is None:
-            raise ValueError("Use external_evaluation=True or supply a dedicated acquisition pipeline.")
-        response = self._acquisition_pipeline.run(acquisition.http_request, **acquisition.context.options).http_response
+        pipeline = self._resolve_acquisition_pipeline()
+        response = pipeline.run(acquisition.http_request, **acquisition.context.options).http_response
         try:
             if isinstance(response, HttpResponse):
                 response.read()
@@ -327,6 +343,8 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         :rtype: ~azure.core.pipeline.PipelineResponse
         :raises ~azure.core.exceptions.HttpResponseError: If acquisition or evaluation fails.
         """
+        if request.context.options.pop(_SKIP_EXTERNAL_EVALUATION, False):
+            return self.next.send(request)
         options = dict(request.context.options)
         initially_eligible = _eligible(request.http_request)
         original_origin = urlsplit(request.http_request.url).netloc.lower()
@@ -352,7 +370,7 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
                 else self._acquire(request, context, options, response.http_response)
             )
         except AzureError as error:
-            if isinstance(error, HttpResponseError) and error.response is response.http_response:
+            if isinstance(error, HttpResponseError) and getattr(error, "response", None) is response.http_response:
                 raise
             raise _denied(
                 response.http_response,

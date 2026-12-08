@@ -14,6 +14,7 @@ from ._external_evaluation import (
     HTTPRequestType,
     PolicyTokenRequestContext,
     _API_VERSION,
+    _SKIP_EXTERNAL_EVALUATION,
     _acquisition_context,
     _acquisition_request,
     _acquisition_token,
@@ -29,17 +30,18 @@ AsyncHTTPResponseType = Union[LegacyAsyncHttpResponse, AsyncHttpResponse]
 
 
 class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPResponseType]):
-    """Opt in to asynchronous ARM external evaluation using a dedicated pipeline.
+    """Orchestrate asynchronous ARM external evaluation by re-entering the ARM pipeline.
 
-    Use ``external_evaluation=True`` on the ARM client to configure acquisition.
-    Manual insertion requires a separate async pipeline or an optional provider.
-    Streaming bodies and automatic ChangeSafety integration are not supported.
+    Enabled by default on SDK-built ARM clients; pass ``external_evaluation=False``
+    to opt out. Manual insertion requires an ``acquisition_pipeline`` or an optional
+    provider. Streaming bodies and automatic ChangeSafety integration are not supported.
 
     :param policy_token_provider: Async callback receiving an immutable operation
         context and returning the acquisition response.
     :type policy_token_provider: callable[
         [~azure.mgmt.core.policies.PolicyTokenRequestContext], Awaitable[Mapping[str, Any]]]
-    :keyword acquisition_pipeline: A separate pipeline without external evaluation.
+    :keyword acquisition_pipeline: Async pipeline used to send ``acquirePolicyToken`` requests.
+        May be the same ARM pipeline; external evaluation is bypassed during acquisition.
     :paramtype acquisition_pipeline: ~azure.core.pipeline.AsyncPipeline
     """
 
@@ -49,6 +51,7 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         *,
         api_version: str = _API_VERSION,
         acquisition_pipeline: Optional[AsyncPipeline] = None,
+        _pipeline_getter: Optional[Callable[[], Optional[AsyncPipeline]]] = None,
     ) -> None:
         if policy_token_provider is not None and not callable(policy_token_provider):
             raise TypeError("policy_token_provider must be callable.")
@@ -56,6 +59,15 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         self._provider = policy_token_provider
         self._api_version = api_version
         self._acquisition_pipeline = acquisition_pipeline
+        self._pipeline_getter = _pipeline_getter
+
+    def _resolve_acquisition_pipeline(self) -> AsyncPipeline:
+        pipeline = self._acquisition_pipeline
+        if pipeline is None and self._pipeline_getter is not None:
+            pipeline = self._pipeline_getter()
+        if pipeline is None:
+            raise ValueError("Use an ARM client with external evaluation enabled or supply an acquisition pipeline.")
+        return pipeline
 
     async def _acquire(
         self,
@@ -65,11 +77,8 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         original_response: Any,
     ) -> str:
         acquisition = _acquisition_request(request, context, self._api_version, options)
-        if self._acquisition_pipeline is None:
-            raise ValueError("Use external_evaluation=True or supply a dedicated acquisition pipeline.")
-        response = (
-            await self._acquisition_pipeline.run(acquisition.http_request, **acquisition.context.options)
-        ).http_response
+        pipeline = self._resolve_acquisition_pipeline()
+        response = (await pipeline.run(acquisition.http_request, **acquisition.context.options)).http_response
         try:
             if isinstance(response, AsyncHttpResponse):
                 await response.read()
@@ -92,6 +101,8 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         :rtype: ~azure.core.pipeline.PipelineResponse
         :raises ~azure.core.exceptions.HttpResponseError: If acquisition or evaluation fails.
         """
+        if request.context.options.pop(_SKIP_EXTERNAL_EVALUATION, False):
+            return await self.next.send(request)
         options = dict(request.context.options)
         initially_eligible = _eligible(request.http_request)
         original_origin = urlsplit(request.http_request.url).netloc.lower()
@@ -121,7 +132,7 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
                 else await self._acquire(request, context, options, response.http_response)
             )
         except AzureError as error:
-            if isinstance(error, HttpResponseError) and error.response is response.http_response:
+            if isinstance(error, HttpResponseError) and getattr(error, "response", None) is response.http_response:
                 raise
             raise _denied(
                 response.http_response,

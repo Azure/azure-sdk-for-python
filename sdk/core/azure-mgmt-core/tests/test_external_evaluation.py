@@ -3,8 +3,10 @@
 
 import asyncio
 import copy
+import gc
 import io
 import json
+import weakref
 from contextlib import AsyncExitStack
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -611,7 +613,6 @@ def test_generated_policy_client_provider_and_opt_in(retry_acquisition, builtin,
         SUBSCRIPTION,
         transport=RequestsTransport(session=session, session_owner=False),
         per_call_policies=[] if builtin else [ExternalEvaluationPolicy(provider)],
-        external_evaluation=builtin,
         logging_enable=True,
     )
     try:
@@ -704,7 +705,6 @@ def test_generated_async_user_example(builtin, caplog):
                     SUBSCRIPTION,
                     transport=GeneratedAsyncTransport([]),
                     per_call_policies=[] if builtin else [AsyncExternalEvaluationPolicy(provider)],
-                    external_evaluation=builtin,
                     logging_enable=True,
                 )
             )
@@ -726,7 +726,7 @@ def test_generated_async_user_example(builtin, caplog):
 
 @pytest.fixture(params=["sync", "async"])
 def builtin_flow(request):
-    def run(http_request, responses=None, *, enabled=True, api_version="2026-07-01", logging=False):
+    def run(http_request, responses=None, *, enabled=None, api_version="2026-07-01", logging=False):
         events = []
 
         class Probe(SansIOHTTPPolicy):
@@ -739,10 +739,11 @@ def builtin_flow(request):
 
         responses = responses or [(403, DENIAL), (200, {"token": TOKEN}), (200, {})]
         common = {
-            "external_evaluation": enabled,
             "external_evaluation_api_version": api_version,
             "per_call_policies": [Probe("upstream")],
         }
+        if enabled is not None:
+            common["external_evaluation"] = enabled
         if request.param == "sync":
             transport = MemoryTransport(responses)
             policies = [
@@ -878,11 +879,12 @@ def test_builtin_acquisition_and_replay_reuse_retry_without_logging_tokens(built
     assert TOKEN not in caplog.text
 
 
-def test_builtin_dedicated_approach_runs_upstream_acquisition_policies(builtin_flow):
+def test_builtin_reentry_runs_upstream_acquisition_policies(builtin_flow):
     calls, events, response = builtin_flow(HttpRequest("DELETE", URI))
     assert response.status_code == 200
     assert sum(event[0] == "upstream" for event in events) == 2
     assert calls[1][3]["x-test-upstream"] == "configured"
+    assert "_external_evaluation_acquire" not in calls[1][4]
 
 
 def test_builtin_second_denial_does_not_reacquire(builtin_flow):
@@ -903,18 +905,34 @@ def test_builtin_acquisition_redirect_does_not_forward_operation(builtin_flow):
     assert error.__cause__.response.status_code == 307
 
 
-def test_builtin_is_opt_in(builtin_flow):
+def test_builtin_is_default_enabled_with_opt_out(builtin_flow):
     calls, _, response = builtin_flow(HttpRequest("DELETE", URI), responses=[(403, DENIAL)], enabled=False)
     assert response.status_code == 403
     assert len(calls) == 1
 
 
 @pytest.mark.parametrize("client_type", [ARMPipelineClient, AsyncARMPipelineClient])
-def test_builtin_rejects_opaque_pipeline_and_duplicate_policy(client_type):
+def test_builtin_handles_opaque_pipeline_and_explicit_policy(client_type):
+    opaque = object()
+    client = client_type("https://management.azure.com", policies=[], pipeline=opaque)
+    assert client._pipeline is opaque
+
     with pytest.raises(ValueError, match="opaque pipeline"):
-        client_type("https://management.azure.com", pipeline=object(), external_evaluation=True)
+        client_type("https://management.azure.com", pipeline=opaque, external_evaluation=True)
+
+    explicit_policy = (
+        AsyncExternalEvaluationPolicy() if client_type is AsyncARMPipelineClient else ExternalEvaluationPolicy()
+    )
     with pytest.raises(ValueError, match="explicit external-evaluation policy"):
-        client_type("https://management.azure.com", policies=[ExternalEvaluationPolicy()], external_evaluation=True)
+        client_type("https://management.azure.com", policies=[explicit_policy], external_evaluation=True)
+
+    client_with_explicit = client_type("https://management.azure.com", policies=[explicit_policy])
+    assert client_with_explicit._pipeline._impl_policies == [explicit_policy]
+    if client_type is AsyncARMPipelineClient:
+        asyncio.run(client_with_explicit.close())
+    else:
+        client_with_explicit.close()
+
     with pytest.raises(TypeError, match="must be a bool"):
         client_type("https://management.azure.com", external_evaluation="true")
 
@@ -993,7 +1011,7 @@ def test_concurrent_async_builtin_requests_do_not_share_tokens():
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_dedicated_pipeline_does_not_rewire_http_policies_or_close_transport_twice(asynchronous):
+def test_reentry_preserves_http_policy_chain_and_closes_transport_once(asynchronous):
     events = []
     closed = []
     responses = [(403, DENIAL), (200, {"token": TOKEN}), (200, {})] * 2
@@ -1023,7 +1041,6 @@ def test_dedicated_pipeline_does_not_rewire_http_policies_or_close_transport_twi
             policies=[RetryPolicy()],
             per_call_policies=[Stage()],
             transport=transport,
-            external_evaluation=True,
         ) as client:
             for _ in range(2):
                 assert client._pipeline.run(HttpRequest("DELETE", URI)).http_response.status_code == 200
@@ -1037,7 +1054,6 @@ def test_dedicated_pipeline_does_not_rewire_http_policies_or_close_transport_twi
                 policies=[AsyncRetryPolicy()],
                 per_call_policies=[AsyncStage()],
                 transport=transport,
-                external_evaluation=True,
             ) as client:
                 for _ in range(2):
                     assert (await client._pipeline.run(HttpRequest("DELETE", URI))).http_response.status_code == 200
@@ -1047,23 +1063,61 @@ def test_dedicated_pipeline_does_not_rewire_http_policies_or_close_transport_twi
     assert len(calls) == 6
     assert len(events) == 4
     assert sum("/acquirePolicyToken?" in event for event in events) == 2
+    assert all("_external_evaluation_acquire" not in call[4] for call in calls)
     assert len(closed) == 1
 
 
 @pytest.mark.parametrize("copy_behavior", ["raises", "same_instance"])
 @pytest.mark.parametrize("client_type", [ARMPipelineClient, AsyncARMPipelineClient])
-def test_dedicated_pipeline_rejects_unsafe_custom_policy_copies(copy_behavior, client_type):
+def test_reentry_supports_non_copyable_custom_policies(copy_behavior, client_type):
+    seen = []
+
     class CustomPolicy(SansIOHTTPPolicy):
         def __copy__(self):
             if copy_behavior == "raises":
                 raise TypeError("Cannot copy this policy")
             return self
 
+        def on_request(self, request):
+            seen.append(request.http_request.url)
+
+    responses = [(403, DENIAL), (200, {"token": TOKEN}), (200, {})]
     policy = CustomPolicy()
-    with pytest.raises(ValueError, match="cop|distinct instance"):
-        client_type("https://management.azure.com", policies=[policy], external_evaluation=True)
-    client = client_type("https://management.azure.com", policies=[policy])
+    if client_type is ARMPipelineClient:
+        transport = MemoryTransport(responses)
+        with client_type(
+            "https://management.azure.com",
+            policies=[RetryPolicy()],
+            per_call_policies=[policy],
+            transport=transport,
+        ) as client:
+            assert client._pipeline.run(HttpRequest("DELETE", URI)).http_response.status_code == 200
+    else:
+
+        async def exercise():
+            transport = MemoryAsyncTransport(responses)
+            async with client_type(
+                "https://management.azure.com",
+                policies=[AsyncRetryPolicy()],
+                per_call_policies=[policy],
+                transport=transport,
+            ) as client:
+                assert (await client._pipeline.run(HttpRequest("DELETE", URI))).http_response.status_code == 200
+
+        asyncio.run(exercise())
+    assert len(seen) == 2
+    assert "/acquirePolicyToken?" in seen[1]
+
+
+@pytest.mark.parametrize("client_type", [ARMPipelineClient, AsyncARMPipelineClient])
+def test_reentry_binding_does_not_create_reference_cycle(client_type):
+    transport = MemoryAsyncTransport([]) if client_type is AsyncARMPipelineClient else MemoryTransport([])
+    client = client_type("https://management.azure.com", policies=[], transport=transport)
+    pipeline_ref = weakref.ref(client._pipeline)
     if client_type is AsyncARMPipelineClient:
         asyncio.run(client.close())
     else:
         client.close()
+    del client
+    gc.collect()
+    assert pipeline_ref() is None

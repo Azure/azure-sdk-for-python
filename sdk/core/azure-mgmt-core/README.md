@@ -9,25 +9,30 @@ As an end user, you don't need to manually install azure-mgmt-core because it wi
 
 ## Experimental ARM external evaluation
 
-This design-review prototype adds **opt-in** external-evaluation policies. Nothing
-is enabled by default, and existing generated clients do not need regeneration.
+This design-review prototype enables external evaluation **by default** on
+SDK-built ARM clients, with a client-level opt-out (`external_evaluation=False`).
+Existing generated clients do not need regeneration, and caller-supplied
+pipelines remain unchanged unless the caller explicitly installs the policy.
 The proposed API is not finalized; see
 [Azure/azure-sdk#10081](https://github.com/Azure/azure-sdk/issues/10081).
 Use both the `azure-core` and `azure-mgmt-core` sources from this prototype:
 the accompanying core fix keeps per-operation logging overrides effective across
 retries. A released minimum-core dependency must be selected before shipping.
 
-This is the **Go-style dedicated-pipeline prototype**. When an ARM write returns
+This prototype uses **top-of-pipeline re-entry**. When an ARM write returns
 `403 RequestDisallowedByPolicy` and every blocking `PolicyViolation` has
-`missingPolicyTokenDetails.shouldDeny=true`, the policy sends acquisition through
-a separate pipeline, then replays the operation once on the management pipeline.
-Each acquisition has a fresh call context. Customers do not create a Policy
-client, and there is no dependency on `azure-mgmt-resource-policy`.
+`missingPolicyTokenDetails.shouldDeny=true`, the policy re-enters the same ARM
+pipeline from the start with a fresh call context and bypasses external
+evaluation to prevent recursion, then replays the operation once. Customers do
+not create a Policy client, and there is no dependency on
+`azure-mgmt-resource-policy`.
 
-The shared ARM client accepts `external_evaluation=True`, including when generated
-clients supply explicit policy lists. No generated service source is changed.
-For manual policy insertion, explicitly provide a separate `acquisition_pipeline`
-to the sync/async policy. Do not combine manual insertion with the client flag.
+The shared ARM client enables external evaluation automatically, including when
+generated clients supply explicit policy lists. Pass `external_evaluation=False`
+to opt out. No generated service source is changed. For manual policy insertion
+on a custom pipeline, provide `acquisition_pipeline` (which may be the same
+pipeline) or a custom provider. Do not combine `external_evaluation=True` with
+an explicit external-evaluation policy.
 
 Install `azure-mgmt-storage` and `azure-identity`. Set `AZURE_SUBSCRIPTION_ID`,
 `AZURE_RESOURCE_GROUP`, and `AZURE_STORAGE_ACCOUNT_NAME` to identify an existing
@@ -49,7 +54,6 @@ with DefaultAzureCredential() as credential:
     with StorageManagementClient(
         credential,
         subscription_id,
-        external_evaluation=True,
     ) as storage_client:
         account = storage_client.storage_accounts.get_properties(
             resource_group_name, storage_account_name
@@ -77,7 +81,6 @@ async def update_storage_account_tags():
         async with StorageManagementClient(
             credential,
             subscription_id,
-            external_evaluation=True,
         ) as storage_client:
             account = await storage_client.storage_accounts.get_properties(
                 resource_group_name, storage_account_name
@@ -89,7 +92,7 @@ async def update_storage_account_tags():
             print(updated_account.name)
 ```
 
-### Acquisition routing and pipeline comparison
+### Acquisition routing and pipeline behavior
 
 Acquisition defaults to Policy API version `2026-07-01`. Override it with
 `external_evaluation_api_version="..."` on the ARM client, or `api_version="..."`
@@ -106,26 +109,13 @@ Append `/providers/Microsoft.Authorization/acquirePolicyToken` to that prefix.
 Use the original trusted ARM host, including sovereign-cloud hosts. A subscription
 under a management group still uses its own subscription/resource-group scope.
 
-This prototype builds one acquisition pipeline per opted-in ARM client by
-shallow-copying the resolved management policies. It includes upstream policies
-and preserves their configured credential, scopes, retry, tracing, logging, and
-transport settings. It excludes external-evaluation and resource-provider
-registration policies. Original and replay operations stay on the management
-pipeline. Replay uses its downstream chain.
-
-HTTP policy instances must be copied: reusing them would rewire their `next`
-links. Only the management pipeline owns and closes the shared transport.
-
-**Prototype limitation:** the factory reads private pipeline runner details and
-uses shallow copies. Custom policies must support a distinct shallow copy and
-must be safe if their nested mutable state is shared across pipelines.
-Non-copyable policies and copies returning the original instance are rejected.
-This does not prove that arbitrary custom policies can be reproduced faithfully.
-A production policy-factory contract or emitter integration still needs review.
-
-The comparison prototype instead uses the existing downstream chain, avoids
-policy copies, and skips upstream acquisition policies. These are design-review
-alternatives, not approved APIs.
+This prototype re-enters the same ARM pipeline from the start via a weak
+reference, bypassing `ExternalEvaluationPolicy` on the acquisition call to
+prevent recursion. It runs upstream and downstream policies (authentication,
+transport/proxy, retries, safe telemetry, and configured custom policies)
+without copying policy instances, inspecting private pipeline runners, or
+creating a second pipeline. Resource-only custom policies should skip
+acquisition requests, and custom loggers must not log token responses.
 
 ### Compatibility with the old provider prototype
 
