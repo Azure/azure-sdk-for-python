@@ -4,7 +4,6 @@
 
 ### Features Added
 - Added experimental `MLClient.data.resolve_path()` to resolve AML datastore paths to Blob HTTPS or ADLS Gen2/OneLake ABFSS locations, preserving Blob-backed MLTable sources and transformations.
-- Added Spark runtime 3.5 support for model monitoring serverless Spark compute while retaining runtime 3.4 support.
 
 ### Bugs Fixed
 - Fixed `MLClient.models.get()` for registry models returning `system_metadata` as `None` even when the model has system metadata.
@@ -16,6 +15,11 @@
 - Validated that workspace discovery and API URLs are HTTPS Azure Machine Learning endpoints for the current cloud before sending authenticated requests. Workspaces whose URLs are on another domain now raise `ValidationException`; to use such endpoints, create `MLClient` with `cloud` and `cloud_metadata` for a custom cloud.
 - Fixed `.amlignore` and `.gitignore` rules not applying to files in symlinked folders when uploading local folders.
 - Fixed `ComponentOperations.prepare_for_sign()` listing files that ignore rules exclude from the uploaded code.
+
+## 1.35.2 (2026-10-08)
+
+### Features Added
+- Added Spark runtime 3.5 support for model monitoring serverless Spark compute while retaining runtime 3.4 support.
 
 ## 1.35.1 (2026-09-30)
 
