@@ -17,6 +17,7 @@ import pytest
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client, create_setup_client
+from config.resources import wait_for_container_aad
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -28,10 +29,13 @@ class TestCRUDOperations(unittest.TestCase):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
         self.key_client = create_setup_client(timeout=30)
+        self.addCleanup(self.key_client.close)
         self.client = create_data_client(timeout=30)
+        self.addCleanup(self.client.close)
         self._db_id = "rust_read_all_crud_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = self.key_client.create_database(self._db_id)
+        self.addCleanup(self.key_client.delete_database, self._db_id)
         key_database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
@@ -39,13 +43,7 @@ class TestCRUDOperations(unittest.TestCase):
         self.container = self.client.get_database_client(
             self._db_id
         ).get_container_client(self._container_id)
-
-    def tearDown(self) -> None:
-        try:
-            self.key_client.delete_database(self._db_id)
-        finally:
-            self.client.close()
-            self.key_client.close()
+        wait_for_container_aad(self._db_id, self._container_id, read_feed=True)
 
     def test_query_iterable_functionality(self):
         """Enumerating a whole container works item by item and page by page.

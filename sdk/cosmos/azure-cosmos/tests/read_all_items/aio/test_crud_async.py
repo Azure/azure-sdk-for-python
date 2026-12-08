@@ -17,6 +17,7 @@ import pytest
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
+from config.resources import wait_for_container_aad_async
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -44,6 +45,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.container = self.client.get_database_client(
             self._db_id
         ).get_container_client(self._container_id)
+        await wait_for_container_aad_async(self._db_id, self._container_id, read_feed=True)
 
     async def test_query_iterable_functionality_async(self):
         """Enumerating a whole container works item by item and page by page.
