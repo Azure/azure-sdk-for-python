@@ -11,6 +11,7 @@ Symbolic links found when walking, hashing, copying or uploading local folders m
 uploaded or copied, or inside the spec root captured on the entity (and propagated to code assets generated for it).
 This also applies to entities constructed in Python, which have no spec root.
 """
+# cspell:ignore abfs fspath
 
 import os
 import re
