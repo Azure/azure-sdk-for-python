@@ -426,6 +426,10 @@ class WebSocketTransportAsync(AsyncTransportMixin):  # pylint: disable=too-many-
         if self._http_proxy:
             http_proxy_host = self._http_proxy["proxy_hostname"]
             http_proxy_port = self._http_proxy["proxy_port"]
+            if http_proxy_host and "://" not in http_proxy_host:
+                if http_proxy_host.count(":") > 1 and not http_proxy_host.startswith("["):
+                    http_proxy_host = f"[{http_proxy_host}]"
+                http_proxy_host = f"http://{http_proxy_host}"
             if http_proxy_host and http_proxy_port:
                 http_proxy_host = f"{http_proxy_host}:{http_proxy_port}"
             username = self._http_proxy.get("username", None)

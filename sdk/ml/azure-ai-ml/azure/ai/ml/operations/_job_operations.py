@@ -20,6 +20,7 @@ from azure.ai.ml._artifacts._artifact_utilities import (
 from azure.ai.ml._azure_environments import (
     _get_aml_resource_id_from_metadata,
     _get_base_url_from_metadata,
+    _get_default_cloud_name,
     _resource_to_scopes,
 )
 from azure.ai.ml._exception_helper import log_and_raise_error
@@ -44,8 +45,7 @@ from azure.ai.ml._telemetry import ActivityType, monitor_with_activity, monitor_
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml._utils.utils import (
-    create_requests_pipeline_with_retry,
-    download_text_from_url,
+    _get_base_urls_from_discovery_service,
     is_data_binding_expression,
     is_private_preview_enabled,
     is_url,
@@ -167,6 +167,28 @@ def _strip_none_values(obj: Any) -> None:
             _strip_none_values(item)
 
 
+def _is_path_in_directory(path: Union[str, PathLike], directory: Union[str, PathLike]) -> bool:
+    """Check whether a path is inside a directory, without accessing the file system.
+
+    Both paths are made absolute, their "." and ".." parts are removed and, on Windows, their case is normalized first,
+    so the check works the same way on every platform and Python version, including for paths that don't exist yet.
+
+    :param path: The path to check.
+    :type path: Union[str, PathLike]
+    :param directory: The directory that should contain the path.
+    :type directory: Union[str, PathLike]
+    :return: True if the path is inside the directory and isn't the directory itself, False otherwise.
+    :rtype: bool
+    """
+    abs_path = os.path.normcase(os.path.abspath(path))
+    abs_directory = os.path.normcase(os.path.abspath(directory))
+    try:
+        return abs_path != abs_directory and os.path.commonpath([abs_directory, abs_path]) == abs_directory
+    except ValueError:
+        # The paths are on different drives.
+        return False
+
+
 class JobOperations(_ScopeDependentOperations):
     """Initiates an instance of JobOperations
 
@@ -218,6 +240,7 @@ class JobOperations(_ScopeDependentOperations):
         self.service_client_01_2024_preview_arm = kwargs.pop("service_client_01_2024_preview_arm", None)
         self.service_client_10_2024_preview = kwargs.pop("service_client_10_2024_preview", None)
         self.service_client_01_2025_preview = kwargs.pop("service_client_01_2025_preview", None)
+        self._cloud = kwargs.pop("cloud", None) or _get_default_cloud_name()
         self._kwargs = kwargs
 
         self._requests_pipeline: HttpPipeline = kwargs.pop("requests_pipeline")
@@ -1217,6 +1240,15 @@ class JobOperations(_ScopeDependentOperations):
                 destination = download_path / artifact_directory_name
             else:
                 destination = download_path / output_directory_name / item_name
+                # Output names come from the job's run history, so skip names such as absolute paths that would put
+                # the output outside the named-outputs folder.
+                if not _is_path_in_directory(destination, download_path / output_directory_name):
+                    module_logger.warning(
+                        "Skipping output %r because its download path would be outside %s.",
+                        item_name,
+                        download_path / output_directory_name,
+                    )
+                    continue
 
             module_logger.info("Downloading artifact %s to %s", uri, destination)
             download_artifact_from_aml_uri(
@@ -1339,16 +1371,11 @@ class JobOperations(_ScopeDependentOperations):
         )
 
     def _get_workspace_url(self, url_key: WorkspaceDiscoveryUrlKey) -> str:
-        discovery_url = (
-            self._all_operations.all_operations[AzureMLResourceType.WORKSPACE]
-            .get(self._operation_scope.workspace_name)
-            .discovery_url
-        )
-        all_urls = json.loads(
-            download_text_from_url(
-                discovery_url,
-                create_requests_pipeline_with_retry(requests_pipeline=self._requests_pipeline),
-            )
+        all_urls = _get_base_urls_from_discovery_service(
+            self._all_operations.all_operations[AzureMLResourceType.WORKSPACE],
+            self._operation_scope.workspace_name,
+            self._requests_pipeline,
+            cloud_name=self._cloud,
         )
         return all_urls[url_key]
 
