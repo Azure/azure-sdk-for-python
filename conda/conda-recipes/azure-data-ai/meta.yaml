@@ -19,7 +19,7 @@ requirements:
     - typing-extensions >=4.14.0
     - pip
     - azure-core >={{ environ.get('AZURESDK_CONDA_VERSION', '0.0.0') }}
-    - python >=3.10
+    - python
   run:
     - aiohttp
     - isodate>=0.6.1
