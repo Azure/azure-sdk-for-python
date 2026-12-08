@@ -428,7 +428,9 @@ class ScheduleOperations(_ScopeDependentOperations):
                             data_window=BaselineDataRange(lookback_window_size="P7D", lookback_window_offset="P0D"),
                         )
                 self._job_operations._resolve_job_input(
-                    signal.production_data.input_data, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)  # type: ignore[union-attr]
+                    signal.production_data.input_data,  # type: ignore[union-attr]
+                    schedule._base_path,
+                    spec_root=getattr(schedule, "_spec_root", None),
                 )
                 continue
             if signal.type == MonitorSignalType.CUSTOM:
@@ -581,7 +583,9 @@ class ScheduleOperations(_ScopeDependentOperations):
                         azureml_type=AzureMLResourceType.COMPONENT,
                     )
                 self._job_operations._resolve_job_input(
-                    signal.reference_data.input_data, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)  # type: ignore[union-attr]
+                    signal.reference_data.input_data,  # type: ignore[union-attr]
+                    schedule._base_path,
+                    spec_root=getattr(schedule, "_spec_root", None),
                 )
                 signal.reference_data.pre_processing_component = self._orchestrators.get_asset_arm_id(  # type: ignore
                     asset=signal.reference_data.pre_processing_component,  # type: ignore[union-attr]

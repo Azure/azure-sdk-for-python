@@ -5,6 +5,7 @@
 # pylint: disable=unused-argument
 
 import logging
+from typing import Any, Dict
 
 from marshmallow import ValidationError, fields, post_load, pre_dump
 
@@ -31,6 +32,8 @@ module_logger = logging.getLogger(__name__)
 
 
 class InputSchema(metaclass=PatchedSchemaMeta):
+    context: Dict[str, Any]
+
     @post_load
     def make(self, data, **kwargs):
         from azure.ai.ml.entities._inputs_outputs import Input
