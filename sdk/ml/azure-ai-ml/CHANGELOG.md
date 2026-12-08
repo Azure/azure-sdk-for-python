@@ -15,6 +15,7 @@
 - Validated that workspace discovery and API URLs are HTTPS Azure Machine Learning endpoints for the current cloud before sending authenticated requests. Workspaces whose URLs are on another domain now raise `ValidationException`; to use such endpoints, create `MLClient` with `cloud` and `cloud_metadata` for a custom cloud.
 - Fixed `.amlignore` and `.gitignore` rules not applying to files in symlinked folders when uploading local folders.
 - Fixed `ComponentOperations.prepare_for_sign()` listing files that ignore rules exclude from the uploaded code.
+- Validated the resource provider URL from registry discovery before sending authenticated registry requests. Registries whose URL isn't an HTTPS Azure Machine Learning URL for the current cloud now raise `ValidationException`. `MLClient.deployment_templates` now uses the default endpoint when registry discovery returns an invalid region name.
 
 ## 1.35.2 (2026-10-08)
 
