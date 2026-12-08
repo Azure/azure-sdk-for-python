@@ -994,6 +994,7 @@ def test_supplemental_checks_require_built_wheel_and_save_results():
     assert offline["env"] == {
         "APPLICATIONINSIGHTS_CONNECTION_STRING": "",
         "COSMOSDBCONNECTIONSTRING": "",
+        "AZURE_COSMOS_TEST_CHILD_STACK_DUMP_SECONDS": "20",
     }
     assert publish["task"] == "PublishTestResults@2"
     assert publish["inputs"]["testResultsFiles"] == f"{results}/offline/pytest.xml"

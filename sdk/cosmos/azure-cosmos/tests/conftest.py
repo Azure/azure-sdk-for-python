@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import os
+import subprocess
 
 import pytest
 
@@ -57,6 +58,36 @@ def credential_owner_loop():
             loop.call_soon_threadsafe(loop.stop)
         thread.join(5)
         assert not thread.is_alive(), "credential owner loop did not stop"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):  # pylint: disable=unused-argument
+    """Add a timed-out child process's output to the failure report.
+
+    When ``subprocess.run`` stops a child process for running too long, the output
+    the child wrote so far is kept on the exception, but pytest does not show it.
+    That output can include the stacks printed by ``sdk_subprocess`` diagnostics.
+    """
+    outcome = yield
+    if call.excinfo is None:
+        return
+    error = call.excinfo.value
+    seen = set()
+    while error is not None and not isinstance(error, subprocess.TimeoutExpired) and id(error) not in seen:
+        seen.add(id(error))
+        error = error.__cause__ or error.__context__
+    if not isinstance(error, subprocess.TimeoutExpired):
+        return
+    report = outcome.get_result()
+    for name, data in (("stdout", error.stdout), ("stderr", error.stderr)):
+        if not data:
+            continue
+        text = data.decode("utf-8", "replace") if isinstance(data, bytes) else data
+        title = f"Child process {name} before the timeout"
+        if hasattr(report.longrepr, "addsection"):
+            report.longrepr.addsection(title, text)
+        else:
+            report.sections.append((title, text))
 
 
 def _get_setup_client():

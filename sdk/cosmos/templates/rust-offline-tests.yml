@@ -17,6 +17,8 @@ steps:
     env:
       APPLICATIONINSIGHTS_CONNECTION_STRING: ''
       COSMOSDBCONNECTIONSTRING: ''
+      # Child processes print their stacks if they run this long, to find slow waits.
+      AZURE_COSMOS_TEST_CHILD_STACK_DUMP_SECONDS: '20'
   - task: PublishTestResults@2
     displayName: Publish Python Unit Test Results
     condition: ${{ parameters.Condition }}
