@@ -729,6 +729,8 @@ class TestAvailabilityStrategy:
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
 
+    @pytest.mark.skip(reason="driver-gap: Rust-backed clients reject availability_strategy_executor because the "
+                             "driver runs hedged requests itself.")
     def test_custom_thread_pool_executor(self):
         """Test a customized thread pool executor can be configured on client"""
 

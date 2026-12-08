@@ -838,6 +838,8 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
 
+    @pytest.mark.skip(reason="driver-gap: Rust-backed clients reject availability_strategy_max_concurrency because the "
+                             "driver runs hedged requests itself.")
     @pytest.mark.asyncio
     async def test_max_concurrency_async(self, setup):
         """Test availability_strategy_max_concurrency will be effective"""
