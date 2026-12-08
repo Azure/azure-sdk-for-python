@@ -51,6 +51,7 @@ from azure.ai.ml.entities._credentials import NoneCredentialConfiguration
 from azure.ai.ml.entities._job.job_name_generator import generate_job_name
 from azure.ai.ml.operations._run_history_constants import RunHistoryConstants
 from azure.ai.ml.operations._workspace_operations_base import get_deployment_name, get_name_for_dependent_resource
+from azure.core.credentials import AccessTokenInfo
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.pipeline.transport import HttpTransport
 from azure.identity import AzureCliCredential, ClientSecretCredential, DefaultAzureCredential
@@ -220,8 +221,10 @@ def mock_registry_scope() -> OperationScope:
 def mock_machinelearning_client(mocker: MockFixture) -> MLClient:
     # TODO(1628638): remove when 2022_02 api is available in ARM
     mocker.patch("azure.ai.ml.operations.JobOperations._get_workspace_url", return_value="xxx")
+    mock_credential = Mock(spec_set=DefaultAzureCredential)
+    mock_credential.get_token_info.return_value = AccessTokenInfo("fake_token", int(time.time()) + 3600)
     yield MLClient(
-        credential=Mock(spec_set=DefaultAzureCredential),
+        credential=mock_credential,
         subscription_id=Test_Subscription,
         resource_group_name=Test_Resource_Group,
         workspace_name=Test_Workspace_Name,
