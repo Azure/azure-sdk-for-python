@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async change-feed start-time test, which seeds items with upsert_item.
 
-The fixture owns a unique database and provides the original key-auth (control-plane)
+The fixture uses the session database and provides the original key-auth (control-plane)
 and data-plane database proxies, both Rust-backed. The test body is unchanged.
 """
 import unittest
@@ -17,13 +17,14 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async
-from config.settings import TestSettings, unique_database_id
+from config.settings import TestSettings
 from config.resources import wait_for_container_aad_async
 
 
 @pytest_asyncio.fixture()
 async def setup():
-    database_id = unique_database_id("upsert-change-feed-async")
+    # Like legacy, the per-test container goes in the session database.
+    database_id = TestSettings.TEST_DATABASE_ID
     # Closed decision: Rust owns endpoint discovery and multi-write routing
     #. Rust-backed clients reject the
     # original's multiple_write_locations argument (even False), so it is omitted.
@@ -34,15 +35,11 @@ async def setup():
     data_client = create_data_client_async()
     await data_client.__aenter__()
     try:
-        key_db = await key_client.create_database(database_id)
-        try:
-            yield {
-                "key_db": key_db,
-                "data_db": data_client.get_database_client(database_id),
-                "is_emulator": TestSettings.is_emulator
-            }
-        finally:
-            await key_client.delete_database(database_id)
+        yield {
+            "key_db": key_client.get_database_client(database_id),
+            "data_db": data_client.get_database_client(database_id),
+            "is_emulator": TestSettings.is_emulator
+        }
     finally:
         await data_client.close()
         await key_client.close()

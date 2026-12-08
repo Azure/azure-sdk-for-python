@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Sync change-feed start-time test, which seeds items with upsert_item.
 
-The class fixture owns a unique database and provides the original key-auth (control-plane)
+The class fixture uses the session database and provides the original key-auth (control-plane)
 and data-plane database proxies, both Rust-backed. The test body is unchanged.
 """
 import unittest
@@ -16,7 +16,7 @@ from _pytest.outcomes import fail
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
-from config.settings import TestSettings, unique_database_id
+from config.settings import TestSettings
 from config.resources import wait_for_container_aad
 
 
@@ -24,22 +24,19 @@ from config.resources import wait_for_container_aad
 def setup():
     # Build two clients: a key-auth client for create/delete container (control plane)
     # and a data-plane client (AAD or key) for the change feed reads.
-    database_id = unique_database_id("upsert-change-feed")
+    # Like legacy, the per-test container goes in the session database.
+    database_id = TestSettings.TEST_DATABASE_ID
     # Closed decision: Rust owns endpoint discovery and multi-write routing
     #. Rust-backed clients reject the
     # original's multiple_write_locations argument (even False), so it is omitted.
     key_client = create_setup_client()
     data_client = create_data_client()
     try:
-        key_db = key_client.create_database(database_id)
-        try:
-            yield {
-                "key_db": key_db,
-                "data_db": data_client.get_database_client(database_id),
-                "is_emulator": TestSettings.is_emulator
-            }
-        finally:
-            key_client.delete_database(database_id)
+        yield {
+            "key_db": key_client.get_database_client(database_id),
+            "data_db": data_client.get_database_client(database_id),
+            "is_emulator": TestSettings.is_emulator
+        }
     finally:
         data_client.close()
         key_client.close()
