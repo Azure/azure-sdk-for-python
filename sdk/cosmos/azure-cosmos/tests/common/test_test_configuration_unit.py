@@ -269,6 +269,52 @@ def test_container_readiness_probes_each_target_region(monkeypatch):
             for call in factory.call_args_list] == [(["a"], ["b", "c"]), (["b"], ["a", "c"])]
 
 
+@pytest.mark.parametrize("writes,reads,status,sub_status,expected_regions", [
+    (["a"], ["a", "b"], 404, 1013, [(["a"], ["b"]), (["b"], ["a"])]),
+    (["a", "b"], ["a", "b"], 401, 5007, [(["a"], ["b"]), (["b"], ["a"])]),
+    (["a"], ["a"], 404, 1013, []),
+])
+def test_shared_containers_wait_for_every_account_region(monkeypatch, writes, reads, status, sub_status,
+                                                         expected_regions):
+    """Each region is read on its own until a new shared container stops returning a not-ready error."""
+    from azure.cosmos import _rust
+
+    monkeypatch.setattr(_rust, "_debug_cached_account_regions", lambda _: (writes, reads), raising=False)
+    factory = MagicMock()
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    monkeypatch.setattr(resources.TestSettings, "is_emulator", False)
+    not_ready = exceptions.CosmosHttpResponseError(status_code=status, sub_status=sub_status, message="test")
+    probe = Mock(side_effect=[not_ready] + [None] * 8)
+    monkeypatch.setattr(resources, "check_aad_reads", probe)
+    monkeypatch.setattr(resources, "time", SimpleNamespace(monotonic=lambda: 0, sleep=Mock()))
+    resources.wait_for_shared_containers_in_regions(Mock())
+    assert [(call.kwargs["preferred_locations"], call.kwargs["excluded_locations"])
+            for call in factory.call_args_list] == expected_regions
+    if expected_regions:
+        # One retry, then 4 containers in each of the 2 regions.
+        assert probe.call_count == 9
+        assert probe.call_args_list[-1].kwargs["key"] == ["aad-readiness", "aad-readiness"]
+    else:
+        probe.assert_not_called()
+
+
+def test_shared_containers_wait_does_not_hide_other_errors(monkeypatch):
+    from azure.cosmos import _rust
+
+    monkeypatch.setattr(_rust, "_debug_cached_account_regions", lambda _: (["a"], ["a", "b"]), raising=False)
+    monkeypatch.setattr(clients, "create_data_client", MagicMock())
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    monkeypatch.setattr(resources.TestSettings, "is_emulator", False)
+    error = exceptions.CosmosHttpResponseError(status_code=404, sub_status=1002, message="test")
+    probe = Mock(side_effect=error)
+    monkeypatch.setattr(resources, "check_aad_reads", probe)
+    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+        resources.wait_for_shared_containers_in_regions(Mock())
+    assert caught.value is error
+    assert probe.call_count == 1
+
+
 @pytest.mark.parametrize("status", [404, 403])
 def test_cleanup_ignores_only_already_deleted_database(status):
     """Cleanup ignores a database that is already gone (404) but raises other errors."""

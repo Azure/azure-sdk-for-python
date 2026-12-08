@@ -91,6 +91,52 @@ async def wait_for_container_aad_async(database_id, container_id, **checks):
         await asyncio.to_thread(wait_for_container_aad, database_id, container_id, **checks)
 
 
+# Setup only: a new container may not yet exist in a secondary region (404/1013), and a data
+# credential may not yet be accepted there (403/5302, 401/5007).
+_REGION_NOT_READY = frozenset({(404, 1013), (403, 5302), (401, 5007)})
+
+
+def wait_for_shared_containers_in_regions(setup_client, *, timeout=120):
+    """Wait until every account region serves the shared containers.
+
+    Legacy tests slept after setup so new resources could reach the other regions. Here, each
+    region is read on its own (the other regions are excluded) until none returns a not-ready error.
+    Does nothing on the emulator or on a single-region account.
+    """
+    if TestSettings.is_emulator:
+        return
+    from azure.cosmos import _rust
+
+    writes, reads = _rust._debug_cached_account_regions(setup_client._adapter._ensure_driver_handle())
+    regions = list(dict.fromkeys([*writes, *reads]))
+    if len(regions) < 2:
+        return
+    prefix_key = ["aad-readiness"] * len(TestSettings.TEST_CONTAINER_PREFIX_PARTITION_KEY)
+    containers = (
+        (TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID, "aad-readiness"),
+        (TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID, "aad-readiness"),
+        (TestSettings.TEST_SINGLE_PARTITION_PREFIX_PK_CONTAINER_ID, prefix_key),
+        (TestSettings.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID, prefix_key),
+    )
+    deadline = time.monotonic() + timeout
+    for region in regions:
+        # Do not warm the test client's metadata cache or consume its fault rules.
+        with clients.create_data_client(runtime=CosmosRuntime.create(), timeout=15, preferred_locations=[region],
+                                        excluded_locations=[other for other in regions if other != region]) as client:
+            database = client.get_database_client(TestSettings.TEST_DATABASE_ID)
+            for container_id, key in containers:
+                container = database.get_container_client(container_id)
+                while True:
+                    try:
+                        check_aad_reads(container, key=key)
+                        break
+                    except exceptions.CosmosHttpResponseError as error:
+                        remaining = deadline - time.monotonic()
+                        if (error.status_code, error.sub_status) not in _REGION_NOT_READY or remaining <= 0:
+                            raise
+                        time.sleep(min(2, remaining))
+
+
 def _control_plane_backoff(attempt, error):
     headers = getattr(error, "headers", None) or {}
     for header in (HttpHeaders.RetryAfterInMilliseconds, HttpHeaders.RetryAfter):

@@ -111,8 +111,9 @@ def test_nonexecuting_runs_do_not_create_live_resources(setup_module_under_test,
 def test_live_run_still_creates_shared_resources(setup_module_under_test, monkeypatch, session):
     """A run that needs resources creates them in order, using one client.
 
-    The order matters: the database is made before its containers.
-    Every call has to use the same client, since
+    The order matters: the database is made before its containers, and the
+    wait for every region to serve the containers comes after them. Every call
+    has to use the same client, since
     a second one would mean a second connection to the same account.
 
     The second case is the exception to the rule above. A run that hit collection errors
@@ -130,6 +131,7 @@ def test_live_run_still_creates_shared_resources(setup_module_under_test, monkey
         "create_multi_partition_container_if_not_exist",
         "create_single_partition_prefix_pk_container_if_not_exist",
         "create_multi_partition_prefix_pk_container_if_not_exist",
+        "wait_for_shared_containers_in_regions",
     ]
     assert all(call.args == (client,) for call in config.method_calls)
     assert setup_module_under_test._live_resources_initialized

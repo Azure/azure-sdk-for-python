@@ -6,14 +6,13 @@ import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 from azure.cosmos import _rust
 from common.attempt_regions import assert_serving_regions, record_attempts, expected_write_region
 from config import clients, settings
 
 CONFIG = settings.TestSettings()
-DATABASE_ID = settings.unique_database_id("upsert-exclusions")
+DATABASE_ID = CONFIG.TEST_DATABASE_ID
 CONTAINER_ID = CONFIG.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID
 PARTITION_KEY = CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY
 PARTITION_KEY_VALUES = [f'value{i+1}' for i in range(len(PARTITION_KEY))]
@@ -80,14 +79,8 @@ def read_and_write_item_test_data():
 def orders_database():
     if not L1 or not L2 or L1 == L2:
         pytest.skip("environment-gap: configure two distinct account regions in WRITE_LOCATION and READ_LOCATION.")
-    with clients.create_setup_client() as client:
-        db = client.create_database(DATABASE_ID)
-        try:
-            db.create_container(CONTAINER_ID, PartitionKey(path=CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH,
-                                                          kind="MultiHash"))
-            yield DATABASE_ID
-        finally:
-            client.delete_database(DATABASE_ID)
+    # Like legacy, use the session's shared prefix-key container; conftest waits until every region serves it.
+    yield DATABASE_ID
 
 
 @pytest.mark.cosmosCircuitBreaker
