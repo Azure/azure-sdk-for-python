@@ -524,6 +524,35 @@ def test_cargo_runner_exposes_interpreter_import_paths(tmp_path, monkeypatch):
     assert os.environ == original_environment
 
 
+@pytest.mark.parametrize("platform,existing,expected", [
+    ("linux", None, "/tool/python/lib"),
+    ("linux", "/existing", os.pathsep.join(["/tool/python/lib", "/existing"])),
+    ("darwin", None, None),
+    ("win32", "/existing", "/existing"),
+])
+def test_cargo_runner_lets_linux_tests_load_libpython(tmp_path, monkeypatch, platform, existing, expected):
+    """On Linux the Cargo test programs can load libpython from this interpreter's
+    library folder, even when that folder is outside the system folders. Other
+    platforms keep the caller's LD_LIBRARY_PATH unchanged.
+    """
+    environments = []
+
+    def execute(command, **kwargs):
+        environments.append(kwargs["env"])
+        kwargs["stdout"].write("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;\n")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(runner.sys, "platform", platform)
+    monkeypatch.setattr(runner.sysconfig, "get_config_var", {"LIBDIR": "/tool/python/lib"}.get)
+    if existing is None:
+        monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    else:
+        monkeypatch.setenv("LD_LIBRARY_PATH", existing)
+    monkeypatch.setattr(runner.subprocess, "run", execute)
+    assert runner.run_native(tmp_path) == 0
+    assert [environment.get("LD_LIBRARY_PATH") for environment in environments] == [expected] * 3
+
+
 @pytest.mark.parametrize("variant,expected_commands", [
     ("default", ["clippy", "test"]),
     ("probes", ["test"]),

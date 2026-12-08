@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import sysconfig
 from tempfile import TemporaryDirectory
 
 import pytest
@@ -294,6 +295,13 @@ def run_native(results: Path, variant: str = "all") -> int:
     # Cargo embeds Python without activating this interpreter's virtual environment.
     # Include resolved .pth entries too, and resolve paths before changing cwd.
     environment["PYTHONPATH"] = os.pathsep.join(str(Path(path).resolve()) for path in sys.path if path)
+    # On Linux the test programs link libpython, and the loader does not search the
+    # folder of a Python that lives outside the system folders, such as a CI tool cache.
+    library_dir = sysconfig.get_config_var("LIBDIR")
+    if sys.platform.startswith("linux") and library_dir:
+        environment["LD_LIBRARY_PATH"] = os.pathsep.join(
+            path for path in (library_dir, environment.get("LD_LIBRARY_PATH")) if path
+        )
     runs = {"all": CARGO_TEST_RUNS, "default": CARGO_TEST_RUNS[:1], "probes": CARGO_TEST_RUNS[1:]}[variant]
     if variant != "probes":
         clippy = ["cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--locked"]
