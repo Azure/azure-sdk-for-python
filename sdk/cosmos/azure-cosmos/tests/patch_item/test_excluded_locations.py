@@ -9,8 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from azure.cosmos import PartitionKey, _rust
-from common.throughput_fixtures import owned_database
+from azure.cosmos import _rust
 from config import clients, settings
 from create_item._routing import (
     CREATE_ITEM_TEST_DATA, DEFAULT_LOCATION, PREFERRED_LOCATIONS, WRITE_LOCATION,
@@ -23,8 +22,12 @@ pytestmark = [pytest.mark.cosmosCircuitBreaker, pytest.mark.cosmosMultiRegion, p
 
 @pytest.fixture(scope="module")
 def orders():
-    with clients.create_setup_client() as setup, owned_database(setup, settings.unique_database_id("patch-regions")) as db:
-        yield db.id, db.create_container("orders", PartitionKey(path=["/customer", "/store"], kind="MultiHash"))
+    # Like legacy, use the shared hierarchical (/pk1, /pk2) container created at session start.
+    database_id = settings.TestSettings.TEST_DATABASE_ID
+    with clients.create_setup_client() as setup:
+        yield database_id, setup.get_database_client(database_id).get_container_client(
+            settings.TestSettings.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID
+        )
 
 
 @pytest.fixture(scope="module", params=[False, pytest.param(True, marks=requires_account_regions)], ids=["result", "regions"])
@@ -48,7 +51,7 @@ async def check_patch(orders, row, asynchronous, account_regions):
     factory = clients.create_data_client_async if asynchronous else clients.create_data_client
     item_id = uuid.uuid4().hex
     key = ["customer", item_id]
-    orders.create_item({"id": item_id, "customer": key[0], "store": key[1]})
+    orders.create_item({"id": item_id, "pk1": key[0], "pk2": key[1]})
     async with AsyncExitStack() as stack:
         client = factory(preferred_locations=PREFERRED_LOCATIONS, excluded_locations=client_exclusions)
         if asynchronous:
