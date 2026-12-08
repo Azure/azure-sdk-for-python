@@ -19,7 +19,7 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from config import account_discovery
 from routing import regional_seed
 
-from read_item._routing import ReadRoutingCapture
+from read_item._routing import CONTAINER_ID, ReadRoutingCapture
 from read_item import test_read_consistency_emulator as consistency
 
 
@@ -50,7 +50,7 @@ async def test_read_capture_preserves_native_result_and_exclusions(monkeypatch, 
     monkeypatch.setattr(module, "_binding_function_for_op", lambda op: native if op == "read_item" else other)
     capture = ReadRoutingCapture(monkeypatch, asynchronous=asynchronous)
     prepared = SimpleNamespace(
-        container_link="dbs/db/colls/orders", item_id="doc1",
+        container_link=f"dbs/db/colls/{CONTAINER_ID}", item_id="doc1",
         settings=SimpleNamespace(excluded_locations=("East US",)),
     )
     result = module._binding_function_for_op("read_item")("handle", prepared, timeout_seconds=5)
@@ -68,7 +68,7 @@ def test_read_capture_rejects_misleading_routing_evidence(monkeypatch, fault):
     capture = ReadRoutingCapture(monkeypatch)
     payload = _payload()
     prepared = SimpleNamespace(
-        container_link="dbs/db/colls/orders", item_id="doc1", settings=SimpleNamespace(excluded_locations=None)
+        container_link=f"dbs/db/colls/{CONTAINER_ID}", item_id="doc1", settings=SimpleNamespace(excluded_locations=None)
     )
     if fault == "wrong-region":
         payload["requests"][0]["region"] = "eastus"

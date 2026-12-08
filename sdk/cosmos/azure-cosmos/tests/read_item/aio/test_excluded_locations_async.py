@@ -4,7 +4,7 @@
 import pytest
 
 from config import clients
-from read_item._routing import READ_ITEM_TEST_DATA, ReadRoutingCapture, resolve_case, routing_order
+from read_item._routing import CONTAINER_ID, READ_ITEM_TEST_DATA, ReadRoutingCapture, resolve_case, routing_order
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -22,7 +22,7 @@ class TestExcludedLocationsAsync:
         async with clients.create_data_client_async(
             preferred_locations=preferred_locations, excluded_locations=client_excluded_locations,
         ) as client:
-            container = client.get_database_client(database_id).get_container_client("orders")
+            container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
             if request_excluded_locations is None:
                 result = await container.read_item("doc1", ["value1", "value2"])
             else:
