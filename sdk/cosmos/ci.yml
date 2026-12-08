@@ -30,6 +30,8 @@ extends:
     ServiceDirectory: cosmos
     # Run only the tests marked for the emulator.
     TestMarkArgument: cosmosEmulator
+    # The emulator test jobs take close to an hour, so the default 60-minute limit is too short.
+    TestTimeoutInMinutes: 120
     EnvVars:
       # Lets the Windows test jobs print build errors that contain non-English characters.
       PYTHONIOENCODING: utf-8
