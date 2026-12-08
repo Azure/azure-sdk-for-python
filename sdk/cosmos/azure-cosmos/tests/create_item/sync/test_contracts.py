@@ -74,10 +74,8 @@ def test_invalid_document_ttl(
     rust_create.assert_called_once()
 
 
-def _round_trip_emoji_document(
-    variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
-):
-    container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
+def _round_trip_emoji_document(contract_client, monkeypatch, via_query, content):
+    container = shared_container(contract_client, single_partition=True)
     rust_create = observe_rust_create(monkeypatch, contract_client)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "multibyte_content": content}
     created = container.create_item(body)
@@ -98,32 +96,24 @@ def _round_trip_emoji_document(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("via_query,content", [param for param in EMOJI_CASES if param.id == "point-read"])
-def test_round_trip_emoji_document_through_full_sdk_stack(
-    variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
-):
-    _round_trip_emoji_document(
-        variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
-    )
+def test_round_trip_emoji_document_through_full_sdk_stack(contract_client, monkeypatch, via_query, content):
+    _round_trip_emoji_document(contract_client, monkeypatch, via_query, content)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("via_query,content", [param for param in EMOJI_CASES if param.id == "query"])
-def test_round_trip_emoji_document_via_query(
-    variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
-):
-    _round_trip_emoji_document(
-        variant_database, make_variant_container, contract_client, monkeypatch, via_query, content
-    )
+def test_round_trip_emoji_document_via_query(contract_client, monkeypatch, via_query, content):
+    _round_trip_emoji_document(contract_client, monkeypatch, via_query, content)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("contract_client", [{"enable_compact_utf8_item_writes": True}], indirect=True)
-def test_compact_utf8_create(variant_database, make_variant_container, contract_client, monkeypatch):
-    container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
+def test_compact_utf8_create(contract_client, monkeypatch):
+    container = shared_container(contract_client, single_partition=True)
     rust_create = observe_rust_create(monkeypatch, contract_client)
     body = {"id": uuid.uuid4().hex, "pk": "\u65e5\u672c", "content": COMPACT_CONTENT}
     created = container.create_item(body)
@@ -132,20 +122,23 @@ def test_compact_utf8_create(variant_database, make_variant_container, contract_
     assert_fields(container.read_item(body["id"], partition_key=body["pk"]), body)
 
 
-def _large_cjk_create(variant_database, make_variant_container, monkeypatch, compact):
-    owned = make_variant_container(PartitionKey(path="/pk"))
+def _large_cjk_create(monkeypatch, compact):
     body = large_cjk_body()
     encoded = json.dumps(body, separators=(",", ":"), ensure_ascii=not compact).encode("utf-8")
     assert (len(encoded) < 2 * MEBIBYTE) == compact
     with clients.create_data_client(
         enable_compact_utf8_item_writes=compact, timeout=60,
     ) as client:
-        container = target(client, variant_database, owned)
+        container = shared_container(client, single_partition=True)
         rust_create = observe_rust_create(monkeypatch, client)
         if compact:
             created = container.create_item(body)
-            assert_created(created, body, False, rust_create)
-            assert_fields(container.read_item(body["id"], partition_key="pk"), body)
+            try:
+                assert_created(created, body, False, rust_create)
+                assert_fields(container.read_item(body["id"], partition_key="pk"), body)
+            finally:
+                # Like legacy, don't leave a ~1.2 MiB item in the shared container.
+                container.delete_item(body["id"], partition_key="pk")
         else:
             with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
                 container.create_item(body)
@@ -156,19 +149,15 @@ def _large_cjk_create(variant_database, make_variant_container, monkeypatch, com
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-def test_compact_utf8_large_cjk_item_stays_under_wire_limit(
-    variant_database, make_variant_container, monkeypatch
-):
-    _large_cjk_create(variant_database, make_variant_container, monkeypatch, compact=True)
+def test_compact_utf8_large_cjk_item_stays_under_wire_limit(monkeypatch):
+    _large_cjk_create(monkeypatch, compact=True)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-def test_default_ascii_escaping_rejects_large_cjk_item(
-    variant_database, make_variant_container, monkeypatch
-):
-    _large_cjk_create(variant_database, make_variant_container, monkeypatch, compact=False)
+def test_default_ascii_escaping_rejects_large_cjk_item(monkeypatch):
+    _large_cjk_create(monkeypatch, compact=False)
 
 
 @pytest.mark.cosmosEmulator
@@ -224,11 +213,9 @@ def test_document_crud_create_persistence(contract_client, monkeypatch):
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("contract_client", [{"no_response_on_write": True}], indirect=True)
-def test_document_crud_response_payload_on_write_disabled(
-    variant_database, make_variant_container, contract_client, monkeypatch
-):
+def test_document_crud_response_payload_on_write_disabled(contract_client, monkeypatch):
     _document_crud_create_persistence(contract_client, monkeypatch)
-    container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
+    container = shared_container(contract_client)
     rust_create = observe_rust_create(monkeypatch, contract_client)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "name": "sample document"}
     captured = []
@@ -240,23 +227,24 @@ def test_document_crud_response_payload_on_write_disabled(
     assert captured[0]["etag"] == stored["_etag"]
 
 
-def _token_credential_create(variant_database, make_variant_container, monkeypatch, compact, query=False):
-    owned = make_variant_container(PartitionKey(path="/pk"))
+def _token_credential_create(monkeypatch, compact, query=False):
     credential = make_sync_token_credential()
     try:
         with CosmosClient(
             os.environ["ACCOUNT_HOST"], credential,
             enable_compact_utf8_item_writes=compact, timeout=60,
         ) as client:
-            container = target(client, variant_database, owned)
+            container = shared_container(client, single_partition=True)
             rust_create = observe_rust_create(monkeypatch, client)
-            body = {"id": uuid.uuid4().hex, "pk": "pk", "content": AAD_CONTENT}
+            # A partition key value unique to this test, so the query below sees only this item.
+            partition = "pk-" + uuid.uuid4().hex
+            body = {"id": uuid.uuid4().hex, "pk": partition, "content": AAD_CONTENT}
             created = container.create_item(body)
             assert_created(created, body, False, rust_create)
             assert_rust_create_body(rust_create, body, compact=compact)
-            assert_fields(container.read_item(body["id"], partition_key="pk"), body)
+            assert_fields(container.read_item(body["id"], partition_key=partition), body)
             if query:
-                query_results = list(container.query_items(query='select * from c', partition_key='pk'))
+                query_results = list(container.query_items(query='select * from c', partition_key=partition))
                 assert len(query_results) == 1
                 assert_fields(query_results[0], body)
     finally:
@@ -268,12 +256,12 @@ def _token_credential_create(variant_database, make_variant_container, monkeypat
 @pytest.mark.cosmosEmulator
 @pytest.mark.skip(reason="driver-gap: when tests share a container, cleanup that should use the account key "
                   "can use Azure AD and fail with 403. Re-enable once the credentials are kept separate.")
-def test_compact_utf8_item_write_with_aad(variant_database, make_variant_container, monkeypatch):
-    _token_credential_create(variant_database, make_variant_container, monkeypatch, compact=True)
+def test_compact_utf8_item_write_with_aad(monkeypatch):
+    _token_credential_create(monkeypatch, compact=True)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.skip(reason="driver-gap: when tests share a container, cleanup that should use the account key "
                   "can use Azure AD and fail with 403. Re-enable once the credentials are kept separate.")
-def test_aad_credentials(variant_database, make_variant_container, monkeypatch):
-    _token_credential_create(variant_database, make_variant_container, monkeypatch, compact=False, query=True)
+def test_aad_credentials(monkeypatch):
+    _token_credential_create(monkeypatch, compact=False, query=True)

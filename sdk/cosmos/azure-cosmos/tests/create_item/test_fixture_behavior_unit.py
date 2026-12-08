@@ -98,6 +98,7 @@ def test_create_fixtures_use_configured_data_auth(monkeypatch, mode, surface, en
     mock_type = AsyncMock if asynchronous else Mock
     container.create_item = mock_type(side_effect=create)
     container.read_item = mock_type(side_effect=lambda *_args, **_kwargs: dict(stored))
+    container.delete_item = mock_type()
     module_name = "test_headers" if entrypoint == "header_fixture" else (
         "test_input_variants" if entrypoint in {"partition_keys", "unicode"} else "test_contracts"
     )
@@ -147,14 +148,14 @@ def test_create_fixtures_use_configured_data_auth(monkeypatch, mode, surface, en
         monkeypatch.setattr(module, "assert_fields", Mock())
         if entrypoint == "large_cjk":
             monkeypatch.setattr(module, "assert_rust_create_body", Mock())
-        args = {
-            "variant_database": SimpleNamespace(id="offline-db"),
-            "make_variant_container": Mock(return_value=SimpleNamespace(id="offline-container")),
-            "monkeypatch": monkeypatch,
-        }
+        args = {"monkeypatch": monkeypatch}
         if entrypoint == "partition_keys":
             function = module.test_partitioned_collection_partition_key_extraction_special_chars
-            args.update(case=module.CASES[0], client_suppressed=False, options={}, suppressed=False)
+            args.update(
+                variant_database=SimpleNamespace(id="offline-db"),
+                make_variant_container=Mock(return_value=SimpleNamespace(id="offline-container")),
+                case=module.CASES[0], client_suppressed=False, options={}, suppressed=False,
+            )
         elif entrypoint == "unicode":
             function = module.test_unicode_characters_in_partition_key
             args["body"] = {"id": "offline", "pk": "\u00e9"}
@@ -254,8 +255,8 @@ def test_async_suppression_observer_uses_last_write_session(monkeypatch):
     monkeypatch.setattr(contracts.clients, "create_data_client_async", MagicMock(return_value=context))
     monkeypatch.setattr(contracts, "observe_rust_create", MagicMock(return_value=create_spy))
     asyncio.run(contracts.test_document_crud_response_payload_on_write_disabled(
-        SimpleNamespace(id="database"), lambda _partition_key: writer, client, monkeypatch,
+        client, monkeypatch,
     ))
     reader.query_items.assert_called_once_with(
-        "SELECT * FROM c", partition_key="pk", session_token=tokens[-1],
+        "SELECT * FROM c", partition_key=stored[0]["pk"], session_token=tokens[-1],
     )

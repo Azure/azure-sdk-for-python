@@ -3,6 +3,7 @@
 """Invalid ids, incomplete hierarchical partition keys and text cases used by the create tests."""
 
 import json
+import uuid
 
 import pytest
 
@@ -72,7 +73,7 @@ def assert_rust_create_body(rust_create, body, *, compact):
 
 
 def large_cjk_body():
-    return {"id": "large-cjk", "pk": "pk", "content": "\u65e5" * 400000}
+    return {"id": "large-cjk-" + uuid.uuid4().hex, "pk": "pk", "content": "\u65e5" * 400000}
 
 
 def assert_stored_sequence(stored, original, generated, explicit):

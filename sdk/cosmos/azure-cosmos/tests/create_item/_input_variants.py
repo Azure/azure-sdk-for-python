@@ -92,14 +92,14 @@ def _make_variant_container_fixture(variant_database, request):
                 raise
 
 
-def shared_container(client):
-    """Return the multi-partition container (partition key path /pk) created at session start.
+def shared_container(client, *, single_partition=False):
+    """Return a /pk container created at session start (multi-partition unless single_partition).
 
     Like legacy, tests that need only the /pk path use it instead of creating a container.
     """
-    return client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
-        TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
-    )
+    container_id = (TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID if single_partition
+                    else TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID)
+    return client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(container_id)
 
 
 def unique_case_body(case):

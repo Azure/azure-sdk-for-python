@@ -9,6 +9,7 @@ Unicode line separators.
 
 from copy import deepcopy
 from functools import partial
+import uuid
 
 import pytest
 
@@ -29,7 +30,7 @@ from create_item._input_variants import (  # pylint: disable=unused-import
     _variant_database_fixture,
 )
 
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import exceptions
 
 pytestmark = pytest.mark.asyncio
 
@@ -109,10 +110,10 @@ def _hierarchical_scenarios(case_name, incomplete_id):
     return created + rejected
 
 
-async def _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body):
-    target = make_variant_container(PartitionKey(path="/pk"))
+async def _round_trip_unicode(monkeypatch, body):
+    body = dict(body, id=f"{body['id']}-{uuid.uuid4().hex}")
     async with clients.create_data_client_async(timeout=30) as client:
-        container = client.get_database_client(variant_database.id).get_container_client(target.id)
+        container = shared_container(client, single_partition=True)
         rust_create = observe_rust_create(monkeypatch, client, asynchronous=True)
         original = deepcopy(body)
         created = await container.create_item(body)
@@ -230,17 +231,13 @@ async def test_partitioned_collection_document_crud_and_query_subpartition(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("body", [param for param in ENCODING_CASES if param.id == "unicode-separators"])
-async def test_create_document_with_line_separator_para_seperator_next_line_unicodes(
-    variant_database, make_variant_container, monkeypatch, body
-):
-    await _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body)
+async def test_create_document_with_line_separator_para_seperator_next_line_unicodes(monkeypatch, body):
+    await _round_trip_unicode(monkeypatch, body)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("body", [param for param in ENCODING_CASES if param.id == "unicode-partition-key"])
-async def test_unicode_characters_in_partition_key(
-    variant_database, make_variant_container, monkeypatch, body
-):
-    await _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body)
+async def test_unicode_characters_in_partition_key(monkeypatch, body):
+    await _round_trip_unicode(monkeypatch, body)
