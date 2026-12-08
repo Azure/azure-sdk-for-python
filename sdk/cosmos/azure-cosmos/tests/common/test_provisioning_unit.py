@@ -244,6 +244,8 @@ def test_variant_cleanup_reports_http_failure_without_swallowing_it(monkeypatch,
     database = SimpleNamespace(id="owned-database", delete_container=Mock())
     create = Mock(return_value=object())
     monkeypatch.setattr(variants, "create_owned_container", create)
+    readiness = Mock()
+    monkeypatch.setattr(variants, "wait_for_container_aad", readiness)
     request = SimpleNamespace(node=SimpleNamespace(nodeid="test_variants.py::test_create[sync]"))
     fixture = variants._make_variant_container_fixture.__wrapped__(database, request)
     make_container = next(fixture)
@@ -251,6 +253,7 @@ def test_variant_cleanup_reports_http_failure_without_swallowing_it(monkeypatch,
     assert make_container(definition) is create.return_value
     name = create.call_args.kwargs["id"]
     create.assert_called_once_with(database, id=name, partition_key=definition)
+    readiness.assert_called_once_with(database.id, name, key="aad-readiness", query=True)
     error = None
     if status is not None:
         error_type = exceptions.CosmosResourceNotFoundError if status == 404 else exceptions.CosmosHttpResponseError

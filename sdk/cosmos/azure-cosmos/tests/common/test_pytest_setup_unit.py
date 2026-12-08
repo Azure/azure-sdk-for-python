@@ -133,3 +133,21 @@ def test_live_run_still_creates_shared_resources(setup_module_under_test, monkey
     ]
     assert all(call.args == (client,) for call in config.method_calls)
     assert setup_module_under_test._live_resources_initialized
+
+
+@pytest.mark.parametrize("marker,point_read_only", [
+    ("cosmosAADCircuitBreakerMultiRegion", True), ("cosmosAADCircuitBreaker", False), ("cosmosAADQuery", None),
+])
+def test_aad_readiness_matches_selected_lane(setup_module_under_test, monkeypatch, marker, point_read_only):
+    setup = setup_module_under_test
+    monkeypatch.setattr(setup, "TestSettings", SimpleNamespace(data_auth_mode="aad", is_emulator=False))
+    client = object()
+    monkeypatch.setattr(setup, "_get_setup_client", lambda: client)
+    monkeypatch.setattr(setup, "resources", Mock())
+    session = _session()
+    session.config.option.markexpr = marker
+    setup.pytest_collection_finish(session)
+    if point_read_only is None:
+        setup.resources.wait_for_aad_reads.assert_not_called()
+    else:
+        setup.resources.wait_for_aad_reads.assert_called_once_with(client, point_read_only=point_read_only)

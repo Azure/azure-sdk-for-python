@@ -7,6 +7,7 @@ import pytest
 
 from azure.cosmos._backend.constants import FAULT_INJECTION_ENV_VAR
 from config import clients, resources
+from config.settings import TestSettings
 
 # Probe-enabled tests may pass _fault_injection_rules with this additional opt-in.
 os.environ[FAULT_INJECTION_ENV_VAR] = "1"
@@ -106,6 +107,10 @@ def pytest_collection_finish(session):
     resources.create_multi_partition_container_if_not_exist(client)
     resources.create_single_partition_prefix_pk_container_if_not_exist(client)
     resources.create_multi_partition_prefix_pk_container_if_not_exist(client)
+    if TestSettings.data_auth_mode == "aad" and not TestSettings.is_emulator:
+        marker = session.config.option.markexpr
+        if marker in ("cosmosAADCircuitBreaker", "cosmosAADCircuitBreakerMultiRegion"):
+            resources.wait_for_aad_reads(client, point_read_only=marker == "cosmosAADCircuitBreakerMultiRegion")
 
 
 def pytest_sessionfinish(session, exitstatus):

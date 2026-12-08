@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -203,6 +203,70 @@ def test_transient_setup_retry_is_bounded(monkeypatch):
         resources.retry_control_plane(operation)
     assert operation.call_count == 3
     assert sleep.call_count == 2
+
+
+@pytest.mark.parametrize("status,sub_status,failures,expected_attempts", [
+    (403, 5302, 1, 3), (403, 5302, 16, 16), (401, 0, 1, 1), (403, 5300, 1, 1),
+    (404, 1013, 1, 3), (404, 1002, 1, 1),
+])
+def test_aad_readiness_checks_both_regions_and_only_retries_setup_transients(
+    monkeypatch, status, sub_status, failures, expected_attempts
+):
+    from azure.cosmos import _rust
+
+    monkeypatch.setattr(_rust, "_debug_cached_account_regions", lambda _: (["a", "b"], ["a", "b"]), raising=False)
+    factory = Mock(return_value=MagicMock())
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    error = exceptions.CosmosHttpResponseError(status_code=status, sub_status=sub_status, message="test")
+    probe = Mock(side_effect=[error] * failures + [None, None])
+    monkeypatch.setattr(resources, "check_aad_reads", probe)
+    elapsed = 0
+
+    def sleep(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+
+    monkeypatch.setattr(resources, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep))
+    if expected_attempts == 3:
+        resources.wait_for_aad_reads(Mock())
+        assert [(call.kwargs["preferred_locations"], call.kwargs["excluded_locations"])
+                for call in factory.call_args_list] == [(["a"], ["b"]), (["b"], ["a"])]
+    else:
+        with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+            resources.wait_for_aad_reads(Mock())
+        assert caught.value is error
+    assert probe.call_count == expected_attempts
+
+
+@pytest.mark.parametrize("auth,emulator,expected", [("aad", False, 1), ("aad", True, 0), ("key", False, 0)])
+def test_container_readiness_uses_data_client_on_exact_container(monkeypatch, auth, emulator, expected):
+    monkeypatch.setattr(resources, "TestSettings", SimpleNamespace(data_auth_mode=auth, is_emulator=emulator))
+    factory = MagicMock()
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    resources.wait_for_container_aad("new-db", "new-container", key=["a", "b"], change_feed=True)
+    assert factory.call_count == expected
+    if expected:
+        client = factory.return_value.__enter__.return_value
+        client.get_database_client.assert_called_once_with("new-db")
+        db = client.get_database_client.return_value
+        db.get_container_client.assert_called_once_with("new-container")
+        container = db.get_container_client.return_value
+        container.read_item.assert_called_once_with("aad-readiness", partition_key=["a", "b"])
+        container.query_items_change_feed.assert_called_once_with(
+            partition_key=["a", "b"], start_time="Beginning", max_item_count=1)
+        container.query_items.assert_not_called()
+
+
+def test_container_readiness_probes_each_target_region(monkeypatch):
+    monkeypatch.setattr(resources, "TestSettings", SimpleNamespace(data_auth_mode="aad", is_emulator=False))
+    factory = MagicMock()
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    resources.wait_for_container_aad("db", "c", regions=["a", "b", "c"], targets=["a", "b", "a"])
+    assert [(call.kwargs["preferred_locations"], call.kwargs["excluded_locations"])
+            for call in factory.call_args_list] == [(["a"], ["b", "c"]), (["b"], ["a", "c"])]
 
 
 @pytest.mark.parametrize("status", [404, 403])
