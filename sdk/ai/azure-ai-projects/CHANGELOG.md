@@ -1,5 +1,14 @@
 # Release History
 
+## 2.13.0a20261209 (Unreleased)
+
+This private preview development build comes from the `feature/azure-ai-projects/training-jobs` branch. It is not for release.
+
+### Features Added
+
+* Added beta training job operations through `.beta.training_jobs`: `list()`, `get()`, `create_or_update()`, `delete()`, `cancel()`, `list_artifacts()`, and `get_artifact_content_information()`, with `TrainingJob` and its supporting models. Every request sends the `Foundry-Features: Jobs=V1Preview` header.
+* Generated from TypeSpec commit `60c1b395376a570b7466cf87f70dfc3f10ce46ef` ([Azure/azure-rest-api-specs#45823](https://github.com/Azure/azure-rest-api-specs/pull/45823)).
+
 ## 2.12.0 (2026-12-11)
 
 ### Features Added

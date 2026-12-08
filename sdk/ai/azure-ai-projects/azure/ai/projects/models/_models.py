@@ -8462,6 +8462,427 @@ class CodeInterpreterToolboxTool(
         self.type = ToolboxToolType.CODE_INTERPRETER  # type: ignore
 
 
+class TrainingJobProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Base properties of a Job.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    CommandJob
+
+    :ivar job_type: Job type. Required. Default value is None.
+    :vartype job_type: str
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    job_type: str = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])
+    """Job type. Required. Default value is None."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        job_type: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CommandJob(
+    TrainingJobProperties, discriminator="Command"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A command job's submitted configuration and metadata. Creation-only fields are pinned on the
+    first persisted submission and cannot be changed by a same-name PUT. After submission is
+    tracked, display name, description, tags and additive user properties can change while the job
+    is running or terminal; such changes do not restart execution. The existing public projection
+    returns explicit null for some unset optional fields, as modeled below. Required command,
+    environment and compute fields remain non-null. A null metadata value is not a request to clear
+    it.
+
+    :ivar job_type: Job type. Required. Default value is "Command".
+    :vartype job_type: str
+    :ivar command: The command to execute on startup of the job. Immutable after the initial
+     submission. Required.
+    :vartype command: str
+    :ivar environment_image_reference: Container image reference in Azure Container Registry for
+     the project's Azure cloud, or Microsoft Container Registry (mcr.microsoft.com). Use the
+     registry/repository:tag or registry/repository@digest reference, not an Azure ML environment
+     asset alias, a local path, or an arbitrary registry. Unsupported reference forms return 400.
+     The image must already exist and be accessible to the job's execution identity; submitting a
+     job does not upload an image or grant registry access. Immutable after the initial submission.
+     Required.
+    :vartype environment_image_reference: str
+    :ivar display_name: Mutable display name. Omission or null preserves the current value on
+     update; an empty string clears it. Can be updated on tracked running or terminal jobs without
+     restarting execution. Resource reads can return null when unset.
+    :vartype display_name: str
+    :ivar description: Mutable job description. Omission or null preserves the current value on
+     update; an empty string clears it. Resource reads can return null when unset.
+    :vartype description: str
+    :ivar experiment_name: The name of the experiment the job belongs to. If not set, the job is
+     placed in the "Default" experiment. This assignment is immutable after the initial submission.
+    :vartype experiment_name: str
+    :ivar tags: Mutable tags. A supplied map replaces the entire stored map; omitted or null tags
+     remain unchanged and an empty map clears all tags. Tags can be changed on tracked running or
+     terminal jobs without restarting execution. Resource reads can return null when unset.
+    :vartype tags: dict[str, str]
+    :ivar properties: Additive user properties. Updates may add new keys or repeat existing values,
+     but changing an existing value is rejected with 400. Omission or null preserves existing
+     properties; an empty map does not clear them. Resource reads can return null when unset.
+    :vartype properties: dict[str, str]
+    :ivar code: Optional Foundry code asset URI returned by asset registration or read operations.
+     A non-empty value must start with azureai://; Azure Resource Manager IDs, azureml:// code
+     references, shorthand aliases and local paths are rejected with 400. Register the code and use
+     its returned URI, with access configured for the job's execution identity. Omit this field when
+     the code is already packaged in the environment image. Serialized as codeId and immutable after
+     the initial submission.
+    :vartype code: str
+    :ivar compute: Compute resource ID. Required.
+    :vartype compute: str
+    :ivar inputs: Mapping of input data bindings used in the job. For registered assets, use the
+     URI returned by asset operations; a local path is not automatically uploaded. The name *code*
+     is reserved, case-insensitively; supplying it returns 400. Supply code through the code field
+     (serialized as codeId), not a reserved input binding. Configure data access for the job's
+     execution identity before submission.
+    :vartype inputs: dict[str, ~azure.ai.projects.models.TrainingJobInput]
+    :ivar outputs: Mapping of output data bindings used in the job.
+    :vartype outputs: dict[str, ~azure.ai.projects.models.TrainingJobOutput]
+    :ivar environment_variables: Environment variables included in the job.
+    :vartype environment_variables: dict[str, str]
+    :ivar resources: Submitted compute configuration. GPU allocation is specified only by
+     resources.gpuCount. GET returns the persisted request settings, not a guarantee of the
+     runtime-resolved SKU or node count. Preserve submitted settings on same-name replay or omit
+     unchanged optional configuration on a tracked metadata update.
+    :vartype resources: ~azure.ai.projects.models.TrainingJobResourceConfiguration
+    :ivar distribution: Distribution configuration of the job.
+    :vartype distribution: ~azure.ai.projects.models.DistributionConfiguration
+    :ivar limits: Command Job limit.
+    :vartype limits: ~azure.ai.projects.models.CommandJobLimits
+    :ivar services: List of job services.
+    :vartype services: dict[str, ~azure.ai.projects.models.TrainingJobService]
+    :ivar queue_settings: Creation-time queue configuration, not mutable job metadata. A tracked
+     same-name PUT does not provide a queue-setting or priority update.
+    :vartype queue_settings: ~azure.ai.projects.models.TrainingJobQueueSettings
+    :ivar priority: User-visible scheduling priority for the job. Known values are: "Low", "Mid",
+     and "High".
+    :vartype priority: str or ~azure.ai.projects.models.TrainingJobPriority
+    :ivar user_assigned_identity_id: user-assigned managed identity.
+    :vartype user_assigned_identity_id: str
+    :ivar is_archived: Read-only legacy compatibility flag. Foundry Training Jobs are not archived
+     and this flag is false; this API does not support archiving or resetting the archive flag by
+     PUT. Use delete for soft-deletion.
+    :vartype is_archived: bool
+    :ivar status: Execution state, not the status of an API request. A job returned with HTTP 200
+     can be Failed or Canceled. Only Completed, Failed, and Canceled are terminal; other or
+     unrecognized values must not be treated as successful completion. Runtime-dependent stages may
+     be skipped. Cancellation can race with Completed or Failed and does not guarantee Canceled. For
+     Failed, inspect error when available, then use the artifact operations to retrieve log files.
+     Absence of an error does not imply execution success. Known values are: "NotStarted",
+     "Unapproved", "Pausing", "Paused", "Starting", "Preparing", "Queued", "Running", "Finalizing",
+     "CancelRequested", "Completed", "Failed", and "Canceled".
+    :vartype status: str or ~azure.ai.projects.models.CommandJobStatus
+    :ivar error: Server-owned stored failure diagnostics for a Failed job, when available. GET and
+     LIST still return successful HTTP responses for failed executions; this is application-level
+     failure information, not an HTTP exception. The property is omitted if no stored failure is
+     available, and no error is projected for other execution states. Inspect recognized
+     code/referenceCode/innerError values and message, then list the job's log artifacts and obtain
+     content information for the selected exact file. Diagnostics or log files are not guaranteed
+     for every failure. Retry execution with a different job name after correcting the submitted
+     configuration; same-name replay does not restart a failed job.
+    :vartype error: ~azure.ai.projects.models.CommandJobError
+    """
+
+    job_type: Literal["Command"] = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Job type. Required. Default value is \"Command\"."""
+    command: str = rest_field(visibility=["read", "create"])
+    """The command to execute on startup of the job. Immutable after the initial submission. Required."""
+    environment_image_reference: str = rest_field(name="environmentImageReference", visibility=["read", "create"])
+    """Container image reference in Azure Container Registry for the project's Azure cloud, or
+     Microsoft Container Registry (mcr.microsoft.com). Use the registry/repository:tag or
+     registry/repository@digest reference, not an Azure ML environment asset alias, a local path, or
+     an arbitrary registry. Unsupported reference forms return 400. The image must already exist and
+     be accessible to the job's execution identity; submitting a job does not upload an image or
+     grant registry access. Immutable after the initial submission. Required."""
+    display_name: Optional[str] = rest_field(name="displayName", visibility=["read", "create", "update"])
+    """Mutable display name. Omission or null preserves the current value on update; an empty string
+     clears it. Can be updated on tracked running or terminal jobs without restarting execution.
+     Resource reads can return null when unset."""
+    description: Optional[str] = rest_field(visibility=["read", "create", "update"])
+    """Mutable job description. Omission or null preserves the current value on update; an empty
+     string clears it. Resource reads can return null when unset."""
+    experiment_name: Optional[str] = rest_field(name="experimentName", visibility=["read", "create"])
+    """The name of the experiment the job belongs to. If not set, the job is placed in the \"Default\"
+     experiment. This assignment is immutable after the initial submission."""
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update"])
+    """Mutable tags. A supplied map replaces the entire stored map; omitted or null tags remain
+     unchanged and an empty map clears all tags. Tags can be changed on tracked running or terminal
+     jobs without restarting execution. Resource reads can return null when unset."""
+    properties: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update"])
+    """Additive user properties. Updates may add new keys or repeat existing values, but changing an
+     existing value is rejected with 400. Omission or null preserves existing properties; an empty
+     map does not clear them. Resource reads can return null when unset."""
+    code: Optional[str] = rest_field(name="codeId", visibility=["read", "create"])
+    """Optional Foundry code asset URI returned by asset registration or read operations. A non-empty
+     value must start with azureai://; Azure Resource Manager IDs, azureml:// code references,
+     shorthand aliases and local paths are rejected with 400. Register the code and use its returned
+     URI, with access configured for the job's execution identity. Omit this field when the code is
+     already packaged in the environment image. Serialized as codeId and immutable after the initial
+     submission."""
+    compute: str = rest_field(name="computeId", visibility=["read", "create"])
+    """Compute resource ID. Required."""
+    inputs: Optional[dict[str, "_models.TrainingJobInput"]] = rest_field(visibility=["read", "create"])
+    """Mapping of input data bindings used in the job. For registered assets, use the URI returned by
+     asset operations; a local path is not automatically uploaded. The name *code* is reserved,
+     case-insensitively; supplying it returns 400. Supply code through the code field (serialized as
+     codeId), not a reserved input binding. Configure data access for the job's execution identity
+     before submission."""
+    outputs: Optional[dict[str, "_models.TrainingJobOutput"]] = rest_field(visibility=["read", "create"])
+    """Mapping of output data bindings used in the job."""
+    environment_variables: Optional[dict[str, str]] = rest_field(
+        name="environmentVariables", visibility=["read", "create"]
+    )
+    """Environment variables included in the job."""
+    resources: Optional["_models.TrainingJobResourceConfiguration"] = rest_field(visibility=["read", "create"])
+    """Submitted compute configuration. GPU allocation is specified only by resources.gpuCount. GET
+     returns the persisted request settings, not a guarantee of the runtime-resolved SKU or node
+     count. Preserve submitted settings on same-name replay or omit unchanged optional configuration
+     on a tracked metadata update."""
+    distribution: Optional["_models.DistributionConfiguration"] = rest_field(visibility=["read", "create"])
+    """Distribution configuration of the job."""
+    limits: Optional["_models.CommandJobLimits"] = rest_field(visibility=["read", "create"])
+    """Command Job limit."""
+    services: Optional[dict[str, "_models.TrainingJobService"]] = rest_field(visibility=["read", "create"])
+    """List of job services."""
+    queue_settings: Optional["_models.TrainingJobQueueSettings"] = rest_field(
+        name="queueSettings", visibility=["read", "create"]
+    )
+    """Creation-time queue configuration, not mutable job metadata. A tracked same-name PUT does not
+     provide a queue-setting or priority update."""
+    priority: Optional[Union[str, "_models.TrainingJobPriority"]] = rest_field(visibility=["read", "create"])
+    """User-visible scheduling priority for the job. Known values are: \"Low\", \"Mid\", and \"High\"."""
+    user_assigned_identity_id: Optional[str] = rest_field(name="userAssignedIdentityId", visibility=["read", "create"])
+    """user-assigned managed identity."""
+    is_archived: Optional[bool] = rest_field(name="isArchived", visibility=["read"])
+    """Read-only legacy compatibility flag. Foundry Training Jobs are not archived and this flag is
+     false; this API does not support archiving or resetting the archive flag by PUT. Use delete for
+     soft-deletion."""
+    status: Optional[Union[str, "_models.CommandJobStatus"]] = rest_field(visibility=["read"])
+    """Execution state, not the status of an API request. A job returned with HTTP 200 can be Failed
+     or Canceled. Only Completed, Failed, and Canceled are terminal; other or unrecognized values
+     must not be treated as successful completion. Runtime-dependent stages may be skipped.
+     Cancellation can race with Completed or Failed and does not guarantee Canceled. For Failed,
+     inspect error when available, then use the artifact operations to retrieve log files. Absence
+     of an error does not imply execution success. Known values are: \"NotStarted\", \"Unapproved\",
+     \"Pausing\", \"Paused\", \"Starting\", \"Preparing\", \"Queued\", \"Running\", \"Finalizing\",
+     \"CancelRequested\", \"Completed\", \"Failed\", and \"Canceled\"."""
+    error: Optional["_models.CommandJobError"] = rest_field(visibility=["read"])
+    """Server-owned stored failure diagnostics for a Failed job, when available. GET and LIST still
+     return successful HTTP responses for failed executions; this is application-level failure
+     information, not an HTTP exception. The property is omitted if no stored failure is available,
+     and no error is projected for other execution states. Inspect recognized
+     code/referenceCode/innerError values and message, then list the job's log artifacts and obtain
+     content information for the selected exact file. Diagnostics or log files are not guaranteed
+     for every failure. Retry execution with a different job name after correcting the submitted
+     configuration; same-name replay does not restart a failed job."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        command: str,
+        environment_image_reference: str,
+        compute: str,
+        display_name: Optional[str] = None,
+        description: Optional[str] = None,
+        experiment_name: Optional[str] = None,
+        tags: Optional[dict[str, str]] = None,
+        properties: Optional[dict[str, str]] = None,
+        code: Optional[str] = None,
+        inputs: Optional[dict[str, "_models.TrainingJobInput"]] = None,
+        outputs: Optional[dict[str, "_models.TrainingJobOutput"]] = None,
+        environment_variables: Optional[dict[str, str]] = None,
+        resources: Optional["_models.TrainingJobResourceConfiguration"] = None,
+        distribution: Optional["_models.DistributionConfiguration"] = None,
+        limits: Optional["_models.CommandJobLimits"] = None,
+        services: Optional[dict[str, "_models.TrainingJobService"]] = None,
+        queue_settings: Optional["_models.TrainingJobQueueSettings"] = None,
+        priority: Optional[Union[str, "_models.TrainingJobPriority"]] = None,
+        user_assigned_identity_id: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.job_type = "Command"  # type: ignore
+
+
+class CommandJobError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Stored job-level failure diagnostics returned inside a successful job-resource response. This
+    is a direct error object with ``innerError`` at the top level. It is not the HTTP error
+    response (``TrainingJobsErrorResponse``), which carries the same nested codes inside its
+    ``InnerError`` additional information entry. The fields follow the existing resource wire
+    contract, including ``referenceCode``. Some stored diagnostics are incomplete. Missing or null
+    diagnostic fields do not change a Failed execution outcome. Internal debug information is not
+    part of this contract.
+
+    :ivar code: Server-defined failure classification, or null if it was not recorded. Codes are
+     extensible; use recognized codes for programmatic handling, not message text. Required.
+    :vartype code: str
+    :ivar message: Human-readable diagnostic information, or null if it was not recorded. Intended
+     for developers; do not parse it for programmatic handling or assume it is localized for end
+     users. Required.
+    :vartype message: str
+    :ivar reference_code: A more specific service-defined failure reference, when recorded.
+     Tolerate unrecognized values.
+    :vartype reference_code: str
+    :ivar target: The failure target, when recorded.
+    :vartype target: str
+    :ivar details: Related structured failure details, when recorded.
+    :vartype details: list[~azure.ai.projects.models.CommandJobError]
+    :ivar inner_error: More specific nested diagnostic codes, when recorded. Inspect the deepest
+     code that the client recognizes.
+    :vartype inner_error: ~azure.ai.projects.models.CommandJobInnerError
+    :ivar details_uri: A URI pointing to additional failure context, when supplied by the runtime.
+     It is not an operation-monitor or artifact-download URI.
+    :vartype details_uri: str
+    """
+
+    code: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Server-defined failure classification, or null if it was not recorded. Codes are extensible;
+     use recognized codes for programmatic handling, not message text. Required."""
+    message: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Human-readable diagnostic information, or null if it was not recorded. Intended for developers;
+     do not parse it for programmatic handling or assume it is localized for end users. Required."""
+    reference_code: Optional[str] = rest_field(
+        name="referenceCode", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """A more specific service-defined failure reference, when recorded. Tolerate unrecognized values."""
+    target: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The failure target, when recorded."""
+    details: Optional[list["_models.CommandJobError"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Related structured failure details, when recorded."""
+    inner_error: Optional["_models.CommandJobInnerError"] = rest_field(
+        name="innerError", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """More specific nested diagnostic codes, when recorded. Inspect the deepest code that the client
+     recognizes."""
+    details_uri: Optional[str] = rest_field(
+        name="detailsUri", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """A URI pointing to additional failure context, when supplied by the runtime. It is not an
+     operation-monitor or artifact-download URI."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        reference_code: Optional[str] = None,
+        target: Optional[str] = None,
+        details: Optional[list["_models.CommandJobError"]] = None,
+        inner_error: Optional["_models.CommandJobInnerError"] = None,
+        details_uri: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CommandJobInnerError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Nested diagnostic codes used by the job resource's stored error. The HTTP error response uses
+    the same shape for the ``info.value`` of its ``InnerError`` additional information entry. The
+    JSON spelling is ``innerError`` at each nested level. Each level is more specific than its
+    parent; use the deepest code you recognize.
+
+    :ivar code: A more specific server-defined diagnostic code, when recorded.
+    :vartype code: str
+    :ivar inner_error: A further nested diagnostic code, when recorded.
+    :vartype inner_error: ~azure.ai.projects.models.CommandJobInnerError
+    """
+
+    code: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A more specific server-defined diagnostic code, when recorded."""
+    inner_error: Optional["_models.CommandJobInnerError"] = rest_field(
+        name="innerError", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """A further nested diagnostic code, when recorded."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        code: Optional[str] = None,
+        inner_error: Optional["_models.CommandJobInnerError"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CommandJobLimits(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Command Job limit class.
+
+    :ivar job_limits_type: JobLimit type. Required. Default value is "Command".
+    :vartype job_limits_type: str
+    :ivar timeout: The max run duration, after which the job will be cancelled.
+    :vartype timeout: ~datetime.timedelta
+    """
+
+    job_limits_type: Literal["Command"] = rest_field(
+        name="jobLimitsType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """JobLimit type. Required. Default value is \"Command\"."""
+    timeout: Optional[datetime.timedelta] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The max run duration, after which the job will be cancelled."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        timeout: Optional[datetime.timedelta] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.job_limits_type: Literal["Command"] = "Command"
+
+
 class ComparisonFilter(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Comparison Filter.
 
@@ -11922,6 +12343,41 @@ class DispatchRoutineResult(_Model):  # pylint: disable=docstring-keyword-should
         dispatch_id: Optional[str] = None,
         action_correlation_id: Optional[str] = None,
         task_id: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class DistributionConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Distribution configuration of the job.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    MpiDistribution, PyTorchDistribution, RayDistribution, TensorFlowDistribution
+
+    :ivar distribution_type: Specifies the type of distribution framework. Required. Default value
+     is None.
+    :vartype distribution_type: str
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    distribution_type: str = rest_discriminator(
+        name="distributionType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies the type of distribution framework. Required. Default value is None."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        distribution_type: str,
     ) -> None: ...
 
     @overload
@@ -26150,6 +26606,44 @@ class MonthlyRecurrenceSchedule(
         self.type = RecurrenceType.MONTHLY  # type: ignore
 
 
+class MpiDistribution(
+    DistributionConfiguration, discriminator="Mpi"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """MPI distribution configuration.
+
+    :ivar distribution_type: Specifies the type of distribution framework. Required. Default value
+     is "Mpi".
+    :vartype distribution_type: str
+    :ivar process_count_per_node: Number of processes per MPI node.
+    :vartype process_count_per_node: int
+    """
+
+    distribution_type: Literal["Mpi"] = rest_discriminator(name="distributionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Specifies the type of distribution framework. Required. Default value is \"Mpi\"."""
+    process_count_per_node: Optional[int] = rest_field(
+        name="processCountPerNode", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Number of processes per MPI node."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        process_count_per_node: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.distribution_type = "Mpi"  # type: ignore
+
+
 class NamespaceToolParam(
     Tool, discriminator="namespace"
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -27545,6 +28039,44 @@ class ProtocolVersionRecord(_Model):  # pylint: disable=docstring-keyword-should
         super().__init__(*args, **kwargs)
 
 
+class PyTorchDistribution(
+    DistributionConfiguration, discriminator="PyTorch"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """PyTorch distribution configuration.
+
+    :ivar distribution_type: Specifies the type of distribution framework. Required. Default value
+     is "PyTorch".
+    :vartype distribution_type: str
+    :ivar process_count_per_instance: Number of processes per node.
+    :vartype process_count_per_instance: int
+    """
+
+    distribution_type: Literal["PyTorch"] = rest_discriminator(name="distributionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Specifies the type of distribution framework. Required. Default value is \"PyTorch\"."""
+    process_count_per_instance: Optional[int] = rest_field(
+        name="processCountPerInstance", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Number of processes per node."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        process_count_per_instance: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.distribution_type = "PyTorch"  # type: ignore
+
+
 class RaiConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Configuration for Responsible AI (RAI) content filtering and safety features.
 
@@ -27739,6 +28271,75 @@ class RankingOptions(_Model):  # pylint: disable=docstring-keyword-should-match-
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class RayDistribution(
+    DistributionConfiguration, discriminator="Ray"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Ray distribution configuration.
+
+    :ivar distribution_type: Specifies the type of distribution framework. Required. Default value
+     is "Ray".
+    :vartype distribution_type: str
+    :ivar port: The port of the head Ray process.
+    :vartype port: int
+    :ivar address: The address of the Ray head node.
+    :vartype address: str
+    :ivar include_dashboard: Whether to start the Ray dashboard GUI.
+    :vartype include_dashboard: bool
+    :ivar dashboard_port: The port to bind the dashboard server to.
+    :vartype dashboard_port: int
+    :ivar head_node_additional_args: Additional arguments passed to ray start on the head node.
+    :vartype head_node_additional_args: str
+    :ivar worker_node_additional_args: Additional arguments passed to ray start on worker nodes.
+    :vartype worker_node_additional_args: str
+    """
+
+    distribution_type: Literal["Ray"] = rest_discriminator(name="distributionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Specifies the type of distribution framework. Required. Default value is \"Ray\"."""
+    port: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The port of the head Ray process."""
+    address: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The address of the Ray head node."""
+    include_dashboard: Optional[bool] = rest_field(
+        name="includeDashboard", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Whether to start the Ray dashboard GUI."""
+    dashboard_port: Optional[int] = rest_field(
+        name="dashboardPort", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The port to bind the dashboard server to."""
+    head_node_additional_args: Optional[str] = rest_field(
+        name="headNodeAdditionalArgs", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Additional arguments passed to ray start on the head node."""
+    worker_node_additional_args: Optional[str] = rest_field(
+        name="workerNodeAdditionalArgs", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Additional arguments passed to ray start on worker nodes."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        port: Optional[int] = None,
+        address: Optional[str] = None,
+        include_dashboard: Optional[bool] = None,
+        dashboard_port: Optional[int] = None,
+        head_node_additional_args: Optional[str] = None,
+        worker_node_additional_args: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.distribution_type = "Ray"  # type: ignore
 
 
 class ReadAccessPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -38013,6 +38614,51 @@ class TelephonyTransferTargets(_Model):  # pylint: disable=docstring-keyword-sho
         super().__init__(*args, **kwargs)
 
 
+class TensorFlowDistribution(
+    DistributionConfiguration, discriminator="TensorFlow"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """TensorFlow distribution configuration.
+
+    :ivar distribution_type: Specifies the type of distribution framework. Required. Default value
+     is "TensorFlow".
+    :vartype distribution_type: str
+    :ivar worker_count: Number of workers.
+    :vartype worker_count: int
+    :ivar parameter_server_count: Number of parameter server tasks.
+    :vartype parameter_server_count: int
+    """
+
+    distribution_type: Literal["TensorFlow"] = rest_discriminator(name="distributionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Specifies the type of distribution framework. Required. Default value is \"TensorFlow\"."""
+    worker_count: Optional[int] = rest_field(
+        name="workerCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Number of workers."""
+    parameter_server_count: Optional[int] = rest_field(
+        name="parameterServerCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Number of parameter server tasks."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        worker_count: Optional[int] = None,
+        parameter_server_count: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.distribution_type = "TensorFlow"  # type: ignore
+
+
 class TextResponseFormat(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object specifying the format that the model must output. Configuring ``{ "type":
     "json_schema" }`` enables Structured Outputs, which ensures the model will match your supplied
@@ -39910,6 +40556,688 @@ class TracesPreviewEvalRunDataSource(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.type = "azure_ai_traces_preview"  # type: ignore
+
+
+class TrainingJob(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A Foundry Training Job resource whose creation and updates complete independently of its
+    asynchronous execution.
+
+    :ivar name: The name of the Job. This is case-sensitive. Required.
+    :vartype name: str
+    :ivar id: The resource ID.
+    :vartype id: str
+    :ivar type: The resource type.
+    :vartype type: str
+    :ivar properties: Properties of the job. Required.
+    :vartype properties: ~azure.ai.projects.models.TrainingJobProperties
+    :ivar system_data: Metadata pertaining to creation and last modification of the resource.
+    :vartype system_data: ~azure.ai.projects.models.TrainingJobSystemData
+    """
+
+    name: str = rest_field(visibility=["read"])
+    """The name of the Job. This is case-sensitive. Required."""
+    id: Optional[str] = rest_field(visibility=["read"])
+    """The resource ID."""
+    type: Optional[str] = rest_field(visibility=["read"])
+    """The resource type."""
+    properties: "_models.TrainingJobProperties" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Properties of the job. Required."""
+    system_data: Optional["_models.TrainingJobSystemData"] = rest_field(name="systemData", visibility=["read"])
+    """Metadata pertaining to creation and last modification of the resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: "_models.TrainingJobProperties",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobNodeCollection(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Nodes that user would like to start the service on.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    TrainingJobAllNodes
+
+    :ivar nodes_value_type: Type of the Nodes value. Required. Default value is None.
+    :vartype nodes_value_type: str
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    nodes_value_type: str = rest_discriminator(
+        name="nodesValueType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Type of the Nodes value. Required. Default value is None."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        nodes_value_type: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobAllNodes(TrainingJobNodeCollection, discriminator="All"):
+    """All nodes means the service will be running on all of the nodes of the job.
+
+    :ivar nodes_value_type: Type of the Nodes value. Required. Default value is "All".
+    :vartype nodes_value_type: str
+    """
+
+    nodes_value_type: Literal["All"] = rest_discriminator(name="nodesValueType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Type of the Nodes value. Required. Default value is \"All\"."""
+
+    @overload
+    def __init__(
+        self,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.nodes_value_type = "All"  # type: ignore
+
+
+class TrainingJobArtifact(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A job artifact descriptor. Listing artifacts does not return download credentials.
+
+    :ivar path: The case-sensitive artifact path relative to the job's artifact container.
+     Required.
+    :vartype path: str
+    :ivar content_length: The artifact content length in bytes, when available. An omitted or null
+     value means the length is unknown; zero identifies an empty file.
+    :vartype content_length: int
+    """
+
+    path: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The case-sensitive artifact path relative to the job's artifact container. Required."""
+    content_length: Optional[int] = rest_field(
+        name="contentLength", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The artifact content length in bytes, when available. An omitted or null value means the length
+     is unknown; zero identifies an empty file."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        path: str,
+        content_length: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobArtifactContentInformation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Content access information for one job artifact.
+
+    :ivar path: The case-sensitive artifact path relative to the job's artifact container.
+     Required.
+    :vartype path: str
+    :ivar content_uri: The URI used to download the artifact content. Obtain a new URI from this
+     operation when the current URI expires; storage network restrictions still apply. Required.
+    :vartype content_uri: str
+    :ivar content_length: The artifact content length in bytes, when available. An omitted or null
+     value means the length is unknown; zero identifies an empty file.
+    :vartype content_length: int
+    """
+
+    path: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The case-sensitive artifact path relative to the job's artifact container. Required."""
+    content_uri: str = rest_field(name="contentUri", visibility=["read", "create", "update", "delete", "query"])
+    """The URI used to download the artifact content. Obtain a new URI from this operation when the
+     current URI expires; storage network restrictions still apply. Required."""
+    content_length: Optional[int] = rest_field(
+        name="contentLength", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The artifact content length in bytes, when available. An omitted or null value means the length
+     is unknown; zero identifies an empty file."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        path: str,
+        content_uri: str,
+        content_length: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobInput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A job input with type-dependent fields. For literal, supply a non-empty value and omit
+    path/mode. For an asset type, supply a non-empty path (serialized as uri), omit value, and
+    optionally select an input delivery mode. The service validates the required field for the
+    selected type and returns 400 when it is absent or empty. The flat shape and existing
+    jobInputType wire name are retained for compatibility.
+
+    :ivar type: Specifies the type of job input. Required. Known values are: "uri_file",
+     "uri_folder", "mltable", "custom_model", "mlflow_model", "triton_model", and "literal".
+    :vartype type: str or ~azure.ai.projects.models.TrainingJobInputType
+    :ivar path: Required non-empty asset URI for non-literal inputs. This property is serialized as
+     uri. It is not used for literal inputs; supply value instead.
+    :vartype path: str
+    :ivar mode: Delivery mode for asset inputs only. Defaults to ReadOnlyMount in the service when
+     omitted. Not used for literal inputs. Known values are: "ReadOnlyMount", "ReadWriteMount",
+     "Download", "Direct", "EvalMount", and "EvalDownload".
+    :vartype mode: str or ~azure.ai.projects.models.TrainingJobInputDeliveryMode
+    :ivar value: Required non-empty string for literal inputs. Not used for asset inputs; supply
+     path instead.
+    :vartype value: str
+    """
+
+    type: Union[str, "_models.TrainingJobInputType"] = rest_field(
+        name="jobInputType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies the type of job input. Required. Known values are: \"uri_file\", \"uri_folder\",
+     \"mltable\", \"custom_model\", \"mlflow_model\", \"triton_model\", and \"literal\"."""
+    path: Optional[str] = rest_field(name="uri", visibility=["read", "create", "update", "delete", "query"])
+    """Required non-empty asset URI for non-literal inputs. This property is serialized as uri. It is
+     not used for literal inputs; supply value instead."""
+    mode: Optional[Union[str, "_models.TrainingJobInputDeliveryMode"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Delivery mode for asset inputs only. Defaults to ReadOnlyMount in the service when omitted. Not
+     used for literal inputs. Known values are: \"ReadOnlyMount\", \"ReadWriteMount\", \"Download\",
+     \"Direct\", \"EvalMount\", and \"EvalDownload\"."""
+    value: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Required non-empty string for literal inputs. Not used for asset inputs; supply path instead."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Union[str, "_models.TrainingJobInputType"],
+        path: Optional[str] = None,
+        mode: Optional[Union[str, "_models.TrainingJobInputDeliveryMode"]] = None,
+        value: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobOutput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A job output asset, never a literal value. A destination URI is optional at submission: the
+    runtime can materialize the output in job storage and the service can return its resolved URI
+    later. Omit uri to use that behavior. The flat shape and existing jobOutputType wire name are
+    retained for compatibility.
+
+    :ivar type: Specifies the type of job output. Required. Known values are: "uri_file",
+     "uri_folder", "mltable", "custom_model", "mlflow_model", "triton_model", and
+     "safetensors_model".
+    :vartype type: str or ~azure.ai.projects.models.TrainingJobOutputType
+    :ivar mode: Output delivery mode. Defaults to ReadWriteMount in the service when omitted.
+     Input-only delivery modes are not supported. Known values are: "ReadWriteMount", "Upload", and
+     "Direct".
+    :vartype mode: str or ~azure.ai.projects.models.TrainingJobOutputDeliveryMode
+    :ivar asset_name: Name of the output data asset to register.
+    :vartype asset_name: str
+    :ivar asset_version: Version of the output data asset to register.
+    :vartype asset_version: str
+    :ivar uri: Optional output destination URI. When omitted on submission, the runtime can
+     materialize the output in job storage; a subsequent resource read can include the resolved URI.
+    :vartype uri: str
+    :ivar base_model_id: Optional base-model asset URI returned by asset registration or read
+     operations, not a deployment name or shorthand alias. A non-empty value must start with
+     azureai:// or azureml://; unsupported reference forms return 400. Register or locate the base
+     model and use its returned URI, with access configured for the job's execution identity.
+    :vartype base_model_id: str
+    :ivar description: Description for the output.
+    :vartype description: str
+    """
+
+    type: Union[str, "_models.TrainingJobOutputType"] = rest_field(
+        name="jobOutputType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies the type of job output. Required. Known values are: \"uri_file\", \"uri_folder\",
+     \"mltable\", \"custom_model\", \"mlflow_model\", \"triton_model\", and \"safetensors_model\"."""
+    mode: Optional[Union[str, "_models.TrainingJobOutputDeliveryMode"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Output delivery mode. Defaults to ReadWriteMount in the service when omitted. Input-only
+     delivery modes are not supported. Known values are: \"ReadWriteMount\", \"Upload\", and
+     \"Direct\"."""
+    asset_name: Optional[str] = rest_field(name="assetName", visibility=["read", "create", "update", "delete", "query"])
+    """Name of the output data asset to register."""
+    asset_version: Optional[str] = rest_field(
+        name="assetVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Version of the output data asset to register."""
+    uri: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional output destination URI. When omitted on submission, the runtime can materialize the
+     output in job storage; a subsequent resource read can include the resolved URI."""
+    base_model_id: Optional[str] = rest_field(
+        name="baseModelId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional base-model asset URI returned by asset registration or read operations, not a
+     deployment name or shorthand alias. A non-empty value must start with azureai:// or azureml://;
+     unsupported reference forms return 400. Register or locate the base model and use its returned
+     URI, with access configured for the job's execution identity."""
+    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Description for the output."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Union[str, "_models.TrainingJobOutputType"],
+        mode: Optional[Union[str, "_models.TrainingJobOutputDeliveryMode"]] = None,
+        asset_name: Optional[str] = None,
+        asset_version: Optional[str] = None,
+        uri: Optional[str] = None,
+        base_model_id: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobQueueSettings(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Queue settings for the job.
+
+    :ivar job_tier: Controls the compute job tier.
+    :vartype job_tier: str
+    """
+
+    job_tier: Optional[str] = rest_field(name="jobTier", visibility=["read", "create", "update", "delete", "query"])
+    """Controls the compute job tier."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        job_tier: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobResourceConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Submitted compute configuration. The service persists the requested settings and resource reads
+    return that persisted configuration, not a resolved-allocation receipt. Runtime VM/SKU and
+    node-count resolution is separate and can differ from the request. Same-name PUTs must preserve
+    submitted configuration; omit unchanged optional configuration when updating metadata. Omit
+    server-owned response fields when constructing a PUT from a GET.
+
+    :ivar instance_count: Requested instance or node count; the service uses 1 when omitted. GPU
+     allocation can resolve a different node count from gpuCount and the selected SKU. Resource
+     reads reflect the persisted requested count rather than guaranteeing the resolved execution
+     node count.
+    :vartype instance_count: int
+    :ivar instance_type: Requested VM type, as supported by the compute target. Virtual cluster
+     targets require an explicit instance type when gpuCount is supplied. The service can select a
+     different partial GPU SKU for execution; that resolved SKU does not replace this persisted
+     request field.
+    :vartype instance_type: str
+    :ivar gpu_count: Requested total GPU count, serialized only as resources.gpuCount. Omitted or
+     null means no GPU-count request. Non-null valid values are 1, 2, 4, 8, or multiples of 8
+     greater than 8; other non-null values are rejected with 400. The value maps to the persisted
+     compute allocation request and is returned at the same location by resource reads. It can
+     determine the execution SKU and node count instead of resources.instanceCount. CPU compute
+     targets ignore the count for placement while retaining the submitted configuration. Virtual
+     cluster targets also require resources.instanceType. This is immutable submitted configuration,
+     not the resolved runtime GPU allocation. There is no top-level gpuCount or capacityUnitCount
+     alias.
+    :vartype gpu_count: int
+    :ivar properties: Additional properties bag.
+    :vartype properties: dict[str, any]
+    :ivar shm_size: Size of the docker container's shared memory block.
+    :vartype shm_size: str
+    :ivar docker_args: Extra arguments to pass to the Docker run command.
+    :vartype docker_args: str
+    """
+
+    instance_count: Optional[int] = rest_field(
+        name="instanceCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Requested instance or node count; the service uses 1 when omitted. GPU allocation can resolve a
+     different node count from gpuCount and the selected SKU. Resource reads reflect the persisted
+     requested count rather than guaranteeing the resolved execution node count."""
+    instance_type: Optional[str] = rest_field(
+        name="instanceType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Requested VM type, as supported by the compute target. Virtual cluster targets require an
+     explicit instance type when gpuCount is supplied. The service can select a different partial
+     GPU SKU for execution; that resolved SKU does not replace this persisted request field."""
+    gpu_count: Optional[int] = rest_field(name="gpuCount", visibility=["read", "create"])
+    """Requested total GPU count, serialized only as resources.gpuCount. Omitted or null means no
+     GPU-count request. Non-null valid values are 1, 2, 4, 8, or multiples of 8 greater than 8;
+     other non-null values are rejected with 400. The value maps to the persisted compute allocation
+     request and is returned at the same location by resource reads. It can determine the execution
+     SKU and node count instead of resources.instanceCount. CPU compute targets ignore the count for
+     placement while retaining the submitted configuration. Virtual cluster targets also require
+     resources.instanceType. This is immutable submitted configuration, not the resolved runtime GPU
+     allocation. There is no top-level gpuCount or capacityUnitCount alias."""
+    properties: Optional[dict[str, Any]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Additional properties bag."""
+    shm_size: Optional[str] = rest_field(name="shmSize", visibility=["read", "create", "update", "delete", "query"])
+    """Size of the docker container's shared memory block."""
+    docker_args: Optional[str] = rest_field(
+        name="dockerArgs", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Extra arguments to pass to the Docker run command."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        instance_count: Optional[int] = None,
+        instance_type: Optional[str] = None,
+        gpu_count: Optional[int] = None,
+        properties: Optional[dict[str, Any]] = None,
+        shm_size: Optional[str] = None,
+        docker_args: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobsError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Error details for a failed training_jobs request.
+
+    :ivar code: A server-defined error code. For training job service errors this is a general
+     classification such as ``UserError``; the specific code is in the ``InnerError`` entry of
+     ``additionalInfo``. Codes are extensible. Required.
+    :vartype code: str
+    :ivar message: A human-readable description of the error, intended for developers. Do not parse
+     it for programmatic handling. Required.
+    :vartype message: str
+    :ivar target: The target of the error, such as a request property name, when available.
+    :vartype target: str
+    :ivar details: Related errors, when available.
+    :vartype details: list[~azure.ai.projects.models.TrainingJobsError]
+    :ivar additional_info: Additional structured information about the error, when available. The
+     entry whose ``type`` is ``InnerError`` carries the specific error code at ``info.value.code``,
+     with more specific codes nested in ``info.value.innerError``; use the deepest code you
+     recognize. Other entries, such as ``Correlation``, carry diagnostic values to include in
+     support requests.
+    :vartype additional_info: list[~azure.ai.projects.models.TrainingJobsErrorAdditionalInfo]
+    """
+
+    code: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A server-defined error code. For training job service errors this is a general classification
+     such as ``UserError``; the specific code is in the ``InnerError`` entry of ``additionalInfo``.
+     Codes are extensible. Required."""
+    message: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A human-readable description of the error, intended for developers. Do not parse it for
+     programmatic handling. Required."""
+    target: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The target of the error, such as a request property name, when available."""
+    details: Optional[list["_models.TrainingJobsError"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Related errors, when available."""
+    additional_info: Optional[list["_models.TrainingJobsErrorAdditionalInfo"]] = rest_field(
+        name="additionalInfo", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Additional structured information about the error, when available. The entry whose ``type`` is
+     ``InnerError`` carries the specific error code at ``info.value.code``, with more specific codes
+     nested in ``info.value.innerError``; use the deepest code you recognize. Other entries, such as
+     ``Correlation``, carry diagnostic values to include in support requests."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        target: Optional[str] = None,
+        details: Optional[list["_models.TrainingJobsError"]] = None,
+        additional_info: Optional[list["_models.TrainingJobsErrorAdditionalInfo"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobsErrorAdditionalInfo(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Additional structured information about a failed training_jobs request.
+
+    :ivar type: The kind of additional information, such as ``InnerError`` or ``Correlation``.
+     Types are extensible; ignore types you don't recognize. Required.
+    :vartype type: str
+    :ivar info: The additional information. The service wraps the value in a ``value`` property.
+     For the ``InnerError`` type, ``info.value`` has the nested ``code`` and ``innerError`` shape of
+     ``CommandJobInnerError``. Required.
+    :vartype info: dict[str, any]
+    """
+
+    type: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The kind of additional information, such as ``InnerError`` or ``Correlation``. Types are
+     extensible; ignore types you don't recognize. Required."""
+    info: dict[str, Any] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The additional information. The service wraps the value in a ``value`` property. For the
+     ``InnerError`` type, ``info.value`` has the nested ``code`` and ``innerError`` shape of
+     ``CommandJobInnerError``. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: str,
+        info: dict[str, Any],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobsErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The HTTP error response for the training_jobs operations. Errors from the training job service
+    use the Azure Resource Manager error format: ``error.code`` is a general classification such as
+    ``UserError``, and the specific code is in the ``additionalInfo`` entry whose ``type`` is
+    ``InnerError``, at ``info.value.code``, with more specific codes nested in
+    ``info.value.innerError``. Gateway-generated errors can contain only ``code`` and ``message``.
+    Tolerate additional properties and unrecognized additional information types.
+
+    :ivar error: The error details. Required.
+    :vartype error: ~azure.ai.projects.models.TrainingJobsError
+    """
+
+    error: "_models.TrainingJobsError" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The error details. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        error: "_models.TrainingJobsError",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobService(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Job endpoint definition.
+
+    :ivar job_service_type: Endpoint type.
+    :vartype job_service_type: str
+    :ivar port: Port for endpoint.
+    :vartype port: int
+    :ivar endpoint: Service-resolved endpoint URI, when available. The caller requests a service
+     using its type, port, properties and nodes; it does not select the endpoint URI. Resource reads
+     can include runtime-resolved endpoints and server-generated Tracking/Studio helper services.
+    :vartype endpoint: str
+    :ivar properties: Additional properties to set on the endpoint.
+    :vartype properties: dict[str, str]
+    :ivar nodes: Nodes that user would like to start the service on.
+    :vartype nodes: ~azure.ai.projects.models.TrainingJobAllNodes
+    :ivar status: Status of endpoint.
+    :vartype status: str
+    :ivar error_message: Any error in the service.
+    :vartype error_message: str
+    """
+
+    job_service_type: Optional[str] = rest_field(
+        name="jobServiceType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Endpoint type."""
+    port: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Port for endpoint."""
+    endpoint: Optional[str] = rest_field(visibility=["read"])
+    """Service-resolved endpoint URI, when available. The caller requests a service using its type,
+     port, properties and nodes; it does not select the endpoint URI. Resource reads can include
+     runtime-resolved endpoints and server-generated Tracking/Studio helper services."""
+    properties: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Additional properties to set on the endpoint."""
+    nodes: Optional["_models.TrainingJobAllNodes"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Nodes that user would like to start the service on."""
+    status: Optional[str] = rest_field(visibility=["read"])
+    """Status of endpoint."""
+    error_message: Optional[str] = rest_field(name="errorMessage", visibility=["read"])
+    """Any error in the service."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        job_service_type: Optional[str] = None,
+        port: Optional[int] = None,
+        properties: Optional[dict[str, str]] = None,
+        nodes: Optional["_models.TrainingJobAllNodes"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class TrainingJobSystemData(_Model):
+    """Metadata pertaining to creation and last modification of the resource.
+
+    :ivar created_by: The identity that created the resource.
+    :vartype created_by: str
+    :ivar created_by_type: The type of identity that created the resource.
+    :vartype created_by_type: str
+    :ivar created_at: The timestamp of resource creation (UTC).
+    :vartype created_at: ~datetime.datetime
+    :ivar last_modified_by: The identity that last modified the resource.
+    :vartype last_modified_by: str
+    :ivar last_modified_by_type: The type of identity that last modified the resource.
+    :vartype last_modified_by_type: str
+    :ivar last_modified_at: The timestamp of resource last modification (UTC).
+    :vartype last_modified_at: ~datetime.datetime
+    """
+
+    created_by: Optional[str] = rest_field(name="createdBy", visibility=["read"])
+    """The identity that created the resource."""
+    created_by_type: Optional[str] = rest_field(name="createdByType", visibility=["read"])
+    """The type of identity that created the resource."""
+    created_at: Optional[datetime.datetime] = rest_field(name="createdAt", visibility=["read"], format="rfc3339")
+    """The timestamp of resource creation (UTC)."""
+    last_modified_by: Optional[str] = rest_field(name="lastModifiedBy", visibility=["read"])
+    """The identity that last modified the resource."""
+    last_modified_by_type: Optional[str] = rest_field(name="lastModifiedByType", visibility=["read"])
+    """The type of identity that last modified the resource."""
+    last_modified_at: Optional[datetime.datetime] = rest_field(
+        name="lastModifiedAt", visibility=["read"], format="rfc3339"
+    )
+    """The timestamp of resource last modification (UTC)."""
 
 
 class TranscriptionLanguage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only

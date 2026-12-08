@@ -61,6 +61,8 @@ class _FoundryFeaturesOptInKeys(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """MODEL_ROUTER_CONTROLS_V1_PREVIEW."""
     FINETUNING_SESSIONS_V1_PREVIEW = "FineTuningSessions=V1Preview"
     """FINETUNING_SESSIONS_V1_PREVIEW."""
+    JOBS_V1_PREVIEW = "Jobs=V1Preview"
+    """The Foundry command training jobs V1 preview feature opt-in."""
     CONNECTION_AUTHORIZATIONS_V1_PREVIEW = "ConnectionAuthorizations=V1Preview"
     """Connection authorizations preview: get, grant, and revoke a user's authorization of a
     connection for an agent."""
@@ -634,6 +636,46 @@ class CodeDependencyResolution(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     build."""
     REMOTE_BUILD = "remote_build"
     """The service builds dependencies remotely from the manifest included in the uploaded zip."""
+
+
+class CommandJobStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Case-sensitive execution states reported by the job runtime, not operation-monitor states.
+    Runtime-dependent stages can be skipped, and observations are not guaranteed to follow a fixed
+    linear sequence. ``Completed``, ``Failed``, and ``Canceled`` are terminal; a terminal job does
+    not transition to another execution state. Other known states are non-terminal. Clients must
+    tolerate additional values and must not infer completion from an absent or unrecognized status.
+    """
+
+    NOT_STARTED = "NotStarted"
+    """The job has not started execution."""
+    UNAPPROVED = "Unapproved"
+    """The job is awaiting approval in a runtime that requires it."""
+    PAUSING = "Pausing"
+    """The runtime is pausing execution; this is not a terminal state."""
+    PAUSED = "Paused"
+    """Execution is paused; this is not a terminal state and does not imply cancellation."""
+    STARTING = "Starting"
+    """The runtime is starting the job."""
+    PREPARING = "Preparing"
+    """The runtime is preparing the job environment."""
+    QUEUED = "Queued"
+    """The job is waiting for compute capacity."""
+    RUNNING = "Running"
+    """The training command is executing."""
+    FINALIZING = "Finalizing"
+    """Execution has finished on compute and output collection is in progress; this is not yet a
+    terminal state."""
+    CANCEL_REQUESTED = "CancelRequested"
+    """Cancellation has been requested but execution is not confirmed stopped. The final state can be
+    Canceled, Completed, or Failed."""
+    COMPLETED = "Completed"
+    """Execution and output collection completed successfully. Terminal."""
+    FAILED = "Failed"
+    """Execution failed. Terminal, even when no stored error is available. Inspect the job's error
+    details and log artifacts."""
+    CANCELED = "Canceled"
+    """Execution was canceled. Terminal; a successful cancellation request alone does not establish
+    this outcome."""
 
 
 class ComputerEnvironment(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -3225,6 +3267,117 @@ class TraceSourceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Selects traces by conversation IDs."""
     AGENT_FILTER = "agent_filter"
     """Selects traces by agent reference with time-based filtering."""
+
+
+class TrainingJobInputDeliveryMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Delivery modes for asset inputs. Literal inputs do not use a delivery mode. The service uses
+    ReadOnlyMount when an asset input's mode is omitted. Tolerate additional response values;
+    extensibility does not make unsupported request values valid.
+    """
+
+    READ_ONLY_MOUNT = "ReadOnlyMount"
+    """Read-only mount mode."""
+    READ_WRITE_MOUNT = "ReadWriteMount"
+    """Read-write mount mode."""
+    DOWNLOAD = "Download"
+    """Download mode."""
+    DIRECT = "Direct"
+    """Direct mode."""
+    EVAL_MOUNT = "EvalMount"
+    """Evaluation mount mode."""
+    EVAL_DOWNLOAD = "EvalDownload"
+    """Evaluation download mode."""
+
+
+class TrainingJobInputType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Input types faithfully supported by the Foundry Training Job mapping. Asset types require a
+    non-empty URI; literal requires a non-empty value instead. Tolerate additional response values;
+    extensibility does not make unsupported request values valid.
+    """
+
+    URI_FILE = "uri_file"
+    """URI file asset."""
+    URI_FOLDER = "uri_folder"
+    """URI folder asset."""
+    ML_TABLE = "mltable"
+    """MLTable asset."""
+    CUSTOM_MODEL = "custom_model"
+    """Custom model asset."""
+    M_LFLOW_MODEL = "mlflow_model"
+    """MLflow model asset."""
+    TRITON_MODEL = "triton_model"
+    """Triton model asset."""
+    LITERAL = "literal"
+    """Literal value (inputs only)."""
+
+
+class TrainingJobListViewType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Legacy-compatible archive view selector. Foundry Training Jobs do not support archiving.
+    ActiveOnly and All select the same non-deleted training jobs; ArchivedOnly returns an empty
+    page after the service validates the other query options. This is not an execution-status
+    filter or an archive mutation capability.
+    """
+
+    ACTIVE_ONLY = "ActiveOnly"
+    """Show non-deleted training jobs. This is the default and has the same FTJ result set as All."""
+    ARCHIVED_ONLY = "ArchivedOnly"
+    """Return an empty page because training jobs are never archived. Other query options are still
+    validated."""
+    ALL = "All"
+    """Show non-deleted training jobs, the same FTJ result set as ActiveOnly."""
+
+
+class TrainingJobOutputDeliveryMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Delivery modes for job outputs. The service uses ReadWriteMount when omitted. ReadOnlyMount,
+    Download and the evaluation input modes are not output modes. Tolerate additional response
+    values; extensibility does not make unsupported request values valid.
+    """
+
+    READ_WRITE_MOUNT = "ReadWriteMount"
+    """Read-write mount mode."""
+    UPLOAD = "Upload"
+    """Upload mode."""
+    DIRECT = "Direct"
+    """Direct mode."""
+
+
+class TrainingJobOutputType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Output asset types. A literal value is not a job output. Tolerate additional response values;
+    extensibility does not make unsupported request values valid.
+    """
+
+    URI_FILE = "uri_file"
+    """URI file asset."""
+    URI_FOLDER = "uri_folder"
+    """URI folder asset."""
+    ML_TABLE = "mltable"
+    """MLTable asset."""
+    CUSTOM_MODEL = "custom_model"
+    """Custom model asset."""
+    M_LFLOW_MODEL = "mlflow_model"
+    """MLflow model asset."""
+    TRITON_MODEL = "triton_model"
+    """Triton model asset."""
+    SAFETENSORS_MODEL = "safetensors_model"
+    """Safetensors model asset."""
+
+
+class TrainingJobPriority(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """User-visible scheduling priority for a job."""
+
+    LOW = "Low"
+    """Low scheduling priority."""
+    MID = "Mid"
+    """Medium scheduling priority."""
+    HIGH = "High"
+    """High scheduling priority."""
+
+
+class TrainingJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Type of a job."""
+
+    COMMAND = "Command"
+    """Command job."""
 
 
 class TreatmentEffectType(str, Enum, metaclass=CaseInsensitiveEnumMeta):

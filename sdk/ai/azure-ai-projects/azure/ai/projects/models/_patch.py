@@ -76,6 +76,7 @@ _BETA_OPERATION_FEATURE_HEADERS: Final[dict] = {
     "red_teams": _FoundryFeaturesOptInKeys.RED_TEAMS_V1_PREVIEW.value,
     "routines": _FoundryFeaturesOptInKeys.ROUTINES_V2_PREVIEW.value,
     "schedules": _FoundryFeaturesOptInKeys.SCHEDULES_V1_PREVIEW.value,
+    "training_jobs": _FoundryFeaturesOptInKeys.JOBS_V1_PREVIEW.value,
     "voice_agents": _AgentDefinitionOptInKeys.VOICE_AGENTS_V1_PREVIEW.value,
 }
 """Foundry-Features header values keyed by beta sub-client property name."""

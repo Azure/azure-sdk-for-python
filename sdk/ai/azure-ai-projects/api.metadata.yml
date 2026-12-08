@@ -1,4 +1,4 @@
-apiHash: 6f1baa652189361d998b7aae704b3a0b72c6ad093946bb6d4702ca72687b2eb3
-packageVersion: 2.11.0
+apiHash: 1f008aa3afd460e97f4ae44de8f24f2de0bf8d0d39bbc15e20a5345dcc5b25cf
+packageVersion: 2.13.0a20261209
 parserVersion: 0.3.31
-pythonVersion: 3.12.4
+pythonVersion: 3.10.11

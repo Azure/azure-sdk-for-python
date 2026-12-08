@@ -142,6 +142,13 @@ from ...operations._operations import (
     build_beta_schedules_get_run_request,
     build_beta_schedules_list_request,
     build_beta_schedules_list_runs_request,
+    build_beta_training_jobs_cancel_request,
+    build_beta_training_jobs_create_or_update_request,
+    build_beta_training_jobs_delete_request,
+    build_beta_training_jobs_get_artifact_content_information_request,
+    build_beta_training_jobs_get_request,
+    build_beta_training_jobs_list_artifacts_request,
+    build_beta_training_jobs_list_request,
     build_beta_voice_agents_live_conversations_delete_request,
     build_beta_voice_agents_live_conversations_download_audio_item_request,
     build_beta_voice_agents_live_conversations_download_audio_request,
@@ -275,6 +282,7 @@ class BetaOperations:  # pylint: disable=docstring-missing-param,too-many-instan
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
         self.voice_agents = BetaVoiceAgentsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.training_jobs = BetaTrainingJobsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.evaluation_taxonomies = BetaEvaluationTaxonomiesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
@@ -12039,6 +12047,743 @@ class BetaVoiceAgentsOperations:  # pylint: disable=docstring-missing-param
         self.telephony = BetaVoiceAgentsTelephonyOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
+
+
+class BetaTrainingJobsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.ai.projects.aio.AIProjectClient`'s
+        :attr:`training_jobs` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: AIProjectClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    def list(
+        self,
+        *,
+        job_type: Optional[Union[str, _models.TrainingJobType]] = None,
+        tag: Optional[str] = None,
+        list_view_type: Optional[Union[str, _models.TrainingJobListViewType]] = None,
+        properties: Optional[str] = None,
+        **kwargs: Any
+    ) -> AsyncItemPaged["_models.TrainingJob"]:
+        """List job resources using the FTJ-only gateway route. Follow nextLink unchanged for subsequent
+        pages. Artifact page sizing is configured separately by listArtifacts; this operation does not
+        advertise an artifact maxpagesize parameter or legacy Run History page-size behavior.
+
+        :keyword job_type: Filter by job type (e.g. 'Command'). "Command" Default value is None.
+        :paramtype job_type: str or ~azure.ai.projects.models.TrainingJobType
+        :keyword tag: Filter jobs by the presence of a tag key, regardless of its value (e.g.,
+         'framework'). Default value is None.
+        :paramtype tag: str
+        :keyword list_view_type: Legacy-compatible archive view. FTJ jobs are never archived:
+         ActiveOnly (the default) and All return the same non-deleted jobs, and ArchivedOnly returns an
+         empty page after validation of the other query options. Known values are: "ActiveOnly",
+         "ArchivedOnly", and "All". Default value is None.
+        :paramtype list_view_type: str or ~azure.ai.projects.models.TrainingJobListViewType
+        :keyword properties: Comma-separated exact user-property filters in 'key=value' format (e.g.,
+         'prop1=value1,prop2=value2'). All valid filters must match. Entries without both a key and a
+         value are ignored. Default value is None.
+        :paramtype properties: str
+        :return: An iterator like instance of TrainingJob
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.ai.projects.models.TrainingJob]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.TrainingJob]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_beta_training_jobs_list_request(
+                    job_type=job_type,
+                    tag=tag,
+                    list_view_type=list_view_type,
+                    properties=properties,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.endpoint", self._config.endpoint, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.endpoint", self._config.endpoint, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.TrainingJob],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.TrainingJobsErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @distributed_trace_async
+    async def get(self, name: str, **kwargs: Any) -> _models.TrainingJob:
+        """Get a job resource by name, including execution state in ``properties.status`` and stored
+        failure diagnostics in ``properties.error`` when available. HTTP 200 means the resource was
+        read successfully, not that training succeeded: Failed and Canceled jobs also return 200. This
+        is a resource read, not an operation-status monitor. To observe training or cancellation,
+        repeat this request at a client-selected interval; the service does not specify an
+        execution-polling interval and runtime-dependent stages may be skipped. Only Completed, Failed,
+        and Canceled are terminal execution states; tolerate additional values without assuming
+        completion. On Failed, inspect the structured diagnostic codes/message, then list log artifacts
+        and request content information for the selected exact path before downloading it. Missing
+        diagnostics or logs do not imply success. Cancellation can finish as Completed or Failed rather
+        than Canceled. A missing or soft-deleted job returns 404.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :return: TrainingJob. The TrainingJob is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.TrainingJob
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.TrainingJob] = kwargs.pop("cls", None)
+
+        _request = build_beta_training_jobs_get_request(
+            name=name,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.TrainingJobsErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.TrainingJob, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    def list_artifacts(
+        self,
+        name: str,
+        *,
+        path: Optional[str] = None,
+        skip_token: Optional[str] = None,
+        max_page_size: Optional[int] = None,
+        **kwargs: Any
+    ) -> AsyncItemPaged["_models.TrainingJobArtifact"]:
+        """List artifact descriptors for a job, including its log files, without returning download
+        credentials. Logs are ordinary artifacts under the ``azureml-logs/``, ``user_logs/`` and
+        ``system_logs/`` directories. Follow ``nextLink`` unchanged to retrieve subsequent pages.
+        Returns 400 if ``maxpagesize`` is outside 1 to 500, and 404 if the job is missing or deleted. A
+        directory prefix with no matching artifacts returns 200 with an empty ``value`` array. Failures
+        use the training jobs error response.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :keyword path: Optional directory path relative to the job's artifact container. A non-empty
+         path is treated as a directory prefix with a trailing slash; for example, ``outputs`` selects
+         artifacts under ``outputs/``, not ``outputs-extra/``. Default value is None.
+        :paramtype path: str
+        :keyword skip_token: An opaque continuation token supplied in the preceding response's
+         ``nextLink``. Prefer following ``nextLink`` unchanged rather than constructing this parameter.
+         Default value is None.
+        :paramtype skip_token: str
+        :keyword max_page_size: Maximum number of artifacts in one page, from 1 to 500. The service may
+         return fewer items and uses 100 when omitted. Values outside this range are rejected with 400;
+         valid values are supported by this FTJ-only API. Default value is None.
+        :paramtype max_page_size: int
+        :return: An iterator like instance of TrainingJobArtifact
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.ai.projects.models.TrainingJobArtifact]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.TrainingJobArtifact]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_beta_training_jobs_list_artifacts_request(
+                    name=name,
+                    path=path,
+                    skip_token=skip_token,
+                    max_page_size=max_page_size,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.endpoint", self._config.endpoint, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.endpoint", self._config.endpoint, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.TrainingJobArtifact],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.TrainingJobsErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @distributed_trace_async
+    async def get_artifact_content_information(
+        self, name: str, *, path: str, **kwargs: Any
+    ) -> _models.TrainingJobArtifactContentInformation:
+        """Get content access information for one artifact identified by its exact path. Returns a
+        download URI and the byte length when available; this operation does not list a directory or
+        return a page of artifacts. Returns 400 if ``path`` is omitted, empty, or whitespace-only.
+        Returns 404 if the job is missing or deleted, or no artifact exists at the exact case-sensitive
+        path. Failures use the training jobs error response.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :keyword path: The required, case-sensitive path of one artifact relative to the job's artifact
+         container, such as ``user_logs/std_log.txt``. A directory prefix is not accepted. An omitted,
+         empty, or whitespace-only path is rejected with 400; a non-matching exact path returns 404.
+         Required.
+        :paramtype path: str
+        :return: TrainingJobArtifactContentInformation. The TrainingJobArtifactContentInformation is
+         compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.TrainingJobArtifactContentInformation
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.TrainingJobArtifactContentInformation] = kwargs.pop("cls", None)
+
+        _request = build_beta_training_jobs_get_artifact_content_information_request(
+            name=name,
+            path=path,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.TrainingJobsErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.TrainingJobArtifactContentInformation, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def create_or_update(
+        self, name: str, training_job: _models.TrainingJob, *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.TrainingJob:
+        """Create, replay, or update a named job resource without waiting for training to finish. The
+        first request pins the submitted configuration. Retry the same name with the same configuration
+        to reuse the persisted job or resume an incomplete submission, rather than create another
+        execution. Returns 201 for the create/resume path or 200 for an existing tracked job, including
+        a no-op replay. A deleted name cannot be reused (409); use a new name for a new execution.
+        Changing submitted command, environment, compute, code, experiment, bindings, resources,
+        distribution, limits, services, or priority is rejected with 400. While submission is
+        incomplete, retries must reproduce the original submitted configuration; metadata changes must
+        wait until submission is tracked. Once tracked, running and terminal jobs permit changes only
+        to display name, description, tags and user properties, without restarting execution. Omitted
+        metadata stays unchanged; empty text clears display name/description. Supplied tags replace the
+        entire map and an empty map clears it. User properties add new keys only: existing values
+        cannot change and omitted keys are preserved. Concurrent metadata writes can return 409; read
+        the latest job and retry the intended change. No public ETag precondition or conditional-write
+        guarantee is provided, so a read-modify-write sequence is not protected against intervening
+        writes. Use ``get`` to observe execution state.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :param training_job: The job definition for creation, same-name replay, or metadata update.
+         Include the required command, environment and compute fields even when updating metadata.
+         Submitted configuration values must match the existing job; optional omitted configuration
+         stays unchanged on a tracked update. To change execution configuration, create a job with a
+         different name. Required.
+        :type training_job: ~azure.ai.projects.models.TrainingJob
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: TrainingJob. The TrainingJob is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.TrainingJob
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def create_or_update(
+        self, name: str, training_job: JSON, *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.TrainingJob:
+        """Create, replay, or update a named job resource without waiting for training to finish. The
+        first request pins the submitted configuration. Retry the same name with the same configuration
+        to reuse the persisted job or resume an incomplete submission, rather than create another
+        execution. Returns 201 for the create/resume path or 200 for an existing tracked job, including
+        a no-op replay. A deleted name cannot be reused (409); use a new name for a new execution.
+        Changing submitted command, environment, compute, code, experiment, bindings, resources,
+        distribution, limits, services, or priority is rejected with 400. While submission is
+        incomplete, retries must reproduce the original submitted configuration; metadata changes must
+        wait until submission is tracked. Once tracked, running and terminal jobs permit changes only
+        to display name, description, tags and user properties, without restarting execution. Omitted
+        metadata stays unchanged; empty text clears display name/description. Supplied tags replace the
+        entire map and an empty map clears it. User properties add new keys only: existing values
+        cannot change and omitted keys are preserved. Concurrent metadata writes can return 409; read
+        the latest job and retry the intended change. No public ETag precondition or conditional-write
+        guarantee is provided, so a read-modify-write sequence is not protected against intervening
+        writes. Use ``get`` to observe execution state.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :param training_job: The job definition for creation, same-name replay, or metadata update.
+         Include the required command, environment and compute fields even when updating metadata.
+         Submitted configuration values must match the existing job; optional omitted configuration
+         stays unchanged on a tracked update. To change execution configuration, create a job with a
+         different name. Required.
+        :type training_job: JSON
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: TrainingJob. The TrainingJob is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.TrainingJob
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def create_or_update(
+        self, name: str, training_job: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.TrainingJob:
+        """Create, replay, or update a named job resource without waiting for training to finish. The
+        first request pins the submitted configuration. Retry the same name with the same configuration
+        to reuse the persisted job or resume an incomplete submission, rather than create another
+        execution. Returns 201 for the create/resume path or 200 for an existing tracked job, including
+        a no-op replay. A deleted name cannot be reused (409); use a new name for a new execution.
+        Changing submitted command, environment, compute, code, experiment, bindings, resources,
+        distribution, limits, services, or priority is rejected with 400. While submission is
+        incomplete, retries must reproduce the original submitted configuration; metadata changes must
+        wait until submission is tracked. Once tracked, running and terminal jobs permit changes only
+        to display name, description, tags and user properties, without restarting execution. Omitted
+        metadata stays unchanged; empty text clears display name/description. Supplied tags replace the
+        entire map and an empty map clears it. User properties add new keys only: existing values
+        cannot change and omitted keys are preserved. Concurrent metadata writes can return 409; read
+        the latest job and retry the intended change. No public ETag precondition or conditional-write
+        guarantee is provided, so a read-modify-write sequence is not protected against intervening
+        writes. Use ``get`` to observe execution state.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :param training_job: The job definition for creation, same-name replay, or metadata update.
+         Include the required command, environment and compute fields even when updating metadata.
+         Submitted configuration values must match the existing job; optional omitted configuration
+         stays unchanged on a tracked update. To change execution configuration, create a job with a
+         different name. Required.
+        :type training_job: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: TrainingJob. The TrainingJob is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.TrainingJob
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    async def create_or_update(
+        self, name: str, training_job: Union[_models.TrainingJob, JSON, IO[bytes]], **kwargs: Any
+    ) -> _models.TrainingJob:
+        """Create, replay, or update a named job resource without waiting for training to finish. The
+        first request pins the submitted configuration. Retry the same name with the same configuration
+        to reuse the persisted job or resume an incomplete submission, rather than create another
+        execution. Returns 201 for the create/resume path or 200 for an existing tracked job, including
+        a no-op replay. A deleted name cannot be reused (409); use a new name for a new execution.
+        Changing submitted command, environment, compute, code, experiment, bindings, resources,
+        distribution, limits, services, or priority is rejected with 400. While submission is
+        incomplete, retries must reproduce the original submitted configuration; metadata changes must
+        wait until submission is tracked. Once tracked, running and terminal jobs permit changes only
+        to display name, description, tags and user properties, without restarting execution. Omitted
+        metadata stays unchanged; empty text clears display name/description. Supplied tags replace the
+        entire map and an empty map clears it. User properties add new keys only: existing values
+        cannot change and omitted keys are preserved. Concurrent metadata writes can return 409; read
+        the latest job and retry the intended change. No public ETag precondition or conditional-write
+        guarantee is provided, so a read-modify-write sequence is not protected against intervening
+        writes. Use ``get`` to observe execution state.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :param training_job: The job definition for creation, same-name replay, or metadata update.
+         Include the required command, environment and compute fields even when updating metadata.
+         Submitted configuration values must match the existing job; optional omitted configuration
+         stays unchanged on a tracked update. To change execution configuration, create a job with a
+         different name. Is one of the following types: TrainingJob, JSON, IO[bytes] Required.
+        :type training_job: ~azure.ai.projects.models.TrainingJob or JSON or IO[bytes]
+        :return: TrainingJob. The TrainingJob is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.TrainingJob
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.TrainingJob] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(training_job, (IOBase, bytes)):
+            _content = training_job
+        else:
+            _content = json.dumps(training_job, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_beta_training_jobs_create_or_update_request(
+            name=name,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.TrainingJobsErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.TrainingJob, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    async def delete(self, name: str, **kwargs: Any) -> None:
+        """Soft-delete a job resource by name. Returns 204 with no body when the resource is marked
+        deleted, including when it is already deleted or missing. Deleting an active submitted job can
+        return 409; cancel the job and observe a terminal execution state before retrying deletion. The
+        request does not return an operation monitor or wait for physical cleanup. A subsequent ``get``
+        returns 404; no delete polling is required.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :return: None
+        :rtype: None
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+
+        _request = build_beta_training_jobs_delete_request(
+            name=name,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _stream = False
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [204]:
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.TrainingJobsErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if cls:
+            return cls(pipeline_response, None, {})  # type: ignore
+
+    @distributed_trace_async
+    async def cancel(self, name: str, **kwargs: Any) -> None:
+        """Request cancellation of a job. Returns 200 with no body after the cancellation request is
+        processed, or if the job is already terminal. This acknowledgement does not guarantee that
+        training has stopped or will end as ``Canceled``. Use ``get`` to observe execution state;
+        ``Completed`` or ``Failed`` may be observed if execution finishes before cancellation takes
+        effect. A missing or deleted job returns 404, and a job that has not been submitted can return
+        409. Request failures use the normal API error response, not an asynchronous operation result.
+        No operation monitor or polling URL is returned.
+
+        :param name: The name of the Job. This is case-sensitive. Required.
+        :type name: str
+        :return: None
+        :rtype: None
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+
+        _request = build_beta_training_jobs_cancel_request(
+            name=name,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _stream = False
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.TrainingJobsErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if cls:
+            return cls(pipeline_response, None, {})  # type: ignore
 
 
 class BetaEvaluationTaxonomiesOperations:  # pylint: disable=docstring-missing-param

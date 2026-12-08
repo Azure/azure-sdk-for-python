@@ -1,5 +1,5 @@
 directory: specification/ai-foundry/data-plane/Foundry/src/sdk-python-js-azure-ai-projects
-commit: 4ae944833b38ef323a356617ae2fa6a9e7a75fba
+commit: 60c1b395376a570b7466cf87f70dfc3f10ce46ef
 repo: Azure/azure-rest-api-specs
 additionalDirectories: 
 - specification/ai-foundry/data-plane/Foundry/src/agents
@@ -19,6 +19,7 @@ additionalDirectories:
 - specification/ai-foundry/data-plane/Foundry/src/evaluators
 - specification/ai-foundry/data-plane/Foundry/src/indexes
 - specification/ai-foundry/data-plane/Foundry/src/insights
+- specification/ai-foundry/data-plane/Foundry/src/jobs
 - specification/ai-foundry/data-plane/Foundry/src/memory-stores
 - specification/ai-foundry/data-plane/Foundry/src/model-router
 - specification/ai-foundry/data-plane/Foundry/src/models

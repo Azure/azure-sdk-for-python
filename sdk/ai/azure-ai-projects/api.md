@@ -597,6 +597,14 @@ namespace azure.ai.projects.aio.operations
                 **kwargs: Any
             ) -> AgentDetails: ...
 
+        @distributed_trace_async
+        async def get_authorization(
+                self, 
+                agent_name: str, 
+                connection: str, 
+                **kwargs: Any
+            ) -> ConnectionAuthorization: ...
+
         @overload
         async def get_microsoft365_package(
                 self, 
@@ -690,6 +698,14 @@ namespace azure.ai.projects.aio.operations
                 agent_version: str, 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
+
+        @distributed_trace_async
+        async def grant_authorization(
+                self, 
+                agent_name: str, 
+                connection: str, 
+                **kwargs: Any
+            ) -> ConnectionAuthorization: ...
 
         @distributed_trace
         def list(
@@ -816,10 +832,25 @@ namespace azure.ai.projects.aio.operations
             ) -> Microsoft365PublishResult: ...
 
         @distributed_trace_async
+        async def revoke_authorization(
+                self, 
+                agent_name: str, 
+                connection: str, 
+                **kwargs: Any
+            ) -> None: ...
+
+        @distributed_trace_async
         async def stop_session(
                 self, 
                 agent_name: str, 
                 session_id: str, 
+                **kwargs: Any
+            ) -> None: ...
+
+        @distributed_trace_async
+        async def unpublish_from_microsoft365(
+                self, 
+                agent_name: str, 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1684,7 +1715,7 @@ namespace azure.ai.projects.aio.operations
         red_teams: BetaRedTeamsOperations
         routines: BetaRoutinesOperations
         schedules: BetaSchedulesOperations
-        skills: BetaSkillsOperations
+        training_jobs: BetaTrainingJobsOperations
         voice_agents: BetaVoiceAgentsOperations
 
         def __init__(
@@ -1943,7 +1974,7 @@ namespace azure.ai.projects.aio.operations
             ) -> AsyncItemPaged[ScheduleRun]: ...
 
 
-    class azure.ai.projects.aio.operations.BetaSkillsOperations:
+    class azure.ai.projects.aio.operations.BetaTrainingJobsOperations:
 
         def __init__(
                 self, 
@@ -1951,148 +1982,87 @@ namespace azure.ai.projects.aio.operations
                 **kwargs
             ) -> None: ...
 
-        @overload
-        async def create(
+        @distributed_trace_async
+        async def cancel(
                 self, 
                 name: str, 
-                *, 
-                content_type: str = "application/json", 
-                default: Optional[bool] = ..., 
-                inline_content: Optional[SkillInlineContent] = ..., 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> None: ...
 
         @overload
-        async def create(
+        async def create_or_update(
                 self, 
                 name: str, 
-                body: JSON, 
+                training_job: TrainingJob, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJob: ...
 
         @overload
-        async def create(
+        async def create_or_update(
                 self, 
                 name: str, 
-                body: IO[bytes], 
+                training_job: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJob: ...
 
         @overload
-        async def create_from_files(
+        async def create_or_update(
                 self, 
                 name: str, 
-                content: CreateSkillVersionFromFilesBody, 
+                training_job: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> SkillVersion: ...
-
-        @overload
-        async def create_from_files(
-                self, 
-                name: str, 
-                content: JSON, 
-                **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJob: ...
 
         @distributed_trace_async
         async def delete(
                 self, 
                 name: str, 
                 **kwargs: Any
-            ) -> DeleteSkillResult: ...
-
-        @distributed_trace_async
-        async def delete_version(
-                self, 
-                name: str, 
-                version: str, 
-                **kwargs: Any
-            ) -> DeleteSkillVersionResult: ...
-
-        @distributed_trace_async
-        async def download(
-                self, 
-                name: str, 
-                **kwargs: Any
-            ) -> AsyncIterator[bytes]: ...
-
-        @distributed_trace_async
-        async def download_version(
-                self, 
-                name: str, 
-                version: str, 
-                **kwargs: Any
-            ) -> AsyncIterator[bytes]: ...
+            ) -> None: ...
 
         @distributed_trace_async
         async def get(
                 self, 
                 name: str, 
                 **kwargs: Any
-            ) -> SkillDetails: ...
+            ) -> TrainingJob: ...
 
         @distributed_trace_async
-        async def get_version(
+        async def get_artifact_content_information(
                 self, 
                 name: str, 
-                version: str, 
+                *, 
+                path: str, 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJobArtifactContentInformation: ...
 
         @distributed_trace
         def list(
                 self, 
                 *, 
-                before: Optional[str] = ..., 
-                limit: Optional[int] = ..., 
-                order: Optional[Union[str, PageOrder]] = ..., 
+                job_type: Optional[Union[str, TrainingJobType]] = ..., 
+                list_view_type: Optional[Union[str, TrainingJobListViewType]] = ..., 
+                properties: Optional[str] = ..., 
+                tag: Optional[str] = ..., 
                 **kwargs: Any
-            ) -> AsyncItemPaged[SkillDetails]: ...
+            ) -> AsyncItemPaged[TrainingJob]: ...
 
         @distributed_trace
-        def list_versions(
+        def list_artifacts(
                 self, 
                 name: str, 
                 *, 
-                before: Optional[str] = ..., 
-                limit: Optional[int] = ..., 
-                order: Optional[Union[str, PageOrder]] = ..., 
+                max_page_size: Optional[int] = ..., 
+                path: Optional[str] = ..., 
+                skip_token: Optional[str] = ..., 
                 **kwargs: Any
-            ) -> AsyncItemPaged[SkillVersion]: ...
-
-        @overload
-        async def update(
-                self, 
-                name: str, 
-                *, 
-                content_type: str = "application/json", 
-                default_version: str, 
-                **kwargs: Any
-            ) -> SkillDetails: ...
-
-        @overload
-        async def update(
-                self, 
-                name: str, 
-                body: JSON, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> SkillDetails: ...
-
-        @overload
-        async def update(
-                self, 
-                name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> SkillDetails: ...
+            ) -> AsyncItemPaged[TrainingJobArtifact]: ...
 
 
     class azure.ai.projects.aio.operations.BetaVoiceAgentsLiveConversationsOperations:
@@ -2868,6 +2838,158 @@ namespace azure.ai.projects.aio.operations
             ) -> AsyncItemPaged[Index]: ...
 
 
+    class azure.ai.projects.aio.operations.SkillsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def create(
+                self, 
+                name: str, 
+                *, 
+                content_type: str = "application/json", 
+                default: Optional[bool] = ..., 
+                inline_content: Optional[SkillInlineContent] = ..., 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        async def create(
+                self, 
+                name: str, 
+                body: JSON, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        async def create(
+                self, 
+                name: str, 
+                body: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        async def create_from_files(
+                self, 
+                name: str, 
+                content: CreateSkillVersionFromFilesBody, 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        async def create_from_files(
+                self, 
+                name: str, 
+                content: JSON, 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @distributed_trace_async
+        async def delete(
+                self, 
+                name: str, 
+                **kwargs: Any
+            ) -> DeleteSkillResult: ...
+
+        @distributed_trace_async
+        async def delete_version(
+                self, 
+                name: str, 
+                version: str, 
+                **kwargs: Any
+            ) -> DeleteSkillVersionResult: ...
+
+        @distributed_trace_async
+        async def download(
+                self, 
+                name: str, 
+                **kwargs: Any
+            ) -> AsyncIterator[bytes]: ...
+
+        @distributed_trace_async
+        async def download_version(
+                self, 
+                name: str, 
+                version: str, 
+                **kwargs: Any
+            ) -> AsyncIterator[bytes]: ...
+
+        @distributed_trace_async
+        async def get(
+                self, 
+                name: str, 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+        @distributed_trace_async
+        async def get_version(
+                self, 
+                name: str, 
+                version: str, 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @distributed_trace
+        def list(
+                self, 
+                *, 
+                before: Optional[str] = ..., 
+                limit: Optional[int] = ..., 
+                order: Optional[Union[str, PageOrder]] = ..., 
+                **kwargs: Any
+            ) -> AsyncItemPaged[SkillDetails]: ...
+
+        @distributed_trace
+        def list_versions(
+                self, 
+                name: str, 
+                *, 
+                before: Optional[str] = ..., 
+                limit: Optional[int] = ..., 
+                order: Optional[Union[str, PageOrder]] = ..., 
+                **kwargs: Any
+            ) -> AsyncItemPaged[SkillVersion]: ...
+
+        @overload
+        async def update(
+                self, 
+                name: str, 
+                *, 
+                content_type: str = "application/json", 
+                default_version: str, 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+        @overload
+        async def update(
+                self, 
+                name: str, 
+                body: JSON, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+        @overload
+        async def update(
+                self, 
+                name: str, 
+                body: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+
     class azure.ai.projects.aio.operations.TelemetryOperations:
 
         def __init__(self, outer_instance: AIProjectClient) -> None: ...
@@ -3585,6 +3707,21 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.AccessBoundaryAuthorizationScheme(AgentEndpointAuthorizationScheme, discriminator='AccessBoundary'):
+        read: ReadAccessPolicy
+        type: Literal[AgentEndpointAuthorizationSchemeType.ACCESS_BOUNDARY]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                read: ReadAccessPolicy
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.ActivityProtocolAccessBoundary(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         READ1_ON1_ALLOWLISTED = "read.1on1.allowlisted"
         READ1_ON1_DEVELOPERS = "read.1on1.developers"
@@ -3793,6 +3930,7 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.AgentEndpointAuthorizationSchemeType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ACCESS_BOUNDARY = "AccessBoundary"
         BOT_SERVICE = "BotService"
         BOT_SERVICE_RBAC = "BotServiceRbac"
         BOT_SERVICE_TENANT = "BotServiceTenant"
@@ -6050,21 +6188,21 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.AzureAIAgentTargetParam(TypedDict, total=False):
-        key "name": Required[str]
         key "tool_descriptions": List[ToolDescriptionParam]
-        key "type": Required[Literal["azure_ai_agent"]]
         key "version": str
+        name: Required[str]
+        type: Required[Literal["azure_ai_agent"]]
 
 
     class azure.ai.projects.models.AzureAIBenchmarkPreviewEvalRunDataSource(TypedDict, total=False):
         key "input_messages": InputMessagesItemReference
-        key "target": Required[Union[AzureAIAgentTargetParam, AzureAIModelTargetParam, dict[str, Any]]]
-        key "type": Required[Literal["azure_ai_benchmark_preview"]]
+        target: Required[Union[AzureAIAgentTargetParam, AzureAIModelTargetParam, dict[str, Any]]]
+        type: Required[Literal["azure_ai_benchmark_preview"]]
 
 
     class azure.ai.projects.models.AzureAIDataSourceConfig(TypedDict, total=False):
-        key "scenario": Required[str]
-        key "type": Required[Literal["azure_ai_source"]]
+        scenario: Required[str]
+        type: Required[Literal["azure_ai_source"]]
 
 
     class azure.ai.projects.models.AzureAIModelTarget(EvaluationTarget, discriminator='azure_ai_model'):
@@ -6087,14 +6225,14 @@ namespace azure.ai.projects.models
     class azure.ai.projects.models.AzureAIModelTargetParam(TypedDict, total=False):
         key "model": str
         key "sampling_params": ModelSamplingConfigParam
-        key "type": Required[Literal["azure_ai_model"]]
+        type: Required[Literal["azure_ai_model"]]
 
 
     class azure.ai.projects.models.AzureAIResponsesEvalRunDataSource(TypedDict, total=False):
         key "event_configuration_id": str
-        key "item_generation_params": Required[ResponseRetrievalItemGenerationParams]
         key "max_runs_hourly": int
-        key "type": Required[Literal["azure_ai_responses"]]
+        item_generation_params: Required[ResponseRetrievalItemGenerationParams]
+        type: Required[Literal["azure_ai_responses"]]
 
 
     class azure.ai.projects.models.AzureAISearchIndex(Index, discriminator='AzureSearch'):
@@ -6569,6 +6707,22 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.CacheWriteTokensDetails(_Model):
+        ttl_12_h_tokens: int
+        ttl_30_m_tokens: int
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                ttl_12_h_tokens: int, 
+                ttl_30_m_tokens: int
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.CallableToolAllowedCaller(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DIRECT = "direct"
         PROGRAMMATIC = "programmatic"
@@ -6798,6 +6952,133 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.CommandJob(TrainingJobProperties, discriminator='Command'):
+        code: Optional[str]
+        command: str
+        compute: str
+        description: Optional[str]
+        display_name: Optional[str]
+        distribution: Optional[DistributionConfiguration]
+        environment_image_reference: str
+        environment_variables: Optional[dict[str, str]]
+        error: Optional[CommandJobError]
+        experiment_name: Optional[str]
+        inputs: Optional[dict[str, TrainingJobInput]]
+        is_archived: Optional[bool]
+        job_type: Literal["Command"]
+        limits: Optional[CommandJobLimits]
+        outputs: Optional[dict[str, TrainingJobOutput]]
+        priority: Optional[Union[str, TrainingJobPriority]]
+        properties: Optional[dict[str, str]]
+        queue_settings: Optional[TrainingJobQueueSettings]
+        resources: Optional[TrainingJobResourceConfiguration]
+        services: Optional[dict[str, TrainingJobService]]
+        status: Optional[Union[str, CommandJobStatus]]
+        tags: Optional[dict[str, str]]
+        user_assigned_identity_id: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                code: Optional[str] = ..., 
+                command: str, 
+                compute: str, 
+                description: Optional[str] = ..., 
+                display_name: Optional[str] = ..., 
+                distribution: Optional[DistributionConfiguration] = ..., 
+                environment_image_reference: str, 
+                environment_variables: Optional[dict[str, str]] = ..., 
+                experiment_name: Optional[str] = ..., 
+                inputs: Optional[dict[str, TrainingJobInput]] = ..., 
+                limits: Optional[CommandJobLimits] = ..., 
+                outputs: Optional[dict[str, TrainingJobOutput]] = ..., 
+                priority: Optional[Union[str, TrainingJobPriority]] = ..., 
+                properties: Optional[dict[str, str]] = ..., 
+                queue_settings: Optional[TrainingJobQueueSettings] = ..., 
+                resources: Optional[TrainingJobResourceConfiguration] = ..., 
+                services: Optional[dict[str, TrainingJobService]] = ..., 
+                tags: Optional[dict[str, str]] = ..., 
+                user_assigned_identity_id: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CommandJobError(_Model):
+        code: str
+        details: Optional[list[CommandJobError]]
+        details_uri: Optional[str]
+        inner_error: Optional[CommandJobInnerError]
+        message: str
+        reference_code: Optional[str]
+        target: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                code: str, 
+                details: Optional[list[CommandJobError]] = ..., 
+                details_uri: Optional[str] = ..., 
+                inner_error: Optional[CommandJobInnerError] = ..., 
+                message: str, 
+                reference_code: Optional[str] = ..., 
+                target: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CommandJobInnerError(_Model):
+        code: Optional[str]
+        inner_error: Optional[CommandJobInnerError]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                code: Optional[str] = ..., 
+                inner_error: Optional[CommandJobInnerError] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CommandJobLimits(_Model):
+        job_limits_type: Literal["Command"]
+        timeout: Optional[timedelta]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                timeout: Optional[timedelta] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CommandJobStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CANCELED = "Canceled"
+        CANCEL_REQUESTED = "CancelRequested"
+        COMPLETED = "Completed"
+        FAILED = "Failed"
+        FINALIZING = "Finalizing"
+        NOT_STARTED = "NotStarted"
+        PAUSED = "Paused"
+        PAUSING = "Pausing"
+        PREPARING = "Preparing"
+        QUEUED = "Queued"
+        RUNNING = "Running"
+        STARTING = "Starting"
+        UNAPPROVED = "Unapproved"
+
+
     class azure.ai.projects.models.ComparisonFilter(_Model):
         key: str
         type: Literal["eq", "ne", "gt", "gte", "lt", "lte", "in", "nin"]
@@ -6877,6 +7158,52 @@ namespace azure.ai.projects.models
         name: str
         target: str
         type: Union[str, ConnectionType]
+
+
+    class azure.ai.projects.models.ConnectionAuthorization(_Model):
+        connection: str
+        expires_at: Optional[datetime]
+        status: Union[str, ConnectionAuthorizationStatus]
+        url: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                connection: str, 
+                expires_at: Optional[datetime] = ..., 
+                status: Union[str, ConnectionAuthorizationStatus], 
+                url: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.ConnectionAuthorizationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        AUTHORIZATION_REQUIRED = "authorization_required"
+        AUTHORIZED = "authorized"
+
+
+    class azure.ai.projects.models.ConnectionCredentialRule(CredentialRule, discriminator='connection'):
+        connection_id: str
+        destinations: list[CredentialDestination]
+        mode: Optional[Union[str, CredentialRuleMode]]
+        name: str
+        type: Literal[CredentialRuleType.CONNECTION]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                connection_id: str, 
+                destinations: list[CredentialDestination], 
+                mode: Optional[Union[str, CredentialRuleMode]] = ..., 
+                name: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.ai.projects.models.ConnectionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -7271,6 +7598,97 @@ namespace azure.ai.projects.models
     class azure.ai.projects.models.CreateTranscriptionResponseJsonUsageType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DURATION = "duration"
         TOKENS = "tokens"
+
+
+    class azure.ai.projects.models.CredentialDestination(_Model):
+        headers: Optional[list[CredentialHeader]]
+        inject: Optional[bool]
+        match: list[CredentialMatch]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                headers: Optional[list[CredentialHeader]] = ..., 
+                inject: Optional[bool] = ..., 
+                match: list[CredentialMatch]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CredentialHeader(_Model):
+        format: Optional[str]
+        name: Optional[str]
+        type: Optional[Union[str, CredentialHeaderType]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                format: Optional[str] = ..., 
+                name: Optional[str] = ..., 
+                type: Optional[Union[str, CredentialHeaderType]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CredentialHeaderType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        BEARER = "bearer"
+        RAW = "raw"
+
+
+    class azure.ai.projects.models.CredentialMatch(_Model):
+        host: str
+        methods: Optional[list[str]]
+        path: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                host: str, 
+                methods: Optional[list[str]] = ..., 
+                path: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CredentialRule(_Model):
+        name: str
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                name: str, 
+                type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.CredentialRuleIdentity(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        AGENT = "agent"
+        AGENT_ON_BEHALF_OF_USER = "agent_on_behalf_of_user"
+
+
+    class azure.ai.projects.models.CredentialRuleMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        MASK = "mask"
+        REAL = "real"
+
+
+    class azure.ai.projects.models.CredentialRuleType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CONNECTION = "connection"
+        ENTRA = "entra"
+        ENTRA_WILDCARD = "entra_wildcard"
 
 
     class azure.ai.projects.models.CredentialType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -8079,6 +8497,20 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.DistributionConfiguration(_Model):
+        distribution_type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                distribution_type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.EasyInputMessage(_Model):
         content: Union[str, list[InputContent]]
         phase: Optional[Union[str, MessagePhase]]
@@ -8095,6 +8527,20 @@ namespace azure.ai.projects.models
                 role: Literal["user", "assistant", "system", "developer"], 
                 status: Optional[Literal[in_progress, completed, incomplete]] = ..., 
                 type: Literal[InputItemType.MESSAGE]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.EgressPolicy(_Model):
+        credential_rules: Optional[list[CredentialRule]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                credential_rules: Optional[list[CredentialRule]] = ...
             ) -> None: ...
 
         @overload
@@ -8158,6 +8604,31 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.EntraCredentialRule(CredentialRule, discriminator='entra'):
+        destinations: Optional[list[CredentialDestination]]
+        identity: Union[str, CredentialRuleIdentity]
+        mode: Union[str, CredentialRuleMode]
+        name: str
+        resource: str
+        scopes: Optional[list[str]]
+        type: Literal[CredentialRuleType.ENTRA]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                destinations: Optional[list[CredentialDestination]] = ..., 
+                identity: Union[str, CredentialRuleIdentity], 
+                mode: Union[str, CredentialRuleMode], 
+                name: str, 
+                resource: str, 
+                scopes: Optional[list[str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.EntraIDCredentials(BaseCredentials, discriminator='AAD'):
         type: Literal[CredentialType.ENTRA_ID]
 
@@ -8168,14 +8639,35 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.EntraWildcardCredentialRule(CredentialRule, discriminator='entra_wildcard'):
+        destinations: Optional[list[CredentialDestination]]
+        identity: Union[str, CredentialRuleIdentity]
+        mode: Union[str, CredentialRuleMode]
+        name: str
+        type: Literal[CredentialRuleType.ENTRA_WILDCARD]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                destinations: Optional[list[CredentialDestination]] = ..., 
+                identity: Union[str, CredentialRuleIdentity], 
+                mode: Union[str, CredentialRuleMode], 
+                name: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.EvalCsvFileIdSource(TypedDict, total=False):
-        key "id": Required[str]
-        key "type": Required[Literal["file_id"]]
+        id: Required[str]
+        type: Required[Literal["file_id"]]
 
 
     class azure.ai.projects.models.EvalCsvRunDataSource(TypedDict, total=False):
-        key "source": Required[EvalCsvFileIdSource]
-        key "type": Required[Literal["csv"]]
+        source: Required[EvalCsvFileIdSource]
+        type: Required[Literal["csv"]]
 
 
     class azure.ai.projects.models.EvalItem(_Model):
@@ -9846,6 +10338,7 @@ namespace azure.ai.projects.models
         code_configuration: Optional[CodeConfiguration]
         container_configuration: Optional[ContainerConfiguration]
         cpu: str
+        egress_policy: Optional[EgressPolicy]
         enable_memory_snapshot: Optional[bool]
         environment_variables: Optional[dict[str, str]]
         kind: Literal[AgentKind.HOSTED]
@@ -9862,6 +10355,7 @@ namespace azure.ai.projects.models
                 code_configuration: Optional[CodeConfiguration] = ..., 
                 container_configuration: Optional[ContainerConfiguration] = ..., 
                 cpu: str, 
+                egress_policy: Optional[EgressPolicy] = ..., 
                 enable_memory_snapshot: Optional[bool] = ..., 
                 environment_variables: Optional[dict[str, str]] = ..., 
                 memory: str, 
@@ -9932,17 +10426,21 @@ namespace azure.ai.projects.models
     class azure.ai.projects.models.ImageGenTool(Tool, discriminator='image_generation'):
         action: Optional[Union[str, ImageGenAction]]
         background: Optional[Literal["transparent", "opaque", "auto"]]
+        complexity: Optional[Literal["low", "medium", "high"]]
         description: Optional[str]
+        frame_count: Optional[int]
+        frame_duration_ms: Optional[int]
         input_fidelity: Optional[Union[str, InputFidelity]]
         input_image_mask: Optional[ImageGenToolInputImageMask]
-        model: Optional[Union[Literal["gpt-image-1"], Literal["gpt-image-1-mini"], Literal["gpt-image-5"], Literal["gpt-image-2"], Literal["gpt-image-2-2026-04-21"], Literal["gpt-image-5-sunburst"], Literal["gpt-image-5-sunburst-2026-09-08"], Literal["gpt-image-5-flare"], Literal["gpt-image-5-flare-2026-09-08"], str]]
+        model: Optional[Union[Literal["gpt-image-1"], Literal["gpt-image-1-mini"], Literal["gpt-image-2"], Literal["gpt-image-2-2026-04-21"], Literal["gpt-image-5-sunburst"], Literal["gpt-image-5-sunburst-2026-09-08"], Literal["gpt-image-5-flare"], Literal["gpt-image-5-flare-2026-09-08"], Literal["gpt-image-6-sunburst"], Literal["gpt-image-6-flare"], Literal["gpt-image-5"], Literal["chatgpt-image-latest"], str]]
         moderation: Optional[Literal["auto", "low"]]
         name: Optional[str]
         output_compression: Optional[int]
-        output_format: Optional[Literal["png", "webp", "jpeg"]]
+        output_format: Optional[Literal["png", "webp", "jpeg", "gif", "svg"]]
         partial_images: Optional[int]
         quality: Optional[Literal["low", "medium", "high", "xhigh", "max", "auto"]]
         size: Optional[Union[Literal["1024x1024"], Literal["1024x1536"], Literal["1536x1024"], Literal["auto"], str]]
+        svg: Optional[SvgParam]
         tool_configs: Optional[dict[str, ToolConfig]]
         type: Literal[ToolType.IMAGE_GENERATION]
 
@@ -9952,17 +10450,21 @@ namespace azure.ai.projects.models
                 *, 
                 action: Optional[Union[str, ImageGenAction]] = ..., 
                 background: Optional[Literal[transparent, opaque, auto]] = ..., 
+                complexity: Optional[Literal[low, medium, high]] = ..., 
                 description: Optional[str] = ..., 
+                frame_count: Optional[int] = ..., 
+                frame_duration_ms: Optional[int] = ..., 
                 input_fidelity: Optional[Union[str, InputFidelity]] = ..., 
                 input_image_mask: Optional[ImageGenToolInputImageMask] = ..., 
-                model: Optional[Union[Literal[gpt-image-1], Literal[gpt-image-1-mini], Literal[gpt-image-5], Literal[gpt-image-2], Literal[gpt-image-2-2026-04-21], Literal[gpt-image-5-sunburst], Literal[gpt-image-5-sunburst-2026-09-08], Literal[gpt-image-5-flare], Literal[gpt-image-5-flare-2026-09-08], str]] = ..., 
+                model: Optional[Union[Literal[gpt-image-1], Literal[gpt-image-1-mini], Literal[gpt-image-2], Literal[gpt-image-2-2026-04-21], Literal[gpt-image-5-sunburst], Literal[gpt-image-5-sunburst-2026-09-08], Literal[gpt-image-5-flare], Literal[gpt-image-5-flare-2026-09-08], Literal[gpt-image-6-sunburst], Literal[gpt-image-6-flare], Literal[gpt-image-5], Literal[chatgpt-image-latest], str]] = ..., 
                 moderation: Optional[Literal[auto, low]] = ..., 
                 name: Optional[str] = ..., 
                 output_compression: Optional[int] = ..., 
-                output_format: Optional[Literal[png, webp, jpeg]] = ..., 
+                output_format: Optional[Literal[png, webp, jpeg, gif, svg]] = ..., 
                 partial_images: Optional[int] = ..., 
                 quality: Optional[Literal[low, medium, high, xhigh, max, auto]] = ..., 
                 size: Optional[Union[Literal[1024x1024], Literal[1024x1536], Literal[1536x1024], Literal[auto], str]] = ..., 
+                svg: Optional[SvgParam] = ..., 
                 tool_configs: Optional[dict[str, ToolConfig]] = ...
             ) -> None: ...
 
@@ -11753,13 +12255,13 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.LiveInitialSessionAudioOutputParam(_Model):
-        voice: Optional[Union[str, Literal["alloy"], Literal["ash"], Literal["ballad"], Literal["beacon"], Literal["bossa"], Literal["brise"], Literal["cedar"], Literal["cinder"], Literal["coral"], Literal["delta"], Literal["echo"], Literal["flitz"], Literal["gleam"], Literal["harema"], Literal["juni"], Literal["marin"], Literal["meridian"], Literal["nira"], Literal["noeul"], Literal["nuri"], Literal["quartz"], Literal["ripple"], Literal["sage"], Literal["shida"], Literal["shimmer"], Literal["sillage"], Literal["stone"], Literal["tempo"], Literal["verse"], Literal["vesper"], Literal["willow"], LiveCustomVoiceParam]]
+        voice: Optional[Union[str, Literal["alloy"], Literal["ash"], Literal["ballad"], Literal["beacon"], Literal["bossa"], Literal["brise"], Literal["calandria"], Literal["cedar"], Literal["cinder"], Literal["compas"], Literal["coral"], Literal["delta"], Literal["destello"], Literal["echo"], Literal["flitz"], Literal["gleam"], Literal["halo"], Literal["harema"], Literal["hornero"], Literal["juni"], Literal["luciernaga"], Literal["marin"], Literal["meridian"], Literal["nira"], Literal["noeul"], Literal["nuri"], Literal["pearl"], Literal["quartz"], Literal["ripple"], Literal["sage"], Literal["shida"], Literal["shimmer"], Literal["sillage"], Literal["stone"], Literal["tempo"], Literal["verse"], Literal["vesper"], Literal["willow"], LiveCustomVoiceParam]]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                voice: Optional[Union[str, Literal[alloy], Literal[ash], Literal[ballad], Literal[beacon], Literal[bossa], Literal[brise], Literal[cedar], Literal[cinder], Literal[coral], Literal[delta], Literal[echo], Literal[flitz], Literal[gleam], Literal[harema], Literal[juni], Literal[marin], Literal[meridian], Literal[nira], Literal[noeul], Literal[nuri], Literal[quartz], Literal[ripple], Literal[sage], Literal[shida], Literal[shimmer], Literal[sillage], Literal[stone], Literal[tempo], Literal[verse], Literal[vesper], Literal[willow], LiveCustomVoiceParam]] = ...
+                voice: Optional[Union[str, Literal[alloy], Literal[ash], Literal[ballad], Literal[beacon], Literal[bossa], Literal[brise], Literal[calandria], Literal[cedar], Literal[cinder], Literal[compas], Literal[coral], Literal[delta], Literal[destello], Literal[echo], Literal[flitz], Literal[gleam], Literal[halo], Literal[harema], Literal[hornero], Literal[juni], Literal[luciernaga], Literal[marin], Literal[meridian], Literal[nira], Literal[noeul], Literal[nuri], Literal[pearl], Literal[quartz], Literal[ripple], Literal[sage], Literal[shida], Literal[shimmer], Literal[sillage], Literal[stone], Literal[tempo], Literal[verse], Literal[vesper], Literal[willow], LiveCustomVoiceParam]] = ...
             ) -> None: ...
 
         @overload
@@ -12682,6 +13184,7 @@ namespace azure.ai.projects.models
         input: Optional[list[LiveInitialItem]]
         instructions: Optional[str]
         model: Union[str, ModelIdsLive]
+        safety_identifier: Optional[str]
         store: Optional[bool]
         triggers: Optional[list[LiveDecisionTriggerInputParam]]
 
@@ -12695,6 +13198,7 @@ namespace azure.ai.projects.models
                 input: Optional[list[LiveInitialItem]] = ..., 
                 instructions: Optional[str] = ..., 
                 model: Union[str, ModelIdsLive], 
+                safety_identifier: Optional[str] = ..., 
                 store: Optional[bool] = ..., 
                 triggers: Optional[list[LiveDecisionTriggerInputParam]] = ...
             ) -> None: ...
@@ -14006,6 +14510,21 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.MpiDistribution(DistributionConfiguration, discriminator='Mpi'):
+        distribution_type: Literal["Mpi"]
+        process_count_per_node: Optional[int]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                process_count_per_node: Optional[int] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.NamespaceToolParam(Tool, discriminator='namespace'):
         description: str
         name: str
@@ -14590,6 +15109,21 @@ namespace azure.ai.projects.models
         REJECTED = "rejected"
 
 
+    class azure.ai.projects.models.PyTorchDistribution(DistributionConfiguration, discriminator='PyTorch'):
+        distribution_type: Literal["PyTorch"]
+        process_count_per_instance: Optional[int]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                process_count_per_instance: Optional[int] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.RaiConfig(_Model):
         invocations_moderation: Optional[RaiInvocationModeration]
         rai_policy_name: str
@@ -14678,6 +15212,49 @@ namespace azure.ai.projects.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.RayDistribution(DistributionConfiguration, discriminator='Ray'):
+        address: Optional[str]
+        dashboard_port: Optional[int]
+        distribution_type: Literal["Ray"]
+        head_node_additional_args: Optional[str]
+        include_dashboard: Optional[bool]
+        port: Optional[int]
+        worker_node_additional_args: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                address: Optional[str] = ..., 
+                dashboard_port: Optional[int] = ..., 
+                head_node_additional_args: Optional[str] = ..., 
+                include_dashboard: Optional[bool] = ..., 
+                port: Optional[int] = ..., 
+                worker_node_additional_args: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.ReadAccessPolicy(_Model):
+        responds_to: list[Union[str, ReadAccessResponder]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                responds_to: list[Union[str, ReadAccessResponder]]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.ReadAccessResponder(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ALLOWLISTED = "allowlisted"
 
 
     class azure.ai.projects.models.RealtimeAudioFormats(_Model):
@@ -16168,6 +16745,40 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.RealtimeServerEventOutputAudioBufferStarted(RealtimeServerEvent, discriminator='output_audio_buffer.started'):
+        event_id: str
+        response_id: str
+        type: Literal[RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_STARTED]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                event_id: str, 
+                response_id: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.RealtimeServerEventOutputAudioBufferStopped(RealtimeServerEvent, discriminator='output_audio_buffer.stopped'):
+        event_id: str
+        response_id: str
+        type: Literal[RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_STOPPED]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                event_id: str, 
+                response_id: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.RealtimeServerEventRateLimitsUpdated(RealtimeServerEvent, discriminator='rate_limits.updated'):
         event_id: str
         rate_limits: list[RealtimeServerEventRateLimitsUpdatedRateLimits]
@@ -16817,6 +17428,16 @@ namespace azure.ai.projects.models
         XHIGH = "xhigh"
 
 
+    class azure.ai.projects.models.ReasoningEffortEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        HIGH = "high"
+        LOW = "low"
+        MAX = "max"
+        MEDIUM = "medium"
+        MINIMAL = "minimal"
+        NONE = "none"
+        XHIGH = "xhigh"
+
+
     class azure.ai.projects.models.ReasoningModeEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         PRO = "pro"
         STANDARD = "standard"
@@ -16899,9 +17520,9 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.RedTeamEvalRunDataSource(TypedDict, total=False):
-        key "item_generation_params": Required[Any]
-        key "target": Required[Union[AzureAIAgentTargetParam, AzureAIModelTargetParam, dict[str, Any]]]
-        key "type": Required[Literal["azure_ai_red_team"]]
+        item_generation_params: Required[Any]
+        target: Required[Union[AzureAIAgentTargetParam, AzureAIModelTargetParam, dict[str, Any]]]
+        type: Required[Literal["azure_ai_red_team"]]
 
 
     class azure.ai.projects.models.RedTeamItemGenerationParams(ItemGenerationParams, discriminator='red_team'):
@@ -17114,14 +17735,15 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.ResponseRetrievalItemGenerationParams(TypedDict, total=False):
-        key "data_mapping": Required[Dict[str, str]]
         key "max_num_turns": int
-        key "source": Required[Union[SourceFileContent, SourceFileID]]
-        key "type": Required[Literal["response_retrieval"]]
+        data_mapping: Required[Dict[str, str]]
+        source: Required[Union[SourceFileContent, SourceFileID]]
+        type: Required[Literal["response_retrieval"]]
 
 
     class azure.ai.projects.models.ResponseUsageInputTokensDetails(_Model):
         cache_write_tokens: int
+        cache_write_tokens_details: Optional[CacheWriteTokensDetails]
         cached_tokens: int
 
         @overload
@@ -17129,6 +17751,7 @@ namespace azure.ai.projects.models
                 self, 
                 *, 
                 cache_write_tokens: int, 
+                cache_write_tokens_details: Optional[CacheWriteTokensDetails] = ..., 
                 cached_tokens: int
             ) -> None: ...
 
@@ -18149,6 +18772,36 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.SvgParam(_Model):
+        model: Optional[str]
+        reasoning: Optional[SvgReasoningParam]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                model: Optional[str] = ..., 
+                reasoning: Optional[SvgReasoningParam] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.SvgReasoningParam(_Model):
+        effort: Optional[Union[str, ReasoningEffortEnum]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                effort: Optional[Union[str, ReasoningEffortEnum]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.SyntheticDataGenerationItemGenerationParams(ItemGenerationParams, discriminator='synthetic_data_gen'):
         model_deployment_name: str
         output_dataset_id: Optional[str]
@@ -18181,10 +18834,10 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.TargetCompletionEvalRunDataSource(TypedDict, total=False):
-        key "input_messages": Required[InputMessagesItemReference]
-        key "source": Required[Union[SourceFileContent, SourceFileID]]
-        key "target": Required[Union[AzureAIAgentTargetParam, AzureAIModelTargetParam, dict[str, Any]]]
-        key "type": Required[Literal["azure_ai_target_completions"]]
+        input_messages: Required[InputMessagesItemReference]
+        source: Required[Union[SourceFileContent, SourceFileID]]
+        target: Required[Union[AzureAIAgentTargetParam, AzureAIModelTargetParam, dict[str, Any]]]
+        type: Required[Literal["azure_ai_target_completions"]]
 
 
     class azure.ai.projects.models.TargetCompletionItemGenerationParams(ItemGenerationParams, discriminator='target_completion'):
@@ -19130,13 +19783,30 @@ namespace azure.ai.projects.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.ai.projects.models.TensorFlowDistribution(DistributionConfiguration, discriminator='TensorFlow'):
+        distribution_type: Literal["TensorFlow"]
+        parameter_server_count: Optional[int]
+        worker_count: Optional[int]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                parameter_server_count: Optional[int] = ..., 
+                worker_count: Optional[int] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.ai.projects.models.TestingCriterionAzureAIEvaluator(TypedDict, total=False):
         key "data_mapping": Dict[str, str]
-        key "evaluator_name": Required[str]
         key "evaluator_version": str
         key "initialization_parameters": Dict[str, Any]
-        key "name": Required[str]
-        key "type": Required[Literal["azure_ai_evaluator"]]
+        evaluator_name: Required[str]
+        name: Required[str]
+        type: Required[Literal["azure_ai_evaluator"]]
 
 
     class azure.ai.projects.models.TextResponseFormat(_Model):
@@ -20004,7 +20674,316 @@ namespace azure.ai.projects.models
         key "lookback_hours": int
         key "max_traces": int
         key "trace_ids": List[str]
-        key "type": Required[Literal["azure_ai_traces_preview"]]
+        type: Required[Literal["azure_ai_traces_preview"]]
+
+
+    class azure.ai.projects.models.TrainingJob(_Model):
+        id: Optional[str]
+        name: str
+        properties: TrainingJobProperties
+        system_data: Optional[TrainingJobSystemData]
+        type: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: TrainingJobProperties
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobAllNodes(TrainingJobNodeCollection, discriminator='All'):
+        nodes_value_type: Literal["All"]
+
+        @overload
+        def __init__(self) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobArtifact(_Model):
+        content_length: Optional[int]
+        path: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                content_length: Optional[int] = ..., 
+                path: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobArtifactContentInformation(_Model):
+        content_length: Optional[int]
+        content_uri: str
+        path: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                content_length: Optional[int] = ..., 
+                content_uri: str, 
+                path: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobInput(_Model):
+        mode: Optional[Union[str, TrainingJobInputDeliveryMode]]
+        path: Optional[str]
+        type: Union[str, TrainingJobInputType]
+        value: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                mode: Optional[Union[str, TrainingJobInputDeliveryMode]] = ..., 
+                path: Optional[str] = ..., 
+                type: Union[str, TrainingJobInputType], 
+                value: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobInputDeliveryMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DIRECT = "Direct"
+        DOWNLOAD = "Download"
+        EVAL_DOWNLOAD = "EvalDownload"
+        EVAL_MOUNT = "EvalMount"
+        READ_ONLY_MOUNT = "ReadOnlyMount"
+        READ_WRITE_MOUNT = "ReadWriteMount"
+
+
+    class azure.ai.projects.models.TrainingJobInputType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CUSTOM_MODEL = "custom_model"
+        LITERAL = "literal"
+        ML_TABLE = "mltable"
+        M_LFLOW_MODEL = "mlflow_model"
+        TRITON_MODEL = "triton_model"
+        URI_FILE = "uri_file"
+        URI_FOLDER = "uri_folder"
+
+
+    class azure.ai.projects.models.TrainingJobListViewType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ACTIVE_ONLY = "ActiveOnly"
+        ALL = "All"
+        ARCHIVED_ONLY = "ArchivedOnly"
+
+
+    class azure.ai.projects.models.TrainingJobNodeCollection(_Model):
+        nodes_value_type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                nodes_value_type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobOutput(_Model):
+        asset_name: Optional[str]
+        asset_version: Optional[str]
+        base_model_id: Optional[str]
+        description: Optional[str]
+        mode: Optional[Union[str, TrainingJobOutputDeliveryMode]]
+        type: Union[str, TrainingJobOutputType]
+        uri: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                asset_name: Optional[str] = ..., 
+                asset_version: Optional[str] = ..., 
+                base_model_id: Optional[str] = ..., 
+                description: Optional[str] = ..., 
+                mode: Optional[Union[str, TrainingJobOutputDeliveryMode]] = ..., 
+                type: Union[str, TrainingJobOutputType], 
+                uri: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobOutputDeliveryMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DIRECT = "Direct"
+        READ_WRITE_MOUNT = "ReadWriteMount"
+        UPLOAD = "Upload"
+
+
+    class azure.ai.projects.models.TrainingJobOutputType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CUSTOM_MODEL = "custom_model"
+        ML_TABLE = "mltable"
+        M_LFLOW_MODEL = "mlflow_model"
+        SAFETENSORS_MODEL = "safetensors_model"
+        TRITON_MODEL = "triton_model"
+        URI_FILE = "uri_file"
+        URI_FOLDER = "uri_folder"
+
+
+    class azure.ai.projects.models.TrainingJobPriority(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        HIGH = "High"
+        LOW = "Low"
+        MID = "Mid"
+
+
+    class azure.ai.projects.models.TrainingJobProperties(_Model):
+        job_type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                job_type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobQueueSettings(_Model):
+        job_tier: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                job_tier: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobResourceConfiguration(_Model):
+        docker_args: Optional[str]
+        gpu_count: Optional[int]
+        instance_count: Optional[int]
+        instance_type: Optional[str]
+        properties: Optional[dict[str, Any]]
+        shm_size: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                docker_args: Optional[str] = ..., 
+                gpu_count: Optional[int] = ..., 
+                instance_count: Optional[int] = ..., 
+                instance_type: Optional[str] = ..., 
+                properties: Optional[dict[str, Any]] = ..., 
+                shm_size: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobService(_Model):
+        endpoint: Optional[str]
+        error_message: Optional[str]
+        job_service_type: Optional[str]
+        nodes: Optional[TrainingJobAllNodes]
+        port: Optional[int]
+        properties: Optional[dict[str, str]]
+        status: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                job_service_type: Optional[str] = ..., 
+                nodes: Optional[TrainingJobAllNodes] = ..., 
+                port: Optional[int] = ..., 
+                properties: Optional[dict[str, str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobSystemData(_Model):
+        created_at: Optional[datetime]
+        created_by: Optional[str]
+        created_by_type: Optional[str]
+        last_modified_at: Optional[datetime]
+        last_modified_by: Optional[str]
+        last_modified_by_type: Optional[str]
+
+
+    class azure.ai.projects.models.TrainingJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        COMMAND = "Command"
+
+
+    class azure.ai.projects.models.TrainingJobsError(_Model):
+        additional_info: Optional[list[TrainingJobsErrorAdditionalInfo]]
+        code: str
+        details: Optional[list[TrainingJobsError]]
+        message: str
+        target: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                additional_info: Optional[list[TrainingJobsErrorAdditionalInfo]] = ..., 
+                code: str, 
+                details: Optional[list[TrainingJobsError]] = ..., 
+                message: str, 
+                target: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobsErrorAdditionalInfo(_Model):
+        info: dict[str, Any]
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                info: dict[str, Any], 
+                type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.TrainingJobsErrorResponse(_Model):
+        error: TrainingJobsError
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                error: TrainingJobsError
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.ai.projects.models.TranscriptTextUsageDuration(CreateTranscriptionResponseJsonUsage, discriminator='duration'):
@@ -20238,6 +21217,7 @@ namespace azure.ai.projects.models
         conversation_repetitions: Optional[int]
         desired_num_turns: Optional[int]
         max_num_turns: Optional[int]
+        simulator_type: Optional[Union[str, UserConversationSimulationSimulatorType]]
         user_behavior: Optional[UserConversationSimulationUserBehaviorConfiguration]
 
         @overload
@@ -20248,6 +21228,7 @@ namespace azure.ai.projects.models
                 conversation_repetitions: Optional[int] = ..., 
                 desired_num_turns: Optional[int] = ..., 
                 max_num_turns: Optional[int] = ..., 
+                simulator_type: Optional[Union[str, UserConversationSimulationSimulatorType]] = ..., 
                 user_behavior: Optional[UserConversationSimulationUserBehaviorConfiguration] = ...
             ) -> None: ...
 
@@ -20262,6 +21243,7 @@ namespace azure.ai.projects.models
         enable_conversation_dataset_generation: Optional[bool]
         max_num_turns: Optional[int]
         output_conversation_dataset_name: Optional[str]
+        simulator_type: Optional[Union[str, UserConversationSimulationSimulatorType]]
         user_behavior: Optional[UserConversationSimulationUserBehaviorConfiguration]
 
         @overload
@@ -20274,6 +21256,7 @@ namespace azure.ai.projects.models
                 enable_conversation_dataset_generation: Optional[bool] = ..., 
                 max_num_turns: Optional[int] = ..., 
                 output_conversation_dataset_name: Optional[str] = ..., 
+                simulator_type: Optional[Union[str, UserConversationSimulationSimulatorType]] = ..., 
                 user_behavior: Optional[UserConversationSimulationUserBehaviorConfiguration] = ...
             ) -> None: ...
 
@@ -20364,6 +21347,11 @@ namespace azure.ai.projects.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.UserConversationSimulationSimulatorType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ADVERSARIAL = "adversarial"
+        DEFAULT = "default"
 
 
     class azure.ai.projects.models.UserConversationSimulationTestCase(_Model):
@@ -21986,6 +22974,7 @@ namespace azure.ai.projects.models
         input: Optional[list[LiveInitialItem]]
         instructions: Optional[str]
         model: Union[str, ModelIdsLive]
+        safety_identifier: Optional[str]
         status: Literal["active"]
         store: Optional[bool]
         triggers: Optional[list[LiveDecisionTriggerInputParam]]
@@ -22002,6 +22991,7 @@ namespace azure.ai.projects.models
                 input: Optional[list[LiveInitialItem]] = ..., 
                 instructions: Optional[str] = ..., 
                 model: Union[str, ModelIdsLive], 
+                safety_identifier: Optional[str] = ..., 
                 store: Optional[bool] = ..., 
                 triggers: Optional[list[LiveDecisionTriggerInputParam]] = ...
             ) -> None: ...
@@ -24595,6 +25585,14 @@ namespace azure.ai.projects.operations
                 **kwargs: Any
             ) -> AgentDetails: ...
 
+        @distributed_trace
+        def get_authorization(
+                self, 
+                agent_name: str, 
+                connection: str, 
+                **kwargs: Any
+            ) -> ConnectionAuthorization: ...
+
         @overload
         def get_microsoft365_package(
                 self, 
@@ -24688,6 +25686,14 @@ namespace azure.ai.projects.operations
                 agent_version: str, 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
+
+        @distributed_trace
+        def grant_authorization(
+                self, 
+                agent_name: str, 
+                connection: str, 
+                **kwargs: Any
+            ) -> ConnectionAuthorization: ...
 
         @distributed_trace
         def list(
@@ -24814,10 +25820,25 @@ namespace azure.ai.projects.operations
             ) -> Microsoft365PublishResult: ...
 
         @distributed_trace
+        def revoke_authorization(
+                self, 
+                agent_name: str, 
+                connection: str, 
+                **kwargs: Any
+            ) -> None: ...
+
+        @distributed_trace
         def stop_session(
                 self, 
                 agent_name: str, 
                 session_id: str, 
+                **kwargs: Any
+            ) -> None: ...
+
+        @distributed_trace
+        def unpublish_from_microsoft365(
+                self, 
+                agent_name: str, 
                 **kwargs: Any
             ) -> None: ...
 
@@ -25612,7 +26633,7 @@ namespace azure.ai.projects.operations
         red_teams: BetaRedTeamsOperations
         routines: BetaRoutinesOperations
         schedules: BetaSchedulesOperations
-        skills: BetaSkillsOperations
+        training_jobs: BetaTrainingJobsOperations
         voice_agents: BetaVoiceAgentsOperations
 
         def __init__(
@@ -25871,7 +26892,7 @@ namespace azure.ai.projects.operations
             ) -> ItemPaged[ScheduleRun]: ...
 
 
-    class azure.ai.projects.operations.BetaSkillsOperations:
+    class azure.ai.projects.operations.BetaTrainingJobsOperations:
 
         def __init__(
                 self, 
@@ -25879,148 +26900,87 @@ namespace azure.ai.projects.operations
                 **kwargs
             ) -> None: ...
 
-        @overload
-        def create(
+        @distributed_trace
+        def cancel(
                 self, 
                 name: str, 
-                *, 
-                content_type: str = "application/json", 
-                default: Optional[bool] = ..., 
-                inline_content: Optional[SkillInlineContent] = ..., 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> None: ...
 
         @overload
-        def create(
+        def create_or_update(
                 self, 
                 name: str, 
-                body: JSON, 
+                training_job: TrainingJob, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJob: ...
 
         @overload
-        def create(
+        def create_or_update(
                 self, 
                 name: str, 
-                body: IO[bytes], 
+                training_job: JSON, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJob: ...
 
         @overload
-        def create_from_files(
+        def create_or_update(
                 self, 
                 name: str, 
-                content: CreateSkillVersionFromFilesBody, 
+                training_job: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> SkillVersion: ...
-
-        @overload
-        def create_from_files(
-                self, 
-                name: str, 
-                content: JSON, 
-                **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJob: ...
 
         @distributed_trace
         def delete(
                 self, 
                 name: str, 
                 **kwargs: Any
-            ) -> DeleteSkillResult: ...
-
-        @distributed_trace
-        def delete_version(
-                self, 
-                name: str, 
-                version: str, 
-                **kwargs: Any
-            ) -> DeleteSkillVersionResult: ...
-
-        @distributed_trace
-        def download(
-                self, 
-                name: str, 
-                **kwargs: Any
-            ) -> Iterator[bytes]: ...
-
-        @distributed_trace
-        def download_version(
-                self, 
-                name: str, 
-                version: str, 
-                **kwargs: Any
-            ) -> Iterator[bytes]: ...
+            ) -> None: ...
 
         @distributed_trace
         def get(
                 self, 
                 name: str, 
                 **kwargs: Any
-            ) -> SkillDetails: ...
+            ) -> TrainingJob: ...
 
         @distributed_trace
-        def get_version(
+        def get_artifact_content_information(
                 self, 
                 name: str, 
-                version: str, 
+                *, 
+                path: str, 
                 **kwargs: Any
-            ) -> SkillVersion: ...
+            ) -> TrainingJobArtifactContentInformation: ...
 
         @distributed_trace
         def list(
                 self, 
                 *, 
-                before: Optional[str] = ..., 
-                limit: Optional[int] = ..., 
-                order: Optional[Union[str, PageOrder]] = ..., 
+                job_type: Optional[Union[str, TrainingJobType]] = ..., 
+                list_view_type: Optional[Union[str, TrainingJobListViewType]] = ..., 
+                properties: Optional[str] = ..., 
+                tag: Optional[str] = ..., 
                 **kwargs: Any
-            ) -> ItemPaged[SkillDetails]: ...
+            ) -> ItemPaged[TrainingJob]: ...
 
         @distributed_trace
-        def list_versions(
+        def list_artifacts(
                 self, 
                 name: str, 
                 *, 
-                before: Optional[str] = ..., 
-                limit: Optional[int] = ..., 
-                order: Optional[Union[str, PageOrder]] = ..., 
+                max_page_size: Optional[int] = ..., 
+                path: Optional[str] = ..., 
+                skip_token: Optional[str] = ..., 
                 **kwargs: Any
-            ) -> ItemPaged[SkillVersion]: ...
-
-        @overload
-        def update(
-                self, 
-                name: str, 
-                *, 
-                content_type: str = "application/json", 
-                default_version: str, 
-                **kwargs: Any
-            ) -> SkillDetails: ...
-
-        @overload
-        def update(
-                self, 
-                name: str, 
-                body: JSON, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> SkillDetails: ...
-
-        @overload
-        def update(
-                self, 
-                name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> SkillDetails: ...
+            ) -> ItemPaged[TrainingJobArtifact]: ...
 
 
     class azure.ai.projects.operations.BetaVoiceAgentsLiveConversationsOperations:
@@ -26866,6 +27826,158 @@ namespace azure.ai.projects.operations
             ) -> None: ...
 
         def enter(self) -> RealtimeConnection: ...
+
+
+    class azure.ai.projects.operations.SkillsOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def create(
+                self, 
+                name: str, 
+                *, 
+                content_type: str = "application/json", 
+                default: Optional[bool] = ..., 
+                inline_content: Optional[SkillInlineContent] = ..., 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        def create(
+                self, 
+                name: str, 
+                body: JSON, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        def create(
+                self, 
+                name: str, 
+                body: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        def create_from_files(
+                self, 
+                name: str, 
+                content: CreateSkillVersionFromFilesBody, 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @overload
+        def create_from_files(
+                self, 
+                name: str, 
+                content: JSON, 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @distributed_trace
+        def delete(
+                self, 
+                name: str, 
+                **kwargs: Any
+            ) -> DeleteSkillResult: ...
+
+        @distributed_trace
+        def delete_version(
+                self, 
+                name: str, 
+                version: str, 
+                **kwargs: Any
+            ) -> DeleteSkillVersionResult: ...
+
+        @distributed_trace
+        def download(
+                self, 
+                name: str, 
+                **kwargs: Any
+            ) -> Iterator[bytes]: ...
+
+        @distributed_trace
+        def download_version(
+                self, 
+                name: str, 
+                version: str, 
+                **kwargs: Any
+            ) -> Iterator[bytes]: ...
+
+        @distributed_trace
+        def get(
+                self, 
+                name: str, 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+        @distributed_trace
+        def get_version(
+                self, 
+                name: str, 
+                version: str, 
+                **kwargs: Any
+            ) -> SkillVersion: ...
+
+        @distributed_trace
+        def list(
+                self, 
+                *, 
+                before: Optional[str] = ..., 
+                limit: Optional[int] = ..., 
+                order: Optional[Union[str, PageOrder]] = ..., 
+                **kwargs: Any
+            ) -> ItemPaged[SkillDetails]: ...
+
+        @distributed_trace
+        def list_versions(
+                self, 
+                name: str, 
+                *, 
+                before: Optional[str] = ..., 
+                limit: Optional[int] = ..., 
+                order: Optional[Union[str, PageOrder]] = ..., 
+                **kwargs: Any
+            ) -> ItemPaged[SkillVersion]: ...
+
+        @overload
+        def update(
+                self, 
+                name: str, 
+                *, 
+                content_type: str = "application/json", 
+                default_version: str, 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+        @overload
+        def update(
+                self, 
+                name: str, 
+                body: JSON, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillDetails: ...
+
+        @overload
+        def update(
+                self, 
+                name: str, 
+                body: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> SkillDetails: ...
 
 
     class azure.ai.projects.operations.TelemetryOperations:

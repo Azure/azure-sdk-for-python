@@ -41,6 +41,7 @@ resources in your [Microsoft Foundry](https://ai.azure.com/) Project. Use it to:
 * **Register and manage local AI model weights (preview)** using `.beta.models` operations.
 * **Run Red Team scans (preview)** to identify risks associated with your generative AI application, using `.beta.red_teams` operations.
 * **Create and manage routines (preview)** that execute triggered actions based on configured conditions, using `.beta.routines` operations.
+* **Submit and manage training jobs (preview)**, and browse their output artifacts, using `.beta.training_jobs` operations.
 * **Manage skills** as reusable capabilities that can be included in toolboxes and agents, using `.skills` operations.
 * **Analyze agent traces** using `.agent_insight_monitors` operations to create monitors, run analyses, and manage insights.
 
