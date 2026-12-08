@@ -6,6 +6,7 @@ import io
 import json
 import ssl
 import warnings
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from types import SimpleNamespace
@@ -14,7 +15,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from config import account_discovery
+from routing import regional_seed
 
 from read_item._routing import ReadRoutingCapture
 from read_item import test_read_consistency_emulator as consistency
@@ -78,6 +81,30 @@ def test_read_capture_rejects_misleading_routing_evidence(monkeypatch, fault):
     capture.calls.append((prepared, payload))
     with pytest.raises(AssertionError):
         capture.assert_destination("db", None, ["West US"])
+
+
+@pytest.mark.parametrize("status,sub_status,recovers,attempts", [
+    (404, 1013, True, 2), (404, 0, False, 2), (403, 5302, False, 1), (401, 0, False, 1),
+])
+def test_regional_seed_wait(monkeypatch, status, sub_status, recovers, attempts):
+    failure = CosmosHttpResponseError(status_code=status, sub_status=sub_status)
+    container = Mock()
+    container.read_item.side_effect = [failure, {"id": "seed"} if recovers else failure]
+    client = Mock()
+    client.get_database_client.return_value.get_container_client.return_value = container
+    factory = Mock(return_value=nullcontext(client))
+    monkeypatch.setattr(regional_seed.clients, "create_data_client", factory)
+    clock = Mock()
+    clock.monotonic.side_effect = [0, 0, 0, 1, 60]
+    monkeypatch.setattr(regional_seed, "time", clock)
+    if recovers:
+        regional_seed.wait_for_regional_seed("db", "orders", "seed", "pk", regions=["home", "other"], target="other")
+    else:
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            regional_seed.wait_for_regional_seed("db", "orders", "seed", "pk", regions=["home", "other"], target="other")
+        assert caught.value is failure
+    factory.assert_called_once_with(preferred_locations=["other"], excluded_locations=["home"])
+    assert container.read_item.call_count == attempts
 
 
 @pytest.mark.parametrize("level,multi_write,expected", [

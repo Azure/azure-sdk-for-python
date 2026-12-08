@@ -1,7 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Twelve read-exclusion cases, checked against native attempt regions."""
-import time
 from urllib.parse import urlsplit
 import uuid
 
@@ -10,8 +9,10 @@ import pytest
 from azure.cosmos import PartitionKey, _rust
 from common.throughput_fixtures import owned_database
 from config import clients
+from config.resources import wait_for_container_aad
 from create_item._routing import normalize_region
 from fault_injection._regional_routing import native_records
+from routing.regional_seed import wait_for_regional_seed
 
 # Indices replace the original account-dependent L1/L2/L3 names.
 READ_ITEM_TEST_DATA = [
@@ -48,7 +49,12 @@ def routing_order():
             with clients.create_data_client() as writer:
                 container = writer.get_database_client(database.id).get_container_client("orders")
                 container.create_item({"id": "doc1", "pk1": "value1", "pk2": "value2"})
-            time.sleep(3)  # Preserve the original cross-region replication allowance.
+            # AAD lanes: each region must accept the data credential before the seed check,
+            # which never retries 403.
+            wait_for_container_aad(database.id, "orders", regions=reads, targets=(primary, secondary),
+                                   key=["aad-readiness", "aad-readiness"])
+            for target in (primary, secondary):
+                wait_for_regional_seed(database.id, "orders", "doc1", ["value1", "value2"], regions=reads, target=target)
             yield database.id, (primary, secondary, other)
 
 
