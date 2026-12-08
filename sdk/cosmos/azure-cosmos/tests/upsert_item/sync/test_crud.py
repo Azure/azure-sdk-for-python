@@ -119,6 +119,7 @@ class TestCRUDOperations(unittest.TestCase):
         # Upsert a dictionary-like body and read the saved item.
         container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
+        self.addCleanup(self._delete_item_if_exists, container, "order-42", "north")
         container.upsert_item(order)
         self.assertEqual(container.read_item("order-42", partition_key="north")["status"], "shipped")
 

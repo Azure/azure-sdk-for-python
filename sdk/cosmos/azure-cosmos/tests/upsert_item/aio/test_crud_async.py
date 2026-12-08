@@ -95,6 +95,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         # Upsert a dictionary-like body and read the saved item.
         container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
+        self.addAsyncCleanup(self._delete_item_if_exists, container, "order-42", "north")
         await container.upsert_item(order)
         stored = await container.read_item("order-42", partition_key="north")
         self.assertEqual(stored["status"], "shipped")

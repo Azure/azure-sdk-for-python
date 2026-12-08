@@ -11,7 +11,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure.cosmos.exceptions import CosmosHttpResponseError
+from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
+from config.settings import TestSettings
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,8 +60,6 @@ def test_upsert_rejects_invalid_id_before_execution(asynchronous, id_fields, err
         "wrong_stored_create",
         "wrong_stored_replacement",
         "data_client",
-        "database",
-        "container",
         "delete",
         "close",
         "setup_close",
@@ -72,7 +71,6 @@ def test_upsert_checks_both_stored_states_and_cleanup(monkeypatch, failure):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     setup_client, client = MagicMock(), MagicMock()
-    setup_database = setup_client.create_database.return_value
     database = client.get_database_client.return_value
     container = database.get_container_client.return_value
     store = {}
@@ -107,10 +105,14 @@ def test_upsert_checks_both_stored_states_and_cleanup(monkeypatch, failure):
         reads.append(value)
         return value
 
-    def delete_database(database_id):
-        events.append("delete")
+    def delete(item, partition_key):
+        item_id = item if isinstance(item, str) else item["id"]
+        events.append(f"delete {item_id}")
         if failure in ("delete", "replacement_and_delete"):
             raise RuntimeError("delete failed")
+        if (item_id, partition_key) not in store:
+            raise CosmosResourceNotFoundError(status_code=404, message="not found")
+        del store[(item_id, partition_key)]
 
     def close():
         events.append("data-close")
@@ -125,14 +127,9 @@ def test_upsert_checks_both_stored_states_and_cleanup(monkeypatch, failure):
     container.upsert_item.side_effect = upsert
     container.read_item.side_effect = read
     container.read_all_items.side_effect = lambda: copy.deepcopy(list(store.values()))
-    container.delete_item.side_effect = lambda item, partition_key: store.pop((item["id"], partition_key))
-    setup_client.delete_database.side_effect = delete_database
+    container.delete_item.side_effect = delete
     setup_client.close.side_effect = close_setup
     client.close.side_effect = close
-    if failure == "database":
-        setup_client.create_database.side_effect = RuntimeError("database failed")
-    if failure == "container":
-        setup_database.create_container.side_effect = RuntimeError("container failed")
     setup_factory = MagicMock(return_value=setup_client)
     data_factory = MagicMock(return_value=client)
     if failure == "data_client":
@@ -153,17 +150,19 @@ def test_upsert_checks_both_stored_states_and_cleanup(monkeypatch, failure):
         assert events == ["setup-close"]
         client.close.assert_not_called()
     else:
-        expected = ["data-close", "setup-close"]
-        if failure != "database":
-            expected.insert(0, "delete")
-        assert events == expected
+        # The test deletes its items itself when it gets that far; cleanup then deletes them again
+        # (ignoring not found), even when the test fails, and closes both clients.
+        in_test = {None: ["delete doc", "delete new id"], "close": ["delete doc", "delete new id"],
+                   "setup_close": ["delete doc", "delete new id"], "delete": ["delete doc"]}.get(failure, [])
+        assert events == in_test + ["delete new id", "delete doc", "data-close", "setup-close"]
         client.close.assert_called_once_with()
-    if failure not in ("data_client", "database"):
-        setup_client.delete_database.assert_called_once_with(case._db_id)
-    else:
-        setup_client.delete_database.assert_not_called()
-    client.create_database.assert_not_called()
-    client.delete_database.assert_not_called()
+        client.get_database_client.assert_called_once_with(TestSettings.TEST_DATABASE_ID)
+        database.get_container_client.assert_called_once_with(TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID)
+        if failure not in ("delete", "replacement_and_delete"):
+            assert not store
+    for owner in (setup_client, client):
+        owner.create_database.assert_not_called()
+        owner.delete_database.assert_not_called()
     if failure in (
         "create_not_saved",
         "replacement_not_saved",
