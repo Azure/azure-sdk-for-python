@@ -8,7 +8,7 @@
 /azure/cosmos/_rust*.dylib
 
 # Local override that builds against a driver checkout instead of the pinned
-# commit. See docs/build_and_release.md section 7.
+# commit.
 /.cargo/
 
 # Local Clippy output

@@ -49,9 +49,6 @@ prints the version:
 cargo 1.97.1 (c980f4866 2026-06-30)
 ```
 
-[build_and_release.md section 7](docs/build_and_release.md#7-building-for-local-development)
-explains the Rust setup in more depth.
-
 ## 2. Get the code and install the Python packages
 
 Fork the [repository](https://github.com/Azure/azure-sdk-for-python) and

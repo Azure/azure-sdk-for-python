@@ -179,10 +179,6 @@
     {
       "filename": "docs/api-review.md",
       "ignoreWords": ["containerproxyis"]
-    },
-    {
-      "filename": "docs/build_and_release.md",
-      "ignoreWords": ["CELA", "CIBW", "cyclonedx", "devdiv", "jqlang", "rustls", "sboms", "setuppy", "zerovec"]
     }
   ]
 }
