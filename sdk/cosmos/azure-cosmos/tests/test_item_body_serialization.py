@@ -288,7 +288,7 @@ async def _capture_async_query_builder(query):
 
 
 # These tests need no emulator, but the Cosmos CI lane selects tests with
-# "-m cosmosEmulator" (see eng/pipelines/templates/stages/cosmos-sdk-client.yml),
+# "-m cosmosEmulator" (see sdk/cosmos/ci.yml),
 # so an unmarked test is silently deselected and would never run.
 @pytest.mark.cosmosEmulator
 class TestItemBodySerialization(unittest.TestCase):

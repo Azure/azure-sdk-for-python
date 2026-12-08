@@ -14,6 +14,7 @@ words:
   - AQAAAA
   - AQAAAJ
   - cdfg
+  - cdylib
   - colls
   - DBA's
   - dedup
@@ -22,6 +23,7 @@ words:
   - deduping
   - dedups
   - Docoptype
+  - esac
   - formattableorderbyquery
   - globaldb
   - hdrh
@@ -30,6 +32,10 @@ words:
   - iscontinuationexpected
   - isquery
   - llsn
+  - msrust
+  - msrustup
+  - msvc
+  - MSYS
   - mycoll
   - mycontainer
   - mydb
@@ -46,6 +52,7 @@ words:
   - pkranges
   - ppcb
   - prange
+  - pymodule
   - qlist
   - RDFE
   - referer
