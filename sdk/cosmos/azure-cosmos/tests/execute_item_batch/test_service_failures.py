@@ -16,6 +16,7 @@ import pytest
 
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosRuntime, _rust, exceptions
+from config.settings import TestSettings
 from execute_item_batch._helpers import invoke, requires_fault_probes, rule
 from fault_injection._query_resume import set_rule
 from routing.regional_seed import wait_for_regional_seed
@@ -260,13 +261,15 @@ async def regional_case(fault_client, observer, transaction, case, *, database_i
 
 
 @pytest.mark.parametrize("case", [0, 5], ids=["preferred-write", "all-excluded-fallback"])
-async def test_batch_writable_region_policy(fault_client, batch_database, observer, transaction, case):
-    await regional_case(fault_client, observer, transaction, case, database_id=batch_database.id, require_multiple=False)
+async def test_batch_writable_region_policy(fault_client, observer, transaction, case):
+    await regional_case(fault_client, observer, transaction, case,
+                        database_id=TestSettings.TEST_DATABASE_ID, require_multiple=False)
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.parametrize("case", range(6))
-async def test_batch_regional_exclusion_matrix(fault_client, batch_database, observer, transaction, case):
-    await regional_case(fault_client, observer, transaction, case, database_id=batch_database.id, require_multiple=True)
+async def test_batch_regional_exclusion_matrix(fault_client, observer, transaction, case):
+    await regional_case(fault_client, observer, transaction, case,
+                        database_id=TestSettings.TEST_DATABASE_ID, require_multiple=True)

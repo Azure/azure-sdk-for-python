@@ -1,7 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-import uuid
 from contextlib import AsyncExitStack
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -9,9 +8,9 @@ from unittest.mock import Mock
 import pytest
 import pytest_asyncio
 
-from azure.cosmos import PartitionKey, _rust, exceptions
+from azure.cosmos import _rust
 from common.throughput_fixtures import owned_database
-from config import clients, resources, settings
+from config import clients, settings
 from execute_item_batch._helpers import invoke
 
 
@@ -22,30 +21,14 @@ def batch_database():
             yield database
 
 
-@pytest.fixture
-def observer(batch_database):
-    identifier = "orders_" + uuid.uuid4().hex
-    owned = True
-    try:
-        try:
-            container = resources.create_owned_container(
-                batch_database, id=identifier, partition_key=PartitionKey("/pk")
-            )
-        except exceptions.CosmosResourceExistsError:
-            owned = False
-            raise
-        if settings.TestSettings.data_auth_mode == "aad" and not settings.TestSettings.is_emulator:
-            # The container was created with the key. Wait until the data credential
-            # can read it in every read region, before any batch or seed read uses it.
-            _, reads = _rust._debug_cached_account_regions(container._client_context.adapter._ensure_driver_handle())
-            resources.wait_for_container_aad(batch_database.id, identifier, regions=reads, targets=reads)
-        yield container
-    finally:
-        if owned:
-            try:
-                resources.retry_control_plane(batch_database.delete_container, identifier)
-            except exceptions.CosmosResourceNotFoundError:
-                pass
+@pytest.fixture(scope="module")
+def observer():
+    # Like legacy test_excluded_locations.py, use a /pk container created at session start.
+    # In the AAD circuit-breaker lane, conftest already waits for AAD reads on it in every read region.
+    with clients.create_setup_client(timeout=30) as client:
+        yield client.get_database_client(settings.TestSettings.TEST_DATABASE_ID).get_container_client(
+            settings.TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
+        )
 
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
@@ -54,7 +37,7 @@ def asynchronous(request):
 
 
 @pytest_asyncio.fixture
-async def fault_client(asynchronous, batch_database, observer, monkeypatch):
+async def fault_client(asynchronous, observer, monkeypatch):
     async with AsyncExitStack() as stack:
         async def make(rules=(), **kwargs):
             factory = clients.create_data_client_async if asynchronous else clients.create_data_client
@@ -67,7 +50,9 @@ async def fault_client(asynchronous, batch_database, observer, monkeypatch):
             else:
                 stack.enter_context(client)
             handle = await invoke(client._adapter._ensure_driver_handle)
-            container = client.get_database_client(batch_database.id).get_container_client(observer.id)
+            container = client.get_database_client(settings.TestSettings.TEST_DATABASE_ID).get_container_client(
+                observer.id
+            )
             name = "execute_item_batch_async" if asynchronous else "execute_item_batch"
             native = Mock(wraps=getattr(_rust, name))
             monkeypatch.setattr(_rust, name, native)

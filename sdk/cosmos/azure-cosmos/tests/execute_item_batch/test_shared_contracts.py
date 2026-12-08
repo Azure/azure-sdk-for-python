@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from config import clients, resources
+from config.settings import TestSettings
 from execute_item_batch._helpers import invoke, requires_fault_probes, rule
 from fault_injection._query_resume import set_rule
 
@@ -80,17 +81,19 @@ async def test_batch_none_options(fault_client):
 async def test_batch_headers_lsn_and_session_progression(fault_client):
     run = await fault_client()
     container = run.container
-    upsert_response = await invoke(container.upsert_item, {"id": "seed", "pk": "p"})
+    # The container is shared, so use a new partition for the fixed ids.
+    pk = "p-" + str(uuid.uuid4())
+    upsert_response = await invoke(container.upsert_item, {"id": "seed", "pk": pk})
     lsn = upsert_response.get_response_headers()["lsn"]
     response_session_token = upsert_response.get_response_headers()[
         "x-ms-session-token"
     ]
     await invoke(
-        container.replace_item, "seed", {"id": "seed", "pk": "p", "replace": True}
+        container.replace_item, "seed", {"id": "seed", "pk": pk, "replace": True}
     )
-    batch = [("create", ({"id": "item" + str(i), "pk": "p"},)) for i in range(50)]
+    batch = [("create", ({"id": "item" + str(i), "pk": pk},)) for i in range(50)]
     batch_response = await invoke(
-        container.execute_item_batch, batch, partition_key="p"
+        container.execute_item_batch, batch, partition_key=pk
     )
     run.native.assert_called_once()
     assert len(batch_response.get_response_headers()) > 0
@@ -121,10 +124,12 @@ async def test_batch_top_level_conditions_are_rejected(fault_client):
 @pytest.mark.cosmosAADLong
 @pytest.mark.cosmosEmulator
 async def test_batch_request_throughput_bucket(
-    asynchronous, batch_database, observer, monkeypatch
+    asynchronous, observer, monkeypatch
 ):
     # The shared fixture uses /pk instead of /company; retain the original 100 creates.
-    batch = [("create", ({"id": "item" + str(i), "pk": "Microsoft"},)) for i in range(100)]
+    # The container is shared, so use a new partition for the fixed ids.
+    pk = "Microsoft-" + str(uuid.uuid4())
+    batch = [("create", ({"id": "item" + str(i), "pk": pk},)) for i in range(100)]
     async with AsyncExitStack() as stack:
         factory = clients.create_data_client_async if asynchronous else clients.create_data_client
         # Keep normal throttle retries; the fault fixture disables them deliberately.
@@ -133,14 +138,14 @@ async def test_batch_request_throughput_bucket(
             await stack.enter_async_context(client)
         else:
             stack.enter_context(client)
-        container = client.get_database_client(batch_database.id).get_container_client(observer.id)
+        container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(observer.id)
         name = "execute_item_batch_async" if asynchronous else "execute_item_batch"
         native = Mock(wraps=getattr(_rust, name))
         monkeypatch.setattr(_rust, name, native)
         result = await invoke(
             container.execute_item_batch,
             batch,
-            partition_key="Microsoft",
+            partition_key=pk,
             throughput_bucket=3,
         )
     native.assert_called_once()
