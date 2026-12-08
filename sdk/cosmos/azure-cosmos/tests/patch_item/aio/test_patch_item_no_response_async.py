@@ -11,8 +11,8 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
+from config.settings import TestSettings
 from patch_item._native import assert_native_patch
 
 pytestmark = pytest.mark.cosmosEmulator
@@ -20,13 +20,11 @@ pytestmark = pytest.mark.cosmosEmulator
 
 @pytest_asyncio.fixture
 async def container():
-    """Yield an async Rust client and a ``/pk`` container in an owned database deleted afterwards."""
+    """Yield an async Rust client and, like legacy, the shared ``/pk`` container created at session start."""
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
-        database = await client.create_database("patch_no_response_aio_" + uuid.uuid4().hex)
-        try:
-            yield client, await database.create_container("orders", partition_key=PartitionKey(path="/pk"))
-        finally:
-            await client.delete_database(database.id)
+        yield client, client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
 
 
 @pytest.mark.asyncio

@@ -8,8 +8,8 @@ import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey
-from config.clients import create_data_client_async, create_setup_client_async
+from config.clients import create_data_client_async
+from config.settings import TestSettings
 
 
 request_throughput_bucket_number = 3
@@ -20,28 +20,18 @@ request_throughput_bucket_number = 3
 class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Key client owns the database and container; the data client (AAD in
-        # AAD lanes) does item work, as in the original. Cleanups run in
-        # reverse order and still run if setup fails partway.
-        self.key_client = create_setup_client_async()
-        await self.key_client.__aenter__()
-        self.addAsyncCleanup(self.key_client.close)
+        # Like legacy, the data client (AAD in AAD lanes) uses the shared
+        # /pk container created at session start.
         self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
-        self._db_id = "patch_headers_" + uuid.uuid4().hex[:8]
-        self._container_id = "c_" + uuid.uuid4().hex[:8]
-        key_database = await self.key_client.create_database(self._db_id)
-        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
-        await key_database.create_container(
-            id=self._container_id,
-            partition_key=PartitionKey(path="/pk"),
+        self.container = self.client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
         )
-        self.container = self.client.get_database_client(self._db_id).get_container_client(self._container_id)
 
     async def test_container_patch_item_throughput_bucket_async(self):
         """Verify the operation prepares the requested throughput bucket."""
-        pkValue = "patch_item_pk"
+        pkValue = "patch_item_pk" + str(uuid.uuid4())
         # Create item to patch
         item = {
             "id": "patch_item",

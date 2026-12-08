@@ -8,8 +8,8 @@ import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey
-from config.clients import create_data_client, create_setup_client
+from config.clients import create_data_client
+from config.settings import TestSettings
 
 
 request_throughput_bucket_number = 3
@@ -21,26 +21,17 @@ class TestHeaders(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # Key client owns the database and container; the data client (AAD in
-        # AAD lanes) does item work, as in the original. Class cleanups run in
-        # reverse order and still run if setup fails partway.
-        cls.key_client = create_setup_client()
-        cls.addClassCleanup(cls.key_client.close)
+        # Like legacy, the data client (AAD in AAD lanes) uses the shared
+        # /pk container created at session start.
         cls.client = create_data_client()
         cls.addClassCleanup(cls.client.close)
-        cls._db_id = "patch_headers_" + uuid.uuid4().hex[:8]
-        cls._container_id = "c_" + uuid.uuid4().hex[:8]
-        key_database = cls.key_client.create_database(cls._db_id)
-        cls.addClassCleanup(cls.key_client.delete_database, cls._db_id)
-        key_database.create_container(
-            id=cls._container_id,
-            partition_key=PartitionKey(path="/pk"),
+        cls.container = cls.client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
         )
-        cls.container = cls.client.get_database_client(cls._db_id).get_container_client(cls._container_id)
 
     def test_container_patch_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
-        pkValue = "patch_item_pk"
+        pkValue = "patch_item_pk" + str(uuid.uuid4())
         # Create item to patch
         item = {
             "id": "patch_item",

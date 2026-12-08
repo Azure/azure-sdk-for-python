@@ -10,7 +10,8 @@ import uuid
 
 import pytest
 
-from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos import CosmosClient
+from config.settings import TestSettings
 from patch_item._native import assert_native_patch
 
 pytestmark = pytest.mark.cosmosEmulator
@@ -18,13 +19,11 @@ pytestmark = pytest.mark.cosmosEmulator
 
 @pytest.fixture
 def container():
-    """Yield a Rust client and a ``/pk`` container in an owned database deleted afterwards."""
+    """Yield a Rust client and, like legacy, the shared ``/pk`` container created at session start."""
     with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
-        database = client.create_database("patch_no_response_" + uuid.uuid4().hex)
-        try:
-            yield client, database.create_container("orders", partition_key=PartitionKey(path="/pk"))
-        finally:
-            client.delete_database(database.id)
+        yield client, client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
 
 
 def test_patch_with_no_response_returns_empty_dict_and_applies_patch(container):
