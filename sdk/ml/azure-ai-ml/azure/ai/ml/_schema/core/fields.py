@@ -21,6 +21,7 @@ from marshmallow.utils import FieldInstanceResolutionError, from_iso_datetime, r
 
 from ..._utils._arm_id_utils import AMLVersionedArmId, is_ARM_id_for_resource, parse_name_label, parse_name_version
 from ..._utils._experimental import _is_warning_cached
+from ..._utils._path_containment import LocalPathContainmentError, validate_local_path_in_spec_dir
 from ..._utils.utils import is_data_binding_expression, is_valid_node_name, load_file, load_yaml
 from ...constants._common import (
     ARM_ID_PREFIX,
@@ -106,6 +107,8 @@ class LocalPathField(fields.Str):
         self._allow_dir = allow_dir
         self._allow_file = allow_file
         self._pattern = kwargs.get("pattern", None)
+        # paths that are not read from the local disk (e.g. path on compute) skip the spec root containment check
+        self._check_containment = kwargs.get("check_containment", True)
         super().__init__()
 
     def _jsonschema_type_mapping(self):
@@ -157,6 +160,10 @@ class LocalPathField(fields.Str):
         if value is None:
             return
         self._resolve_path(value)
+        if self._check_containment:
+            validate_local_path_in_spec_dir(
+                value, self.context[BASE_PATH_CONTEXT_KEY], self.name or "path", allow_remote=False
+            )
 
     def _serialize(self, value, attr, obj, **kwargs) -> typing.Optional[str]:
         # do not block serializing None even if required or not allow_none.
@@ -374,6 +381,9 @@ class FileRefField(Field):
             if not path.is_absolute():
                 path = base_path / path
                 path.resolve()
+            if path.is_file():
+                # referenced (e.g. component) files must stay within the spec root like other local paths
+                validate_local_path_in_spec_dir(value, base_path, attr or "file", allow_remote=False)
             data = load_file(path)
             return data
         raise ValidationError(f"Not supporting non file for {attr}")
@@ -500,6 +510,9 @@ class UnionField(fields.Field):
                 return schema.deserialize(value, attr, data, **kwargs)
             except ValidationError as e:
                 errors.append(e.normalized_messages())
+            except LocalPathContainmentError:
+                # don't fall back to other fields (e.g. ArmVersionedStr would accept any string)
+                raise
             except ValidationException as e:
                 # ValidationException is explicitly raised in project code so usually easy to locate with error message
                 errors.append([str(e)])

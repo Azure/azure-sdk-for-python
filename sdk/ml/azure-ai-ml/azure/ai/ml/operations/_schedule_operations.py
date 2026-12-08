@@ -411,7 +411,9 @@ class ScheduleOperations(_ScopeDependentOperations):
         for signal_name, signal in schedule.create_monitor.monitoring_signals.items():  # type: ignore
             if signal.type == MonitorSignalType.GENERATION_SAFETY_QUALITY:
                 for llm_data in signal.production_data:  # type: ignore[union-attr]
-                    self._job_operations._resolve_job_input(llm_data.input_data, schedule._base_path)
+                    self._job_operations._resolve_job_input(
+                        llm_data.input_data, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)
+                    )
                 continue
             if signal.type == MonitorSignalType.GENERATION_TOKEN_STATISTICS:
                 if not signal.production_data:  # type: ignore[union-attr]
@@ -426,17 +428,21 @@ class ScheduleOperations(_ScopeDependentOperations):
                             data_window=BaselineDataRange(lookback_window_size="P7D", lookback_window_offset="P0D"),
                         )
                 self._job_operations._resolve_job_input(
-                    signal.production_data.input_data, schedule._base_path  # type: ignore[union-attr]
+                    signal.production_data.input_data, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)  # type: ignore[union-attr]
                 )
                 continue
             if signal.type == MonitorSignalType.CUSTOM:
                 if signal.inputs:  # type: ignore[union-attr]
                     for inputs in signal.inputs.values():  # type: ignore[union-attr]
-                        self._job_operations._resolve_job_input(inputs, schedule._base_path)
+                        self._job_operations._resolve_job_input(
+                            inputs, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)
+                        )
                 for data in signal.input_data.values():  # type: ignore[union-attr]
                     if data.input_data is not None:
                         for inputs in data.input_data.values():
-                            self._job_operations._resolve_job_input(inputs, schedule._base_path)
+                            self._job_operations._resolve_job_input(
+                                inputs, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)
+                            )
                     data.pre_processing_component = self._orchestrators.get_asset_arm_id(
                         asset=data.pre_processing_component if hasattr(data, "pre_processing_component") else None,
                         azureml_type=AzureMLResourceType.COMPONENT,
@@ -567,13 +573,15 @@ class ScheduleOperations(_ScopeDependentOperations):
                 )
             if signal.type == MonitorSignalType.FEATURE_ATTRIBUTION_DRIFT:
                 for prod_data in signal.production_data:  # type: ignore[union-attr]
-                    self._job_operations._resolve_job_input(prod_data.input_data, schedule._base_path)
+                    self._job_operations._resolve_job_input(
+                        prod_data.input_data, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)
+                    )
                     prod_data.pre_processing_component = self._orchestrators.get_asset_arm_id(  # type: ignore
                         asset=prod_data.pre_processing_component,  # type: ignore[union-attr]
                         azureml_type=AzureMLResourceType.COMPONENT,
                     )
                 self._job_operations._resolve_job_input(
-                    signal.reference_data.input_data, schedule._base_path  # type: ignore[union-attr]
+                    signal.reference_data.input_data, schedule._base_path, spec_root=getattr(schedule, "_spec_root", None)  # type: ignore[union-attr]
                 )
                 signal.reference_data.pre_processing_component = self._orchestrators.get_asset_arm_id(  # type: ignore
                     asset=signal.reference_data.pre_processing_component,  # type: ignore[union-attr]
@@ -584,6 +592,7 @@ class ScheduleOperations(_ScopeDependentOperations):
             self._job_operations._resolve_job_inputs(
                 [signal.production_data.input_data, signal.reference_data.input_data],  # type: ignore[union-attr]
                 schedule._base_path,
+                spec_root=getattr(schedule, "_spec_root", None),
             )
             signal.production_data.pre_processing_component = self._orchestrators.get_asset_arm_id(  # type: ignore
                 asset=signal.production_data.pre_processing_component,  # type: ignore[union-attr]

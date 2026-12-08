@@ -18,7 +18,9 @@ from azure.ai.ml._schema.core.fields import (
 )
 
 from azure.ai.ml._schema.core.schema import PatchedSchemaMeta, PathAwareSchema
+from azure.ai.ml._utils._path_containment import validate_job_input_path_in_spec_dir
 from azure.ai.ml.constants._common import (
+    BASE_PATH_CONTEXT_KEY,
     AssetTypes,
     AzureMLResourceType,
     InputOutputModes,
@@ -33,6 +35,8 @@ class InputSchema(metaclass=PatchedSchemaMeta):
     def make(self, data, **kwargs):
         from azure.ai.ml.entities._inputs_outputs import Input
 
+        # local input paths are uploaded on job submission, so they must stay within the spec root
+        validate_job_input_path_in_spec_dir(data.get("path"), self.context.get(BASE_PATH_CONTEXT_KEY), "inputs.path")
         return Input(**data)
 
     @pre_dump
@@ -62,7 +66,7 @@ def generate_path_property(azureml_type):
 def generate_path_on_compute_property(azureml_type):
     return UnionField(
         [
-            LocalPathField(pattern=r"^file:.*"),
+            LocalPathField(pattern=r"^file:.*", check_containment=False),
         ],
         is_strict=True,
     )
