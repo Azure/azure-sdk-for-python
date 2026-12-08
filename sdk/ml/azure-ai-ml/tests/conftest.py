@@ -243,6 +243,7 @@ def mock_machinelearning_registry_client(mocker: MockFixture) -> MLClient:
         subscription_id=Test_Subscription,
         resource_group_name=Test_Resource_Group,
         registry_name=Test_Registry_Name,
+        cloud="AzureCloud",
     )
 
 

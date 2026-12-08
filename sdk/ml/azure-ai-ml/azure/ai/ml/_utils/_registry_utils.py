@@ -10,16 +10,22 @@
 import json
 import logging
 from typing import Optional, Tuple
+from urllib.parse import urlsplit
 
 from typing_extensions import Literal
 
-from azure.ai.ml._azure_environments import _get_default_cloud_name, _get_registry_discovery_endpoint_from_metadata
+from azure.ai.ml._azure_environments import (
+    _get_aml_resource_provider_domains,
+    _get_default_cloud_name,
+    _get_registry_discovery_endpoint_from_metadata,
+    _is_trusted_aml_resource_provider_url,
+)
 from azure.ai.ml._restclient.arm_ml_service import MachineLearningServicesMgmtClient
 from azure.ai.ml._restclient.arm_ml_service._utils.model_base import SdkJSONEncoder
 from azure.ai.ml._restclient.model_dataplane import ModelDataplaneClient as ServiceClientModelDataPlane
 from azure.ai.ml._restclient.registry_discovery import RegistryDiscoveryClient as ServiceClientRegistryDiscovery
 from azure.ai.ml.constants._common import REGISTRY_ASSET_ID
-from azure.ai.ml.exceptions import MlException
+from azure.ai.ml.exceptions import ErrorCategory, ErrorTarget, MlException, ValidationErrorType, ValidationException
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 from azure.core.paging import ItemPaged
 from azure.core.polling import LROPoller
@@ -61,7 +67,11 @@ class RegistryDiscovery:
             _check_region_fqdn(self.workspace_region, response)
             self._base_url = f"https://cert-{self.workspace_region}.experiments.azureml.net/{MFE_PATH_PREFIX}"
         else:
-            self._base_url = f"{response.primary_region_resource_provider_uri}{MFE_PATH_PREFIX}"
+            base_url = f"{response.primary_region_resource_provider_uri}{MFE_PATH_PREFIX}"
+            # The registry clients send the caller's credential to this URL, which comes from the discovery response.
+            if not _is_trusted_aml_resource_provider_url(base_url):
+                raise _get_untrusted_registry_url_error(self.registry_name, base_url)
+            self._base_url = base_url
         self._subscription_id = response.subscription_id
         self._resource_group = response.resource_group
 
@@ -676,3 +686,23 @@ def _check_region_fqdn(workspace_region, response):
     msg = f"Workspace region {workspace_region} not supported by the \
             registry {response.registry_name} regions {regions}"
     raise MlException(message=msg, no_personal_data_message=msg)
+
+
+def _get_untrusted_registry_url_error(registry_name: str, url: str) -> ValidationException:
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        host = None
+    host_text = f" (host {host!r})" if host else ""
+    domains = ", ".join(f"'{domain}'" for domain in _get_aml_resource_provider_domains())
+    return ValidationException(
+        message=(
+            f"The resource provider URL that registry discovery returned for registry '{registry_name}' is not "
+            f"trusted{host_text}. Azure Machine Learning only uses HTTPS URLs under {domains} for registries in this "
+            "cloud."
+        ),
+        no_personal_data_message="The registry resource provider URL is not trusted for this cloud.",
+        target=ErrorTarget.REGISTRY,
+        error_category=ErrorCategory.USER_ERROR,
+        error_type=ValidationErrorType.INVALID_VALUE,
+    )

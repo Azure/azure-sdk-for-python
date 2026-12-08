@@ -19,6 +19,7 @@ from azure.ai.ml._azure_environments import (
     _get_registry_discovery_endpoint_from_metadata,
     _get_storage_endpoint_from_metadata,
     _is_trusted_aml_api_url,
+    _is_trusted_aml_resource_provider_url,
     _set_cloud,
 )
 from azure.ai.ml.constants._common import AZUREML_CLOUD_ENV_NAME, ArmConstants
@@ -212,6 +213,101 @@ class TestCloudEnvironments:
             _environments.pop("TEST_ENV2", None)
             assert _is_trusted_aml_api_url(trusted_url, "TEST_ENV2")
             assert not _is_trusted_aml_api_url(untrusted_url, "TEST_ENV2")
+
+    @pytest.mark.parametrize(
+        "cloud_name, url, trusted",
+        [
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend",
+                True,
+            ),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-int.experiments.azureml-test.net/mferp/managementfrontend",
+                True,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, "https://eastus.api.azureml.ms/mferp/managementfrontend", True),
+            (
+                AzureEnvironments.ENV_CHINA,
+                "https://cert-chinaeast2.experiments.ml.azure.cn/mferp/managementfrontend",
+                True,
+            ),
+            (
+                AzureEnvironments.ENV_US_GOVERNMENT,
+                "https://cert-usgovarizona.experiments.ml.azure.us/mferp/managementfrontend",
+                True,
+            ),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "http://cert-eastus.experiments.azureml.net/mferp/managementfrontend",
+                False,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, "https://untrusted.invalid/mferp/managementfrontend", False),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-eastus.experiments.azureml.net.untrusted.invalid/mferp/managementfrontend",
+                False,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, "https://certexperiments.azureml.net/mferp/managementfrontend", False),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-eastus.experiments.azureml.net@untrusted.invalid/mferp/managementfrontend",
+                False,
+            ),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-eastus.experiments.azureml.net:8443/mferp/managementfrontend",
+                False,
+            ),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-eastus.experiments.azureml.netmferp/managementfrontend",
+                False,
+            ),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://cert-chinaeast2.experiments.ml.azure.cn/mferp/managementfrontend",
+                False,
+            ),
+            (
+                AzureEnvironments.ENV_CHINA,
+                "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend",
+                False,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, None, False),
+        ],
+    )
+    def test_is_trusted_aml_resource_provider_url(self, cloud_name, url, trusted):
+        assert _is_trusted_aml_resource_provider_url(url, cloud_name) is trusted
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    @pytest.mark.parametrize(
+        "registry_discovery_url, trusted_url, untrusted_url",
+        [
+            (
+                None,
+                "https://cert-westus.experiments.ml.azure.windows.net/mferp/managementfrontend",
+                "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend",
+            ),
+            (
+                "https://registry.westeurope.cloudapp.azure.com/",
+                "https://registry.westeurope.cloudapp.azure.com/mferp/managementfrontend",
+                "https://experiments.westeurope.cloudapp.azure.com/mferp/managementfrontend",
+            ),
+        ],
+    )
+    def test_is_trusted_aml_resource_provider_url_for_custom_cloud(
+        self, registry_discovery_url, trusted_url, untrusted_url
+    ):
+        if registry_discovery_url:
+            os.environ[ArmConstants.REGISTRY_ENV_URL] = registry_discovery_url
+        with mock.patch.dict(_environments), mock.patch.dict(_arm_clouds, clear=True), mock.patch(
+            "azure.mgmt.core.ARMPipelineClient.send_request", side_effect=mocked_send_request_get
+        ):
+            _environments.pop("TEST_ENV2", None)
+            assert _is_trusted_aml_resource_provider_url(trusted_url, "TEST_ENV2")
+            assert not _is_trusted_aml_resource_provider_url(untrusted_url, "TEST_ENV2")
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_custom_cloud_metadata_is_cached(self):

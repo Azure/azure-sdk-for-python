@@ -32,6 +32,18 @@ from azure.ai.ml.exceptions import ValidationException
 from azure.identity import ClientSecretCredential, DefaultAzureCredential
 
 
+def _mock_registry_discovery(resource_provider_url):
+    response = Mock()
+    response.primary_region_resource_provider_uri = resource_provider_url
+    response.subscription_id = Test_Subscription
+    response.resource_group = Test_Resource_Group
+    return patch(
+        "azure.ai.ml._restclient.registry_discovery.operations._operations."
+        "RegistryManagementNonWorkspaceOperations.get_registry_management_non_workspace",
+        return_value=response,
+    )
+
+
 @pytest.mark.unittest
 @pytest.mark.core_sdk_test
 class TestMachineLearningClient:
@@ -470,6 +482,60 @@ class TestMachineLearningClient:
             )
         message = exception.value.args[0]
         assert message == "Both workspace_name and registry_name cannot be used together, for the ml_client."
+
+    @pytest.mark.parametrize(
+        "resource_provider_url",
+        [
+            "https://cert-eastus.experiments.azureml.net/",
+            "https://cert-int.experiments.azureml-test.net/",
+            "https://eastus.api.azureml.ms/",
+        ],
+    )
+    def test_ml_client_with_registry_uses_discovered_resource_provider_url(
+        self, mock_credential, resource_provider_url
+    ) -> None:
+        with mock.patch.dict(os.environ), _mock_registry_discovery(resource_provider_url), patch(
+            "azure.ai.ml._utils._registry_utils.MachineLearningServicesMgmtClient"
+        ) as registry_client, patch("azure.ai.ml._utils._registry_utils.ServiceClientModelDataPlane") as model_client:
+            MLClient(
+                credential=mock_credential,
+                subscription_id=Test_Subscription,
+                resource_group_name=Test_Resource_Group,
+                registry_name="testfeed",
+                cloud=AzureEnvironments.ENV_DEFAULT,
+            )
+        expected_url = f"{resource_provider_url}mferp/managementfrontend"
+        assert registry_client.call_args.kwargs["base_url"] == expected_url
+        assert model_client.call_args.kwargs["base_url"] == expected_url
+
+    @pytest.mark.parametrize(
+        "resource_provider_url",
+        [
+            "https://untrusted.invalid/",
+            "http://cert-eastus.experiments.azureml.net/",
+            "https://cert-eastus.experiments.azureml.net.untrusted.invalid/",
+            "https://cert-eastus.experiments.azureml.net@untrusted.invalid/",
+            "https://cert-eastus.experiments.azureml.net:8443/",
+            "https://cert-eastus.experiments.azureml.net",
+            None,
+        ],
+    )
+    def test_ml_client_with_registry_rejects_untrusted_resource_provider_url(
+        self, mock_credential, resource_provider_url
+    ) -> None:
+        with mock.patch.dict(os.environ), _mock_registry_discovery(resource_provider_url), patch(
+            "azure.ai.ml._utils._registry_utils.MachineLearningServicesMgmtClient"
+        ) as registry_client, patch("azure.ai.ml._utils._registry_utils.ServiceClientModelDataPlane") as model_client:
+            with pytest.raises(ValidationException, match="registry 'testfeed' is not trusted"):
+                MLClient(
+                    credential=mock_credential,
+                    subscription_id=Test_Subscription,
+                    resource_group_name=Test_Resource_Group,
+                    registry_name="testfeed",
+                    cloud=AzureEnvironments.ENV_DEFAULT,
+                )
+        registry_client.assert_not_called()
+        model_client.assert_not_called()
 
     def test_ml_client_with_cli_config(self, mock_credential):
         # This cloud config should not work and it should NOT overwrite the hardcoded AzureCloud
