@@ -2,16 +2,15 @@
 # Licensed under the MIT License.
 """Sync CRUD tests that call ``query_items``.
 
-Every client uses Rust and each test owns a uniquely named database with the ``/pk``
-container the original class setup provided, deleted afterwards. Known Rust gaps are skipped
-at the failing step.
+Every client uses Rust. Like the original class setup, tests use the session database and its
+shared ``/pk`` multi-partition container; tests that need another partition key or indexing
+policy create their own container. Known Rust gaps are skipped at the failing step.
 """
 
 import os
 import time
 import unittest
 import uuid
-from types import SimpleNamespace
 
 import pytest
 from azure.core import MatchConditions
@@ -22,6 +21,7 @@ from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 from config.resources import wait_for_container_aad
+from config.settings import TestSettings
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -44,6 +44,12 @@ class TestCRUDOperations(unittest.TestCase):
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
+    @classmethod
+    def setUpClass(cls):
+        # conftest checks AAD only on the single-partition container in this lane.
+        wait_for_container_aad(TestSettings.TEST_DATABASE_ID, TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID,
+                               query=True, read_feed=True)
+
     def setUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
@@ -53,20 +59,23 @@ class TestCRUDOperations(unittest.TestCase):
         self.addCleanup(self.key_client.close)
         self.client = create_data_client()
         self.addCleanup(self.client.close)
-        self._db_id = "qi_crud_" + uuid.uuid4().hex
-        self.key_databaseForTest = self.key_client.create_database(self._db_id)
-        self.addCleanup(self.key_client.delete_database, self._db_id)
-        self.databaseForTest = self.client.get_database_client(self._db_id)
-        self.configs = SimpleNamespace(
-            TEST_DATABASE_ID=self._db_id,
-            TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-        self._create_container_for_test(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, PartitionKey(path="/pk"))
+        # Like legacy, use the session database and its shared /pk multi-partition container.
+        self.configs = TestSettings
+        self.key_databaseForTest = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
+        self.databaseForTest = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""
         self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
-        wait_for_container_aad(self._db_id, container_id, query=True, read_feed=True)
+        self.addCleanup(self._delete_container_if_exists, container_id)
+        wait_for_container_aad(self.configs.TEST_DATABASE_ID, container_id, query=True, read_feed=True)
         return self.databaseForTest.get_container_client(container_id)
+
+    def _delete_container_if_exists(self, container_id):
+        try:
+            self.key_databaseForTest.delete_container(container_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def _delete_container_for_test(self, container_id_or_container):
         """Delete container via key-auth setup client (control-plane)."""
@@ -375,12 +384,14 @@ class TestCRUDOperations(unittest.TestCase):
     def test_timeout_for_paged_request(self):
         """Waiting between public pages must not consume the next page's timeout."""
         container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # The container is shared, so use a new partition for the fixed ids.
+        pk = "page-timeout-" + str(uuid.uuid4())
         for item_id in ("first", "second"):
-            container.create_item({"id": item_id, "pk": "page-timeout"})
+            container.create_item({"id": item_id, "pk": pk})
 
         timeout = 5
         pages = container.query_items(
-            "SELECT * FROM c ORDER BY c.id", partition_key="page-timeout", max_item_count=1, timeout=timeout,
+            "SELECT * FROM c ORDER BY c.id", partition_key=pk, max_item_count=1, timeout=timeout,
         ).by_page()
         first = list(next(pages))
         self.assertEqual([item["id"] for item in first], ["first"])

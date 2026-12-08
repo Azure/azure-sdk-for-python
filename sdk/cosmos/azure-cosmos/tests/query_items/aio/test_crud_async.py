@@ -2,16 +2,15 @@
 # Licensed under the MIT License.
 """Async CRUD tests that call ``query_items``.
 
-Every client uses Rust and each test owns a uniquely named database with the ``/pk``
-multi-partition container the original setup provided, deleted afterwards. Known Rust gaps
-are skipped at the failing step.
+Every client uses Rust. Like the original setup, tests use the session database and its shared
+``/pk`` multi-partition container; tests that need another partition key or indexing policy
+create their own container. Known Rust gaps are skipped at the failing step.
 """
 
 import asyncio
 import os
 import unittest
 import uuid
-from types import SimpleNamespace
 
 import pytest
 from azure.core import MatchConditions
@@ -21,7 +20,8 @@ from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
-from config.resources import wait_for_container_aad_async
+from config.resources import wait_for_container_aad, wait_for_container_aad_async
+from config.settings import TestSettings
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
@@ -43,6 +43,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosHttpResponseError as inst:
             assert inst.status_code == status_code
 
+    @classmethod
+    def setUpClass(cls):
+        # conftest checks AAD only on the single-partition container in this lane.
+        wait_for_container_aad(TestSettings.TEST_DATABASE_ID, TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID,
+                               query=True, read_feed=True)
+
     async def asyncSetUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
@@ -54,20 +60,23 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
-        self._db_id = "qi_crud_async_" + uuid.uuid4().hex
-        self.key_database_for_test = await self.key_client.create_database(self._db_id)
-        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
-        self.database_for_test = self.client.get_database_client(self._db_id)
-        self.configs = SimpleNamespace(
-            TEST_DATABASE_ID=self._db_id,
-            TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-        await self._create_container_for_test(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, PartitionKey(path="/pk"))
+        # Like legacy, use the session database and its shared /pk multi-partition container.
+        self.configs = TestSettings
+        self.key_database_for_test = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
+        self.database_for_test = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
 
     async def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""
         await self.key_database_for_test.create_container(id=container_id, partition_key=partition_key, **kwargs)
-        await wait_for_container_aad_async(self._db_id, container_id, query=True, read_feed=True)
+        self.addAsyncCleanup(self._delete_container_if_exists, container_id)
+        await wait_for_container_aad_async(self.configs.TEST_DATABASE_ID, container_id, query=True, read_feed=True)
         return self.database_for_test.get_container_client(container_id)
+
+    async def _delete_container_if_exists(self, container_id):
+        try:
+            await self.key_database_for_test.delete_container(container_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     async def _delete_container_for_test(self, container_id_or_container):
         """Delete container via key-auth setup client (control-plane)."""
@@ -269,12 +278,14 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def test_timeout_for_paged_request_async(self):
         """Waiting between public pages must not consume the next page's timeout."""
         container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # The container is shared, so use a new partition for the fixed ids.
+        pk = "page-timeout-" + str(uuid.uuid4())
         for item_id in ("first", "second"):
-            await container.create_item({"id": item_id, "pk": "page-timeout"})
+            await container.create_item({"id": item_id, "pk": pk})
 
         timeout = 5
         pages = container.query_items(
-            "SELECT * FROM c ORDER BY c.id", partition_key="page-timeout", max_item_count=1, timeout=timeout,
+            "SELECT * FROM c ORDER BY c.id", partition_key=pk, max_item_count=1, timeout=timeout,
         ).by_page()
         first = [item async for item in await pages.__anext__()]
         self.assertEqual([item["id"] for item in first], ["first"])
