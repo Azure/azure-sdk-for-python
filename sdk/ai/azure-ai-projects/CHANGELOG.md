@@ -1,6 +1,6 @@
 # Release History
 
-## 2.12.0 (Unreleased)
+## 2.12.0 (2026-12-11)
 
 ### Features Added
 
