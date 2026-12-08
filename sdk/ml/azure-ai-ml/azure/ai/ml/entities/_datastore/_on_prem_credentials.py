@@ -49,6 +49,8 @@ class KerberosKeytabCredentials(BaseKerberosCredentials):
     def _to_rest_object(self) -> Dict[str, Any]:
         use_this_keytab = None
         if self.kerberos_keytab:
+            # deliberately exempt from the spec root containment of local paths: credential files legitimately
+            # live outside of the repository, and the value is only returned via listSecrets.
             with open(self.kerberos_keytab, "rb") as f:
                 use_this_keytab = b64encode(f.read()).decode("utf-8")
         return {

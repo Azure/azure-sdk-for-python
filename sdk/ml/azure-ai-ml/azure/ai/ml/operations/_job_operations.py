@@ -44,6 +44,11 @@ from azure.ai.ml._scope_dependent_operations import (
 from azure.ai.ml._telemetry import ActivityType, monitor_with_activity, monitor_with_telemetry_mixin
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._logger_utils import OpsLogger
+from azure.ai.ml._utils._path_containment import (
+    propagate_spec_root,
+    upload_spec_root,
+    validate_resolved_path_in_spec_root,
+)
 from azure.ai.ml._utils.utils import (
     _get_base_urls_from_discovery_service,
     is_data_binding_expression,
@@ -1393,7 +1398,9 @@ class JobOperations(_ScopeDependentOperations):
 
         if isinstance(job, PipelineJob):
             # Resolve top-level inputs
-            self._resolve_job_inputs(self._flatten_group_inputs(job.inputs), job._base_path)
+            self._resolve_job_inputs(
+                self._flatten_group_inputs(job.inputs), job._base_path, spec_root=getattr(job, "_spec_root", None)
+            )
             # inputs in sub-pipelines has been resolved in
             # self._resolve_arm_id_or_azureml_id(job, self._orchestrators.get_asset_arm_id)
             # as they are part of the pipeline component
@@ -1404,18 +1411,22 @@ class JobOperations(_ScopeDependentOperations):
         elif isinstance(job, DistillationJob):
             self._resolve_distillation_job_inputs(job)
         elif isinstance(job, Spark):
-            self._resolve_job_inputs(job._job_inputs.values(), job._base_path)
+            self._resolve_job_inputs(
+                job._job_inputs.values(), job._base_path, spec_root=getattr(job, "_spec_root", None)
+            )
         elif isinstance(job, Command):
             # TODO: switch to use inputs of Command objects, once the inputs/outputs building
             # logic is removed from the BaseNode constructor.
             try:
-                self._resolve_job_inputs(job._job_inputs.values(), job._base_path)
+                self._resolve_job_inputs(
+                    job._job_inputs.values(), job._base_path, spec_root=getattr(job, "_spec_root", None)
+                )
             except AttributeError:
                 # If the job object doesn't have "inputs" attribute, we don't need to resolve. E.g. AutoML jobs
                 pass
         else:
             try:
-                self._resolve_job_inputs(job.inputs.values(), job._base_path)  # type: ignore
+                self._resolve_job_inputs(job.inputs.values(), job._base_path, spec_root=getattr(job, "_spec_root", None))  # type: ignore
             except AttributeError:
                 # If the job object doesn't have "inputs" attribute, we don't need to resolve. E.g. AutoML jobs
                 pass
@@ -1427,11 +1438,11 @@ class JobOperations(_ScopeDependentOperations):
         :type job: AutoMLJob
         """
         if isinstance(job, AutoMLJob):
-            self._resolve_job_input(job.training_data, job._base_path)
+            self._resolve_job_input(job.training_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
             if job.validation_data is not None:
-                self._resolve_job_input(job.validation_data, job._base_path)
+                self._resolve_job_input(job.validation_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
             if hasattr(job, "test_data") and job.test_data is not None:
-                self._resolve_job_input(job.test_data, job._base_path)
+                self._resolve_job_input(job.test_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
 
     def _resolve_finetuning_job_inputs(self, job: FineTuningJob) -> None:
         """This method resolves the inputs for FineTuning jobs.
@@ -1443,9 +1454,9 @@ class JobOperations(_ScopeDependentOperations):
 
         if isinstance(job, FineTuningVertical):
             # self._resolve_job_input(job.model, job._base_path)
-            self._resolve_job_input(job.training_data, job._base_path)
+            self._resolve_job_input(job.training_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
             if job.validation_data is not None:
-                self._resolve_job_input(job.validation_data, job._base_path)
+                self._resolve_job_input(job.validation_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
 
     def _resolve_distillation_job_inputs(self, job: DistillationJob) -> None:
         """This method resolves the inputs for Distillation jobs.
@@ -1455,9 +1466,9 @@ class JobOperations(_ScopeDependentOperations):
         """
         if isinstance(job, DistillationJob):
             if job.training_data:
-                self._resolve_job_input(job.training_data, job._base_path)
+                self._resolve_job_input(job.training_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
             if job.validation_data is not None:
-                self._resolve_job_input(job.validation_data, job._base_path)
+                self._resolve_job_input(job.validation_data, job._base_path, spec_root=getattr(job, "_spec_root", None))
 
     def _resolve_azureml_id(self, job: Job) -> Job:
         """This method converts ARM id to name or name:version for nested
@@ -1498,16 +1509,25 @@ class JobOperations(_ScopeDependentOperations):
         except Exception:  # pylint: disable=W0718
             return resolver(target, azureml_type=AzureMLResourceType.COMPUTE)
 
-    def _resolve_job_inputs(self, entries: Iterable[Union[Input, str, bool, int, float]], base_path: str) -> None:
+    def _resolve_job_inputs(
+        self,
+        entries: Iterable[Union[Input, str, bool, int, float]],
+        base_path: str,
+        *,
+        spec_root: Optional[Union[str, os.PathLike]] = None,
+    ) -> None:
         """resolve job inputs as ARM id or remote url.
 
         :param entries: An iterable of job inputs
         :type entries: Iterable[Union[Input, str, bool, int, float]]
         :param base_path: The base path
         :type base_path: str
+        :keyword spec_root: The spec root captured when the entity was loaded from a spec file. Local input paths
+            must resolve inside of it.
+        :paramtype spec_root: Optional[Union[str, os.PathLike]]
         """
         for entry in entries:
-            self._resolve_job_input(entry, base_path)
+            self._resolve_job_input(entry, base_path, spec_root=spec_root)
 
     # TODO: move it to somewhere else?
     @classmethod
@@ -1535,13 +1555,22 @@ class JobOperations(_ScopeDependentOperations):
                     input_values.append(item._data)  # type: ignore
         return input_values
 
-    def _resolve_job_input(self, entry: Union[Input, str, bool, int, float], base_path: str) -> None:
+    def _resolve_job_input(
+        self,
+        entry: Union[Input, str, bool, int, float],
+        base_path: str,
+        *,
+        spec_root: Optional[Union[str, os.PathLike]] = None,
+    ) -> None:
         """resolve job input as ARM id or remote url.
 
         :param entry: The job input
         :type entry: Union[Input, str, bool, int, float]
         :param base_path: The base path
         :type base_path: str
+        :keyword spec_root: The spec root captured when the entity was loaded from a spec file. Local input paths
+            must resolve inside of it.
+        :paramtype spec_root: Optional[Union[str, os.PathLike]]
         """
 
         # path can be empty if the job was created from builder functions
@@ -1586,13 +1615,15 @@ class JobOperations(_ScopeDependentOperations):
                         error_type=ValidationErrorType.FILE_OR_FOLDER_NOT_FOUND,
                     )
                 # absolute local path
-                entry.path = _upload_and_generate_remote_uri(
-                    self._operation_scope,
-                    self._datastore_operations,
-                    entry.path,
-                    datastore_name=datastore_name,
-                    show_progress=self._show_progress,
-                )
+                validate_resolved_path_in_spec_root(entry.path, spec_root, "inputs.path")  # type: ignore
+                with upload_spec_root(spec_root):
+                    entry.path = _upload_and_generate_remote_uri(
+                        self._operation_scope,
+                        self._datastore_operations,
+                        entry.path,
+                        datastore_name=datastore_name,
+                        show_progress=self._show_progress,
+                    )
                 # TODO : Move this part to a common place
                 if entry.type == AssetTypes.URI_FOLDER and entry.path and not entry.path.endswith("/"):
                     entry.path = entry.path + "/"
@@ -1610,13 +1641,15 @@ class JobOperations(_ScopeDependentOperations):
                 # 2) Use the file path of the dsl pipeline function as default base path.
                 # Pick solution 1 for now as defining input path in the script to submit is a more common scenario.
                 local_path = Path(base_path or Path.cwd(), entry.path).resolve()  # type: ignore
-                entry.path = _upload_and_generate_remote_uri(
-                    self._operation_scope,
-                    self._datastore_operations,
-                    local_path,
-                    datastore_name=datastore_name,
-                    show_progress=self._show_progress,
-                )
+                validate_resolved_path_in_spec_root(local_path, spec_root, "inputs.path")
+                with upload_spec_root(spec_root):
+                    entry.path = _upload_and_generate_remote_uri(
+                        self._operation_scope,
+                        self._datastore_operations,
+                        local_path,
+                        datastore_name=datastore_name,
+                        show_progress=self._show_progress,
+                    )
                 # TODO : Move this part to a common place
                 if entry.type == AssetTypes.URI_FOLDER and entry.path and not entry.path.endswith("/"):
                     entry.path = entry.path + "/"
@@ -1719,12 +1752,29 @@ class JobOperations(_ScopeDependentOperations):
 
         if job.code is not None and not is_ARM_id_for_resource(job.code, AzureMLResourceType.CODE):
             job.code = resolver(  # type: ignore
-                Code(base_path=job._base_path, path=job.code),
+                self._build_code_for_job(job, job.code),
                 azureml_type=AzureMLResourceType.CODE,
             )
         job.environment = resolver(job.environment, azureml_type=AzureMLResourceType.ENVIRONMENT)
         job.compute = self._resolve_compute_id(resolver, job.compute)
         return job
+
+    @staticmethod
+    def _build_code_for_job(job: Job, code_path: Any) -> Code:
+        """Build a code asset for the local code of a job, keeping the spec root captured on the job.
+
+        :param job: The job
+        :type job: Job
+        :param code_path: The code path of the job
+        :type code_path: Any
+        :return: The code asset
+        :rtype: Code
+        """
+        spec_root = getattr(job, "_spec_root", None)
+        # the code is hashed on construction, so symbolic links in it may resolve inside the job's spec root
+        with upload_spec_root(spec_root):
+            code = Code(base_path=job._base_path, path=code_path)
+        return propagate_spec_root(code, spec_root)
 
     def _resolve_arm_id_for_spark_job(self, job: Spark, resolver: _AssetResolver) -> Spark:
         """Resolve arm_id for SparkJob.
@@ -1747,7 +1797,7 @@ class JobOperations(_ScopeDependentOperations):
 
         if job.code is not None and not is_ARM_id_for_resource(job.code, AzureMLResourceType.CODE):
             job.code = resolver(  # type: ignore
-                Code(base_path=job._base_path, path=job.code),
+                self._build_code_for_job(job, job.code),
                 azureml_type=AzureMLResourceType.CODE,
             )
         job.environment = resolver(job.environment, azureml_type=AzureMLResourceType.ENVIRONMENT)
@@ -1784,7 +1834,7 @@ class JobOperations(_ScopeDependentOperations):
         """
         if job.code is not None and not is_ARM_id_for_resource(job.code, AzureMLResourceType.CODE):  # type: ignore
             job.code = resolver(  # type: ignore
-                Code(base_path=job._base_path, path=job.code),  # type: ignore
+                self._build_code_for_job(job, job.code),  # type: ignore
                 azureml_type=AzureMLResourceType.CODE,
             )
         job.environment = resolver(job.environment, azureml_type=AzureMLResourceType.ENVIRONMENT)  # type: ignore
@@ -1807,7 +1857,7 @@ class JobOperations(_ScopeDependentOperations):
             and not is_ARM_id_for_resource(job.trial.code, AzureMLResourceType.CODE)
         ):
             job.trial.code = resolver(  # type: ignore[assignment]
-                Code(base_path=job._base_path, path=job.trial.code),
+                self._build_code_for_job(job, job.trial.code),
                 azureml_type=AzureMLResourceType.CODE,
             )
         if (
