@@ -205,11 +205,16 @@ async def test_original_whole_call_timeout(
         if asynchronous:
             handle = await handle
         _rust._debug_set_fault_injection_rule_enabled(handle, identifier, True)
-        started = time.monotonic()
+        # On Windows before Python 3.13, time.monotonic() moves in 15.6 ms steps,
+        # and asyncio runs a timer once it is less than one step from its due time.
+        # So the 5-second timer can end a few milliseconds early (up to 12.5 ms
+        # was measured). perf_counter() measures the real time; the 0.05 s slack
+        # allows for that early end while still proving the call waited ~5 s.
+        started = time.perf_counter()
         with pytest.raises(CosmosClientTimeoutError):
             await read(timeout=5)
-        elapsed = time.monotonic() - started
-        assert 5 < elapsed < 12
+        elapsed = time.perf_counter() - started
+        assert 5 - 0.05 < elapsed < 12
         hits = _rust._debug_fault_injection_rule_hit_count(handle, identifier)
         assert hits >= 2
         record_property("elapsed_seconds", elapsed)
