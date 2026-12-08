@@ -12,11 +12,12 @@ import subprocess
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from unittest.mock import MagicMock
 
 import pytest
 
+from common.local_cosmos_server import LocalHTTPServer
 from common.sdk_subprocess import sdk_python_command
 
 
@@ -111,7 +112,7 @@ def _interrupt_case(phase, continue_after_signal=False):
         def log_message(self, *_args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = LocalHTTPServer(("127.0.0.1", 0), Handler)
     endpoint = f"http://127.0.0.1:{server.server_port}"
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()

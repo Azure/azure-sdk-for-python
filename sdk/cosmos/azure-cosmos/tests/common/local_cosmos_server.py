@@ -6,8 +6,23 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import socketserver
 import threading
 from types import SimpleNamespace
+
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    """A threading HTTP server that binds without a reverse DNS lookup.
+
+    ``HTTPServer.server_bind`` calls ``socket.getfqdn`` on the bound address, which can hang
+    for tens of seconds on hosts with slow DNS. The tests only need the address and port.
+    """
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
 
 
 @dataclass(frozen=True)
@@ -85,7 +100,7 @@ def local_cosmos_server(respond=None, *, account_locations=None):
         def log_message(self, *_args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = LocalHTTPServer(("127.0.0.1", 0), Handler)
     endpoint = f"http://127.0.0.1:{server.server_port}"
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()

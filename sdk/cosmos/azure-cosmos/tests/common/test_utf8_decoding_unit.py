@@ -13,10 +13,11 @@ import os
 import subprocess
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
+from common.local_cosmos_server import LocalHTTPServer
 from common.sdk_subprocess import sdk_python_command
 
 from azure.cosmos._backend.client_config import build_client_config
@@ -190,7 +191,7 @@ def _run_client_cases(surface):
         def log_message(self, *_args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = LocalHTTPServer(("127.0.0.1", 0), Handler)
     endpoint = f"http://127.0.0.1:{server.server_port}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

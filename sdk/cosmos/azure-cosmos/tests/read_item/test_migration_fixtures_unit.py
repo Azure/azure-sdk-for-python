@@ -7,7 +7,7 @@ import json
 import ssl
 import warnings
 from contextlib import nullcontext
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from threading import Thread
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.cosmos.exceptions import CosmosHttpResponseError
+from common.local_cosmos_server import LocalHTTPServer
 from config import account_discovery
 from routing import regional_seed
 
@@ -176,7 +177,7 @@ def test_consistency_fixture_does_not_follow_account_redirects(status):
         def log_message(self, format, *args):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler) as server:
+    with LocalHTTPServer(("127.0.0.1", 0), RedirectHandler) as server:
         worker = Thread(target=server.serve_forever)
         worker.start()
         try:
