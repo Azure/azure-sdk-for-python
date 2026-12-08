@@ -21,8 +21,9 @@ This ensures you get compatible versions of both the SDK and the extensions pack
 > ⚠️ Installing `azure-storage-extensionstransfer` directly is not recommended. Use the extras syntax above to ensure compatibility.
 
 ### Prerequisites
-* Python 3.10 or later is required.
-* A Rust toolchain is required to build from source. Pre-built wheels are provided for common platforms.
+* Python 3.11 or later is required.
+* A Rust toolchain is required to build from source. Pre-built `cp311-abi3` wheels
+  are provided for common platforms and tested on CPython 3.11-3.14.
 
 ## What it accelerates
 
@@ -96,7 +97,7 @@ The installed-wheel smoke test checks that these versions agree.
 
 The automated Rust tests run offline without an Azure account, Azurite, or an
 installed extension. They embed Python through PyO3 and use a fake HTTP transport
-to exercise transfer requests and responses. A Python 3.10+ installation and the
+to exercise transfer requests and responses. A Python 3.11+ installation and the
 Rust toolchain are required.
 
 From this package directory, run:
@@ -129,3 +130,7 @@ python -m maturin build --interpreter python
 
 Maturin enables the PyO3 extension-module feature through `pyproject.toml`;
 ordinary Cargo tests leave it disabled so the embedded interpreter can link.
+PyO3's `abi3-py311` feature in `Cargo.toml` limits both builds to the stable API
+available since Python 3.11. cibuildwheel builds one `cp311-abi3` wheel per
+platform and architecture, then reuses that wheel for the installed-wheel smoke
+tests on CPython 3.12-3.14 rather than rebuilding it.
