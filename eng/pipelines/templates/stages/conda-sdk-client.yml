@@ -221,6 +221,20 @@ parameters:
     displayName: azure-data-ai
     type: boolean
     default: true
+  # agentserver is disabled by default: azure-ai-agentserver-core depends on
+  # microsoft-opentelemetry, which is not available on conda-forge.
+  - name: release_azure_ai_agentserver_core
+    displayName: azure-ai-agentserver-core
+    type: boolean
+    default: false
+  - name: release_azure_ai_agentserver_invocations
+    displayName: azure-ai-agentserver-invocations
+    type: boolean
+    default: false
+  - name: release_azure_ai_agentserver_responses
+    displayName: azure-ai-agentserver-responses
+    type: boolean
+    default: false
 extends:
   template: /eng/pipelines/templates/stages/1es-redirect.yml
   parameters:
@@ -605,6 +619,27 @@ extends:
                       checkout:
                         - package: azure-data-ai
                           version: 1.0.0
+                    - name: azure-ai-agentserver-core
+                      common_root: azure
+                      service: agentserver
+                      in_batch: ${{ parameters.release_azure_ai_agentserver_core }}
+                      checkout:
+                        - package: azure-ai-agentserver-core
+                          version: 2.3.0
+                    - name: azure-ai-agentserver-invocations
+                      common_root: azure
+                      service: agentserver
+                      in_batch: ${{ parameters.release_azure_ai_agentserver_invocations }}
+                      checkout:
+                        - package: azure-ai-agentserver-invocations
+                          version: 1.3.0
+                    - name: azure-ai-agentserver-responses
+                      common_root: azure
+                      service: agentserver
+                      in_batch: ${{ parameters.release_azure_ai_agentserver_responses }}
+                      checkout:
+                        - package: azure-ai-agentserver-responses
+                          version: 2.4.0
                     - name: azure-mgmt
                       service: mgmt
                       in_batch: ${{ parameters.release_azure_mgmt }}
