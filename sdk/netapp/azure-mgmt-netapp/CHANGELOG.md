@@ -1,5 +1,13 @@
 # Release History
 
+## 19.1.0 (2026-12-08)
+
+tool can't generate changelog for this release, please update manually.
+
+### Features Added
+
+  - Package API versions: Microsoft.NetApp: `2026-10-01`.
+
 ## 19.1.0b1 (2026-11-26)
 
 ### Features Added
