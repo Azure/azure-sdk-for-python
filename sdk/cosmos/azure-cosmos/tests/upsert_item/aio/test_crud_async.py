@@ -2,8 +2,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async CRUD tests that upsert items.
 
-Tests that count items use isolated containers. Tests that use unique item IDs
-reuse the session's single-partition container.
+Like the original class setup, tests use the session database and its shared ``/pk``
+multi-partition container; tests that need an empty container create their own.
+Tests that use unique item IDs reuse the session's single-partition container.
 """
 
 import asyncio
@@ -11,7 +12,6 @@ from collections import UserDict
 import pytest
 from common.partition_delete import assert_remaining_items_async
 import os
-from types import SimpleNamespace
 import unittest
 import uuid
 
@@ -22,7 +22,7 @@ import azure.cosmos.exceptions as exceptions
 from common.priority_contract import assert_priority_contract_async
 from config.clients import create_data_client_async, create_setup_client_async
 from config.diagnostics import fault_rule_hit_count_async
-from config.resources import wait_for_container_aad_async
+from config.resources import wait_for_container_aad, wait_for_container_aad_async
 from config.settings import TestSettings
 from azure.cosmos.partition_key import PartitionKey
 
@@ -46,6 +46,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosHttpResponseError as inst:
             assert inst.status_code == status_code
 
+    @classmethod
+    def setUpClass(cls):
+        # conftest checks AAD only on the single-partition container in this lane.
+        wait_for_container_aad(TestSettings.TEST_DATABASE_ID, TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID,
+                               query=True, read_feed=True)
+
     async def asyncSetUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
@@ -57,19 +63,29 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
-        self._db_id = "upsert_item_crud_async_" + uuid.uuid4().hex
-        self.key_database_for_test = await self.key_client.create_database(self._db_id)
-        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
-        self.database_for_test = self.client.get_database_client(self._db_id)
-        self.configs = SimpleNamespace(
-            TEST_DATABASE_ID=self._db_id,
-            TEST_MULTI_PARTITION_CONTAINER_ID="multi_partition_" + uuid.uuid4().hex[:8])
-        await self._create_container_for_test(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, PartitionKey(path="/pk"))
+        # Like legacy, use the session database and its shared /pk multi-partition container.
+        self.configs = TestSettings
+        self.key_database_for_test = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
+        self.database_for_test = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
 
     async def _create_container_for_test(self, container_id, partition_key, **kwargs):
         await self.key_database_for_test.create_container(id=container_id, partition_key=partition_key, **kwargs)
-        await wait_for_container_aad_async(self._db_id, container_id, read_feed=True)
+        self.addAsyncCleanup(self._delete_container_if_exists, container_id)
+        await wait_for_container_aad_async(self.configs.TEST_DATABASE_ID, container_id, query=True, read_feed=True)
         return self.database_for_test.get_container_client(container_id)
+
+    async def _delete_container_if_exists(self, container_id):
+        try:
+            await self.key_database_for_test.delete_container(container_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
+
+    @staticmethod
+    async def _delete_item_if_exists(container, item_id, partition_key):
+        try:
+            await container.delete_item(item_id, partition_key=partition_key)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     async def _delete_container_for_test(self, container_id_or_container):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
@@ -87,6 +103,9 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # The shared container outlives this test; remove its items even if an assertion fails.
+        for item_id in ('doc', 'new id'):
+            self.addAsyncCleanup(self._delete_item_if_exists, created_collection, item_id, 'pk')
 
         # read documents and check count
         document_list = [document async for document in created_collection.read_all_items()]
@@ -207,7 +226,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_query_iterable_functionality_async(self):
 
-        collection = await self._create_container_for_test("query-iterable-container-async",
+        collection = await self._create_container_for_test("query-iterable-container-async-" + uuid.uuid4().hex[:8],
                                                             partition_key=PartitionKey("/pk"))
         doc1 = await collection.upsert_item(body={'id': 'doc1', 'prop1': 'value1'})
         doc2 = await collection.upsert_item(body={'id': 'doc2', 'prop1': 'value2'})

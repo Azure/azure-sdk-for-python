@@ -3,21 +3,22 @@
 """Async ``test_query_iterable_functionality_async`` test against the
 Rust path.
 
-Self-contained: builds its own database + container in ``asyncSetUp``
-and deletes them in ``asyncTearDown``.
+Like legacy, the test creates its own container in the session database and
+deletes it afterwards.
 
 Run with::
 
-    pytest --noconftest tests/read_all_items/aio/test_crud_async.py -v
+    pytest tests/read_all_items/aio/test_crud_async.py -v
 """
 import unittest
 import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey
+from azure.cosmos import PartitionKey, exceptions
 from config.clients import create_data_client_async, create_setup_client_async
 from config.resources import wait_for_container_aad_async
+from config.settings import TestSettings
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -26,7 +27,7 @@ from config.resources import wait_for_container_aad_async
 class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Key client owns the database and container; the data client (AAD in
+        # Key client owns the container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
         self.key_client = create_setup_client_async(timeout=30)
         self.addAsyncCleanup(self.key_client.close)
@@ -34,18 +35,26 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.client = create_data_client_async(timeout=30)
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
-        self._db_id = "rust_read_all_crud_async_" + uuid.uuid4().hex[:8]
-        self._container_id = "c_" + uuid.uuid4().hex[:8]
-        key_database = await self.key_client.create_database(self._db_id)
-        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
+        self._db_id = TestSettings.TEST_DATABASE_ID
+        self._container_id = "query-iterable-container-async-" + uuid.uuid4().hex[:8]
+        key_database = self.key_client.get_database_client(self._db_id)
         await key_database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
+        self.addAsyncCleanup(self._delete_container_if_exists, key_database, self._container_id)
         self.container = self.client.get_database_client(
             self._db_id
         ).get_container_client(self._container_id)
-        await wait_for_container_aad_async(self._db_id, self._container_id, read_feed=True)
+        # read_all_items is a query, so check query permission as well.
+        await wait_for_container_aad_async(self._db_id, self._container_id, query=True, read_feed=True)
+
+    @staticmethod
+    async def _delete_container_if_exists(database, container_id):
+        try:
+            await database.delete_container(container_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     async def test_query_iterable_functionality_async(self):
         """Enumerating a whole container works item by item and page by page.

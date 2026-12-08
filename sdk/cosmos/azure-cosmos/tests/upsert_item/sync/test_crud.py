@@ -2,8 +2,9 @@
 # Licensed under the MIT License.
 """Sync CRUD tests that upsert items.
 
-Tests that count items use isolated containers. Tests that use unique item IDs
-reuse the session's single-partition container.
+Like the original class setup, tests use the session database and its shared ``/pk``
+multi-partition container; tests that need an empty container create their own.
+Tests that use unique item IDs reuse the session's single-partition container.
 """
 
 import pytest
@@ -11,7 +12,6 @@ from common.partition_delete import assert_remaining_items
 import os
 from concurrent.futures import ThreadPoolExecutor
 from collections import UserDict
-from types import SimpleNamespace
 import unittest
 import uuid
 
@@ -30,6 +30,12 @@ from config.settings import TestSettings
 class TestCRUDOperations(unittest.TestCase):
     last_headers = []
 
+    @classmethod
+    def setUpClass(cls):
+        # conftest checks AAD only on the single-partition container in this lane.
+        wait_for_container_aad(TestSettings.TEST_DATABASE_ID, TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID,
+                               query=True, read_feed=True)
+
     def setUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
@@ -39,19 +45,22 @@ class TestCRUDOperations(unittest.TestCase):
         self.addCleanup(self.key_client.close)
         self.client = create_data_client()
         self.addCleanup(self.client.close)
-        self._db_id = "legacy_upsert_crud_" + uuid.uuid4().hex
-        self.key_databaseForTest = self.key_client.create_database(self._db_id)
-        self.addCleanup(self.key_client.delete_database, self._db_id)
-        self.databaseForTest = self.client.get_database_client(self._db_id)
-        self.configs = SimpleNamespace(
-            TEST_DATABASE_ID=self._db_id,
-            TEST_MULTI_PARTITION_CONTAINER_ID="orders")
-        self._create_container_for_test("orders", PartitionKey(path="/pk"))
+        # Like legacy, use the session database and its shared /pk multi-partition container.
+        self.configs = TestSettings
+        self.key_databaseForTest = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
+        self.databaseForTest = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
-        wait_for_container_aad(self._db_id, container_id, read_feed=True)
+        self.addCleanup(self._delete_container_if_exists, container_id)
+        wait_for_container_aad(self.configs.TEST_DATABASE_ID, container_id, query=True, read_feed=True)
         return self.databaseForTest.get_container_client(container_id)
+
+    def _delete_container_if_exists(self, container_id):
+        try:
+            self.key_databaseForTest.delete_container(container_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def _delete_container_for_test(self, container_id_or_container):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
@@ -66,6 +75,13 @@ class TestCRUDOperations(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=10) as pool:
             results = list(pool.map(container.upsert_item, orders))
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
+
+    @staticmethod
+    def _delete_item_if_exists(container, item_id, partition_key):
+        try:
+            container.delete_item(item_id, partition_key=partition_key)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def _delete_if_present(self, order):
         try:
@@ -109,6 +125,9 @@ class TestCRUDOperations(unittest.TestCase):
     def test_document_upsert(self):
         created_db = self.databaseForTest
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # The shared container outlives this test; remove its items even if an assertion fails.
+        for item_id in ('doc', 'new id'):
+            self.addCleanup(self._delete_item_if_exists, created_collection, item_id, 'pk')
         documents = list(created_collection.read_all_items())
         before_create_documents_count = len(documents)
         document_definition = {'id': 'doc',

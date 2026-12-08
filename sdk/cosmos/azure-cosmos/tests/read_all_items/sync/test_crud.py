@@ -3,21 +3,22 @@
 """Sync ``test_query_iterable_functionality`` test against the
 Rust path.
 
-Self-contained: builds its own database + container in ``setUp`` and
-deletes them in ``tearDown``.
+Like legacy, the test creates its own container in the session database and
+deletes it afterwards.
 
 Run with::
 
-    pytest --noconftest tests/read_all_items/sync/test_crud.py -v
+    pytest tests/read_all_items/sync/test_crud.py -v
 """
 import unittest
 import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey
+from azure.cosmos import PartitionKey, exceptions
 from config.clients import create_data_client, create_setup_client
 from config.resources import wait_for_container_aad
+from config.settings import TestSettings
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -26,24 +27,32 @@ from config.resources import wait_for_container_aad
 class TestCRUDOperations(unittest.TestCase):
 
     def setUp(self) -> None:
-        # Key client owns the database and container; the data client (AAD in
+        # Key client owns the container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
         self.key_client = create_setup_client(timeout=30)
         self.addCleanup(self.key_client.close)
         self.client = create_data_client(timeout=30)
         self.addCleanup(self.client.close)
-        self._db_id = "rust_read_all_crud_" + uuid.uuid4().hex[:8]
-        self._container_id = "c_" + uuid.uuid4().hex[:8]
-        key_database = self.key_client.create_database(self._db_id)
-        self.addCleanup(self.key_client.delete_database, self._db_id)
+        self._db_id = TestSettings.TEST_DATABASE_ID
+        self._container_id = "query-iterable-container-" + uuid.uuid4().hex[:8]
+        key_database = self.key_client.get_database_client(self._db_id)
         key_database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
+        self.addCleanup(self._delete_container_if_exists, key_database, self._container_id)
         self.container = self.client.get_database_client(
             self._db_id
         ).get_container_client(self._container_id)
-        wait_for_container_aad(self._db_id, self._container_id, read_feed=True)
+        # read_all_items is a query, so check query permission as well.
+        wait_for_container_aad(self._db_id, self._container_id, query=True, read_feed=True)
+
+    @staticmethod
+    def _delete_container_if_exists(database, container_id):
+        try:
+            database.delete_container(container_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def test_query_iterable_functionality(self):
         """Enumerating a whole container works item by item and page by page.
