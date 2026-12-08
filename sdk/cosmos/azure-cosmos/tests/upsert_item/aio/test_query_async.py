@@ -5,16 +5,15 @@
 Setup owns a unique database with a multi-partition ``/pk`` container standing in for the
 shared ``TEST_MULTI_PARTITION_CONTAINER_ID`` container, and always deletes it. a sync
 key-auth client (Rust-backed here) does control-plane work and an async data client does
-data-plane work. Test bodies are unchanged.
+data-plane work.
 """
 import unittest
 import uuid
-from asyncio import gather
 
 import pytest
 
 import azure.cosmos.exceptions as exceptions
-from azure.cosmos._retry_options import RetryOptions
+from azure.cosmos import _rust
 from query_items._feed_range_helpers import decode_composite_checkpoint
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
 from azure.cosmos.partition_key import PartitionKey
@@ -56,15 +55,6 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         await self.client.close()
-
-    def _create_container_if_not_exists_for_test(self, container_id, partition_key, **kwargs):
-        """Create container if not exists via sync key-auth setup client, return async data-plane proxy."""
-        self.key_db.create_container_if_not_exists(id=container_id, partition_key=partition_key, **kwargs)
-        return self.created_db.get_container_client(container_id)
-
-    def _delete_container_for_test(self, container_id):
-        """Delete container via sync key-auth setup client (control-plane)."""
-        self.key_db.delete_container(container_id)
 
     async def test_full_pk_continuation_emits_service_token_by_default_async(self):
         """Full partition-key queries return legacy continuation tokens by default."""
@@ -113,54 +103,32 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert second_page['id'] == replay_second_page['id']
 
     async def test_cosmos_query_retryable_error_async(self):
-        async def query_items(database):
-            # Tests to make sure 429 exception is surfaced when retries run out in the first page of a query.
-            try:
-                # create_container here is control-plane. Using key_db (sync, key-auth).
-                # Container access for data is through the async AAD client.
-                self.key_db.create_container(
-                    id="query_retryable_error_test", partition_key=PartitionKey(path="/pk"), offer_throughput=400
-                )
-                container = database.get_container_client("query_retryable_error_test")
-            except exceptions.CosmosResourceExistsError:
-                container = database.get_container_client("query_retryable_error_test")
-            query = "SELECT * FROM c"
-            try:
-                query_iterable = [d async for d in container.query_items(query, max_item_count=10)]
-                if len(query_iterable) == 0:
-                    # Query should not return empty if it has items to query on a retryable exception is raised
-                    pytest.fail("Expected 429 Exception.")
-            except exceptions.CosmosHttpResponseError as ex:
-                # A retryable exception should be surfaced when retries run out
-                assert ex.status_code == 429
-
-        self._create_container_if_not_exists_for_test("query_retryable_error_test", PartitionKey(path="/pk"))
-        created_collection = self.created_db.get_container_client("query_retryable_error_test")
-        # Created items to query
-        for _ in range(150):
-            partition_key = 'pk' + str(uuid.uuid4())
-            item = {
-                'id': 'item' + str(uuid.uuid4()),
-                'partitionKey': partition_key,
-                'content': 'This is some random content',
-            }
-
-            try:
-                await created_collection.upsert_item(item)
-            except exceptions.CosmosHttpResponseError as e:
-                pytest.fail(e)
-        # Set retry options to fail much more easily to avoid too much concurrency
-        retry_options = RetryOptions(max_retry_attempt_count=1,
-                                     fixed_retry_interval_in_milliseconds=1, max_wait_time_in_seconds=1)
-        old_retry = self.client._response_state.connection_policy.RetryOptions
-        self.client._response_state.connection_policy.RetryOptions = retry_options
-        self._create_container_if_not_exists_for_test("query_retryable_error_test", PartitionKey(path="/pk"))
-        # Force a 429 exception by having multiple concurrent queries.
-        num_queries = 4
-        await gather(*[query_items(self.created_db) for _ in range(num_queries)])
-
-        self.client._response_state.connection_policy.RetryOptions = old_retry
-        self._delete_container_for_test("query_retryable_error_test")
+        """A first-page 429 surfaces after retries run out, for single- and cross-partition queries."""
+        rule = {
+            "id": "throttle-query",
+            "operation_type": "QueryItem",
+            "container_id": self.TEST_CONTAINER_ID,
+            "status_code": 429,
+            "response_headers": {"x-ms-retry-after-ms": "1"},
+        }
+        # Legacy queried without a partition key; keep that case so a swallowed 429 cannot become an empty result.
+        for scope in ({"partition_key": "pk"}, {}):
+            with self.subTest(scope=scope):
+                async with create_data_client_async(retry_throttle_total=1, _fault_injection_rules=[rule]) as client:
+                    container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
+                        self.TEST_CONTAINER_ID)
+                    pages = container.query_items("SELECT * FROM c", **scope).by_page()
+                    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+                        await pages.__anext__()
+                    assert caught.value.status_code == 429
+                    handle = await client._adapter._ensure_driver_handle()
+                    hits = _rust._debug_fault_injection_rule_hit_count(handle, rule["id"])
+                    # A single-partition query sends one request plus one retry; a cross-partition
+                    # query may send requests to several partitions.
+                    if scope:
+                        assert hits == 2
+                    else:
+                        assert hits >= 2, hits
 
 
 if __name__ == '__main__':
