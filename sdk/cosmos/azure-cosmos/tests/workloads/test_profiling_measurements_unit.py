@@ -3036,6 +3036,7 @@ def test_captures_preserve_configuration_before_launch(tmp_path, script):
         "profiling_load_env() { :; }\nprofiling_load_session() { :; }\n"
         "profiling_require_read_workload() { :; }\nperf_require_positive() { :; }\n"
         "py-spy() { :; }\n"
+        "timeout() { echo launched >> launched.txt; return 1; }\n"
         "python3() { if [[ \"$1\" != -c ]]; then echo launched >> launched.txt; fi; }\n"
         "write_run_manifest() {\n"
         ' printf "%s/%s/%s/%s/%s\\n" "$WORKLOAD_ARRIVAL_RATE" "$WORKLOAD_MAX_INFLIGHT" '

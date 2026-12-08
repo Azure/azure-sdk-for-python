@@ -207,6 +207,7 @@ def test_handoff_concurrency_is_not_silently_ignored(tooling, tmp_path):
 )
 def test_malformed_sample_persists_failed_status(tooling, package, tmp_path, monkeypatch, result, error_type):
     runner, _ = tooling
+    monkeypatch.setattr(runner.sys, "platform", "linux")
     monkeypatch.setattr(runner, "PACKAGE", package)
     monkeypatch.setattr(runner.Experiment, "build", lambda *_args, **_kwargs: tmp_path / "fake-binary")
 
