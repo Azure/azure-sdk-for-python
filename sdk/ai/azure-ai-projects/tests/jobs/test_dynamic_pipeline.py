@@ -170,14 +170,13 @@ def test_executor_created_components_follow_component_image_rule(flow: types.Mod
     assert {name: node["component"]["environment"]["image"] for name, node in jobs.items()} == _EXPECTED_IMAGES
 
 
-def test_executor_restages_staged_snapshot_containing_runner(flow: types.ModuleType, tmp_path: Path) -> None:
+def test_executor_overwrites_runner_in_staged_snapshot(flow: types.ModuleType, tmp_path: Path) -> None:
     runner = Path(_dynamic_executor.__file__).with_name("_component_runner.py")
     (tmp_path / "__foundry_component_runner__.py").write_bytes(runner.read_bytes())
     assert sorted(_compile(flow, "fan_out", "1")["jobs"]) == ["train"]
 
     (tmp_path / "__foundry_component_runner__.py").write_text("print('user file')\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="reserved runner name"):
-        _compile(flow, "fan_out", "1")
+    assert sorted(_compile(flow, "fan_out", "1")["jobs"]) == ["train"]
 
 
 def test_executor_binds_dynamic_inputs_to_generated_pipeline_inputs(flow: types.ModuleType) -> None:
