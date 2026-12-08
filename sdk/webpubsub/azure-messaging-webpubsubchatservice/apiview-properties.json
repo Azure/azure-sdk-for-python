@@ -73,5 +73,5 @@
         "azure.messaging.webpubsubchatservice.WebPubSubChatServiceClient.list_rooms_for_user": "Customizations.WebPubSubChatServiceClient.listRoomsForUser",
         "azure.messaging.webpubsubchatservice.aio.WebPubSubChatServiceClient.list_rooms_for_user": "Customizations.WebPubSubChatServiceClient.listRoomsForUser"
     },
-    "CrossLanguageVersion": "7f7888447aa3"
+    "CrossLanguageVersion": "d7ed0041c22a"
 }
