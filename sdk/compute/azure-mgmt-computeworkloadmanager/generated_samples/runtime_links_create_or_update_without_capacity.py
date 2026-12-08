@@ -16,7 +16,7 @@ from azure.mgmt.computeworkloadmanager import ComputeWorkloadManagerMgmtClient
     pip install azure-identity
     pip install azure-mgmt-computeworkloadmanager
 # USAGE
-    python runtime_links_create_or_update_aks_only.py
+    python runtime_links_create_or_update_without_capacity.py
 
     Before run the sample, please set the values of the client ID, tenant ID and client secret
     of the AAD application as environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID,
@@ -34,17 +34,17 @@ def main():
     response = client.runtime_links.begin_create_or_update(
         resource_group_name="rg-workload",
         space_name="managed-agents-prod",
-        link_name="kubernetes-only",
+        link_name="without-capacity",
         resource={
-            "location": "eastus2",
             "properties": {
-                "orchestratorBindingResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workload/providers/Microsoft.Compute/workloadSpaces/managed-agents-prod/runtimeBindings/customer-aks"
-            },
+                "executionBindingResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workload/providers/Microsoft.Compute/workloadSpaces/managed-agents-prod/runtimeBindings/serverless-default",
+                "orchestratorBindingResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workload/providers/Microsoft.Compute/workloadSpaces/managed-agents-prod/runtimeBindings/kubernetes-default",
+            }
         },
     ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-11-01-preview/RuntimeLinks_CreateOrUpdate_AksOnly.json
+# x-ms-original-file: 2026-11-01-preview/RuntimeLinks_CreateOrUpdate_WithoutCapacity.json
 if __name__ == "__main__":
     main()
