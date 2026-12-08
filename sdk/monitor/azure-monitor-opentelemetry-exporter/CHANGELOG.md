@@ -10,11 +10,15 @@
   ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
 
 ### Bugs Fixed
+- Validate Live Metrics redirect destinations
+  ([#50205](https://github.com/Azure/azure-sdk-for-python/pull/50205))
 
 * The exporter now checks the full retry storage path and uses the verified directory for disk operations. If the directory is unsafe or replaced, live export continues without disk-backed retries.
   ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
 
 ### Other Changes
+- Wait for OneSettings before initializing SDKStats
+  ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
 
 ## 1.0.0b60 (2026-12-01)
 
