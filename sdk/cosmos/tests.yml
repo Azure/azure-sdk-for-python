@@ -74,6 +74,30 @@ extends:
         - template: /sdk/cosmos/pipeline/resolve-test-account-steps.yml
           parameters:
             AccountSelector: $(AccountSelector)
+            Condition: and(succeeded(), ne(variables['AccountSelector'], 'thin-client-canary-multi-region-session'))
+        # Gateway V2 needs a thin-client account. Those accounts are not in the shared account list,
+        # so pass the variable-group credentials to the same resolver.
+        - pwsh: |
+            # ADO passes an undefined variable through as its unexpanded macro text, not as empty.
+            $missing = @(
+              @{ Name = 'thin-client-canary-multi-region-session-endpoint'; Value = $env:GATEWAY_V2_ENDPOINT },
+              @{ Name = 'thin-client-canary-multi-region-session-key'; Value = $env:GATEWAY_V2_KEY }
+            ) | Where-Object { [string]::IsNullOrWhiteSpace($_.Value) -or $_.Value -match '^\$\(.+\)$' } | ForEach-Object { $_.Name }
+            if ($missing) {
+              Write-Error "ERROR: Pipeline variable(s) not set: $($missing -join ', ')" -ErrorAction Continue
+              exit 1
+            }
+            $accounts = @{ version = 1; accounts = @{ $env:COSMOS_ACCOUNT_SELECTOR = @{ endpoint = $env:GATEWAY_V2_ENDPOINT; key = $env:GATEWAY_V2_KEY } } }
+            ./sdk/cosmos/pipeline/resolve-cosmos-test-account.ps1 -AccountsJson ($accounts | ConvertTo-Json -Depth 3 -Compress)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            # The Gateway V2 test refuses to write unless ACCOUNT_HOST equals this explicit target.
+            Write-Host "##vso[task.setvariable variable=COSMOS_GATEWAY_V2_ACCOUNT_HOST;issecret=false]$env:GATEWAY_V2_ENDPOINT"
+          displayName: Resolve Gateway V2 test account ($(AccountSelector))
+          condition: and(succeeded(), eq(variables['AccountSelector'], 'thin-client-canary-multi-region-session'))
+          env:
+            COSMOS_ACCOUNT_SELECTOR: $(AccountSelector)
+            GATEWAY_V2_ENDPOINT: $(thin-client-canary-multi-region-session-endpoint)
+            GATEWAY_V2_KEY: $(thin-client-canary-multi-region-session-key)
         - pwsh: |
             & '$(CosmosProbePython)' -I sdk/cosmos/pipeline/set-routing-regions.py
             exit $LASTEXITCODE

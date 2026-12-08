@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 """One source of run settings; importing this module does not create SDK clients."""
 
+import ipaddress
 import os
 import uuid
 from urllib.parse import urlsplit
@@ -10,20 +11,48 @@ from urllib.parse import urlsplit
 RESOURCE_PREFIX = "PythonSDKTest"
 
 
+def _is_loopback(hostname):
+    if hostname == "localhost" or hostname.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
+def _endpoint_port(endpoint):
+    try:
+        return endpoint.port
+    except ValueError:
+        return -1
+
+
 def check_gateway_v2_account(host):
-    expected = "rust-migration-eastus.documents.azure.com"
-    endpoint = urlsplit(host)
+    # The fixture writes before the read proves Gateway V2, so refuse any account that was not
+    # explicitly named as the Gateway V2 target.
     if not os.environ.get("ACCOUNT_KEY", "").strip():
         raise ValueError("Gateway V2 live tests require ACCOUNT_KEY")
+    target = os.environ.get("COSMOS_GATEWAY_V2_ACCOUNT_HOST", "").strip()
+    if not target:
+        raise ValueError("Gateway V2 live tests require COSMOS_GATEWAY_V2_ACCOUNT_HOST")
+    endpoint = urlsplit(host)
+    hostname = endpoint.hostname or ""
     if (
         host != os.environ.get("ACCOUNT_HOST")
+        or host != target
         or endpoint.scheme != "https"
-        or endpoint.netloc.lower() not in (expected, f"{expected}:443")
+        or endpoint.username is not None
+        or not hostname
+        or _is_loopback(hostname)
+        or _endpoint_port(endpoint) not in (None, 443)
         or endpoint.path not in ("", "/")
         or endpoint.query
         or endpoint.fragment
     ):
-        raise ValueError(f"Gateway V2 live tests require the HTTPS account endpoint for {expected}")
+        raise ValueError(
+            "Gateway V2 live tests require ACCOUNT_HOST to equal COSMOS_GATEWAY_V2_ACCOUNT_HOST, "
+            "an HTTPS account endpoint on port 443"
+        )
 
 
 def _build_run_id():

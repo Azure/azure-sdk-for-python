@@ -18,7 +18,7 @@
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosGatewayV2",
-          "AccountSelector": "rust-migration-eastus"
+          "AccountSelector": "thin-client-canary-multi-region-session"
         }
       }
     },

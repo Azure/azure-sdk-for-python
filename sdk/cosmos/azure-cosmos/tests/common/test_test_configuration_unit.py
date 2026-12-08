@@ -27,20 +27,39 @@ from config.settings import TestSettings, check_gateway_v2_account
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("account_host, key", [
-    (None, "dummy"),
-    ("https://localhost:8081/", "dummy"),
-    ("https://rust-migration-eastus.documents.azure.com.example.org", "dummy"),
-    ("https://rust-migration-eastus.documents.azure.com/", ""),
+GATEWAY_V2_TARGET = "https://gateway-v2-account.documents.azure.com:443/"
+
+
+@pytest.mark.parametrize("account_host, target, key", [
+    (None, GATEWAY_V2_TARGET, "dummy"),
+    (GATEWAY_V2_TARGET, "", "dummy"),
+    (GATEWAY_V2_TARGET, GATEWAY_V2_TARGET, ""),
+    ("https://other-account.documents.azure.com:443/", GATEWAY_V2_TARGET, "dummy"),
+    ("https://gateway-v2-account.documents.azure.com.example.org/", GATEWAY_V2_TARGET, "dummy"),
+    ("https://localhost:8081/", "https://localhost:8081/", "dummy"),
+    ("https://127.0.0.2/", "https://127.0.0.2/", "dummy"),
+    ("https://[::1]/", "https://[::1]/", "dummy"),
+    ("https://gateway-v2-account.documents.azure.com:abc/", "https://gateway-v2-account.documents.azure.com:abc/", "dummy"),
+    ("https://gateway-v2-account.documents.azure.com:8081/", "https://gateway-v2-account.documents.azure.com:8081/", "dummy"),
+    ("http://gateway-v2-account.documents.azure.com/", "http://gateway-v2-account.documents.azure.com/", "dummy"),
+    ("https://gateway-v2-account.documents.azure.com/dbs", "https://gateway-v2-account.documents.azure.com/dbs", "dummy"),
 ])
-def test_gateway_v2_rejects_missing_or_wrong_target(monkeypatch, account_host, key):
+def test_gateway_v2_rejects_missing_or_wrong_target(monkeypatch, account_host, target, key):
     if account_host is None:
         monkeypatch.delenv("ACCOUNT_HOST", raising=False)
     else:
         monkeypatch.setenv("ACCOUNT_HOST", account_host)
+    monkeypatch.setenv("COSMOS_GATEWAY_V2_ACCOUNT_HOST", target)
     monkeypatch.setenv("ACCOUNT_KEY", key)
     with pytest.raises(ValueError, match="Gateway V2 live tests require"):
         check_gateway_v2_account(account_host or "https://localhost:8081/")
+
+
+def test_gateway_v2_accepts_the_named_target(monkeypatch):
+    monkeypatch.setenv("ACCOUNT_HOST", GATEWAY_V2_TARGET)
+    monkeypatch.setenv("COSMOS_GATEWAY_V2_ACCOUNT_HOST", GATEWAY_V2_TARGET)
+    monkeypatch.setenv("ACCOUNT_KEY", "dummy")
+    check_gateway_v2_account(GATEWAY_V2_TARGET)
 
 
 @pytest.mark.parametrize("summary", [
