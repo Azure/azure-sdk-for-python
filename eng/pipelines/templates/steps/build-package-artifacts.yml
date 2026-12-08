@@ -241,7 +241,7 @@ steps:
         if [ -d "$CACHE/target" ]; then
           uid="$(id -u)"
           gid="$(id -g)"
-          sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown "$uid:$gid" {} +
+          sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown --no-dereference "$uid:$gid" {} +
           find "$CACHE/target" -type d -name incremental -prune -exec rm -rf -- {} +
         fi
         if [ -d "$CACHE" ]; then
