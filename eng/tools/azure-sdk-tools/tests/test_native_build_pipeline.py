@@ -164,7 +164,10 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
     assert "Cargo.lock" in cache["inputs"]["key"] and "rust-toolchain.toml" in cache["inputs"]["key"]
     assert prepare["env"] == {"CACHE": "$(CARGO_TARGET_CACHE)"}
     assert "set -eu" in prepare["script"]
-    assert 'sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown "$uid:$gid" {} +' in prepare["script"]
+    assert (
+        'sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown --no-dereference "$uid:$gid" {} +'
+        in prepare["script"]
+    )
     assert 'find "$CACHE/target" -type d -name incremental -prune -exec rm -rf -- {} +' in prepare["script"]
     assert "-name wheels" not in prepare["script"]
 
