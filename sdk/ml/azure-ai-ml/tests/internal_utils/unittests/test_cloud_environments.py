@@ -287,13 +287,18 @@ class TestCloudEnvironments:
         [
             (
                 None,
+                "https://westus.api.ml.azure.windows.net/mferp/managementfrontend",
                 "https://cert-westus.experiments.ml.azure.windows.net/mferp/managementfrontend",
-                "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend",
             ),
             (
-                "https://registry.westeurope.cloudapp.azure.com/",
-                "https://registry.westeurope.cloudapp.azure.com/mferp/managementfrontend",
+                "https://api.westeurope.cloudapp.azure.com/",
+                "https://api.westeurope.cloudapp.azure.com/mferp/managementfrontend",
                 "https://experiments.westeurope.cloudapp.azure.com/mferp/managementfrontend",
+            ),
+            (
+                "https://master.api.azureml-test.ms/",
+                "https://cert-master.experiments.azureml-test.net/mferp/managementfrontend",
+                "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend",
             ),
         ],
     )

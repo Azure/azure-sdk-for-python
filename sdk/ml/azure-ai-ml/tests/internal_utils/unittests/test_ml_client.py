@@ -27,6 +27,7 @@ from azure.ai.ml._azure_environments import AzureEnvironments, _get_default_clou
 from azure.ai.ml._scope_dependent_operations import OperationScope
 from azure.ai.ml._telemetry import configure_appinsights_logging
 from azure.ai.ml._user_agent import USER_AGENT
+from azure.ai.ml._utils._registry_utils import get_registry_client
 from azure.ai.ml.constants._common import AZUREML_CLOUD_ENV_NAME, WorkspaceDiscoveryUrlKey
 from azure.ai.ml.exceptions import ValidationException
 from azure.identity import ClientSecretCredential, DefaultAzureCredential
@@ -536,6 +537,26 @@ class TestMachineLearningClient:
                 )
         registry_client.assert_not_called()
         model_client.assert_not_called()
+
+    def test_get_registry_client_uses_the_cloud_of_the_client(self, mock_credential) -> None:
+        response = Mock()
+        response.primary_region_resource_provider_uri = "https://cert-eastus.experiments.azureml.net/"
+        # Another client has changed the process-wide default cloud.
+        with mock.patch.dict(os.environ, {AZUREML_CLOUD_ENV_NAME: AzureEnvironments.ENV_CHINA}), patch(
+            "azure.ai.ml._utils._registry_utils.ServiceClientRegistryDiscovery"
+        ) as discovery_client, patch(
+            "azure.ai.ml._utils._registry_utils.MachineLearningServicesMgmtClient"
+        ) as registry_client, patch(
+            "azure.ai.ml._utils._registry_utils.ServiceClientModelDataPlane"
+        ):
+            operations = discovery_client.return_value.registry_management_non_workspace
+            operations.get_registry_management_non_workspace.return_value = response
+            get_registry_client(mock_credential, "testfeed", cloud=AzureEnvironments.ENV_DEFAULT)
+        assert discovery_client.call_args.kwargs["base_url"] == "https://eastus.api.azureml.ms/"
+        assert (
+            registry_client.call_args.kwargs["base_url"]
+            == "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend"
+        )
 
     def test_ml_client_with_cli_config(self, mock_credential):
         # This cloud config should not work and it should NOT overwrite the hardcoded AzureCloud

@@ -48,12 +48,15 @@ class RegistryDiscovery:
         credential: str,
         registry_name: str,
         service_client_registry_discovery_client: ServiceClientRegistryDiscovery,
+        *,
+        cloud_name: Optional[str] = None,
         **kwargs,
     ):
         self.credential = credential
         self.registry_name = registry_name
         self.service_client_registry_discovery_client = service_client_registry_discovery_client
         self.kwargs = kwargs
+        self._cloud_name = cloud_name
         self._resource_group = None
         self._subscription_id = None
         self._base_url = None
@@ -69,8 +72,8 @@ class RegistryDiscovery:
         else:
             base_url = f"{response.primary_region_resource_provider_uri}{MFE_PATH_PREFIX}"
             # The registry clients send the caller's credential to this URL, which comes from the discovery response.
-            if not _is_trusted_aml_resource_provider_url(base_url):
-                raise _get_untrusted_registry_url_error(self.registry_name, base_url)
+            if not _is_trusted_aml_resource_provider_url(base_url, self._cloud_name):
+                raise _get_untrusted_registry_url_error(self.registry_name, base_url, self._cloud_name)
             self._base_url = base_url
         self._subscription_id = response.subscription_id
         self._resource_group = response.resource_group
@@ -651,7 +654,10 @@ def get_storage_details_for_registry_assets(
 
 
 def get_registry_client(credential, registry_name, workspace_location: Optional[str] = None, **kwargs):
-    base_url = _get_registry_discovery_endpoint_from_metadata(_get_default_cloud_name())
+    # Use one cloud for both the discovery endpoint and the check of the URL that discovery returns. MLClient passes its
+    # cloud, because the process-wide default can change when other clients are created.
+    cloud_name = kwargs.get("cloud") or _get_default_cloud_name()
+    base_url = _get_registry_discovery_endpoint_from_metadata(cloud_name)
     kwargs.pop("base_url", None)
 
     service_client_registry_discovery_client = ServiceClientRegistryDiscovery(
@@ -662,7 +668,7 @@ def get_registry_client(credential, registry_name, workspace_location: Optional[
         kwargs.update(workspace_kwargs)
 
     registry_discovery = RegistryDiscovery(
-        credential, registry_name, service_client_registry_discovery_client, **kwargs
+        credential, registry_name, service_client_registry_discovery_client, cloud_name=cloud_name, **kwargs
     )
     service_model_client_10_2021_dataplanepreview = registry_discovery.get_registry_service_client()
     # Byte-identical hybrid client bound to the discovered MFE endpoint + registry data-plane api-version; all registry
@@ -688,13 +694,13 @@ def _check_region_fqdn(workspace_region, response):
     raise MlException(message=msg, no_personal_data_message=msg)
 
 
-def _get_untrusted_registry_url_error(registry_name: str, url: str) -> ValidationException:
+def _get_untrusted_registry_url_error(registry_name: str, url: str, cloud_name: Optional[str]) -> ValidationException:
     try:
         host = urlsplit(url).hostname
     except ValueError:
         host = None
     host_text = f" (host {host!r})" if host else ""
-    domains = ", ".join(f"'{domain}'" for domain in _get_aml_resource_provider_domains())
+    domains = ", ".join(f"'{domain}'" for domain in _get_aml_resource_provider_domains(cloud_name))
     return ValidationException(
         message=(
             f"The resource provider URL that registry discovery returned for registry '{registry_name}' is not "

@@ -262,39 +262,34 @@ def _get_aml_api_domain(cloud_name: Optional[str] = None) -> str:
     return ".".join(labels[1:]) if len(labels) > 3 and labels[1] == "api" else host
 
 
-# Azure Machine Learning resource provider domains of the built-in clouds. Registry discovery returns a registry's
-# resource provider URL on one of these domains, for example ``https://cert-eastus.experiments.azureml.net/``. In the
-# public cloud, registries in the Azure Machine Learning test environments use ``experiments.azureml-test.net``.
+# Azure Machine Learning resource provider domains for each known Azure Machine Learning API domain. Registry discovery
+# returns a registry's resource provider URL on one of these domains, for example
+# ``https://cert-eastus.experiments.azureml.net/``. Registries in the Azure Machine Learning test environments use
+# ``experiments.azureml-test.net``, also when they are discovered through the public cloud.
 _AML_RESOURCE_PROVIDER_DOMAINS = {
-    AzureEnvironments.ENV_DEFAULT: ["experiments.azureml.net", "experiments.azureml-test.net"],
-    AzureEnvironments.ENV_CHINA: ["experiments.ml.azure.cn"],
-    AzureEnvironments.ENV_US_GOVERNMENT: ["experiments.ml.azure.us"],
+    "api.azureml.ms": ["experiments.azureml.net", "experiments.azureml-test.net"],
+    "api.azureml-test.ms": ["experiments.azureml-test.net"],
+    "api.ml.azure.cn": ["experiments.ml.azure.cn"],
+    "api.ml.azure.us": ["experiments.ml.azure.us"],
 }
 
 
 def _get_aml_resource_provider_domains(cloud_name: Optional[str] = None) -> List[str]:
     """Retrieve the Azure Machine Learning domains that a registry's resource provider URL can use in a cloud.
 
-    These are the cloud's Azure Machine Learning API domain and its resource provider (``experiments``) domains. For a
-    cloud that isn't built in, the resource provider domain is the API domain with ``experiments`` in place of ``api``,
-    which is how the domains of the built-in sovereign clouds relate, for example ``api.ml.azure.us`` and
-    ``experiments.ml.azure.us``.
+    These are the cloud's Azure Machine Learning API domain and, if it's a known Azure Machine Learning API domain, its
+    resource provider (``experiments``) domains. A cloud with another API domain, such as a custom cloud, only uses its
+    API domain.
 
     :param cloud_name: cloud name
     :type cloud_name: Optional[str]
     :return: The domains, or an empty list if the cloud has no registry discovery endpoint
     :rtype: List[str]
     """
-    if cloud_name is None:
-        cloud_name = _get_default_cloud_name()
     api_domain = _get_aml_api_domain(cloud_name)
     if not api_domain:
         return []
-    if cloud_name in _AML_RESOURCE_PROVIDER_DOMAINS:
-        return [api_domain, *_AML_RESOURCE_PROVIDER_DOMAINS[cloud_name]]
-    if api_domain.startswith("api."):
-        return [api_domain, "experiments." + api_domain[len("api.") :]]
-    return [api_domain]
+    return [api_domain, *_AML_RESOURCE_PROVIDER_DOMAINS.get(api_domain, [])]
 
 
 def _get_https_url_host(url: object) -> Optional[str]:

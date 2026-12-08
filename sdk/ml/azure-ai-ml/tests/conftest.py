@@ -238,6 +238,8 @@ def mock_machinelearning_registry_client(mocker: MockFixture) -> MLClient:
         "azure.ai.ml._restclient.registry_discovery.operations._operations.RegistryManagementNonWorkspaceOperations.get_registry_management_non_workspace",
         return_value=mock_response,
     )
+    # MLClient sets the process-wide cloud; restore it when the test ends.
+    mocker.patch.dict(os.environ)
     yield MLClient(
         credential=Mock(spec_set=DefaultAzureCredential),
         subscription_id=Test_Subscription,
