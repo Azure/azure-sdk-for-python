@@ -318,9 +318,12 @@ class TestConfig(object):
     @classmethod
     def create_database_if_not_exist(cls, client):
         # type: (CosmosClient) -> DatabaseProxy
+        # A shared-throughput database caps the emulator suite at 25 containers.
+        # Keep shared throughput for live accounts, where it limits test costs.
         test_database = retry_control_plane(client.create_database_if_not_exists,
                                             cls.TEST_DATABASE_ID,
-                                            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
+                                            offer_throughput=None if cls.is_emulator
+                                            else cls.THROUGHPUT_FOR_1_PARTITION)
         return test_database
 
     @classmethod
