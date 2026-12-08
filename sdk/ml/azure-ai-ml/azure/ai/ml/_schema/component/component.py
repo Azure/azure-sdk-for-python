@@ -15,6 +15,7 @@ from azure.ai.ml._schema.core.fields import (
     UnionField,
 )
 from azure.ai.ml._schema.core.intellectual_property import IntellectualPropertySchema
+from azure.ai.ml._utils._path_containment import validate_local_path_in_spec_dir
 from azure.ai.ml._utils.utils import is_private_preview_enabled, load_yaml
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, AzureMLResourceType
 
@@ -61,6 +62,7 @@ class ComponentYamlRefField(Field):
             raise ValidationError(
                 f"Nested yaml ref field expected a local path but can't find {value} based on {base_path.as_posix()}."
             )
+        validate_local_path_in_spec_dir(value, base_path, attr or "component", allow_remote=False)
 
         loaded_value = load_yaml(source_path)
 

@@ -15,11 +15,13 @@ from azure.ai.ml._utils._asset_utils import (
     _check_or_modify_auto_delete_setting,
     _validate_auto_delete_setting_in_data_output,
     _validate_workspace_managed_datastore,
+    get_content_hash,
     get_directory_size,
     get_ignore_file,
     get_object_hash,
     get_upload_files_from_folder,
 )
+from azure.ai.ml._utils._path_containment import ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, LocalPathContainmentError
 from azure.ai.ml._utils.utils import convert_windows_path_to_unix
 from azure.ai.ml.constants._common import AutoDeleteCondition
 from azure.ai.ml.entities._assets.auto_delete_setting import AutoDeleteSetting
@@ -86,7 +88,7 @@ def _create_code_with_symlinked_secrets(tmp_path: Path, through_linked_parent: b
     outside_dir.mkdir()
     (project_dir / "code" / "main.py").write_text("print('hello')")
     (project_dir / "code" / ".amlignore").write_text("/secrets/\n")
-    (outside_dir / "token.txt").write_text("secret")
+    (outside_dir / "token.txt").write_text("external")
     (project_dir / "code" / "secrets").symlink_to(outside_dir, target_is_directory=True)
     if not through_linked_parent:
         return project_dir / "code", outside_dir
@@ -297,11 +299,15 @@ class TestAssetUtils:
             pytest.param(SymbolLinkTestCase.relative_intermediate_folder, id="relative_intermediate_folder"),
         ],
     )
-    def test_symlink_upload_paths(self, create_test_case: Callable[[], SymbolLinkTestCase]) -> None:
+    def test_symlink_upload_paths(
+        self, create_test_case: Callable[[], SymbolLinkTestCase], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Confirm that symlink name is preserved for upload to storage, but that target file's path is uploaded
 
         e.g given a file ./dir/foo/bar.txt with a symlink ./other_dir/bar_link.txt, we want to upload the contents of ./dir/food/bar.txt at path ./other_dir/bar_link.txt in the remote storage.
         """
+        # links in these test cases point outside of the upload root, which requires an explicit opt-in
+        monkeypatch.setenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, "1")
         prefix = "random_prefix/"
         with create_test_case() as test_case:
             upload_paths_list = get_upload_files_from_folder(
@@ -357,6 +363,74 @@ class TestAssetUtils:
 
         copied_files = [path.relative_to(copied_dir).as_posix() for path in copied_dir.rglob("*") if path.is_file()]
         assert sorted(copied_files) == [".amlignore", "main.py"]
+
+    @pytest.mark.parametrize(
+        "create_test_case",
+        [
+            pytest.param(SymbolLinkTestCase.basic_file, id="basic_file"),
+            pytest.param(SymbolLinkTestCase.relative_folder, id="relative_folder"),
+        ],
+    )
+    def test_symlink_outside_upload_root_rejected(
+        self, create_test_case: Callable[[], SymbolLinkTestCase], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        with create_test_case() as test_case:
+            with pytest.raises(LocalPathContainmentError, match="outside of upload directory"):
+                get_upload_files_from_folder(test_case.link_folder)
+
+    def test_symlink_inside_upload_root_allowed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        (tmp_path / "target.txt").write_text("content")
+        try:
+            os.symlink(tmp_path / "target.txt", tmp_path / "link.txt")
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks are not supported in this environment")
+        remote_paths = sorted(remote for _, remote in get_upload_files_from_folder(tmp_path))
+        assert remote_paths == ["link.txt", "target.txt"]
+
+    def test_amlignore_prunes_excluded_symlinked_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "external.txt").write_text("external")
+        src = tmp_path / "src"
+        src.mkdir()
+        (src / "main.py").write_text("print('hi')")
+        try:
+            os.symlink(outside, src / "data", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks are not supported in this environment")
+
+        (src / ".amlignore").write_text("data/\n")
+        remote_paths = sorted(r for _, r in get_upload_files_from_folder(src, ignore_file=get_ignore_file(src)))
+        assert remote_paths == [".amlignore", "main.py"]
+
+        # a negation pattern may re-include files below the dir, so it must not be pruned
+        (src / ".amlignore").write_text("data/\n!data/external.txt\n")
+        with pytest.raises(LocalPathContainmentError):
+            get_upload_files_from_folder(src, ignore_file=get_ignore_file(src))
+
+        (src / ".amlignore").write_text("")
+        with pytest.raises(LocalPathContainmentError):
+            get_upload_files_from_folder(src, ignore_file=get_ignore_file(src))
+
+    def test_symlink_error_names_path_inside_upload_root(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "external.txt").write_text("external")
+        src = tmp_path / "src"
+        src.mkdir()
+        try:
+            os.symlink(outside, src / "data", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks are not supported in this environment")
+        with pytest.raises(LocalPathContainmentError) as e:
+            get_upload_files_from_folder(src)
+        message = e.value.message
+        assert f"'{(src / 'data' / 'external.txt').as_posix()}' is, or is reached through, a symbolic link" in message
+        assert f"resolves to '{(outside / 'external.txt').resolve().as_posix()}'" in message
 
     def test_directory_size_with_ignore_file(self, storage_test_directory: str, amlignore_file: AmlIgnoreFile) -> None:
         base_size = get_directory_size(storage_test_directory)

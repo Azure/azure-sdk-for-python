@@ -9,6 +9,7 @@ from typing import Any, Generator, List, Optional, Union
 
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
 from azure.ai.ml._utils._asset_utils import IgnoreFile, get_ignore_file
+from azure.ai.ml._utils._path_containment import propagate_spec_root, upload_spec_root
 from azure.ai.ml._utils.utils import is_private_preview_enabled
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, AzureMLResourceType
 from azure.ai.ml.entities._assets import Code
@@ -121,6 +122,11 @@ class ComponentIgnoreFile(IgnoreFile):
                 return True
         res: bool = super(ComponentIgnoreFile, self).is_file_excluded(file_path)
         return res
+
+    def _is_dir_wholly_excluded(self, dir_path: Union[str, Path]) -> bool:
+        if any(ignore_file._is_dir_wholly_excluded(dir_path) for ignore_file in self._extra_ignore_list):
+            return True
+        return super(ComponentIgnoreFile, self)._is_dir_wholly_excluded(dir_path)
 
     def merge(self, other_path: Path) -> "ComponentIgnoreFile":
         """Merge the ignore list from another ComponentIgnoreFile object.
@@ -312,11 +318,15 @@ class ComponentCodeMixin:
                 origin_code_value if os.path.isabs(origin_code_value) else base_path / origin_code_value
             )
 
-            yield Code(
-                base_path=base_path,
-                path=origin_code_value,
-                ignore_file=ComponentIgnoreFile(absolute_path),
-            )
+            spec_root = getattr(self, "_spec_root", None)
+            # the code is hashed on construction, so symbolic links in it may resolve inside the spec root
+            with upload_spec_root(spec_root):
+                code = Code(
+                    base_path=base_path,
+                    path=origin_code_value,
+                    ignore_file=ComponentIgnoreFile(absolute_path),
+                )
+            yield propagate_spec_root(code, spec_root)
 
     def _with_local_code(self) -> bool:
         # TODO: remove this method after we have a better way to do this judge in cache_utils

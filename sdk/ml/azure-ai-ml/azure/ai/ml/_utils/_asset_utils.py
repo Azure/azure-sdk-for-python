@@ -54,6 +54,7 @@ from azure.ai.ml._restclient.arm_ml_service.operations import (
     ModelVersionsOperations,
 )
 from azure.ai.ml._utils._pathspec import GitWildMatchPattern, normalize_file
+from azure.ai.ml._utils._path_containment import is_external_path_allowed, validate_symlink_in_upload_root
 from azure.ai.ml._utils.utils import convert_windows_path_to_unix, retry, snake_to_camel
 from azure.ai.ml.constants._common import MAX_AUTOINCREMENT_ATTEMPTS, DefaultOpenEncoding, OrderString
 from azure.ai.ml.entities._assets.asset import Asset
@@ -183,6 +184,24 @@ class IgnoreFile(object):
                 return True
 
         return False
+
+    def _is_dir_wholly_excluded(self, dir_path: Union[str, os.PathLike]) -> bool:
+        """Checks if everything below the given directory is excluded, so the directory doesn't need to be walked.
+
+        :param dir_path: Directory path to be checked against ignore file specifications
+        :type dir_path: Union[str, os.PathLike]
+        :return: True if the directory is excluded and no negation pattern can re-include files below it
+        :rtype: bool
+        """
+        if self._path_spec is None:
+            self._path_spec = self._create_pathspec()
+        if not self._path_spec or any(pattern.include is False for pattern in self._path_spec):
+            return False
+        rel_path = self._get_rel_path(dir_path)
+        if rel_path is None:
+            return False
+        norm_dir = normalize_file(rel_path).rstrip("/") + "/"
+        return any(pattern.include and pattern.match_file(norm_dir) is not None for pattern in self._path_spec)
 
     @property
     def path(self) -> Union[Path, str]:
@@ -397,6 +416,11 @@ def get_content_hash(path: Union[str, os.PathLike], ignore_file: IgnoreFile = Ig
     return None
 
 
+def _is_dir_wholly_excluded(ignore_file: IgnoreFile, dir_path: Union[str, os.PathLike]) -> bool:
+    check = getattr(ignore_file, "_is_dir_wholly_excluded", None)
+    return bool(check(dir_path)) if callable(check) else False
+
+
 def get_upload_files_from_folder(
     path: Union[str, os.PathLike],
     *,
@@ -407,8 +431,16 @@ def get_upload_files_from_folder(
     # reached through symlinked folders.
     path = Path(path).resolve()
     upload_paths = []
-    for root, _, files in os.walk(path, followlinks=True):
-        upload_paths += list(
+    check_links = not is_external_path_allowed()
+    resolved_root = path.resolve()
+    for root, dirs, files in os.walk(path, followlinks=True):
+        if check_links:
+            # apply the ignore file to the lexical paths (i.e. before following symbolic links) first, so an ignored
+            # link is neither walked nor rejected for pointing outside of the upload root
+            lexical_root = resolved_root / Path(root).relative_to(path)
+            dirs[:] = [d for d in dirs if not _is_dir_wholly_excluded(ignore_file, lexical_root / d)]
+            files = [f for f in files if not ignore_file.is_file_excluded((lexical_root / f).as_posix())]
+        files_to_upload = list(
             traverse_directory(
                 root,
                 files,
@@ -416,6 +448,12 @@ def get_upload_files_from_folder(
                 ignore_file=ignore_file,
             )
         )
+        if check_links:
+            # check the unresolved walk path (so the error names the path inside the upload root), which rejects
+            # (non-ignored) links that point outside the upload root
+            for _, remote_path in files_to_upload:
+                validate_symlink_in_upload_root(Path(root, Path(remote_path).name), resolved_root)
+        upload_paths += files_to_upload
     return upload_paths
 
 

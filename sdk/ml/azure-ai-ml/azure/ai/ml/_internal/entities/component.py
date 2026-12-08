@@ -18,11 +18,18 @@ from ..._restclient.arm_ml_service.models import ComponentVersion, ComponentVers
 from ..._schema import PathAwareSchema
 from ..._utils._arm_id_utils import parse_name_label
 from ..._utils._asset_utils import IgnoreFile
+from ..._utils._path_containment import (
+    SPEC_ROOT_DESCRIPTION,
+    get_spec_root,
+    propagate_spec_root,
+    upload_spec_root,
+    validate_additional_include_in_spec_dir,
+)
 from ...constants._common import DefaultOpenEncoding
 from ...entities import Component
 from ...entities._assets import Code
 from ...entities._component._additional_includes import AdditionalIncludes, AdditionalIncludesMixin
-from ...entities._component.code import ComponentIgnoreFile
+from ...entities._component.code import CodeType, ComponentIgnoreFile, _get_code_type
 from ...entities._job.distribution import DistributionConfiguration
 from ...entities._system_data import SystemData
 from ...entities._util import convert_ordered_dict_to_dict
@@ -143,6 +150,8 @@ class InternalComponent(Component, AdditionalIncludesMixin):
         self.launcher = launcher
         self.datatransfer = datatransfer
         self.aether = aether
+        self._validate_additional_include_configs_in_spec_root()
+        self._validate_environment_paths_in_spec_root()
 
     @classmethod
     def _build_io(cls, io_dict: Union[Dict, Input, Output], is_input: bool):
@@ -194,6 +203,24 @@ class InternalComponent(Component, AdditionalIncludesMixin):
                     pass
                 return [line.strip() for line in file_content.splitlines(keepends=False) if len(line.strip()) > 0]
         return []
+
+    def _validate_additional_include_configs_in_spec_root(self) -> None:
+        """Validate local paths in the additional includes file while loading the component from a spec file."""
+        if get_spec_root() is None or not self._source_path:
+            return
+        yaml_path = Path(self._source_path)
+        for config in self._read_additional_include_configs(yaml_path):
+            validate_additional_include_in_spec_dir(config, yaml_path.parent)
+
+    def _validate_environment_paths_in_spec_root(self) -> None:
+        """Validate dependency files of the environment while loading the component from a spec file."""
+        if get_spec_root() is None or not self._source_path or not isinstance(self.environment, InternalEnvironment):
+            return
+        if _get_code_type(self._get_origin_code_in_str()) != CodeType.LOCAL:
+            return
+        code_path = self._generate_additional_includes_obj().resolved_code_path
+        if code_path is not None:
+            self.environment._validate_paths_in_spec_root(code_path)
 
     @classmethod
     def _get_additional_includes_field_name(cls) -> str:
@@ -328,7 +355,8 @@ class InternalComponent(Component, AdditionalIncludesMixin):
 
         tmp_code_dir: Path
         # origin code value of internal component will never be None. check _get_origin_code_value for details
-        with self._generate_additional_includes_obj().merge_local_code_and_additional_includes() as tmp_code_dir:
+        additional_includes = self._generate_additional_includes_obj()
+        with additional_includes.merge_local_code_and_additional_includes() as tmp_code_dir:
             # use absolute path in case temp folder & work dir are in different drive
             tmp_code_dir = tmp_code_dir.absolute()
 
@@ -337,7 +365,13 @@ class InternalComponent(Component, AdditionalIncludesMixin):
             # and it will be read then insert to the environment object during resolution.
             # so we need to resolve environment based on the temporary code path
             if isinstance(self.environment, InternalEnvironment):
-                self.environment.resolve(base_path=tmp_code_dir)
+                # for components loaded from a spec file, dependency files must be in the spec root, or in the
+                # merged code folder if additional includes are used. Components built in Python aren't checked.
+                spec_root = getattr(self, "_spec_root", None) or self.environment._spec_root
+                allowed_roots = [(SPEC_ROOT_DESCRIPTION, spec_root)]
+                if spec_root is not None and additional_includes.with_includes:
+                    allowed_roots.append(("merged code directory", tmp_code_dir))
+                self.environment.resolve(base_path=tmp_code_dir, allowed_roots=allowed_roots)
 
             # additional includes config file itself should be ignored
             rebased_ignore_file = ComponentIgnoreFile(
@@ -352,19 +386,23 @@ class InternalComponent(Component, AdditionalIncludesMixin):
             # component reuse from ml-component runs.
             # calculate snapshot id here instead of inside InternalCode to ensure that
             # snapshot id is calculated based on the built code path
-            yield InternalCode(
-                name=self._get_snapshot_id(
-                    # use absolute path in case temp folder & work dir are in different drive
-                    tmp_code_dir,
-                    # this ignore-file should be rebased to the built code path
-                    rebased_ignore_file,
-                ),
-                version="1",
-                base_path=self._base_path,
-                path=tmp_code_dir,
-                is_anonymous=True,
-                ignore_file=rebased_ignore_file,
-            )
+            component_spec_root = getattr(self, "_spec_root", None)
+            # the code is hashed on construction, so symbolic links in it may resolve inside the spec root
+            with upload_spec_root(component_spec_root):
+                code = InternalCode(
+                    name=self._get_snapshot_id(
+                        # use absolute path in case temp folder & work dir are in different drive
+                        tmp_code_dir,
+                        # this ignore-file should be rebased to the built code path
+                        rebased_ignore_file,
+                    ),
+                    version="1",
+                    base_path=self._base_path,
+                    path=tmp_code_dir,
+                    is_anonymous=True,
+                    ignore_file=rebased_ignore_file,
+                )
+            yield propagate_spec_root(code, component_spec_root)
 
     def __call__(self, *args, **kwargs) -> InternalBaseNode:
         return super(InternalComponent, self).__call__(*args, **kwargs)
