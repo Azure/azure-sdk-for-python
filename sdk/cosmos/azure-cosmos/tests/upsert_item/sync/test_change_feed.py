@@ -17,6 +17,7 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 from config.settings import TestSettings, unique_database_id
+from config.resources import wait_for_container_aad
 
 
 @pytest.fixture(scope="class")
@@ -63,6 +64,7 @@ class TestChangeFeed:
             "query_change_feed_start_time_test",
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        wait_for_container_aad(setup["data_db"].id, created_collection_ref.id, change_feed=True)
         batchSize = 50
 
         def create_random_items(container, batch_size):

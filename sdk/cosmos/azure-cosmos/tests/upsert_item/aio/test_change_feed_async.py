@@ -18,6 +18,7 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async
 from config.settings import TestSettings, unique_database_id
+from config.resources import wait_for_container_aad_async
 
 
 @pytest_asyncio.fixture()
@@ -69,6 +70,7 @@ class TestChangeFeedAsync:
             PartitionKey(path="/pk")
         )
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        await wait_for_container_aad_async(setup["data_db"].id, created_collection_ref.id, change_feed=True)
         batchSize = 50
 
         async def create_random_items(container, batch_size):

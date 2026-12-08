@@ -2,13 +2,8 @@
 # Licensed under the MIT License.
 """Sync CRUD tests that upsert items.
 
-``test_document_upsert`` is preserved with an owned Rust fixture and stored-data checks. The
-other methods keep the original steps and assertions; only setup changed. Every client uses
-Rust and each test owns a uniquely named database with the ``/pk`` containers the original
-class setup provided, deleted afterwards.
-
-The shared ``test_partitioned_collection_document_crud_and_query``
-scenario is retained in ``tests/query_items/sync/test_crud.py``.
+Tests that count items use isolated containers. Tests that use unique item IDs
+reuse the session's single-partition container.
 """
 
 import pytest
@@ -21,9 +16,12 @@ import unittest
 import uuid
 
 from azure.core import MatchConditions
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from common.priority_contract import assert_priority_contract
 from config.clients import create_data_client, create_setup_client
+from config.diagnostics import fault_rule_hit_count
+from config.resources import wait_for_container_aad
+from config.settings import TestSettings
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -47,37 +45,54 @@ class TestCRUDOperations(unittest.TestCase):
         self.databaseForTest = self.client.get_database_client(self._db_id)
         self.configs = SimpleNamespace(
             TEST_DATABASE_ID=self._db_id,
-            TEST_MULTI_PARTITION_CONTAINER_ID="orders",
-            TEST_SINGLE_PARTITION_CONTAINER_ID="single_partition")
-        self.key_databaseForTest.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
-        self.key_databaseForTest.create_container(
-            id=self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
+            TEST_MULTI_PARTITION_CONTAINER_ID="orders")
+        self._create_container_for_test("orders", PartitionKey(path="/pk"))
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
+        wait_for_container_aad(self._db_id, container_id, read_feed=True)
         return self.databaseForTest.get_container_client(container_id)
 
     def _delete_container_for_test(self, container_id_or_container):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
-    def test_concurrent_upsert_results(self):
-        # Verify concurrent writes without depending on request logging.
-        container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+    def _assert_concurrent_upserts(self, container):
         orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]
+        # Register cleanup before writing, so items from a partly failed run never leak into later tests.
+        for order in orders:
+            self.addCleanup(self._delete_if_present, order)
+        # The executor waits for every write before re-raising the first failure.
         with ThreadPoolExecutor(max_workers=10) as pool:
             results = list(pool.map(container.upsert_item, orders))
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
 
-    @pytest.mark.skip(reason="driver-gap: Python request logs cannot count container reads on the Rust path.")
+    def _delete_if_present(self, order):
+        try:
+            self.shared_container.delete_item(order["id"], order["pk"])
+        except exceptions.CosmosResourceNotFoundError:
+            pass
+
+    @property
+    def shared_container(self):
+        return self.client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID)
+
+    def test_concurrent_upsert_results(self):
+        self._assert_concurrent_upserts(self.shared_container)
+
     def test_read_collection_only_once(self):
-        with self.assertLogs("azure.cosmos", level="INFO") as logs:
-            self.test_concurrent_upsert_results()
-        self.assertEqual(sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in line for line in logs.output), 1)
+        name = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
+        rule = {"id": "lookup", "operation_type": "MetadataReadContainer", "container_id": name, "delay_ms": 50}
+        with create_data_client(runtime=CosmosRuntime.create(), _fault_injection_rules=[rule]) as client:
+            container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(name)
+            self.assertEqual(fault_rule_hit_count(client._adapter, "lookup"), 0)
+            self._assert_concurrent_upserts(container)
+            self.assertEqual(fault_rule_hit_count(client._adapter, "lookup"), 1)
 
     def test_request_level_timeout_overrides_client_read_timeout(self):
         # `read_timeout` is rejected even when set to None.
-        container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        container = self.shared_container
         order = {"id": str(uuid.uuid4()), "pk": "north"}
         with self.assertRaisesRegex(TypeError, "read_timeout"):
             container.upsert_item(order, read_timeout=30)
