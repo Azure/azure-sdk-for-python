@@ -12,6 +12,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+# This runner works only on Windows (see _process_tree.py), so the extension is always a .pyd file.
+SNAPSHOT_BINARY = Path("azure") / "cosmos" / "_rust.pyd"
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT / "tests"))
 
@@ -56,7 +58,7 @@ def worker(argv):
     import pytest
 
     manifest = json.loads(manifest_path.read_text())
-    if Path(_rust.__file__).resolve() != (base / r"azure\cosmos\_rust.pyd").resolve():
+    if Path(_rust.__file__).resolve() != (base / SNAPSHOT_BINARY).resolve():
         raise RuntimeError("Worker loaded an extension outside the selected snapshot")
     if digest(Path(_rust.__file__)) != manifest["binary_sha256"]:
         raise RuntimeError("Worker extension checksum differs from the selected snapshot")
@@ -67,7 +69,7 @@ def worker(argv):
             "-s",
             "-o",
             "pythonpath=tests",
-            "--confcutdir=tests\\toxiproxy",
+            "--confcutdir", str(ROOT / "tests" / "toxiproxy"),
             "--basetemp=" + str(output / "temp"),
             "--junitxml=" + str(output / "live.xml"),
             *[str(Path("tests") / "toxiproxy" / name) for name in argv[3:]],
@@ -92,7 +94,7 @@ def main(argv=None):
     )
     manifest = json.loads(manifest_path.read_text())
     assert all(digest(base / path) == value for path, value in manifest["sources"].items()), "Snapshot source drift"
-    assert digest(base / r"azure\cosmos\_rust.pyd") == manifest["binary_sha256"], "Snapshot binary drift"
+    assert digest(base / SNAPSHOT_BINARY) == manifest["binary_sha256"], "Snapshot binary drift"
     if args.selection != "no-opt-in":
         if args.server is None:
             raise ValueError("Supply the pinned Windows x64 Toxiproxy executable")
@@ -111,7 +113,7 @@ def main(argv=None):
         shutil.copy2(ROOT / path, target)
         assert digest(target) == value
     shutil.copy2(manifest_path, output / "build.json")
-    shared = ROOT / r"azure\cosmos\_rust.pyd"
+    shared = ROOT / SNAPSHOT_BINARY
     shared_before = digest(shared)
     env = os.environ.copy()
     env.pop("ACCOUNT_KEY", None)
@@ -152,7 +154,7 @@ def main(argv=None):
             "test_hashes": sources,
             "tests_unchanged": all(digest(ROOT / path) == value for path, value in sources.items()),
             "snapshot_unchanged": all(digest(base / path) == value for path, value in manifest["sources"].items())
-            and digest(base / r"azure\cosmos\_rust.pyd") == manifest["binary_sha256"],
+            and digest(base / SNAPSHOT_BINARY) == manifest["binary_sha256"],
             "shared_binary_before": shared_before,
             "shared_binary_after": digest(shared),
             "current_source_drift": [
