@@ -195,6 +195,9 @@ def add_sanitizers(
             regex=r"/projects/([-\w\._\(\)]+)", value=mock_project_scope["project_name"], group_for_replace="1"
         )
         add_general_regex_sanitizer(
+            regex=r"/datastores/([^/?&#]+)/listSecrets", value="workspaceblobstore", group_for_replace="1"
+        )
+        add_general_regex_sanitizer(
             regex=r"image_understanding/([-\w\._\(\)/]+)", value=mock_project_scope["image_name"], group_for_replace="1"
         )
 
