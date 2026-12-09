@@ -51,16 +51,16 @@ class TestTimeoutRetryPolicyAsync:
     TEST_CONTAINER_SINGLE_PARTITION_ID = "test-timeout-retry-policy-container-" + str(uuid.uuid4())
 
     @pytest.mark.parametrize("error_code", error_codes())
-    async def test_cross_region_retry_async(self, monkeypatch, error_code):
-        with failover_gateway(monkeypatch, error_code) as (options, attempts, item):
+    async def test_cross_region_retry_async(self, error_code):
+        with failover_gateway(error_code) as (options, attempts, item):
             async with CosmosClient(**options) as client:
                 container = client.get_database_client("db").get_container_client("coll")
                 assert await container.read_item(item["id"], item["pk"], timeout=10) == item
             assert attempts == [("East US", error_code), ("West US", 200)]
 
     @pytest.mark.parametrize("error_code", error_codes())
-    async def test_timeout_failover_retry_policy_for_read_failure_async(self, monkeypatch, error_code):
-        with failover_gateway(monkeypatch, error_code, always_fail=True) as (options, attempts, item):
+    async def test_timeout_failover_retry_policy_for_read_failure_async(self, error_code):
+        with failover_gateway(error_code, always_fail=True) as (options, attempts, item):
             async with CosmosClient(**options) as client:
                 container = client.get_database_client("db").get_container_client("coll")
                 with pytest.raises(exceptions.CosmosHttpResponseError, match="injected read fault") as err:

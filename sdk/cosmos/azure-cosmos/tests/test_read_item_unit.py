@@ -168,6 +168,13 @@ def test_cache_staleness_is_sent_only_when_positive(point_read, value, expected)
     assert "x-ms-dedicatedgateway-max-age" not in point_read.prepared.headers
 
 
+@pytest.mark.parametrize("value,error", [("", ValueError), ([], TypeError), (False, TypeError), (0.0, TypeError)])
+def test_invalid_cache_staleness_is_not_treated_as_unset(point_read, value, error):
+    with pytest.raises(error):
+        point_read.call("item", "pk", max_integrated_cache_staleness_in_ms=value)
+    point_read.assert_nothing_sent()
+
+
 def test_priority_throughput_bucket_and_timeout_are_sent(point_read):
     """``priority``, ``throughput_bucket`` and ``timeout`` each reach the request settings."""
     point_read.call("item", "pk", priority="High", throughput_bucket=1, timeout=30)
@@ -195,13 +202,13 @@ def test_read_rejects_hedging_step_interval(point_read):
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("client_bucket", [0, 7])
-def test_client_bucket_and_zero_override_on_wire(monkeypatch, asynchronous, client_bucket):
+def test_client_bucket_and_zero_override_on_wire(asynchronous, client_bucket):
     from _failover_test_gateway import failover_gateway
     from azure.cosmos import CosmosClient
     from azure.cosmos.aio import CosmosClient as AsyncClient
 
     headers = []
-    with failover_gateway(monkeypatch, 200, read_headers=headers) as (options, _, item):
+    with failover_gateway(200, read_headers=headers) as (options, _, item):
         requests = [{}, {"throughput_bucket": 0}, {}]
         if asynchronous:
             async def read():
@@ -217,6 +224,33 @@ def test_client_bucket_and_zero_override_on_wire(monkeypatch, asynchronous, clie
                 for kwargs in requests:
                     assert container.read_item(item["id"], item["pk"], **kwargs) == item
     assert [h.get("x-ms-cosmos-throughput-bucket") for h in headers] == [str(client_bucket), "0", str(client_bucket)]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_cache_staleness_overrides_raw_header_on_wire(asynchronous):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    header = "x-ms-dedicatedgateway-max-age"
+    requests = [{"initial_headers": {header: "700"}, "max_integrated_cache_staleness_in_ms": value}
+                for value in (0, None, 100)]
+    received = []
+    with failover_gateway(200, read_headers=received) as (options, _, item):
+        if asynchronous:
+            async def read():
+                async with AsyncClient(**options) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    for kwargs in requests:
+                        await container.read_item(item["id"], item["pk"], **kwargs)
+
+            asyncio.run(read())
+        else:
+            with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for kwargs in requests:
+                    container.read_item(item["id"], item["pk"], **kwargs)
+    assert [headers.get(header) for headers in received] == [None, "700", "100"]
 
 
 def test_initial_headers_are_sent_as_given(point_read):

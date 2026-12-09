@@ -8,16 +8,17 @@ from threading import Thread
 
 
 @contextmanager
-def failover_gateway(monkeypatch, error_code, *, always_fail=False, read_headers=None, disable_hedging=True):
-    """Serve two regions on this machine; inject faults only on point reads."""
-    monkeypatch.setenv("AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED", "false")
-    if disable_hedging:
-        monkeypatch.setenv("AZURE_COSMOS_HEDGING_ENABLED", "false")
-    else:
-        monkeypatch.delenv("AZURE_COSMOS_HEDGING_ENABLED", raising=False)
+def failover_gateway(error_code, *, always_fail=False, read_headers=None, disable_hedging=True,
+                     regions=("East US", "West US"), listeners=None):
+    """Serve local regions. A None fault closes the connection after receiving the read, without a reply.
+
+    Hedging is turned off with a client option, not an environment variable. The SDK reads environment
+    settings once per process, so a variable set by one test would be ignored or would leak into others.
+    """
     attempts = []
     locations = []
     item = {"id": "item", "pk": "pk"}
+    database_rid = "k6ZZAA=="  # cspell:disable-line
     collection_rid = "k6ZZALiESzY="
 
     class Handler(BaseHTTPRequestHandler):
@@ -35,7 +36,7 @@ def failover_gateway(monkeypatch, error_code, *, always_fail=False, read_headers
                 }
             elif path.endswith("/colls/coll"):
                 body = {
-                    "id": "coll", "_rid": collection_rid, "_self": f"dbs/k6ZZAA==/colls/{collection_rid}/",
+                    "id": "coll", "_rid": collection_rid, "_self": f"dbs/{database_rid}/colls/{collection_rid}/",
                     "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
                 }
             elif path.endswith("/pkranges"):
@@ -50,6 +51,9 @@ def failover_gateway(monkeypatch, error_code, *, always_fail=False, read_headers
                     read_headers.append(self.headers)
                 status = error_code if always_fail or not attempts else 200
                 attempts.append((self.server.region, status))
+                if status is None:
+                    self.close_connection = True
+                    return
                 body = item if status == 200 else {"message": "injected read fault"}
             else:
                 status, body = 404, {"message": "unexpected resource"}
@@ -66,16 +70,21 @@ def failover_gateway(monkeypatch, error_code, *, always_fail=False, read_headers
             pass
 
     with ExitStack() as stack:
-        for region in ("East US", "West US"):
+        for region in regions:
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.region = region
             thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
             thread.start()
             stack.callback(thread.join)
             stack.callback(server.shutdown)
+            if listeners is not None:
+                listeners[region] = server
             locations.append({"name": region, "databaseAccountEndpoint": f"http://127.0.0.1:{server.server_port}/"})
-        yield {
+        options = {
             "url": locations[0]["databaseAccountEndpoint"],
             "credential": "ZmFrZQ==",
             "preferred_locations": [location["name"] for location in locations],
-        }, attempts, item
+        }
+        if disable_hedging:
+            options["availability_strategy"] = False
+        yield options, attempts, item

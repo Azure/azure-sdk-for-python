@@ -8,6 +8,7 @@ from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
+from importlib import import_module
 import inspect
 import json
 import os
@@ -15,7 +16,7 @@ from threading import Lock, Thread
 import time
 from types import SimpleNamespace
 
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
@@ -93,6 +94,8 @@ def _map_errors(binding, deadline, diagnostics_log, session, resource_path):
     try:
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+        if getattr(exc, "_cosmos_request_not_sent", False) is True:
+            raise ServiceRequestError(message=str(exc)) from exc
         raise ServiceResponseError(message=str(exc)) from exc
     except binding._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
@@ -167,7 +170,7 @@ class PointReadClient:
         self._closed = False
 
     def _acquire(self, connection, loop):
-        from .. import _rust  # Load the extension only when a read needs it.
+        _rust = import_module("azure.cosmos._rust")  # Load the extension only when a read needs it.
 
         with self._lock:
             if self._closed:

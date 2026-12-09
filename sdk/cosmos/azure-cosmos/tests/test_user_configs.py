@@ -1,6 +1,7 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
+import asyncio
 import unittest
 import uuid
 
@@ -8,6 +9,7 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 from azure.cosmos import http_constants, exceptions, PartitionKey
+from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 import test_config
 from test_config import TestConfig
@@ -48,17 +50,34 @@ class TestUserConfigs(unittest.TestCase):
         except TypeError as e:
             self.assertTrue(str(e).startswith('Unsupported retry policy'))
 
+    @pytest.mark.cosmosEmulator
     def test_enable_endpoint_discovery(self):
-        client_false = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                                  read_consistency_strategy="Session", enable_endpoint_discovery=False)
-        client_default = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                                    read_consistency_strategy="Session")
-        client_true = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                                 read_consistency_strategy="Session", enable_endpoint_discovery=True)
+        for client in (cosmos_client.CosmosClient, AsyncCosmosClient):
+            for value in (True, False, None):
+                with self.subTest(client=client, value=value):
+                    with self.assertRaisesRegex(TypeError, "enable_endpoint_discovery is not supported"):
+                        client(TestConfig.host, TestConfig.masterKey, enable_endpoint_discovery=value)
+                    policy = ConnectionPolicy()
+                    with self.assertRaisesRegex(TypeError, r"connection_policy\.EnableEndpointDiscovery is not supported"):
+                        policy.EnableEndpointDiscovery = value
 
-        self.assertFalse(client_false.client_connection.connection_policy.EnableEndpointDiscovery)
-        self.assertTrue(client_default.client_connection.connection_policy.EnableEndpointDiscovery)
-        self.assertTrue(client_true.client_connection.connection_policy.EnableEndpointDiscovery)
+    @pytest.mark.cosmosEmulator
+    def test_endpoint_discovery_cannot_be_disabled_after_construction(self):
+        def verify(policy, client):
+            with self.assertRaisesRegex(TypeError, r"connection_policy\.EnableEndpointDiscovery is not supported"):
+                policy.EnableEndpointDiscovery = False
+            self.assertIs(client.client_connection.connection_policy.EnableEndpointDiscovery, True)
+
+        policy = ConnectionPolicy()
+        with cosmos_client.CosmosClient(TestConfig.host, TestConfig.masterKey, connection_policy=policy) as client:
+            verify(policy, client)
+
+        async def verify_async():
+            async_policy = ConnectionPolicy()
+            async with AsyncCosmosClient(TestConfig.host, TestConfig.masterKey, connection_policy=async_policy) as client:
+                verify(async_policy, client)
+
+        asyncio.run(verify_async())
 
     def test_authentication_error(self):
         try:

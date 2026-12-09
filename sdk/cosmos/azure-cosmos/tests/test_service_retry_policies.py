@@ -9,6 +9,7 @@ import pytest
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 
 import test_config
+from _failover_test_gateway import failover_gateway
 from _retry_test_utils import configure_retry_regions, retry_test_client, send_to_test_host
 from azure.core.pipeline.transport import HttpRequest
 from azure.cosmos import (CosmosClient, _retry_utility, DatabaseAccount, _global_endpoint_manager,
@@ -16,6 +17,35 @@ from azure.cosmos import (CosmosClient, _retry_utility, DatabaseAccount, _global
 from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.documents import _OperationType
 from azure.cosmos.http_constants import HttpHeaders
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("regions", [("East US",), ("East US", "West US", "West US 2")])
+def test_point_read_connection_refused(regions):
+    listeners = {}
+    with failover_gateway(200, regions=regions, listeners=listeners) as (options, attempts, item):
+        with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            for region in regions:
+                assert container.read_item(item["id"], item["pk"], timeout=30) == item
+                assert attempts == [(region, 200)]
+                attempts.clear()
+                listeners[region].shutdown()
+                listeners[region].server_close()
+            with pytest.raises(ServiceRequestError):
+                container.read_item(item["id"], item["pk"], timeout=30)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("regions", [("East US",), ("East US", "West US", "West US 2")])
+def test_point_read_connection_lost_after_send(regions):
+    with failover_gateway(None, always_fail=True, regions=regions) as (options, attempts, item):
+        with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            with pytest.raises(ServiceResponseError):
+                container.read_item(item["id"], item["pk"], timeout=30)
+        # The SDK tries the read four times, moving through the regions in order.
+        assert attempts == [(regions[i % len(regions)], None) for i in range(4)]
 
 
 @pytest.mark.cosmosEmulator
@@ -63,20 +93,16 @@ class TestServiceRetryPolicies(unittest.TestCase):
 
         created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
 
-        # Change the location cache to have 3 preferred read regions
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
-        self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
+        for regions in ([self.REGION1], [self.REGION1, self.REGION2, self.REGION3]):
+            with self.subTest(regions=regions):
+                self._setup_read_regions(original_location_cache, regions)
+                mf = self.MockExecuteServiceRequestException()
+                with patch.object(_retry_utility, 'ExecuteFunction', mf):
+                    with pytest.raises(ServiceRequestError):
+                        container.read()
+                assert mf.counter == len(regions)
 
-        expected_counter = len(original_location_cache.read_regional_routing_contexts)
-
-        # Test read with IgnoreQuery mock (allows query/pkranges requests through)
-        mf = self.MockExecuteServiceRequestExceptionIgnoreQuery(_retry_utility.ExecuteFunction)
-        with patch.object(_retry_utility, 'ExecuteFunction', mf):
-            with pytest.raises(ServiceRequestError):
-                container.read_item(created_item['id'], created_item['pk'])
-            assert mf.counter == expected_counter
-
-        # Now we test with a query operation
         self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
 
         expected_counter = len(original_location_cache.read_regional_routing_contexts)
@@ -84,15 +110,6 @@ class TestServiceRetryPolicies(unittest.TestCase):
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceRequestError):
                 list(container.query_items(query="SELECT * FROM c", partition_key=created_item['pk']))
-            assert mf.counter == expected_counter
-
-        # Now we change the location cache to have only 1 preferred read region
-        self._setup_read_regions(original_location_cache, [self.REGION1])
-        expected_counter = len(original_location_cache.read_regional_routing_contexts)
-        mf = self.MockExecuteServiceRequestException()
-        with patch.object(_retry_utility, 'ExecuteFunction', mf):
-            with pytest.raises(ServiceRequestError):
-                container.read_item(created_item['id'], created_item['pk'])
             assert mf.counter == expected_counter
 
         # Now we try it out with a write request
@@ -109,30 +126,28 @@ class TestServiceRetryPolicies(unittest.TestCase):
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-        created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-
-        # Change the location cache to have 3 preferred read regions
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
         self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
 
-        mf = self.MockExecuteServiceResponseExceptionIgnoreQuery(Exception, _retry_utility.ExecuteFunction)
+        # Container reads still go through the retry logic this test checks.
+        mf = self.MockExecuteServiceResponseException(Exception)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
-                container.read_item(created_item['id'], created_item['pk'])
+                container.read()
             assert mf.counter == 3
 
         # Now we change the location cache to have only 1 preferred read region
         self._setup_read_regions(original_location_cache, [self.REGION1])
         expected_counter = len(original_location_cache.read_regional_routing_contexts)
-        mf = self.MockExecuteServiceResponseExceptionIgnoreQuery(Exception, _retry_utility.ExecuteFunction)
+        mf = self.MockExecuteServiceResponseException(Exception)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
-                container.read_item(created_item['id'], created_item['pk'])
+                container.read()
             assert mf.counter == expected_counter
 
         # Now we try it out with a write request
         self._setup_write_regions(original_location_cache, [self.REGION1, self.REGION2])
-        mf = self.MockExecuteServiceResponseException(Exception)
+        mf = self.MockExecuteServiceResponseException(Exception, write_only=True)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
                 # Even though we have 2 preferred write endpoints,
@@ -141,7 +156,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
             assert mf.counter == 1
 
         # Now we try it out with a write request with retry write enabled - which should retry once
-        mf = self.MockExecuteServiceResponseException(Exception)
+        mf = self.MockExecuteServiceResponseException(Exception, write_only=True)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
                 container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}, retry_write=2)
@@ -165,7 +180,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
             assert connection_retry_policy.counter == 3
 
         try:
-            container.read_item("some_id", "some_pk")
+            list(container.read_all_items())
             pytest.fail("Exception was not raised.")
         except ServiceRequestError:
             assert connection_retry_policy.counter == 3
@@ -188,7 +203,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
             assert connection_retry_policy.counter == 0
 
         try:
-            container.read_item("some_id", "some_pk")
+            list(container.read_all_items())
             pytest.fail("Exception was not raised.")
         except ServiceResponseError:
             assert connection_retry_policy.counter == 3
@@ -218,10 +233,11 @@ class TestServiceRetryPolicies(unittest.TestCase):
 
         # Now we try with a read request - reset the policy to reset the counter
         connection_retry_policy.request_endpoints = []
+        connection_retry_policy.resource_type = "colls"
         with patch.object(_global_endpoint_manager._GlobalEndpointManager, '_GetDatabaseAccountStub',
                           self.MockGetDatabaseAccountStub):
             with pytest.raises(ServiceRequestError):
-                container.read_item("some_id", "some_pk")
+                container.read()
             assert connection_retry_policy.counter == 3
             # 4 total requests in each main region (preferred read region 1 -> preferred read region 2)
             assert len(connection_retry_policy.request_endpoints) == 8
@@ -236,57 +252,21 @@ class TestServiceRetryPolicies(unittest.TestCase):
             exception.exc_type = Exception
             raise exception
 
-    class MockExecuteServiceRequestExceptionIgnoreQuery(object):
-        def __init__(self, original_execute_function):
-            self.counter = 0
-            self.original_execute_function = original_execute_function
-
-        def __call__(self, func, *args, **kwargs):
-            if len(args) > 1:
-                request_obj = args[1]
-                if not (hasattr(request_obj, "resource_type") and hasattr(request_obj, "operation_type")):
-                    return self.original_execute_function(func, *args, **kwargs)
-                if ((request_obj.resource_type == "docs" and request_obj.operation_type == "Query") or
-                        (request_obj.resource_type == "pkranges" and request_obj.operation_type == "ReadFeed")):
-                    # Ignore query requests, As an additional ReadFeed might occur during a regular Read operation
-                    return self.original_execute_function(func, *args, **kwargs)
-                self.counter = self.counter + 1
-                exception = ServiceRequestError("mock exception")
-                exception.exc_type = Exception
-                raise exception
-            return self.original_execute_function(func, *args, **kwargs)
-
     class MockExecuteServiceResponseException(object):
-        def __init__(self, err_type):
+        def __init__(self, err_type, *, write_only=False):
             self.err_type = err_type
             self.counter = 0
+            self.write_only = write_only
+            self.execute = _retry_utility.ExecuteFunction
 
         def __call__(self, func, *args, **kwargs):
+            if self.write_only and (len(args) < 2 or getattr(args[1], "operation_type", None) != _OperationType.Create
+                                    or getattr(args[1], "resource_type", None) != "docs"):
+                return self.execute(func, *args, **kwargs)
             self.counter = self.counter + 1
             exception = ServiceResponseError("mock exception")
             exception.exc_type = self.err_type
             raise exception
-
-    class MockExecuteServiceResponseExceptionIgnoreQuery(object):
-        def __init__(self, err_type, original_execute_function):
-            self.err_type = err_type
-            self.counter = 0
-            self.original_execute_function = original_execute_function
-
-        def __call__(self, func, *args, **kwargs):
-            if len(args) > 1:
-                request_obj = args[1]
-                if not (hasattr(request_obj, "resource_type") and hasattr(request_obj, "operation_type")):
-                    return self.original_execute_function(func, *args, **kwargs)
-                if ((request_obj.resource_type == "docs" and request_obj.operation_type == "Query") or
-                        (request_obj.resource_type == "pkranges" and request_obj.operation_type == "ReadFeed")):
-                    # Ignore query requests, As an additional ReadFeed might occur during a regular Read operation
-                    return self.original_execute_function(func, *args, **kwargs)
-                self.counter = self.counter + 1
-                exception = ServiceResponseError("mock exception")
-                exception.exc_type = self.err_type
-                raise exception
-            return self.original_execute_function(func, *args, **kwargs)
 
     def MockGetDatabaseAccountStub(self, endpoint):
         read_regions = ["West US", "East US"]
