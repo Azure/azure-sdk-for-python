@@ -24,6 +24,7 @@ This ensures you get compatible versions of both the SDK and the extensions pack
 * Python 3.11 or later is required.
 * A Rust toolchain is required to build from source. Pre-built `cp311-abi3` wheels
   are provided for common platforms and tested on CPython 3.11-3.14.
+  Free-threaded CPython 3.14 uses separate `cp314-cp314t` wheels.
 
 ## What it accelerates
 
@@ -130,7 +131,10 @@ python -m maturin build --interpreter python
 
 Maturin enables the PyO3 extension-module feature through `pyproject.toml`;
 ordinary Cargo tests leave it disabled so the embedded interpreter can link.
-PyO3's `abi3-py311` feature in `Cargo.toml` limits both builds to the stable API
-available since Python 3.11. cibuildwheel builds one `cp311-abi3` wheel per
+PyO3's `abi3-py311` feature in `Cargo.toml` limits regular CPython builds to the
+stable API available since Python 3.11. cibuildwheel builds one `cp311-abi3` wheel per
 platform and architecture, then reuses that wheel for the installed-wheel smoke
 tests on CPython 3.12-3.14 rather than rebuilding it.
+For free-threaded CPython 3.14, PyO3 and Maturin automatically use the
+version-specific ABI instead, and cibuildwheel builds and tests a separate
+`cp314-cp314t` wheel.

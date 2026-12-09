@@ -56,7 +56,8 @@ in_bundle = false
 
 [tool.cibuildwheel]
 # Build on 3.11, then reuse the abi3 wheel for testing on 3.12-3.14.
-build = ["cp311-*", "cp312-*", "cp313-*", "cp314-*"]
+# Free-threaded 3.14 needs a separate, version-specific wheel.
+build = ["cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp314t-*"]
 test-command = 'python -I "{project}/tests/test_wheel.py"'
 
 [tool.cibuildwheel.linux]

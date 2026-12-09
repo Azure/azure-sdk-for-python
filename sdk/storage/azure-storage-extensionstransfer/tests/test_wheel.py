@@ -6,6 +6,7 @@
 
 """Offline smoke tests for the installed extension wheel."""
 
+import sysconfig
 import unittest
 from importlib.metadata import distribution, version
 
@@ -14,7 +15,7 @@ from azure.storage.extensions.transfer import _native
 
 
 class TestExtensionWheel(unittest.TestCase):
-    def test_stable_abi_tags(self):
+    def test_wheel_abi_tags(self):
         wheel_metadata = distribution("azure-storage-extensionstransfer").read_text(
             "WHEEL"
         )
@@ -26,11 +27,16 @@ class TestExtensionWheel(unittest.TestCase):
             if line.startswith("Tag: ")
         ]
         self.assertTrue(tags, "Installed extension has no wheel tags")
+        expected_prefix = (
+            "cp314-cp314t-"
+            if sysconfig.get_config_var("Py_GIL_DISABLED")
+            else "cp311-abi3-"
+        )
         for tag in tags:
             with self.subTest(tag=tag):
                 self.assertTrue(
-                    tag.startswith("cp311-abi3-"),
-                    f"Expected a Python 3.11 stable ABI wheel, got {tag}",
+                    tag.startswith(expected_prefix),
+                    f"Expected a {expected_prefix} wheel, got {tag}",
                 )
 
     def test_native_module_available(self):
