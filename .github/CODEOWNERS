@@ -859,7 +859,7 @@
 /pylintrc                                                            @JennyPng @l0lawrence @danieljurek @laiapat
 /sdk/**/ci.yml                                                       @JennyPng @l0lawrence @msyyc @xirzec @danieljurek @Azure/azure-arm-sdk-reviewers
 
-# Add Johnathan Walker as code owner for Event Hubs SDK
+# Event Hubs SDK code owners
 /sdk/eventhub/azure-eventhub/ @j7nw4r @meetamitbhatia @SwayGom @sagar0207
 
 # Event Hubs checkpoint store and management code owners
