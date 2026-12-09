@@ -1,4 +1,4 @@
-apiMdSha256: a003f657bbf3ebebef7cec207b38cdadb1fab54415e0ef065af8be49aeec9d84
-packageVersion: 1.0.0b2
+apiHash: 04adf859a82ac5ad16592c20cc998c4943158b8dbc7d0607a07f3eb18ddfb5b4
+packageVersion: 1.0.0
 parserVersion: 0.3.31
-pythonVersion: 3.13.15
+pythonVersion: 3.13.18

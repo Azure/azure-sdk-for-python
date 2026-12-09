@@ -38,11 +38,16 @@ class TestComputeWorkloadManagerMgmtCapabilitiesOperations(AzureMgmtRecordedTest
             space_name="str",
             capability_name="str",
             resource={
-                "location": "str",
-                "id": "str",
                 "kind": "str",
+                "properties": {
+                    "message": "str",
+                    "provisioningState": "str",
+                    "settings": [{"name": "str", "value": "str"}],
+                    "state": "str",
+                    "versionPolicy": "str",
+                },
+                "id": "str",
                 "name": "str",
-                "properties": {"versionPolicy": "str", "effectiveVersion": "str", "provisioningState": "str"},
                 "systemData": {
                     "createdAt": "2020-02-20 00:00:00",
                     "createdBy": "str",
@@ -51,7 +56,6 @@ class TestComputeWorkloadManagerMgmtCapabilitiesOperations(AzureMgmtRecordedTest
                     "lastModifiedBy": "str",
                     "lastModifiedByType": "str",
                 },
-                "tags": {"str": "str"},
                 "type": "str",
             },
         ).result()  # call '.result()' to poll until service return final result
@@ -66,7 +70,7 @@ class TestComputeWorkloadManagerMgmtCapabilitiesOperations(AzureMgmtRecordedTest
             resource_group_name=resource_group.name,
             space_name="str",
             capability_name="str",
-            properties={"properties": {"versionPolicy": "str"}, "tags": {"str": "str"}},
+            properties={"properties": {"settings": [{"name": "str", "value": "str"}], "versionPolicy": "str"}},
         ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself

@@ -80,5 +80,5 @@
         "azure.mgmt.appnetwork.operations.AvailableVersionsOperations.list_by_location": "Microsoft.AppLink.AvailableVersions.listByLocation",
         "azure.mgmt.appnetwork.aio.operations.AvailableVersionsOperations.list_by_location": "Microsoft.AppLink.AvailableVersions.listByLocation"
     },
-    "CrossLanguageVersion": "b21e72545490"
+    "CrossLanguageVersion": "2e9b0bb2387f"
 }
