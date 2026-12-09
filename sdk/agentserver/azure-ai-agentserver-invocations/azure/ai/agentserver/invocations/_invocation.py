@@ -30,6 +30,7 @@ from azure.ai.agentserver.core import (  # pylint: disable=no-name-in-module
     set_request_context,
 )
 from azure.ai.agentserver.core import _tracing
+from azure.ai.agentserver.core._tracing import _telemetry_session_id
 from azure.ai.agentserver.core._platform_headers import (  # pylint: disable=import-error,no-name-in-module
     ERROR_DETAIL,
     ERROR_SOURCE,
@@ -122,7 +123,7 @@ class _InvocationLogFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         record.invocation_id = _invocation_id_var.get("")  # type: ignore[attr-defined]
-        record.session_id = _session_id_var.get("")  # type: ignore[attr-defined]
+        record.session_id = _telemetry_session_id() or _session_id_var.get("")  # type: ignore[attr-defined]
         return True
 
 
@@ -329,6 +330,7 @@ class InvocationAgentServerHost(_WSHandlerMixin, AgentServerHost):
 
         # Merge with any routes from sibling mixins via cooperative init
         existing = list(kwargs.pop("routes", None) or [])
+        _ensure_log_filter()
         super().__init__(routes=existing + invocation_routes, **kwargs)
 
         # --- Invocations startup configuration logging ---
@@ -575,6 +577,7 @@ class InvocationAgentServerHost(_WSHandlerMixin, AgentServerHost):
         # Incoming baggage and trace context are already attached by
         # BaggageMiddleware and the Starlette OTel instrumentor.
         # Add protocol-specific baggage entries for this invocation.
+        telemetry_session_id = _telemetry_session_id() or session_id
         ctx = _otel_context.get_current()
         ctx = _otel_baggage.set_baggage(
             "azure.ai.agentserver.invocation_id",
@@ -583,7 +586,7 @@ class InvocationAgentServerHost(_WSHandlerMixin, AgentServerHost):
         )
         ctx = _otel_baggage.set_baggage(
             "azure.ai.agentserver.session_id",
-            session_id,
+            telemetry_session_id,
             context=ctx,
         )
         baggage_token = _otel_context.attach(ctx)
