@@ -22,7 +22,8 @@ Before opening a pull request, they need to answer three questions:
 2. Is Python running the new build, or an older one?
 3. Do the tests that CI runs still pass?
 
-The sections below answer them in that order.
+The sections below answer them in that order. Section 8 covers changes to
+the Rust driver, which lives in another repository.
 
 ## 1. What the machine needs
 
@@ -275,3 +276,42 @@ python -m pytest tests -m "cosmosEmulator and not cosmosSdkFaultInjection and no
 
 The excluded groups need extra setup, such as a network fault proxy, and CI
 runs each one in its own step.
+
+## 8. Change the Rust driver
+
+The Rust driver is not in this repository. `Cargo.toml` names its published
+version, and Cargo downloads it from crates.io. So a driver fix reaches the
+SDK in three steps:
+
+1. Open a pull request in
+   [azure-sdk-for-rust](https://github.com/Azure/azure-sdk-for-rust), where
+   the driver lives in `sdk\cosmos\azure_data_cosmos_driver`.
+2. The Rust team publishes a new driver version to crates.io.
+3. Open a pull request here that raises `azure_data_cosmos_driver` in
+   `Cargo.toml` and updates `Cargo.lock`.
+
+To test a driver change with the SDK before step 2, build against a local
+copy of the driver. From `sdk\cosmos\azure-cosmos`:
+
+```powershell
+$driver = "C:/src/azure-sdk-for-rust/sdk/cosmos/azure_data_cosmos_driver"
+maturin develop --release --features test-probes --config "patch.crates-io.azure_data_cosmos_driver.path='$driver'"
+```
+
+- `--config "patch.crates-io..."` makes Cargo use the local folder instead
+  of the crates.io download.
+- `--locked` is left out, because the local copy changes `Cargo.lock`.
+  With `--locked`, the build fails with "cannot update the lock file".
+- Cargo uses the local copy only if its version satisfies the version in
+  `Cargo.toml`. Otherwise it prints "patch ... was not used" and builds with
+  the crates.io version. For example, the driver's `main` branch may carry a
+  pre-release version such as `1.2.0-beta.1`, which does not satisfy
+  `1.1.0`. Start your change from the driver release tag that matches
+  `Cargo.toml`, such as `azure_data_cosmos_driver@1.1.0`.
+
+Do not commit the changed `Cargo.lock`. Restore it before opening a pull
+request here:
+
+```powershell
+git checkout -- Cargo.lock
+```
