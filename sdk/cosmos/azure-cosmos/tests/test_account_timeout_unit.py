@@ -20,6 +20,8 @@ from _fault_injection_transport import FaultInjectionTransport
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 
 
+pytestmark = pytest.mark.cosmosEmulator
+
 HOST = "https://account-timeout-test.documents.azure.com/"
 KEY = "a2V5"
 MAX_RETRIES = 4

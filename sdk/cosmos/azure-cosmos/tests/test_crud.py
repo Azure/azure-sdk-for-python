@@ -17,7 +17,7 @@ import requests
 from azure.core import MatchConditions
 from azure.core.exceptions import AzureError, ServiceResponseError, ServiceRequestError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
-from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
+from urllib3.exceptions import NewConnectionError, TimeoutError as Urllib3TimeoutError
 from urllib3.util.retry import Retry
 
 import azure.cosmos.cosmos_client as cosmos_client
@@ -1229,6 +1229,7 @@ class TestCRUDOperations(unittest.TestCase):
         with self.assertRaises((ServiceRequestError, ServiceResponseError)) as context:
             with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
                 print('initialization')
+        self.assertNotIsInstance(context.exception.inner_exception, NewConnectionError)
         self.assertIsInstance(context.exception.inner_exception, (requests.exceptions.Timeout, Urllib3TimeoutError))
 
     def test_client_request_timeout_when_connection_retry_configuration_specified(self):
