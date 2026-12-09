@@ -37,7 +37,7 @@ from ._cosmos_client_connection import CosmosClientConnection, CredentialDict
 from ._cosmos_responses import CosmosDict
 from ._retry_utility import ConnectionRetryPolicy
 from .database import DatabaseProxy, _get_database_link
-from .documents import ConnectionPolicy, DatabaseAccount
+from .documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
 from .exceptions import CosmosResourceNotFoundError
 
 if TYPE_CHECKING:
@@ -86,6 +86,7 @@ def _build_auth(credential: CredentialType) -> CredentialDict:
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
     policy = kwargs.pop('connection_policy', ConnectionPolicy())
+    _validate_endpoint_discovery(kwargs, policy)
 
     # Connection config
     # `request_timeout` is supported as a legacy parameter later replaced by `connection_timeout`
@@ -98,7 +99,6 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
 
     policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
     policy.ProxyConfiguration = kwargs.pop('proxy_config', policy.ProxyConfiguration)
-    policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery', policy.EnableEndpointDiscovery)
     policy.PreferredLocations = kwargs.pop('preferred_locations', policy.PreferredLocations)
     # TODO: Consider storing callback method instead, such as 'Supplier' in JAVA SDK
     excluded_locations = kwargs.pop('excluded_locations', policy.ExcludedLocations)
@@ -194,8 +194,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword int retry_write: Indicates how many times the SDK should automatically retry write operations for items,
         even if the operation is not guaranteed to be idempotent. This should only be enabled if the application can
         tolerate such risks or has logic to safely detect and handle duplicate operations.
-    :keyword bool enable_endpoint_discovery: Enable endpoint discovery for
-        geo-replicated database accounts. (Default: True)
+    :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.

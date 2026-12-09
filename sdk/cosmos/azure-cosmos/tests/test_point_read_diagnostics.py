@@ -112,7 +112,7 @@ def test_retried_read_has_only_operation_span(asynchronous, monkeypatch, request
     instrumentation._get_tracer_cached.cache_clear()
     request.addfinalizer(instrumentation._get_tracer_cached.cache_clear)
     request.addfinalizer(provider.shutdown)
-    with failover_gateway(monkeypatch, 503) as (options, attempts, item):
+    with failover_gateway(503) as (options, attempts, item):
         result = _read_gateway(asynchronous, options, item, tracing_options={"enabled": True})
         assert result == item
         assert attempts == [("East US", 503), ("West US", 200)]
@@ -138,8 +138,8 @@ def _read_gateway(asynchronous, options, item, **kwargs):
     (None, {"threshold_ms": 5000}), ({"threshold_ms": 5000}, None),
     ({"threshold_ms": 5000}, {"threshold_ms": 5000}),
 ])
-def test_fast_read_contacts_only_preferred_region(asynchronous, client_strategy, request_strategy, monkeypatch):
-    with failover_gateway(monkeypatch, 200, disable_hedging=False) as (options, attempts, item):
+def test_fast_read_contacts_only_preferred_region(asynchronous, client_strategy, request_strategy):
+    with failover_gateway(200, disable_hedging=False) as (options, attempts, item):
         options["availability_strategy"] = client_strategy
         assert _read_gateway(asynchronous, options, item, availability_strategy=request_strategy) == item
         assert attempts == [("East US", 200)]

@@ -258,11 +258,10 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         # The client ID should be sent on every request, including retries. A local test server fails the
         # first read with 503 so the read is retried, and keeps the headers of both attempts.
         headers = []
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with failover_gateway(monkeypatch, 503, read_headers=headers) as (options, _, item):
-                async with CosmosClient(**options) as client:
-                    container = client.get_database_client("db").get_container_client("coll")
-                    assert await container.read_item(item["id"], item["pk"]) == item
+        with failover_gateway(503, read_headers=headers) as (options, _, item):
+            async with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                assert await container.read_item(item["id"], item["pk"]) == item
         client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
         assert len(client_ids) == 2
         assert all(client_ids)

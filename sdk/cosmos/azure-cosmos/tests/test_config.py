@@ -155,6 +155,24 @@ async def retry_control_plane_async(operation, *args, **kwargs):
     raise AssertionError("unreachable")  # pragma: no cover
 
 
+def create_change_feed_test_item(container, item, partition_key):
+    """Create a test item. If the create times out, try once more; if the item was in fact created, return it
+    instead of failing."""
+    try:
+        return container.create_item(body=item)
+    except CosmosHttpResponseError as error:
+        if error.status_code != 408:
+            raise
+
+    try:
+        return container.create_item(body=item)
+    except exceptions.CosmosResourceExistsError:
+        stored = container.read_item(item["id"], partition_key=partition_key)
+        if any(stored[key] != value for key, value in item.items()):
+            raise
+        return stored
+
+
 class TestConfig(object):
     local_host = 'https://localhost:8081/'
     # [SuppressMessage("Microsoft.Security", "CS002:SecretInNextLine", Justification="Cosmos DB Emulator Key")]

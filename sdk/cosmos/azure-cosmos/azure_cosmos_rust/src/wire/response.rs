@@ -56,14 +56,40 @@ pub(super) fn tuple_from_result<'py>(
             } else if matches!(u16::from(cosmos_error.status().status_code()), 400 | 412) {
                 local_error_tuple(py, &cosmos_error)
             } else {
-                // Python turns this error type into ServiceResponseError. The
-                // text keeps the Cosmos status.
-                Err(_DriverTransportError::new_err(format!(
-                    "Request failed: {cosmos_error}"
-                )))
+                Err(transport_error(py, &cosmos_error)?)
             }
         }
     }
+}
+
+fn transport_error(py: Python<'_>, error: &CosmosError) -> PyResult<PyErr> {
+    let exception = _DriverTransportError::new_err(format!("Request failed: {error}"));
+    // Report "not sent" only when every attempt failed before the request left
+    // this machine. A refused last attempt does not prove that an earlier
+    // attempt was not sent.
+    if error.diagnostics().is_some_and(|d| {
+        let attempts = d.requests();
+        !attempts.is_empty()
+            && attempts.len() == d.request_count()
+            && !d.hedging_started()
+            && attempts.iter().all(|attempt| {
+                matches!(
+                    *attempt.status(),
+                    status_codes::TRANSPORT_CONNECTION_FAILED
+                        | status_codes::TRANSPORT_DNS_FAILED
+                        | status_codes::TRANSPORT_GENERATED_503
+                ) && attempt.request_sent().definitely_not_sent()
+                    && attempt
+                        .failed_transport_shards()
+                        .iter()
+                        .all(|shard| shard.request_sent().definitely_not_sent())
+            })
+    }) {
+        exception
+            .value_bound(py)
+            .setattr("_cosmos_request_not_sent", true)?;
+    }
+    Ok(exception)
 }
 
 /// Build the response tuple for a 400 or 412 error created in the SDK. The

@@ -158,7 +158,6 @@ class TestGlobalDBMock(unittest.TestCase):
 
     def test_global_db_endpoint_discovery_retry_policy(self):
         connection_policy = documents.ConnectionPolicy()
-        connection_policy.EnableEndpointDiscovery = True
 
         write_location_client = cosmos_client.CosmosClient(TestGlobalDBMock.write_location_host,
                                                            TestGlobalDBMock.masterKey,
@@ -174,7 +173,6 @@ class TestGlobalDBMock(unittest.TestCase):
 
     def test_global_db_database_account_unavailable(self):
         connection_policy = documents.ConnectionPolicy()
-        connection_policy.EnableEndpointDiscovery = True
 
         client = cosmos_client.CosmosClient(TestGlobalDBMock.host, TestGlobalDBMock.masterKey,
                                             read_consistency_strategy="Session", connection_policy=connection_policy)

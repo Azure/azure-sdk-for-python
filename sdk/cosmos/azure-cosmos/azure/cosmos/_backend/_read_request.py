@@ -145,7 +145,7 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: dis
     for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
-    conditions = []
+    conditions: list[tuple[str, str]] = []
     nested_headers = options.pop("initialHeaders", None)
     if nested_headers is not None:
         _add_headers(headers, conditions, nested_headers)
@@ -209,9 +209,13 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: dis
         headers.pop(bucket_header, None)
     elif bucket_header not in headers:
         bucket = default_headers.get(bucket_header)
-    max_age = named("maxIntegratedCacheStaleness", "x-ms-dedicatedgateway-max-age")
+    max_age = options.get("maxIntegratedCacheStaleness")
     if max_age is not None:
         validate_cache_staleness_value(max_age)
+        headers.pop("x-ms-dedicatedgateway-max-age", None)
+        # A value of 0 sends no header, as in earlier versions.
+        if type(max_age) is int and max_age == 0:  # pylint: disable=unidiomatic-typecheck
+            max_age = None
     regions = options.get("excludedLocations")
     if isinstance(regions, str):
         raise TypeError("excluded_locations must be a sequence of region strings.")
