@@ -1482,5 +1482,5 @@
         "azure.ai.projects.operations.SkillsOperations.delete_version": "Azure.AI.Projects.Skills.deleteSkillVersion",
         "azure.ai.projects.aio.operations.SkillsOperations.delete_version": "Azure.AI.Projects.Skills.deleteSkillVersion"
     },
-    "CrossLanguageVersion": "88089020871d"
+    "CrossLanguageVersion": "a8ac4011f728"
 }
