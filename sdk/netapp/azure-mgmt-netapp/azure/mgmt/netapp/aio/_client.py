@@ -54,7 +54,6 @@ from .operations import (
     RansomwareReportsOperations,
     SnapshotPoliciesOperations,
     SnapshotsOperations,
-    SubvolumesOperations,
     SvmPeersOperations,
     VolumeGroupsOperations,
     VolumeQuotaRulesOperations,
@@ -154,8 +153,6 @@ class NetAppManagementClient:  # pylint: disable=too-many-instance-attributes,do
      azure.mgmt.netapp.aio.operations.BackupsUnderBackupVaultOperations
     :ivar backups_under_volume: BackupsUnderVolumeOperations operations
     :vartype backups_under_volume: azure.mgmt.netapp.aio.operations.BackupsUnderVolumeOperations
-    :ivar subvolumes: SubvolumesOperations operations
-    :vartype subvolumes: azure.mgmt.netapp.aio.operations.SubvolumesOperations
     :ivar net_app_resource: NetAppResourceOperations operations
     :vartype net_app_resource: azure.mgmt.netapp.aio.operations.NetAppResourceOperations
     :ivar net_app_resource_usages: NetAppResourceUsagesOperations operations
@@ -171,7 +168,7 @@ class NetAppManagementClient:  # pylint: disable=too-many-instance-attributes,do
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-08-15-preview" and None. Default value is None. If not set, the operation's default API
+     "2026-09-15-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -299,7 +296,6 @@ class NetAppManagementClient:  # pylint: disable=too-many-instance-attributes,do
         self.backups_under_volume = BackupsUnderVolumeOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
-        self.subvolumes = SubvolumesOperations(self._client, self._config, self._serialize, self._deserialize)
         self.net_app_resource = NetAppResourceOperations(self._client, self._config, self._serialize, self._deserialize)
         self.net_app_resource_usages = NetAppResourceUsagesOperations(
             self._client, self._config, self._serialize, self._deserialize

@@ -45,6 +45,7 @@
         "azure.mgmt.mongocluster.models.PromoteReplicaRequest": "Microsoft.DocumentDB.PromoteReplicaRequest",
         "azure.mgmt.mongocluster.models.Replica": "Microsoft.DocumentDB.Replica",
         "azure.mgmt.mongocluster.models.ReplicationProperties": "Microsoft.DocumentDB.ReplicationProperties",
+        "azure.mgmt.mongocluster.models.ServiceManagedFailoverProperties": "Microsoft.DocumentDB.ServiceManagedFailoverProperties",
         "azure.mgmt.mongocluster.models.ShardingProperties": "Microsoft.DocumentDB.ShardingProperties",
         "azure.mgmt.mongocluster.models.StorageProperties": "Microsoft.DocumentDB.StorageProperties",
         "azure.mgmt.mongocluster.models.SystemData": "Azure.ResourceManager.CommonTypes.SystemData",
@@ -69,6 +70,7 @@
         "azure.mgmt.mongocluster.models.AuthenticationMode": "Microsoft.DocumentDB.AuthenticationMode",
         "azure.mgmt.mongocluster.models.KeyEncryptionKeyIdentityType": "Microsoft.DocumentDB.KeyEncryptionKeyIdentityType",
         "azure.mgmt.mongocluster.models.NetworkBypassMode": "Microsoft.DocumentDB.NetworkBypassMode",
+        "azure.mgmt.mongocluster.models.ServiceManagedFailoverMode": "Microsoft.DocumentDB.ServiceManagedFailoverMode",
         "azure.mgmt.mongocluster.models.ManagedServiceIdentityType": "Azure.ResourceManager.CommonTypes.ManagedServiceIdentityType",
         "azure.mgmt.mongocluster.models.CheckNameAvailabilityReason": "Azure.ResourceManager.CommonTypes.CheckNameAvailabilityReason",
         "azure.mgmt.mongocluster.models.PromoteOption": "Microsoft.DocumentDB.PromoteOption",
@@ -125,5 +127,5 @@
         "azure.mgmt.mongocluster.operations.UsersOperations.list_by_mongo_cluster": "Microsoft.DocumentDB.Users.listByMongoCluster",
         "azure.mgmt.mongocluster.aio.operations.UsersOperations.list_by_mongo_cluster": "Microsoft.DocumentDB.Users.listByMongoCluster"
     },
-    "CrossLanguageVersion": "f3be5e65cf0f"
+    "CrossLanguageVersion": "6ac0eddd0621"
 }

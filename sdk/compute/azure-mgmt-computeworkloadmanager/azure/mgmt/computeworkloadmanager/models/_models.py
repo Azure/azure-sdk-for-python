@@ -18,6 +18,30 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
+class AggregateOperationStatus(_Model):
+    """Aggregate status across workload-space dependencies.
+
+    :ivar kubernetes_binding: The summarized status of Kubernetes runtime bindings.
+    :vartype kubernetes_binding: ~azure.mgmt.computeworkloadmanager.models.DependencyStatus
+    :ivar serverless_binding: The summarized status of serverless container runtime bindings.
+    :vartype serverless_binding: ~azure.mgmt.computeworkloadmanager.models.DependencyStatus
+    :ivar runtime_link: The summarized status of runtime links.
+    :vartype runtime_link: ~azure.mgmt.computeworkloadmanager.models.DependencyStatus
+    :ivar capabilities: Dependency status for each capability, identified by its resource name.
+    :vartype capabilities:
+     list[~azure.mgmt.computeworkloadmanager.models.CapabilityDependencyStatus]
+    """
+
+    kubernetes_binding: Optional["_models.DependencyStatus"] = rest_field(name="kubernetesBinding", visibility=["read"])
+    """The summarized status of Kubernetes runtime bindings."""
+    serverless_binding: Optional["_models.DependencyStatus"] = rest_field(name="serverlessBinding", visibility=["read"])
+    """The summarized status of serverless container runtime bindings."""
+    runtime_link: Optional["_models.DependencyStatus"] = rest_field(name="runtimeLink", visibility=["read"])
+    """The summarized status of runtime links."""
+    capabilities: Optional[list["_models.CapabilityDependencyStatus"]] = rest_field(visibility=["read"])
+    """Dependency status for each capability, identified by its resource name."""
+
+
 class Resource(_Model):
     """Resource.
 
@@ -46,8 +70,8 @@ class Resource(_Model):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Tracked Resource.
+class ProxyResource(Resource):
+    """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
      /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
@@ -60,37 +84,10 @@ class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-mat
     :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype system_data: ~azure.mgmt.computeworkloadmanager.models.SystemData
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
     """
 
-    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Resource tags."""
-    location: str = rest_field(visibility=["read", "create"])
-    """The geo-location where the resource lives. Required."""
 
-    @overload
-    def __init__(
-        self,
-        *,
-        location: str,
-        tags: Optional[dict[str, str]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class Capability(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class Capability(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A capability enabled for a workload space.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -104,35 +101,25 @@ class Capability(TrackedResource):  # pylint: disable=docstring-keyword-should-m
     :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype system_data: ~azure.mgmt.computeworkloadmanager.models.SystemData
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
+    :ivar properties: The resource-specific properties for this resource. Required.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.CapabilityProperties
-    :ivar kind: Metadata used by portal/tooling/etc to render different UX experiences for
-     resources of the same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported,
-     the resource provider must validate and persist this value. "AgentSandbox"
+    :ivar kind: The capability to enable, fixed when the capability is created. Required. Known
+     values are: "AgentSandbox" and "PodSnapshotRestore".
     :vartype kind: str or ~azure.mgmt.computeworkloadmanager.models.CapabilityKind
     """
 
-    properties: Optional["_models.CapabilityProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The resource-specific properties for this resource."""
-    kind: Optional[Union[str, "_models.CapabilityKind"]] = rest_field(visibility=["read", "create"])
-    """Metadata used by portal/tooling/etc to render different UX experiences for resources of the
-     same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported, the resource
-     provider must validate and persist this value. \"AgentSandbox\""""
+    properties: "_models.CapabilityProperties" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The resource-specific properties for this resource. Required."""
+    kind: Union[str, "_models.CapabilityKind"] = rest_field(visibility=["read", "create"])
+    """The capability to enable, fixed when the capability is created. Required. Known values are:
+     \"AgentSandbox\" and \"PodSnapshotRestore\"."""
 
     @overload
     def __init__(
         self,
         *,
-        location: str,
-        tags: Optional[dict[str, str]] = None,
-        properties: Optional["_models.CapabilityProperties"] = None,
-        kind: Optional[Union[str, "_models.CapabilityKind"]] = None,
+        properties: "_models.CapabilityProperties",
+        kind: Union[str, "_models.CapabilityKind"],
     ) -> None: ...
 
     @overload
@@ -146,36 +133,104 @@ class Capability(TrackedResource):  # pylint: disable=docstring-keyword-should-m
         super().__init__(*args, **kwargs)
 
 
+class CapabilityDependencyStatus(_Model):
+    """The status of an individual capability within a workload space.
+
+    :ivar name: The capability resource name. Required.
+    :vartype name: str
+    :ivar state: The current dependency state. Required. Known values are: "NotRequested",
+     "Pending", "InProgress", "Succeeded", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.DependencyState
+    :ivar message: Actionable detail when the dependency is not ready.
+    :vartype message: str
+    """
+
+    name: str = rest_field(visibility=["read"])
+    """The capability resource name. Required."""
+    state: Union[str, "_models.DependencyState"] = rest_field(visibility=["read"])
+    """The current dependency state. Required. Known values are: \"NotRequested\", \"Pending\",
+     \"InProgress\", \"Succeeded\", and \"Failed\"."""
+    message: Optional[str] = rest_field(visibility=["read"])
+    """Actionable detail when the dependency is not ready."""
+
+
 class CapabilityProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a capability enabled for a workload space.
 
-    :ivar version_policy: The version selection policy for the capability. Required.
-     "ServiceManaged"
+    :ivar version_policy: The version selection policy for the capability. "ServiceManaged"
     :vartype version_policy: str or ~azure.mgmt.computeworkloadmanager.models.VersionPolicy
-    :ivar effective_version: The effective capability version selected by the service.
-    :vartype effective_version: str
+    :ivar settings: Capability-specific configuration entries. AKS core capabilities require this
+     collection to be empty or omitted.
+    :vartype settings: list[~azure.mgmt.computeworkloadmanager.models.CapabilitySetting]
     :ivar provisioning_state: The provisioning state of the capability. Known values are:
      "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", "Updating", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.computeworkloadmanager.models.ProvisioningState
+    :ivar state: Capability readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Ready", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.CapabilityState
+    :ivar message: Actionable detail when the capability is not ready.
+    :vartype message: str
     """
 
-    version_policy: Union[str, "_models.VersionPolicy"] = rest_field(
+    version_policy: Optional[Union[str, "_models.VersionPolicy"]] = rest_field(
         name="versionPolicy", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The version selection policy for the capability. Required. \"ServiceManaged\""""
-    effective_version: Optional[str] = rest_field(name="effectiveVersion", visibility=["read"])
-    """The effective capability version selected by the service."""
+    """The version selection policy for the capability. \"ServiceManaged\""""
+    settings: Optional[list["_models.CapabilitySetting"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Capability-specific configuration entries. AKS core capabilities require this collection to be
+     empty or omitted."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
     """The provisioning state of the capability. Known values are: \"Succeeded\", \"Failed\",
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
+    state: Optional[Union[str, "_models.CapabilityState"]] = rest_field(visibility=["read"])
+    """Capability readiness, independent of the most recent write operation. Known values are:
+     \"Pending\", \"Ready\", and \"Failed\"."""
+    message: Optional[str] = rest_field(visibility=["read"])
+    """Actionable detail when the capability is not ready."""
 
     @overload
     def __init__(
         self,
         *,
-        version_policy: Union[str, "_models.VersionPolicy"],
+        version_policy: Optional[Union[str, "_models.VersionPolicy"]] = None,
+        settings: Optional[list["_models.CapabilitySetting"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CapabilitySetting(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A named capability-specific configuration value.
+
+    :ivar name: The name of the capability-specific setting. Required.
+    :vartype name: str
+    :ivar value: The string value of the capability-specific setting. Required.
+    :vartype value: str
+    """
+
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The name of the capability-specific setting. Required."""
+    value: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The string value of the capability-specific setting. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        value: str,
     ) -> None: ...
 
     @overload
@@ -192,14 +247,10 @@ class CapabilityProperties(_Model):  # pylint: disable=docstring-keyword-should-
 class CapabilityUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Mutable properties of a capability.
 
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.CapabilityUpdateProperties
     """
 
-    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Resource tags."""
     properties: Optional["_models.CapabilityUpdateProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -209,7 +260,6 @@ class CapabilityUpdate(_Model):  # pylint: disable=docstring-keyword-should-matc
     def __init__(
         self,
         *,
-        tags: Optional[dict[str, str]] = None,
         properties: Optional["_models.CapabilityUpdateProperties"] = None,
     ) -> None: ...
 
@@ -229,18 +279,27 @@ class CapabilityUpdateProperties(_Model):  # pylint: disable=docstring-keyword-s
 
     :ivar version_policy: The version selection policy for the capability. "ServiceManaged"
     :vartype version_policy: str or ~azure.mgmt.computeworkloadmanager.models.VersionPolicy
+    :ivar settings: Capability-specific configuration entries. AKS core capabilities require this
+     collection to be empty or omitted.
+    :vartype settings: list[~azure.mgmt.computeworkloadmanager.models.CapabilitySetting]
     """
 
     version_policy: Optional[Union[str, "_models.VersionPolicy"]] = rest_field(
         name="versionPolicy", visibility=["read", "create", "update", "delete", "query"]
     )
     """The version selection policy for the capability. \"ServiceManaged\""""
+    settings: Optional[list["_models.CapabilitySetting"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Capability-specific configuration entries. AKS core capabilities require this collection to be
+     empty or omitted."""
 
     @overload
     def __init__(
         self,
         *,
         version_policy: Optional[Union[str, "_models.VersionPolicy"]] = None,
+        settings: Optional[list["_models.CapabilitySetting"]] = None,
     ) -> None: ...
 
     @overload
@@ -322,6 +381,27 @@ class CapacityProfileUpdate(_Model):  # pylint: disable=docstring-keyword-should
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class DependencyStatus(_Model):
+    """The provisioning and readiness status of a workload-space dependency.
+
+    :ivar state: The current dependency state. Required. Known values are: "NotRequested",
+     "Pending", "InProgress", "Succeeded", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.DependencyState
+    :ivar provider_resource_id: The provider resource realizing the dependency.
+    :vartype provider_resource_id: str
+    :ivar message: Actionable detail when the dependency is not ready.
+    :vartype message: str
+    """
+
+    state: Union[str, "_models.DependencyState"] = rest_field(visibility=["read"])
+    """The current dependency state. Required. Known values are: \"NotRequested\", \"Pending\",
+     \"InProgress\", \"Succeeded\", and \"Failed\"."""
+    provider_resource_id: Optional[str] = rest_field(name="providerResourceId", visibility=["read"])
+    """The provider resource realizing the dependency."""
+    message: Optional[str] = rest_field(visibility=["read"])
+    """Actionable detail when the dependency is not ready."""
 
 
 class ErrorAdditionalInfo(_Model):
@@ -480,6 +560,14 @@ class RuntimeBindingProperties(_Model):  # pylint: disable=docstring-keyword-sho
     :vartype provisioning_state: str or ~azure.mgmt.computeworkloadmanager.models.ProvisioningState
     :ivar provider_resource_id: The provider resource created or referenced by the binding.
     :vartype provider_resource_id: str
+    :ivar state: Runtime readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeState
+    :ivar ownership: The ownership of the provider resource. Known values are: "Created" and
+     "Referenced".
+    :vartype ownership: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeOwnership
+    :ivar message: Actionable detail when the binding is not ready.
+    :vartype message: str
     :ivar provisioning_mode: Indicates whether Workload Manager owns or references the runtime.
      Required. Known values are: "Managed" and "Referenced".
     :vartype provisioning_mode: str or
@@ -498,6 +586,13 @@ class RuntimeBindingProperties(_Model):  # pylint: disable=docstring-keyword-sho
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
     provider_resource_id: Optional[str] = rest_field(name="providerResourceId", visibility=["read"])
     """The provider resource created or referenced by the binding."""
+    state: Optional[Union[str, "_models.RuntimeState"]] = rest_field(visibility=["read"])
+    """Runtime readiness, independent of the most recent write operation. Known values are:
+     \"Pending\", \"Provisioning\", \"Ready\", and \"Failed\"."""
+    ownership: Optional[Union[str, "_models.RuntimeOwnership"]] = rest_field(visibility=["read"])
+    """The ownership of the provider resource. Known values are: \"Created\" and \"Referenced\"."""
+    message: Optional[str] = rest_field(visibility=["read"])
+    """Actionable detail when the binding is not ready."""
     provisioning_mode: str = rest_discriminator(name="provisioningMode", visibility=["read", "create"])
     """Indicates whether Workload Manager owns or references the runtime. Required. Known values are:
      \"Managed\" and \"Referenced\"."""
@@ -540,13 +635,22 @@ class ManagedRuntimeBindingProperties(
     :vartype provisioning_state: str or ~azure.mgmt.computeworkloadmanager.models.ProvisioningState
     :ivar provider_resource_id: The provider resource created or referenced by the binding.
     :vartype provider_resource_id: str
+    :ivar state: Runtime readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeState
+    :ivar ownership: The ownership of the provider resource. Known values are: "Created" and
+     "Referenced".
+    :vartype ownership: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeOwnership
+    :ivar message: Actionable detail when the binding is not ready.
+    :vartype message: str
     :ivar identity_profile: The runtime identity configuration for a managed runtime.
     :vartype identity_profile: ~azure.mgmt.computeworkloadmanager.models.RuntimeIdentityProfile
     :ivar network_profile: The runtime network configuration for a managed runtime.
     :vartype network_profile: ~azure.mgmt.computeworkloadmanager.models.RuntimeNetworkProfile
     :ivar provisioning_mode: Indicates that Workload Manager owns the runtime. Required. Workload
      Manager creates and owns the provider resource.
-    :vartype provisioning_mode: str or ~azure.mgmt.computeworkloadmanager.models.MANAGED
+    :vartype provisioning_mode: str or
+     ~azure.mgmt.computeworkloadmanager.models.RuntimeBindingProvisioningMode
     :ivar managed_profile: The limited service-managed runtime configuration. Required.
     :vartype managed_profile: ~azure.mgmt.computeworkloadmanager.models.ManagedRuntimeProfile
     """
@@ -623,7 +727,8 @@ class ReferencedExecutionIdentity(
     :vartype scope: str or ~azure.mgmt.computeworkloadmanager.models.ExecutionIdentityScope
     :ivar provisioning_mode: Indicates that the customer supplies the identity. Required. Uses a
      customer-provided identity.
-    :vartype provisioning_mode: str or ~azure.mgmt.computeworkloadmanager.models.REFERENCED
+    :vartype provisioning_mode: str or
+     ~azure.mgmt.computeworkloadmanager.models.ExecutionIdentityProvisioningMode
     :ivar user_assigned_identity_resource_id: The customer-provided user-assigned identity.
      Required.
     :vartype user_assigned_identity_resource_id: str
@@ -666,13 +771,22 @@ class ReferencedRuntimeBindingProperties(
     :vartype provisioning_state: str or ~azure.mgmt.computeworkloadmanager.models.ProvisioningState
     :ivar provider_resource_id: The provider resource created or referenced by the binding.
     :vartype provider_resource_id: str
+    :ivar state: Runtime readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeState
+    :ivar ownership: The ownership of the provider resource. Known values are: "Created" and
+     "Referenced".
+    :vartype ownership: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeOwnership
+    :ivar message: Actionable detail when the binding is not ready.
+    :vartype message: str
     :ivar identity_profile: The runtime identity configuration for a managed runtime.
     :vartype identity_profile: ~azure.mgmt.computeworkloadmanager.models.RuntimeIdentityProfile
     :ivar network_profile: The runtime network configuration for a managed runtime.
     :vartype network_profile: ~azure.mgmt.computeworkloadmanager.models.RuntimeNetworkProfile
     :ivar provisioning_mode: Indicates that the runtime is customer-owned. Required. Workload
      Manager attaches an existing customer-owned resource.
-    :vartype provisioning_mode: str or ~azure.mgmt.computeworkloadmanager.models.REFERENCED
+    :vartype provisioning_mode: str or
+     ~azure.mgmt.computeworkloadmanager.models.RuntimeBindingProvisioningMode
     :ivar resource_id: The existing customer-owned runtime resource. Required.
     :vartype resource_id: str
     """
@@ -704,7 +818,7 @@ class ReferencedRuntimeBindingProperties(
         self.provisioning_mode = RuntimeBindingProvisioningMode.REFERENCED  # type: ignore
 
 
-class RuntimeBinding(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class RuntimeBinding(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A runtime participant in a workload space.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -718,37 +832,27 @@ class RuntimeBinding(TrackedResource):  # pylint: disable=docstring-keyword-shou
     :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype system_data: ~azure.mgmt.computeworkloadmanager.models.SystemData
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
+    :ivar properties: The resource-specific properties for this resource. Required.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.RuntimeBindingProperties
-    :ivar kind: Metadata used by portal/tooling/etc to render different UX experiences for
-     resources of the same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported,
-     the resource provider must validate and persist this value. Known values are: "Kubernetes" and
-     "ServerlessContainers".
+    :ivar kind: The runtime technology, fixed when the binding is created. Required. Known values
+     are: "Kubernetes" and "ServerlessContainers".
     :vartype kind: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeBindingKind
     """
 
-    properties: Optional["_models.RuntimeBindingProperties"] = rest_field(
+    properties: "_models.RuntimeBindingProperties" = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """The resource-specific properties for this resource."""
-    kind: Optional[Union[str, "_models.RuntimeBindingKind"]] = rest_field(visibility=["read", "create"])
-    """Metadata used by portal/tooling/etc to render different UX experiences for resources of the
-     same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported, the resource
-     provider must validate and persist this value. Known values are: \"Kubernetes\" and
-     \"ServerlessContainers\"."""
+    """The resource-specific properties for this resource. Required."""
+    kind: Union[str, "_models.RuntimeBindingKind"] = rest_field(visibility=["read", "create"])
+    """The runtime technology, fixed when the binding is created. Required. Known values are:
+     \"Kubernetes\" and \"ServerlessContainers\"."""
 
     @overload
     def __init__(
         self,
         *,
-        location: str,
-        tags: Optional[dict[str, str]] = None,
-        properties: Optional["_models.RuntimeBindingProperties"] = None,
-        kind: Optional[Union[str, "_models.RuntimeBindingKind"]] = None,
+        properties: "_models.RuntimeBindingProperties",
+        kind: Union[str, "_models.RuntimeBindingKind"],
     ) -> None: ...
 
     @overload
@@ -765,14 +869,10 @@ class RuntimeBinding(TrackedResource):  # pylint: disable=docstring-keyword-shou
 class RuntimeBindingUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Mutable properties of a runtime binding.
 
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.RuntimeBindingUpdateProperties
     """
 
-    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Resource tags."""
     properties: Optional["_models.RuntimeBindingUpdateProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -782,7 +882,6 @@ class RuntimeBindingUpdate(_Model):  # pylint: disable=docstring-keyword-should-
     def __init__(
         self,
         *,
-        tags: Optional[dict[str, str]] = None,
         properties: Optional["_models.RuntimeBindingUpdateProperties"] = None,
     ) -> None: ...
 
@@ -838,20 +937,20 @@ class RuntimeBindingUpdateProperties(_Model):  # pylint: disable=docstring-keywo
 class RuntimeIdentityProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Identity configuration for a managed runtime.
 
-    :ivar execution_identity: The identity made available to the execution runtime.
+    :ivar execution_identity: The identity made available to the execution runtime. Required.
     :vartype execution_identity: ~azure.mgmt.computeworkloadmanager.models.ExecutionIdentity
     """
 
-    execution_identity: Optional["_models.ExecutionIdentity"] = rest_field(
+    execution_identity: "_models.ExecutionIdentity" = rest_field(
         name="executionIdentity", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The identity made available to the execution runtime."""
+    """The identity made available to the execution runtime. Required."""
 
     @overload
     def __init__(
         self,
         *,
-        execution_identity: Optional["_models.ExecutionIdentity"] = None,
+        execution_identity: "_models.ExecutionIdentity",
     ) -> None: ...
 
     @overload
@@ -895,7 +994,7 @@ class RuntimeIdentityProfileUpdate(_Model):  # pylint: disable=docstring-keyword
         super().__init__(*args, **kwargs)
 
 
-class RuntimeLink(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+class RuntimeLink(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A relationship between an orchestrator runtime and an optional execution runtime.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -909,26 +1008,18 @@ class RuntimeLink(TrackedResource):  # pylint: disable=docstring-keyword-should-
     :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype system_data: ~azure.mgmt.computeworkloadmanager.models.SystemData
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
+    :ivar properties: The resource-specific properties for this resource. Required.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.RuntimeLinkProperties
     """
 
-    properties: Optional["_models.RuntimeLinkProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The resource-specific properties for this resource."""
+    properties: "_models.RuntimeLinkProperties" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The resource-specific properties for this resource. Required."""
 
     @overload
     def __init__(
         self,
         *,
-        location: str,
-        tags: Optional[dict[str, str]] = None,
-        properties: Optional["_models.RuntimeLinkProperties"] = None,
+        properties: "_models.RuntimeLinkProperties",
     ) -> None: ...
 
     @overload
@@ -982,16 +1073,25 @@ class RuntimeLinkProperties(_Model):  # pylint: disable=docstring-keyword-should
     :ivar execution_binding_resource_id: The optional sibling runtime binding that provides
      execution.
     :vartype execution_binding_resource_id: str
+    :ivar subnet_resource_id: The dedicated managed virtual node pool subnet in the bindings'
+     shared virtual network. Required for customer networks; otherwise uses the space-owned subnet.
+     Immutable after creation.
+    :vartype subnet_resource_id: str
     :ivar integration_profile: The provider integration identity configuration.
     :vartype integration_profile:
      ~azure.mgmt.computeworkloadmanager.models.RuntimeLinkIntegrationProfile
-    :ivar capacity_profile: The mutable capacity policy for the runtime composition.
+    :ivar capacity_profile: Accepted capacity intent only.
     :vartype capacity_profile: ~azure.mgmt.computeworkloadmanager.models.CapacityProfile
     :ivar provisioning_state: The provisioning state of the runtime link. Known values are:
      "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", "Updating", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.computeworkloadmanager.models.ProvisioningState
     :ivar provider_resource_id: The provider resource that realizes the runtime composition.
     :vartype provider_resource_id: str
+    :ivar state: Runtime-link readiness, independent of provisioning success. Known values are:
+     "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.RuntimeState
+    :ivar message: Actionable detail when the link is not ready.
+    :vartype message: str
     """
 
     orchestrator_binding_resource_id: str = rest_field(
@@ -1002,6 +1102,10 @@ class RuntimeLinkProperties(_Model):  # pylint: disable=docstring-keyword-should
         name="executionBindingResourceId", visibility=["read", "create"]
     )
     """The optional sibling runtime binding that provides execution."""
+    subnet_resource_id: Optional[str] = rest_field(name="subnetResourceId", visibility=["read", "create"])
+    """The dedicated managed virtual node pool subnet in the bindings' shared virtual network.
+     Required for customer networks; otherwise uses the space-owned subnet. Immutable after
+     creation."""
     integration_profile: Optional["_models.RuntimeLinkIntegrationProfile"] = rest_field(
         name="integrationProfile", visibility=["read", "create"]
     )
@@ -1009,7 +1113,7 @@ class RuntimeLinkProperties(_Model):  # pylint: disable=docstring-keyword-should
     capacity_profile: Optional["_models.CapacityProfile"] = rest_field(
         name="capacityProfile", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The mutable capacity policy for the runtime composition."""
+    """Accepted capacity intent only."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -1017,6 +1121,11 @@ class RuntimeLinkProperties(_Model):  # pylint: disable=docstring-keyword-should
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
     provider_resource_id: Optional[str] = rest_field(name="providerResourceId", visibility=["read"])
     """The provider resource that realizes the runtime composition."""
+    state: Optional[Union[str, "_models.RuntimeState"]] = rest_field(visibility=["read"])
+    """Runtime-link readiness, independent of provisioning success. Known values are: \"Pending\",
+     \"Provisioning\", \"Ready\", and \"Failed\"."""
+    message: Optional[str] = rest_field(visibility=["read"])
+    """Actionable detail when the link is not ready."""
 
     @overload
     def __init__(
@@ -1024,6 +1133,7 @@ class RuntimeLinkProperties(_Model):  # pylint: disable=docstring-keyword-should
         *,
         orchestrator_binding_resource_id: str,
         execution_binding_resource_id: Optional[str] = None,
+        subnet_resource_id: Optional[str] = None,
         integration_profile: Optional["_models.RuntimeLinkIntegrationProfile"] = None,
         capacity_profile: Optional["_models.CapacityProfile"] = None,
     ) -> None: ...
@@ -1042,14 +1152,10 @@ class RuntimeLinkProperties(_Model):  # pylint: disable=docstring-keyword-should
 class RuntimeLinkUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Mutable properties of a runtime link.
 
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.RuntimeLinkUpdateProperties
     """
 
-    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Resource tags."""
     properties: Optional["_models.RuntimeLinkUpdateProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -1059,7 +1165,6 @@ class RuntimeLinkUpdate(_Model):  # pylint: disable=docstring-keyword-should-mat
     def __init__(
         self,
         *,
-        tags: Optional[dict[str, str]] = None,
         properties: Optional["_models.RuntimeLinkUpdateProperties"] = None,
     ) -> None: ...
 
@@ -1109,7 +1214,8 @@ class RuntimeNetworkProfile(_Model):  # pylint: disable=docstring-keyword-should
 
     :ivar subnet_resource_id: The customer-provided subnet used by the runtime.
     :vartype subnet_resource_id: str
-    :ivar egress_mode: Indicates who manages runtime egress. "CustomerManaged"
+    :ivar egress_mode: Indicates who manages runtime egress. Known values are: "ServiceManaged" and
+     "CustomerManaged".
     :vartype egress_mode: str or ~azure.mgmt.computeworkloadmanager.models.EgressMode
     """
 
@@ -1120,7 +1226,8 @@ class RuntimeNetworkProfile(_Model):  # pylint: disable=docstring-keyword-should
     egress_mode: Optional[Union[str, "_models.EgressMode"]] = rest_field(
         name="egressMode", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Indicates who manages runtime egress. \"CustomerManaged\""""
+    """Indicates who manages runtime egress. Known values are: \"ServiceManaged\" and
+     \"CustomerManaged\"."""
 
     @overload
     def __init__(
@@ -1151,7 +1258,8 @@ class ServiceManagedExecutionIdentity(
     :vartype scope: str or ~azure.mgmt.computeworkloadmanager.models.ExecutionIdentityScope
     :ivar provisioning_mode: Indicates that Workload Manager creates and owns the identity.
      Required. Workload Manager creates and owns the identity.
-    :vartype provisioning_mode: str or ~azure.mgmt.computeworkloadmanager.models.SERVICE_MANAGED
+    :vartype provisioning_mode: str or
+     ~azure.mgmt.computeworkloadmanager.models.ExecutionIdentityProvisioningMode
     :ivar user_assigned_identity_resource_id: The service-created user-assigned identity.
     :vartype user_assigned_identity_resource_id: str
     """
@@ -1181,6 +1289,51 @@ class ServiceManagedExecutionIdentity(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.provisioning_mode = ExecutionIdentityProvisioningMode.SERVICE_MANAGED  # type: ignore
+
+
+class SystemAssignedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Managed service identity (either system assigned, or none).
+
+    :ivar principal_id: The service principal ID of the system assigned identity. This property
+     will only be provided for a system assigned identity.
+    :vartype principal_id: str
+    :ivar tenant_id: The tenant ID of the system assigned identity. This property will only be
+     provided for a system assigned identity.
+    :vartype tenant_id: str
+    :ivar type: The type of managed identity assigned to this resource. Required. Known values are:
+     "None" and "SystemAssigned".
+    :vartype type: str or
+     ~azure.mgmt.computeworkloadmanager.models.SystemAssignedServiceIdentityType
+    """
+
+    principal_id: Optional[str] = rest_field(name="principalId", visibility=["read"])
+    """The service principal ID of the system assigned identity. This property will only be provided
+     for a system assigned identity."""
+    tenant_id: Optional[str] = rest_field(name="tenantId", visibility=["read"])
+    """The tenant ID of the system assigned identity. This property will only be provided for a system
+     assigned identity."""
+    type: Union[str, "_models.SystemAssignedServiceIdentityType"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The type of managed identity assigned to this resource. Required. Known values are: \"None\"
+     and \"SystemAssigned\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Union[str, "_models.SystemAssignedServiceIdentityType"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -1250,6 +1403,50 @@ class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
         super().__init__(*args, **kwargs)
 
 
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Tracked Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.computeworkloadmanager.models.SystemData
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: The geo-location where the resource lives. Required.
+    :vartype location: str
+    """
+
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Resource tags."""
+    location: str = rest_field(visibility=["read", "create"])
+    """The geo-location where the resource lives. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        location: str,
+        tags: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class WorkloadSpace(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A regional governance and lifecycle boundary for composed runtimes.
 
@@ -1270,12 +1467,18 @@ class WorkloadSpace(TrackedResource):  # pylint: disable=docstring-keyword-shoul
     :vartype location: str
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: ~azure.mgmt.computeworkloadmanager.models.WorkloadSpaceProperties
+    :ivar identity: The managed service identities assigned to this resource.
+    :vartype identity: ~azure.mgmt.computeworkloadmanager.models.SystemAssignedServiceIdentity
     """
 
     properties: Optional["_models.WorkloadSpaceProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The resource-specific properties for this resource."""
+    identity: Optional["_models.SystemAssignedServiceIdentity"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The managed service identities assigned to this resource."""
 
     @overload
     def __init__(
@@ -1284,6 +1487,7 @@ class WorkloadSpace(TrackedResource):  # pylint: disable=docstring-keyword-shoul
         location: str,
         tags: Optional[dict[str, str]] = None,
         properties: Optional["_models.WorkloadSpaceProperties"] = None,
+        identity: Optional["_models.SystemAssignedServiceIdentity"] = None,
     ) -> None: ...
 
     @overload
@@ -1303,6 +1507,11 @@ class WorkloadSpaceProperties(_Model):
     :ivar provisioning_state: The provisioning state of the workload space. Known values are:
      "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", "Updating", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.computeworkloadmanager.models.ProvisioningState
+    :ivar state: The readiness of the composed runtime environment. Known values are:
+     "PendingConfiguration", "Ready", "Failed", and "Deleting".
+    :vartype state: str or ~azure.mgmt.computeworkloadmanager.models.WorkloadSpaceState
+    :ivar operation_status: Aggregate status across children and dependencies.
+    :vartype operation_status: ~azure.mgmt.computeworkloadmanager.models.AggregateOperationStatus
     """
 
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
@@ -1310,15 +1519,28 @@ class WorkloadSpaceProperties(_Model):
     )
     """The provisioning state of the workload space. Known values are: \"Succeeded\", \"Failed\",
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
+    state: Optional[Union[str, "_models.WorkloadSpaceState"]] = rest_field(visibility=["read"])
+    """The readiness of the composed runtime environment. Known values are: \"PendingConfiguration\",
+     \"Ready\", \"Failed\", and \"Deleting\"."""
+    operation_status: Optional["_models.AggregateOperationStatus"] = rest_field(
+        name="operationStatus", visibility=["read"]
+    )
+    """Aggregate status across children and dependencies."""
 
 
 class WorkloadSpaceUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Mutable properties of a workload space.
 
+    :ivar identity: The managed service identities assigned to this resource.
+    :vartype identity: ~azure.mgmt.computeworkloadmanager.models.SystemAssignedServiceIdentity
     :ivar tags: Resource tags.
     :vartype tags: dict[str, str]
     """
 
+    identity: Optional["_models.SystemAssignedServiceIdentity"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The managed service identities assigned to this resource."""
     tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Resource tags."""
 
@@ -1326,6 +1548,7 @@ class WorkloadSpaceUpdate(_Model):  # pylint: disable=docstring-keyword-should-m
     def __init__(
         self,
         *,
+        identity: Optional["_models.SystemAssignedServiceIdentity"] = None,
         tags: Optional[dict[str, str]] = None,
     ) -> None: ...
 

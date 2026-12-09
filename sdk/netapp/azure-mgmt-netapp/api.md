@@ -35,7 +35,6 @@ namespace azure.mgmt.netapp
         ransomware_reports: RansomwareReportsOperations
         snapshot_policies: SnapshotPoliciesOperations
         snapshots: SnapshotsOperations
-        subvolumes: SubvolumesOperations
         svm_peers: SvmPeersOperations
         volume_groups: VolumeGroupsOperations
         volume_quota_rules: VolumeQuotaRulesOperations
@@ -100,7 +99,6 @@ namespace azure.mgmt.netapp.aio
         ransomware_reports: RansomwareReportsOperations
         snapshot_policies: SnapshotPoliciesOperations
         snapshots: SnapshotsOperations
-        subvolumes: SubvolumesOperations
         svm_peers: SvmPeersOperations
         volume_groups: VolumeGroupsOperations
         volume_quota_rules: VolumeQuotaRulesOperations
@@ -222,7 +220,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[GetKeyVaultStatusResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-04-15-preview', params_added_on={'2026-04-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-04-15-preview', params_added_on={'2026-04-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def begin_refresh_ldap_bind_password(
                 self, 
                 resource_group_name: str, 
@@ -365,7 +363,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ActiveDirectoryConfig]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -407,7 +405,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ActiveDirectoryConfig]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -416,7 +414,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ActiveDirectoryConfig: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -424,7 +422,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[ActiveDirectoryConfig]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[ActiveDirectoryConfig]: ...
 
 
@@ -969,7 +967,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[Bucket]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1023,7 +1021,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def begin_refresh_certificate(
                 self, 
                 resource_group_name: str, 
@@ -1119,7 +1117,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> BucketGenerateCredentials: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1131,7 +1129,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> Bucket: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1190,7 +1188,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[Cache]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1240,7 +1238,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[Cache]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def begin_reset_smb_password(
                 self, 
                 resource_group_name: str, 
@@ -1290,7 +1288,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[Cache]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1301,7 +1299,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> Cache: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1311,7 +1309,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[Cache]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def list_peering_passphrases(
                 self, 
                 resource_group_name: str, 
@@ -1331,7 +1329,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1341,7 +1339,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ClusterPeer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -1392,7 +1390,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticAccount]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1434,7 +1432,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticAccount]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1443,7 +1441,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticAccount: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -1451,7 +1449,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[ElasticAccount]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[ElasticAccount]: ...
 
 
@@ -1500,7 +1498,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticBackupPolicy]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1546,7 +1544,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticBackupPolicy]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1556,7 +1554,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticBackupPolicy: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -1610,7 +1608,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticBackupVault]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1656,7 +1654,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticBackupVault]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1666,7 +1664,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticBackupVault: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -1723,7 +1721,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticBackup]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1773,7 +1771,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticBackup]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1784,7 +1782,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticBackup: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_vault(
                 self, 
                 resource_group_name: str, 
@@ -1875,7 +1873,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticCapacityPool]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1957,7 +1955,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> CheckElasticResourceAvailabilityResponse: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1967,7 +1965,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticCapacityPool: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -2021,7 +2019,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticSnapshotPolicy]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2067,7 +2065,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticSnapshotPolicy]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2077,7 +2075,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticSnapshotPolicy: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -2086,7 +2084,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[ElasticSnapshotPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_elastic_volumes(
                 self, 
                 resource_group_name: str, 
@@ -2147,7 +2145,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticSnapshot]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2159,7 +2157,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2171,7 +2169,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticSnapshot: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_volume(
                 self, 
                 resource_group_name: str, 
@@ -2230,7 +2228,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticVolume]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2319,7 +2317,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ElasticVolume]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2330,7 +2328,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ElasticVolume: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_pool(
                 self, 
                 resource_group_name: str, 
@@ -2382,7 +2380,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ExternalCacheConnection]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2424,7 +2422,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ExternalCacheConnection]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2433,7 +2431,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ExternalCacheConnection: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -2441,7 +2439,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[ExternalCacheConnection]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[ExternalCacheConnection]: ...
 
 
@@ -2454,7 +2452,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'external_cache_resource_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'external_cache_resource_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2465,7 +2463,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ExternalCache: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -2517,7 +2515,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ExternalCluster]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2559,7 +2557,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ExternalCluster]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2568,7 +2566,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ExternalCluster: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -2576,7 +2574,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[ExternalCluster]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[ExternalCluster]: ...
 
 
@@ -2625,7 +2623,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ExternalSvm]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2671,7 +2669,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[ExternalSvm]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2681,7 +2679,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> ExternalSvm: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -2865,7 +2863,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'quota_limit_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'quota_limit_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2875,7 +2873,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> QuotaItem: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -3125,7 +3123,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'ransomware_report_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'ransomware_report_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -3137,7 +3135,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> RansomwareReport: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -3431,142 +3429,6 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> AsyncItemPaged[Snapshot]: ...
 
 
-    class azure.mgmt.netapp.aio.operations.SubvolumesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumeInfo, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeInfo]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumeInfo, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeInfo]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeInfo]: ...
-
-        @distributed_trace_async
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        async def begin_get_metadata(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeModel]: ...
-
-        @overload
-        async def begin_update(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeInfo]: ...
-
-        @overload
-        async def begin_update(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeInfo]: ...
-
-        @overload
-        async def begin_update(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[SubvolumeInfo]: ...
-
-        @distributed_trace_async
-        async def get(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                **kwargs: Any
-            ) -> SubvolumeInfo: ...
-
-        @distributed_trace
-        def list_by_volume(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[SubvolumeInfo]: ...
-
-
     class azure.mgmt.netapp.aio.operations.SvmPeersOperations:
 
         def __init__(
@@ -3576,7 +3438,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'svm_peer_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'svm_peer_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -3587,7 +3449,7 @@ namespace azure.mgmt.netapp.aio.operations
             ) -> SvmPeer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -4785,6 +4647,7 @@ namespace azure.mgmt.netapp.models
 
 
     class azure.mgmt.netapp.models.ApplicationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CUSTOM = "CUSTOM"
         ORACLE = "ORACLE"
         SAP_HANA = "SAP-HANA"
 
@@ -6816,11 +6679,6 @@ namespace azure.mgmt.netapp.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.netapp.models.EnableSubvolumes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DISABLED = "Disabled"
-        ENABLED = "Enabled"
-
-
     class azure.mgmt.netapp.models.EnableWriteBackState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DISABLED = "Disabled"
         ENABLED = "Enabled"
@@ -7655,7 +7513,7 @@ namespace azure.mgmt.netapp.models
 
     class azure.mgmt.netapp.models.LdapServerType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         ACTIVE_DIRECTORY = "ActiveDirectory"
-        OPEN_LDAP = "OpenLDAP"
+        OPEN_LDAP = "OpenLdap"
 
 
     class azure.mgmt.netapp.models.LdapState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -8950,146 +8808,6 @@ namespace azure.mgmt.netapp.models
         USE_EXISTING_SNAPSHOT = "UseExistingSnapshot"
 
 
-    class azure.mgmt.netapp.models.SubvolumeInfo(ProxyResource):
-        id: str
-        name: str
-        properties: Optional[SubvolumeProperties]
-        system_data: SystemData
-        type: str
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[SubvolumeProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.netapp.models.SubvolumeModel(_Model):
-        id: Optional[str]
-        name: Optional[str]
-        properties: Optional[SubvolumeModelProperties]
-        type: Optional[str]
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[SubvolumeModelProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.netapp.models.SubvolumeModelProperties(_Model):
-        accessed_time_stamp: Optional[datetime]
-        bytes_used: Optional[int]
-        changed_time_stamp: Optional[datetime]
-        creation_time_stamp: Optional[datetime]
-        modified_time_stamp: Optional[datetime]
-        parent_path: Optional[str]
-        path: Optional[str]
-        permissions: Optional[str]
-        provisioning_state: Optional[str]
-        size: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                accessed_time_stamp: Optional[datetime] = ..., 
-                bytes_used: Optional[int] = ..., 
-                changed_time_stamp: Optional[datetime] = ..., 
-                creation_time_stamp: Optional[datetime] = ..., 
-                modified_time_stamp: Optional[datetime] = ..., 
-                parent_path: Optional[str] = ..., 
-                path: Optional[str] = ..., 
-                permissions: Optional[str] = ..., 
-                provisioning_state: Optional[str] = ..., 
-                size: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.netapp.models.SubvolumePatchParams(_Model):
-        path: Optional[str]
-        size: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                path: Optional[str] = ..., 
-                size: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.netapp.models.SubvolumePatchRequest(_Model):
-        properties: Optional[SubvolumePatchParams]
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[SubvolumePatchParams] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.netapp.models.SubvolumeProperties(_Model):
-        parent_path: Optional[str]
-        path: Optional[str]
-        provisioning_state: Optional[str]
-        size: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                parent_path: Optional[str] = ..., 
-                path: Optional[str] = ..., 
-                size: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.netapp.models.SuspectFile(_Model):
         file_timestamp: Optional[datetime]
         suspect_file_name: Optional[str]
@@ -9728,7 +9446,6 @@ namespace azure.mgmt.netapp.models
         default_user_quota_in_ki_bs: Optional[int]
         delete_base_snapshot: Optional[bool]
         effective_network_features: Optional[Union[str, NetworkFeatures]]
-        enable_subvolumes: Optional[Union[str, EnableSubvolumes]]
         encrypted: Optional[bool]
         encryption_key_source: Optional[Union[str, EncryptionKeySource]]
         export_policy: Optional[VolumePropertiesExportPolicy]
@@ -9773,6 +9490,7 @@ namespace azure.mgmt.netapp.models
         volume_group_name: Optional[str]
         volume_spec_name: Optional[str]
         volume_type: Optional[str]
+        workload_application_type: Optional[Union[str, WorkloadApplicationType]]
 
         @overload
         def __init__(
@@ -9793,7 +9511,6 @@ namespace azure.mgmt.netapp.models
                 default_group_quota_in_ki_bs: Optional[int] = ..., 
                 default_user_quota_in_ki_bs: Optional[int] = ..., 
                 delete_base_snapshot: Optional[bool] = ..., 
-                enable_subvolumes: Optional[Union[str, EnableSubvolumes]] = ..., 
                 encryption_key_source: Optional[Union[str, EncryptionKeySource]] = ..., 
                 export_policy: Optional[VolumePropertiesExportPolicy] = ..., 
                 geo_namespace_properties: Optional[VolumeNamespaceProperties] = ..., 
@@ -9823,7 +9540,8 @@ namespace azure.mgmt.netapp.models
                 unix_permissions: Optional[str] = ..., 
                 usage_threshold: int, 
                 volume_spec_name: Optional[str] = ..., 
-                volume_type: Optional[str] = ...
+                volume_type: Optional[str] = ..., 
+                workload_application_type: Optional[Union[str, WorkloadApplicationType]] = ...
             ) -> None: ...
 
         @overload
@@ -10028,6 +9746,22 @@ namespace azure.mgmt.netapp.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.netapp.models.WorkloadApplicationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        AVDFS_LOGIX = "AVDFSLogix"
+        AVD_OTHER = "AVDOther"
+        AZURE_KUBERNETES_SERVICE = "AzureKubernetesService"
+        AZURE_RED_HAT_OPEN_SHIFT = "AzureRedHatOpenShift"
+        AZURE_V_MWARE_SOLUTION_DATASTORE = "AzureVMwareSolutionDatastore"
+        AZURE_V_MWARE_SOLUTION_GUEST_MOUNT = "AzureVMwareSolutionGuestMount"
+        CITRIX_FS_LOGIX = "CitrixFSLogix"
+        CITRIX_OTHER = "CitrixOther"
+        DATABASE_DB2 = "DatabaseDB2"
+        DATABASE_ORACLE = "DatabaseOracle"
+        DATABASE_OTHER = "DatabaseOther"
+        DATABASE_SAPHANA = "DatabaseSAPHANA"
+        OTHER = "Other"
+
+
 namespace azure.mgmt.netapp.operations
 
     class azure.mgmt.netapp.operations.AccountsOperations:
@@ -10121,7 +9855,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[GetKeyVaultStatusResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-15-preview', params_added_on={'2026-04-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-04-15-preview', params_added_on={'2026-04-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def begin_refresh_ldap_bind_password(
                 self, 
                 resource_group_name: str, 
@@ -10264,7 +9998,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ActiveDirectoryConfig]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -10306,7 +10040,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ActiveDirectoryConfig]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'active_directory_config_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -10315,7 +10049,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ActiveDirectoryConfig: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -10323,7 +10057,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[ActiveDirectoryConfig]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[ActiveDirectoryConfig]: ...
 
 
@@ -10868,7 +10602,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[Bucket]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -10922,7 +10656,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def begin_refresh_certificate(
                 self, 
                 resource_group_name: str, 
@@ -11018,7 +10752,7 @@ namespace azure.mgmt.netapp.operations
             ) -> BucketGenerateCredentials: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'bucket_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11030,7 +10764,7 @@ namespace azure.mgmt.netapp.operations
             ) -> Bucket: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -11089,7 +10823,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[Cache]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11139,7 +10873,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[Cache]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def begin_reset_smb_password(
                 self, 
                 resource_group_name: str, 
@@ -11189,7 +10923,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[Cache]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11200,7 +10934,7 @@ namespace azure.mgmt.netapp.operations
             ) -> Cache: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -11210,7 +10944,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[Cache]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'cache_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list_peering_passphrases(
                 self, 
                 resource_group_name: str, 
@@ -11230,7 +10964,7 @@ namespace azure.mgmt.netapp.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11240,7 +10974,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ClusterPeer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -11291,7 +11025,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticAccount]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11333,7 +11067,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticAccount]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11342,7 +11076,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticAccount: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -11350,7 +11084,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[ElasticAccount]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[ElasticAccount]: ...
 
 
@@ -11399,7 +11133,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticBackupPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11445,7 +11179,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticBackupPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11455,7 +11189,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticBackupPolicy: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -11509,7 +11243,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticBackupVault]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11555,7 +11289,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticBackupVault]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11565,7 +11299,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticBackupVault: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -11622,7 +11356,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticBackup]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11672,7 +11406,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticBackup]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'backup_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11683,7 +11417,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticBackup: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'backup_vault_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_vault(
                 self, 
                 resource_group_name: str, 
@@ -11774,7 +11508,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticCapacityPool]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11856,7 +11590,7 @@ namespace azure.mgmt.netapp.operations
             ) -> CheckElasticResourceAvailabilityResponse: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11866,7 +11600,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticCapacityPool: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -11920,7 +11654,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticSnapshotPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -11966,7 +11700,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticSnapshotPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -11976,7 +11710,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticSnapshotPolicy: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_account(
                 self, 
                 resource_group_name: str, 
@@ -11985,7 +11719,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[ElasticSnapshotPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'snapshot_policy_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_elastic_volumes(
                 self, 
                 resource_group_name: str, 
@@ -12046,7 +11780,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticSnapshot]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -12058,7 +11792,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'snapshot_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12070,7 +11804,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticSnapshot: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_volume(
                 self, 
                 resource_group_name: str, 
@@ -12129,7 +11863,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticVolume]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -12218,7 +11952,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ElasticVolume]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12229,7 +11963,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ElasticVolume: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-15-preview', params_added_on={'2025-12-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'accept']}, api_versions_list=['2025-12-15-preview', '2026-01-15-preview', '2026-03-15-preview', '2026-04-15-preview', '2026-05-15-preview', '2026-06-15-preview', '2026-07-15-preview', '2026-08-15-preview', '2026-09-15-preview'])
         def list_by_elastic_pool(
                 self, 
                 resource_group_name: str, 
@@ -12281,7 +12015,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ExternalCacheConnection]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -12323,7 +12057,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ExternalCacheConnection]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cache_connection_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12332,7 +12066,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ExternalCacheConnection: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -12340,7 +12074,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[ExternalCacheConnection]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[ExternalCacheConnection]: ...
 
 
@@ -12353,7 +12087,7 @@ namespace azure.mgmt.netapp.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'external_cache_resource_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'external_cache_resource_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12364,7 +12098,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ExternalCache: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -12416,7 +12150,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ExternalCluster]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -12458,7 +12192,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ExternalCluster]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12467,7 +12201,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ExternalCluster: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -12475,7 +12209,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[ExternalCluster]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[ExternalCluster]: ...
 
 
@@ -12524,7 +12258,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ExternalSvm]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -12570,7 +12304,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[ExternalSvm]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'external_svm_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12580,7 +12314,7 @@ namespace azure.mgmt.netapp.operations
             ) -> ExternalSvm: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -12764,7 +12498,7 @@ namespace azure.mgmt.netapp.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'quota_limit_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'quota_limit_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -12774,7 +12508,7 @@ namespace azure.mgmt.netapp.operations
             ) -> QuotaItem: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-08-01', params_added_on={'2025-08-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'accept']}, api_versions_list=['2025-08-01', '2025-09-01', '2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -13024,7 +12758,7 @@ namespace azure.mgmt.netapp.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'ransomware_report_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'ransomware_report_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -13036,7 +12770,7 @@ namespace azure.mgmt.netapp.operations
             ) -> RansomwareReport: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview'])
+        @api_version_validation(method_added_on='2025-12-01', params_added_on={'2025-12-01': ['api_version', 'subscription_id', 'resource_group_name', 'account_name', 'pool_name', 'volume_name', 'accept']}, api_versions_list=['2025-12-01', '2025-12-15-preview', '2026-01-01', '2026-01-15-preview', '2026-03-01', '2026-03-15-preview', '2026-04-01', '2026-04-15-preview', '2026-05-01', '2026-05-15-preview', '2026-06-01', '2026-06-15-preview', '2026-07-01', '2026-07-15-preview', '2026-08-01', '2026-08-15-preview', '2026-09-01', '2026-09-15-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -13330,142 +13064,6 @@ namespace azure.mgmt.netapp.operations
             ) -> ItemPaged[Snapshot]: ...
 
 
-    class azure.mgmt.netapp.operations.SubvolumesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumeInfo, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeInfo]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumeInfo, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeInfo]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeInfo]: ...
-
-        @distributed_trace
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        def begin_get_metadata(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeModel]: ...
-
-        @overload
-        def begin_update(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeInfo]: ...
-
-        @overload
-        def begin_update(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: SubvolumePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeInfo]: ...
-
-        @overload
-        def begin_update(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[SubvolumeInfo]: ...
-
-        @distributed_trace
-        def get(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                subvolume_name: str, 
-                **kwargs: Any
-            ) -> SubvolumeInfo: ...
-
-        @distributed_trace
-        def list_by_volume(
-                self, 
-                resource_group_name: str, 
-                account_name: str, 
-                pool_name: str, 
-                volume_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[SubvolumeInfo]: ...
-
-
     class azure.mgmt.netapp.operations.SvmPeersOperations:
 
         def __init__(
@@ -13475,7 +13073,7 @@ namespace azure.mgmt.netapp.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'svm_peer_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'svm_peer_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -13486,7 +13084,7 @@ namespace azure.mgmt.netapp.operations
             ) -> SvmPeer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview'])
+        @api_version_validation(method_added_on='2026-08-15-preview', params_added_on={'2026-08-15-preview': ['api_version', 'subscription_id', 'resource_group_name', 'external_cluster_name', 'peer_id', 'accept']}, api_versions_list=['2026-08-15-preview', '2026-09-15-preview'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -16259,42 +15857,6 @@ namespace azure.mgmt.netapp.types
         filePaths: list[str]
 
 
-    class azure.mgmt.netapp.types.SubvolumeInfo(ProxyResource):
-        key "id": str
-        key "name": str
-        key "properties": ForwardRef('SubvolumeProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        name: str
-        properties: SubvolumeProperties
-        systemData: SystemData
-        type: str
-
-
-    class azure.mgmt.netapp.types.SubvolumePatchParams(TypedDict, total=False):
-        key "path": str
-        key "size": Optional[int]
-        path: str
-        size: int
-
-
-    class azure.mgmt.netapp.types.SubvolumePatchRequest(TypedDict, total=False):
-        key "properties": ForwardRef('SubvolumePatchParams', module='types')
-        properties: SubvolumePatchParams
-
-
-    class azure.mgmt.netapp.types.SubvolumeProperties(TypedDict, total=False):
-        key "parentPath": Optional[str]
-        key "path": str
-        key "provisioningState": str
-        key "size": Optional[int]
-        parentPath: str
-        path: str
-        provisioningState: str
-        size: int
-
-
     class azure.mgmt.netapp.types.SystemData(TypedDict, total=False):
         key "createdAt": str
         key "createdBy": str
@@ -16528,7 +16090,6 @@ namespace azure.mgmt.netapp.types
         key "defaultUserQuotaInKiBs": int
         key "deleteBaseSnapshot": bool
         key "effectiveNetworkFeatures": Union[str, NetworkFeatures]
-        key "enableSubvolumes": Union[str, EnableSubvolumes]
         key "encrypted": bool
         key "encryptionKeySource": Union[str, EncryptionKeySource]
         key "exportPolicy": ForwardRef('VolumePropertiesExportPolicy', module='types')
@@ -16570,6 +16131,7 @@ namespace azure.mgmt.netapp.types
         key "volumeGroupName": str
         key "volumeSpecName": str
         key "volumeType": str
+        key "workloadApplicationType": Union[str, WorkloadApplicationType]
         acceptGrowCapacityPoolForShortTermCloneSplit: Union[str, AcceptGrowCapacityPoolForShortTermCloneSplit]
         actualThroughputMibps: float
         asyncDirectoryDelete: AsyncDirectoryDelete
@@ -16590,7 +16152,6 @@ namespace azure.mgmt.netapp.types
         defaultUserQuotaInKiBs: int
         deleteBaseSnapshot: bool
         effectiveNetworkFeatures: Union[str, NetworkFeatures]
-        enableSubvolumes: Union[str, EnableSubvolumes]
         encrypted: bool
         encryptionKeySource: Union[str, EncryptionKeySource]
         exportPolicy: VolumePropertiesExportPolicy
@@ -16635,6 +16196,7 @@ namespace azure.mgmt.netapp.types
         volumeGroupName: str
         volumeSpecName: str
         volumeType: str
+        workloadApplicationType: Union[str, WorkloadApplicationType]
 
 
     class azure.mgmt.netapp.types.VolumePropertiesDataProtection(TypedDict, total=False):

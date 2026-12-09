@@ -143,8 +143,8 @@ steps:
         Condition: and(succeeded(), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
 
   # Windows: cibuildwheel fetches CPython from api.nuget.org, which is blocked.
-  # Pre-provision the interpreters from the Azure DevOps NuGet feed into the
-  # cibuildwheel cache so it skips the blocked download.
+  # sdk_build provisions each package's selected interpreters from this feed,
+  # using the installed cibuildwheel's metadata and cache layout.
   - task: NuGetAuthenticate@1
     displayName: 'Authenticate to NuGet feed'
     condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
@@ -152,30 +152,11 @@ steps:
   - pwsh: |
       $ErrorActionPreference = 'Stop'
       $feed = "https://pkgs.dev.azure.com/azure-sdk/public/_packaging/azure-sdk-for-net/nuget/v3/index.json"
-      $version = "3.10.11"
       $cache = Join-Path "$(Agent.TempDirectory)" "cibw-cache"
-      $nugetCpython = Join-Path $cache "nuget-cpython"
-      New-Item -ItemType Directory -Force -Path $nugetCpython | Out-Null
-      $nuget = (Get-Command nuget).Source
-      & $nuget install python -Version $version -Source $feed -OutputDirectory $nugetCpython
-      if ($LASTEXITCODE) { 
-        Write-Error "Failed to download python $version"
-        exit 1
-      }
-      & $nuget install pythonarm64 -Version $version -Source $feed -OutputDirectory $nugetCpython
-      if ($LASTEXITCODE) { 
-        Write-Error "Failed to download pythonarm64 $version"
-        exit 1
-      }
       Write-Host "##vso[task.setvariable variable=CIBW_CACHE_PATH]$cache"
-
+      Write-Host "##vso[task.setvariable variable=AZURESDK_PYTHON_NUGET_FEED]$feed"
       if ($env:INSTALL_MS_RUST_TOOLCHAIN -eq 'true') {
-        # Packages use this path as PYO3_CROSS_LIB_DIR when cross-compiling Windows ARM64 wheels.
-        $arm64Libs = Join-Path $nugetCpython "pythonarm64.$version\tools\libs"
-        if (-not (Test-Path $arm64Libs)) {
-          throw "Expected ARM64 Python import libraries at $arm64Libs"
-        }
-        Write-Host "##vso[task.setvariable variable=PYTHON_ARM64_LIB_DIR]$arm64Libs"
+        Write-Host "##vso[task.setvariable variable=AZURESDK_PYTHON_ARM64_LIBS]true"
       }
     displayName: 'Pre-provision CPython for cibuildwheel'
     condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
@@ -200,6 +181,29 @@ steps:
       ${{ if parameters.InstallMsRustToolchain }}:
         RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
+  # Linux Rust builds: keep the Cargo target directory between runs so unchanged dependencies
+  # aren't recompiled (aarch64 compiles under QEMU). Every build container gets
+  # CARGO_TARGET_DIR on the cache mount; x86_64 and aarch64 can share it because Cargo
+  # hashes the host triple into each artifact's name. Internal (release) builds always
+  # compile from scratch.
+  - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
+    - pwsh: |
+        $cache = Join-Path "$(Pipeline.Workspace)" "cargo-target-cache"
+        New-Item -ItemType Directory -Force -Path $cache | Out-Null
+        Write-Host "##vso[task.setvariable variable=CARGO_TARGET_CACHE]$cache"
+        Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: '--volume=${cache}:/cargo-cache' --env=CARGO_TARGET_DIR=/cargo-cache/target"
+      displayName: 'Mount Cargo target cache into build containers'
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+
+    - task: Cache@2
+      displayName: 'Cache Cargo target directories'
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+      inputs:
+        key: 'cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
+        restoreKeys: |
+          cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
+        path: $(CARGO_TARGET_CACHE)
+
   - pwsh: |
       which python
       python eng/scripts/run_with_1es_proxy_trust.py sdk_build -d "$(Build.ArtifactStagingDirectory)" "$(TargetingString)" --inactive --service="${{ parameters.ServiceDirectory }}"
@@ -212,6 +216,12 @@ steps:
       timeoutInMinutes: 80
     env:
       CIBW_BUILD_VERBOSITY: 3
+      # Keep build temporary files under the agent temp directory, which the agent cleans between jobs.
+      TMPDIR: $(Agent.TempDirectory)
+      # Persist the private image manifest across jobs on this agent.
+      AZURESDK_CIBW_STATE_DIR: $(Agent.WorkFolder)/.azure-sdk-python-cibw
+      # Remove job-pulled images after their last package use.
+      AZURESDK_REMOVE_CIBW_IMAGES: true
       # The platform resolver selects DEBUG to stream native build output.
       LOGLEVEL: $(SDK_BUILD_LOGLEVEL)
       ${{ if parameters.InstallMsRustToolchain }}:
@@ -223,6 +233,25 @@ steps:
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 
+  # Build containers write the cache as root. Give root-owned entries back to the agent so the
+  # workspace can be cleaned. Cargo incremental state is disposable and can make the cache large.
+  - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
+    - script: |
+        set -eu
+        if [ -d "$CACHE/target" ]; then
+          uid="$(id -u)"
+          gid="$(id -g)"
+          sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown --no-dereference "$uid:$gid" {} +
+          find "$CACHE/target" -type d -name incremental -prune -exec rm -rf -- {} +
+        fi
+        if [ -d "$CACHE" ]; then
+          du -sh "$CACHE" || true
+        fi
+      displayName: 'Prepare Cargo target cache'
+      condition: and(always(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+      env:
+        CACHE: $(CARGO_TARGET_CACHE)
+
   - pwsh: |
       which python
       twine check $(Build.ArtifactStagingDirectory)/**/*.whl
@@ -231,6 +260,14 @@ steps:
     condition: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Linux'))
 
   - ${{ parameters.BeforePublishSteps }}
+
+  # Preserve the release requirements before non-native macOS builds clean up the source tree.
+  - ${{ if eq(parameters.ArtifactSuffix, 'mac') }}:
+    - pwsh: |
+        New-Item -ItemType Directory -Path "$(Build.ArtifactStagingDirectory)/release_artifact"
+        Copy-Item -Path "$(Build.SourcesDirectory)/eng/release_requirements.txt" -Destination "$(Build.ArtifactStagingDirectory)/release_artifact/release_requirements.txt"
+      displayName: 'Assemble Static Files for Release Stage'
+      condition: succeeded()
 
   # we need to publish an empty artifact. when publishing an empty artifact, let's ensure that there isn't anything to
   # cause CG or SBOM generation to have to do actual work.
@@ -241,14 +278,7 @@ steps:
     displayName: Clean up repo
     condition: and(succeeded(), ne(variables['ENABLE_EXTENSION_BUILD'], 'true'), ne('${{ parameters.ArtifactSuffix }}', 'linux'))
 
-  # we need to only publish this if running on linux. we only need one for all stages
-  - pwsh: |
-      New-Item -ItemType Directory -Path "$(Build.ArtifactStagingDirectory)/release_artifact"
-      Copy-Item -Path "$(Build.SourcesDirectory)/eng/release_requirements.txt" -Destination "$(Build.ArtifactStagingDirectory)/release_artifact/release_requirements.txt"
-    displayName: 'Assemble Static Files for Release Stage'
-    condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'))
-
-  - ${{ if eq(parameters.ArtifactSuffix, 'linux') }}:
+  - ${{ if eq(parameters.ArtifactSuffix, 'mac') }}:
     - template: /eng/common/pipelines/templates/steps/publish-1es-artifact.yml
       parameters:
         ArtifactPath: '$(Build.ArtifactStagingDirectory)/release_artifact'

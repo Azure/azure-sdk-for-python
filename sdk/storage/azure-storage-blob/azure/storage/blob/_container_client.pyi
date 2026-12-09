@@ -310,6 +310,9 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_concurrency: Optional[int] = None,
         encoding: str,
         progress_hook: Optional[Callable[[int, int], None]] = None,
+        disable_etag_lock: bool = False,
+        streaming_retry_total: int = 2,
+        streaming_retry_backoff: float = 1,
         timeout: Optional[int] = None,
     ) -> StorageStreamDownloader[str]: ...
     @overload
@@ -331,6 +334,9 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_concurrency: Optional[int] = None,
         encoding: None = None,
         progress_hook: Optional[Callable[[int, int], None]] = None,
+        disable_etag_lock: bool = False,
+        streaming_retry_total: int = 2,
+        streaming_retry_backoff: float = 1,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> StorageStreamDownloader[bytes]: ...
@@ -353,6 +359,9 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_concurrency: Optional[int] = None,
         encoding: Optional[str] = None,
         progress_hook: Optional[Callable[[int, int], None]] = None,
+        disable_etag_lock: bool = False,
+        streaming_retry_total: int = 2,
+        streaming_retry_backoff: float = 1,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> Union[StorageStreamDownloader[str], StorageStreamDownloader[bytes]]: ...

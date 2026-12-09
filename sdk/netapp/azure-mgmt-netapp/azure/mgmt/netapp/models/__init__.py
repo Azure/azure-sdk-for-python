@@ -221,12 +221,6 @@ from ._models import (  # type: ignore
     SnapshotPolicyVolumeList,
     SnapshotProperties,
     SnapshotRestoreFiles,
-    SubvolumeInfo,
-    SubvolumeModel,
-    SubvolumeModelProperties,
-    SubvolumePatchParams,
-    SubvolumePatchRequest,
-    SubvolumeProperties,
     SuspectFile,
     SvmPeer,
     SvmPeerCommandResponse,
@@ -308,7 +302,6 @@ from ._enums import (  # type: ignore
     ElasticUnixAccessRule,
     ElasticVolumePolicyEnforcement,
     ElasticVolumeRestorationState,
-    EnableSubvolumes,
     EnableWriteBackState,
     EncryptionKeySource,
     EncryptionState,
@@ -365,6 +358,7 @@ from ._enums import (  # type: ignore
     VolumeRestoreRelationshipStatus,
     VolumeSize,
     VolumeStorageToNetworkProximity,
+    WorkloadApplicationType,
 )
 from ._patch import __all__ as _patch_all
 from ._patch import *
@@ -578,12 +572,6 @@ __all__ = [
     "SnapshotPolicyVolumeList",
     "SnapshotProperties",
     "SnapshotRestoreFiles",
-    "SubvolumeInfo",
-    "SubvolumeModel",
-    "SubvolumeModelProperties",
-    "SubvolumePatchParams",
-    "SubvolumePatchRequest",
-    "SubvolumeProperties",
     "SuspectFile",
     "SvmPeer",
     "SvmPeerCommandResponse",
@@ -662,7 +650,6 @@ __all__ = [
     "ElasticUnixAccessRule",
     "ElasticVolumePolicyEnforcement",
     "ElasticVolumeRestorationState",
-    "EnableSubvolumes",
     "EnableWriteBackState",
     "EncryptionKeySource",
     "EncryptionState",
@@ -719,6 +706,7 @@ __all__ = [
     "VolumeRestoreRelationshipStatus",
     "VolumeSize",
     "VolumeStorageToNetworkProximity",
+    "WorkloadApplicationType",
 ]
 __all__.extend([p for p in _patch_all if p not in __all__])  # pyright: ignore
 _patch_sdk()

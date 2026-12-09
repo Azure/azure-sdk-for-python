@@ -11,6 +11,7 @@ import logging
 import os
 import random
 import re
+import stat
 import string
 import sys
 import tempfile
@@ -198,6 +199,8 @@ def download_text_from_url(
     source_uri: str,
     requests_pipeline: HttpPipeline,
     timeout: Optional[Union[float, Tuple[float, float]]] = None,
+    *,
+    permit_redirects: bool = True,
 ) -> str:
     """Downloads the content from an URL.
 
@@ -209,16 +212,17 @@ def download_text_from_url(
       * float that specifies the connect and read time outs
       * a 2-tuple that specifies the connect and read time out in that order
     :type timeout: Union[float, Tuple[float, float]]
+    :keyword permit_redirects: Whether to follow redirects. Defaults to True.
+    :paramtype permit_redirects: bool
     :return: The Response text
     :rtype: str
     """
-    if not timeout:
-        timeout_params = {}
-    else:
+    request_kwargs: Dict[str, Any] = {} if permit_redirects else {"permit_redirects": False}
+    if timeout:
         connect_timeout, read_timeout = timeout if isinstance(timeout, tuple) else (timeout, timeout)
-        timeout_params = {"read_timeout": read_timeout, "connection_timeout": connect_timeout}
+        request_kwargs.update(read_timeout=read_timeout, connection_timeout=connect_timeout)
 
-    response = requests_pipeline.get(source_uri, **timeout_params)
+    response = requests_pipeline.get(source_uri, **request_kwargs)
     # Match old behavior from execution service's status API.
     if response.status_code == 404:
         return ""
@@ -694,42 +698,87 @@ def _(duration: timedelta) -> int:
 
 
 def _get_base_urls_from_discovery_service(
-    workspace_operations: "WorkspaceOperations", workspace_name: str, requests_pipeline: HttpPipeline
+    workspace_operations: "WorkspaceOperations",
+    workspace_name: str,
+    requests_pipeline: HttpPipeline,
+    cloud_name: Optional[str] = None,
 ) -> Dict[WorkspaceDiscoveryUrlKey, str]:
     """Fetch base urls for a workspace from the discovery service.
+
+    The workspace discovery URL and the ``api`` URL it returns must be HTTPS URLs on the Azure Machine Learning API
+    domain of the client's cloud, because the ``api`` URL is the base URL for authenticated requests. The discovery
+    request doesn't follow redirects. Other URLs in the response are not checked.
 
     :param WorkspaceOperations workspace_operations:
     :param str workspace_name: The name of the workspace
     :param HttpPipeline requests_pipeline: An HTTP pipeline to make requests with
+    :param Optional[str] cloud_name: The cloud of the client that owns the workspace. Defaults to the current cloud.
     :returns: A dictionary mapping url types to base urls
     :rtype: Dict[WorkspaceDiscoveryUrlKey,str]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the discovery URL or the ``api`` URL is not trusted.
     """
-    discovery_url = workspace_operations.get(workspace_name).discovery_url
+    # These imports can't be placed at the top of the file because they cause a circular import
+    from azure.ai.ml._azure_environments import _get_aml_api_domain, _is_trusted_aml_api_url
+    from azure.ai.ml.exceptions import ErrorCategory, ErrorTarget, ValidationErrorType, ValidationException
 
-    return json.loads(
+    def _validate_url(url: Any, url_name: str) -> str:
+        if not _is_trusted_aml_api_url(url, cloud_name):
+            try:
+                host = urlparse(url).hostname if isinstance(url, str) else None
+            except ValueError:
+                host = None
+            host_text = f" (host {host!r})" if host else ""
+            raise ValidationException(
+                message=(
+                    f"The {url_name} for workspace '{workspace_name}' is not trusted{host_text}. Azure Machine "
+                    f"Learning only uses HTTPS URLs under '{_get_aml_api_domain(cloud_name)}' for this cloud."
+                ),
+                no_personal_data_message=f"The workspace {url_name} is not trusted for this cloud.",
+                target=ErrorTarget.WORKSPACE,
+                error_category=ErrorCategory.USER_ERROR,
+                error_type=ValidationErrorType.INVALID_VALUE,
+            )
+        return url
+
+    discovery_url = _validate_url(workspace_operations.get(workspace_name).discovery_url, "discovery URL")
+    all_urls = json.loads(
         download_text_from_url(
             discovery_url,
             create_requests_pipeline_with_retry(requests_pipeline=requests_pipeline),
+            permit_redirects=False,
         )
     )
+    _validate_url(
+        all_urls.get(WorkspaceDiscoveryUrlKey.API) if isinstance(all_urls, dict) else None,
+        "API URL from the discovery service",
+    )
+    return all_urls
 
 
 def _get_mfe_base_url_from_discovery_service(
-    workspace_operations: Any, workspace_name: str, requests_pipeline: HttpPipeline
+    workspace_operations: Any, workspace_name: str, requests_pipeline: HttpPipeline, cloud_name: Optional[str] = None
 ) -> str:
-    all_urls = _get_base_urls_from_discovery_service(workspace_operations, workspace_name, requests_pipeline)
+    all_urls = _get_base_urls_from_discovery_service(
+        workspace_operations, workspace_name, requests_pipeline, cloud_name
+    )
     return f"{all_urls[WorkspaceDiscoveryUrlKey.API]}{MFE_PATH_PREFIX}"
 
 
 def _get_mfe_base_url_from_registry_discovery_service(
-    workspace_operations: Any, workspace_name: str, requests_pipeline: HttpPipeline
+    workspace_operations: Any, workspace_name: str, requests_pipeline: HttpPipeline, cloud_name: Optional[str] = None
 ) -> str:
-    all_urls = _get_base_urls_from_discovery_service(workspace_operations, workspace_name, requests_pipeline)
+    all_urls = _get_base_urls_from_discovery_service(
+        workspace_operations, workspace_name, requests_pipeline, cloud_name
+    )
     return all_urls[WorkspaceDiscoveryUrlKey.API]
 
 
-def _get_workspace_base_url(workspace_operations: Any, workspace_name: str, requests_pipeline: HttpPipeline) -> str:
-    all_urls = _get_base_urls_from_discovery_service(workspace_operations, workspace_name, requests_pipeline)
+def _get_workspace_base_url(
+    workspace_operations: Any, workspace_name: str, requests_pipeline: HttpPipeline, cloud_name: Optional[str] = None
+) -> str:
+    all_urls = _get_base_urls_from_discovery_service(
+        workspace_operations, workspace_name, requests_pipeline, cloud_name
+    )
     return all_urls[WorkspaceDiscoveryUrlKey.API]
 
 
@@ -1273,24 +1322,75 @@ def get_all_enum_values_iter(enum_type: type) -> Iterable[Any]:
             yield getattr(enum_type, key)
 
 
-def write_to_shared_file(file_path: Union[str, PathLike], content: str):
-    """Open file with specific mode and return the file object.
+def write_to_private_file(file_path: Union[str, PathLike], content: str) -> None:
+    """Write content to a file that only the current user can read or write.
 
     :param file_path: Path to the file.
     :type file_path: Union[str, os.PathLike]
     :param content: Content to write to the file.
     :type content: str
     """
-    with open(file_path, "w", encoding=DefaultOpenEncoding.WRITE) as f:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)  # cspell:ignore WRONLY CREAT fchmod
+    with os.fdopen(os.open(file_path, flags, 0o600), "w", encoding=DefaultOpenEncoding.WRITE) as f:
+        # The mode passed to os.open only applies to new files, so also restrict a file that already exists.
+        fchmod = getattr(os, "fchmod", None)
+        if fchmod is not None:
+            fchmod(f.fileno(), 0o600)
         f.write(content)
 
-    # share_mode means read/write for owner, group and others
-    share_mode, mode_mask = 0o666, 0o777
-    if os.stat(file_path).st_mode & mode_mask != share_mode:
-        try:
-            os.chmod(file_path, share_mode)
-        except PermissionError:
-            pass
+
+def _get_current_uid() -> Optional[int]:
+    get_uid = getattr(os, "getuid", None)
+    return None if get_uid is None else get_uid()
+
+
+def ensure_private_directory(path: Union[str, PathLike]) -> bool:
+    """Create a directory if needed and check that other users cannot access it.
+
+    Windows has no owner ID or mode bits to check, so only directories in the user's local application data folder,
+    which other users cannot access, are trusted there.
+
+    :param path: Path to the directory.
+    :type path: Union[str, os.PathLike]
+    :return: True if the path is a directory owned by the current user that no other user can access,
+        False otherwise.
+    :rtype: bool
+    """
+    uid = _get_current_uid()
+    if uid is None:
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if not local_app_data or not is_path_inside_directory(path, local_app_data):
+            return False
+    try:
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        status = os.lstat(path)
+        if not stat.S_ISDIR(status.st_mode):
+            return False
+        if uid is None:
+            return True
+        # If other users could enter the directory, they may already have added entries through a subdirectory
+        # they can write to, so restricting access now would not make it safe.
+        mode = stat.S_IMODE(status.st_mode)
+        return status.st_uid == uid and mode & 0o077 == 0
+    except OSError:
+        return False
+
+
+def is_path_inside_directory(path: Union[str, PathLike], directory: Union[str, PathLike]) -> bool:
+    """Check that a path stays inside a directory after following symlinks.
+
+    :param path: The path to check. It doesn't need to exist.
+    :type path: Union[str, os.PathLike]
+    :param directory: The directory that should contain the path.
+    :type directory: Union[str, os.PathLike]
+    :return: True if the resolved path is inside the resolved directory, False otherwise.
+    :rtype: bool
+    """
+    try:
+        return Path(directory).resolve() in Path(path).resolve().parents
+    except (OSError, RuntimeError):
+        # RuntimeError is raised for symlink loops before Python 3.13.
+        return False
 
 
 def _get_valid_dot_keys_with_wildcard_impl(
@@ -1369,9 +1469,19 @@ def get_valid_dot_keys_with_wildcard(
 def get_base_directory_for_cache() -> Path:
     """Get the base directory for cache files.
 
+    The directory is specific to the current user. On POSIX systems, it is in the temporary directory, which can be
+    shared by all users. On Windows, it is in the user's local application data folder, because the temporary
+    directory can be changed to a folder that other users can access.
+
     :return: The base directory for cache files.
     :rtype: Path
     """
+    uid = _get_current_uid()
+    if uid is not None:
+        return Path(tempfile.gettempdir()).joinpath(f"azure-ai-ml-{uid}")
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data).joinpath("azure-ai-ml", "cache")
     return Path(tempfile.gettempdir()).joinpath("azure-ai-ml")
 
 

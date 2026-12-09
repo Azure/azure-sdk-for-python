@@ -280,8 +280,6 @@
 
 # PRLabel: %Hosted Agents
 /sdk/agentserver/    @Shivakishore14 @ankitbko @vangarp @RaviPidaparthi
-# PRLabel: %Hosted Agents
-/sdk/agentserver/azure-ai-agentserver-ghcopilot/    @jodeklotzms @pradeepkintali @tendau @ganeshyb @code-vicar
 
 # ServiceLabel: %Hosted Agents
 # ServiceOwners: @Shivakishore14 @ankitbko @vangarp @RaviPidaparthi
@@ -789,7 +787,7 @@
 /sdk/videoanalyzer/    @hivyas
 
 # PRLabel: %WebPubSub
-/sdk/webpubsub/    @chenkennt @Y-Sindo
+/sdk/webpubsub/    @chenkennt @JialinXin @vicancy @Y-Sindo
 
 # ServiceLabel: %SQL
 # ServiceOwners: @azureSQLGitHub

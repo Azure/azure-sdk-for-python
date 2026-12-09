@@ -136,10 +136,15 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
                 error = _failsafe_deserialize(_models.ApiErrorResponse, response)
             raise HttpResponseError(response=response, model=error)
 
+        response_headers = {}
+        response_headers["X-Loom-Use-Completion-Feed"] = self._deserialize(
+            "str", response.headers.get("X-Loom-Use-Completion-Feed")
+        )
+
         deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
 
         return deserialized  # type: ignore
 
@@ -164,7 +169,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -197,7 +202,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -230,7 +235,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
@@ -263,7 +268,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: An instance of AsyncLROPoller that returns OperationResult. The OperationResult is
@@ -294,10 +299,15 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
+            response_headers = {}
             response = pipeline_response.http_response
+            response_headers["X-Loom-Use-Completion-Feed"] = self._deserialize(
+                "str", response.headers.get("X-Loom-Use-Completion-Feed")
+            )
+
             deserialized = _deserialize(_models.OperationResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
+                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -342,7 +352,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword limit: Maximum number of sessions to return in this page. If omitted, the service
@@ -432,7 +442,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: Session. The Session is compatible with MutableMapping
@@ -577,7 +587,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: An instance of AsyncLROPoller that returns OperationResult. The OperationResult is
@@ -655,7 +665,7 @@ class SessionsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: HeartbeatResponse. The HeartbeatResponse is compatible with MutableMapping
@@ -833,7 +843,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -869,7 +879,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -905,7 +915,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
@@ -941,7 +951,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: An instance of AsyncLROPoller that returns OperationResult. The OperationResult is
@@ -1100,7 +1110,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1137,7 +1147,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1174,7 +1184,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
@@ -1211,7 +1221,7 @@ class TrainingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: An instance of AsyncLROPoller that returns OperationResult. The OperationResult is
@@ -1387,7 +1397,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1423,7 +1433,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1459,7 +1469,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
@@ -1496,7 +1506,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: An instance of AsyncLROPoller that returns OperationResult. The OperationResult is
@@ -1656,7 +1666,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1694,7 +1704,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
@@ -1732,7 +1742,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
@@ -1770,7 +1780,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: An instance of AsyncLROPoller that returns OperationResult. The OperationResult is
@@ -1852,7 +1862,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: CheckpointList. The CheckpointList is compatible with MutableMapping
@@ -1938,7 +1948,7 @@ class CheckpointsOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: CheckpointInfo. The CheckpointInfo is compatible with MutableMapping
@@ -2122,7 +2132,7 @@ class SamplingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword checkpoint_id: Identifier of the completed sampler checkpoint to use for generation.
          Required.
         :paramtype checkpoint_id: str
@@ -2164,7 +2174,7 @@ class SamplingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword checkpoint_id: Identifier of the completed sampler checkpoint to use for generation.
          Required.
         :paramtype checkpoint_id: str
@@ -2206,7 +2216,7 @@ class SamplingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword checkpoint_id: Identifier of the completed sampler checkpoint to use for generation.
          Required.
         :paramtype checkpoint_id: str
@@ -2248,7 +2258,7 @@ class SamplingOperations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword checkpoint_id: Identifier of the completed sampler checkpoint to use for generation.
          Required.
         :paramtype checkpoint_id: str
@@ -2356,7 +2366,7 @@ class Operations:  # pylint: disable=docstring-missing-param
          modifying persisted preview resources. Opts in to the V1 preview of session-based model
          fine-tuning. Required.
         :paramtype foundry_features: str or
-         ~azure.ai.finetuningsessions.models.FINETUNING_SESSIONS_V1_PREVIEW
+         ~azure.ai.finetuningsessions.models.FoundryFeaturesOptInKeys
         :keyword api_version: The API version to use for this operation. Required.
         :paramtype api_version: str
         :return: OperationResult. The OperationResult is compatible with MutableMapping

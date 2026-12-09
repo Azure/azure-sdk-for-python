@@ -89,7 +89,6 @@ class TestNetAppManagementVolumesOperationsAsync(AzureMgmtRecordedTestCase):
                         "defaultUserQuotaInKiBs": 0,
                         "deleteBaseSnapshot": bool,
                         "effectiveNetworkFeatures": "str",
-                        "enableSubvolumes": "str",
                         "encrypted": bool,
                         "encryptionKeySource": "str",
                         "exportPolicy": {
@@ -154,6 +153,7 @@ class TestNetAppManagementVolumesOperationsAsync(AzureMgmtRecordedTestCase):
                         "volumeGroupName": "str",
                         "volumeSpecName": "str",
                         "volumeType": "str",
+                        "workloadApplicationType": "str",
                     },
                     "etag": "str",
                     "id": "str",
