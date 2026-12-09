@@ -486,6 +486,52 @@ def test_standard_and_custom_headers_are_sent(writes, operation, header, source)
     assert headers == {header: "custom"}
 
 
+@pytest.mark.parametrize("operation", _ALL_WRITES)
+@pytest.mark.parametrize("client_headers,request_headers,expected", [
+    ({"X-Client": "client", "X-Shared": "client"}, None, {"x-client": "client", "x-shared": "client"}),
+    ({"X-Client": "client", "X-Shared": "client"}, {"X-Shared": "request"},
+     {"x-client": "client", "x-shared": "request"}),
+    # The cache age applies only to reads, so a write leaves it out.
+    ({"X-Client": "client", "x-ms-dedicatedgateway-max-age": "700"}, None, {"x-client": "client"}),
+])
+def test_client_headers_are_kept_next_to_request_headers(writes, operation, client_headers, request_headers, expected):
+    writes.client._config["headers"] = client_headers
+    writes.call(operation, *_args(operation), initial_headers=request_headers)
+    [(prepared, _)] = writes.sent
+    assert prepared.headers == expected
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_create_headers_on_wire(asynchronous):
+    """A create leaves out the client's cache age, and the indexing option wins over a raw header."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    raw = {"initial_headers": {"x-ms-indexing-directive": "Exclude"}}
+    requests = [{}, {**raw, "indexing_directive": 0}, {**raw, "indexing_directive": "Include"}, raw]
+    client_headers = {"x-ms-dedicatedgateway-max-age": "700", "x-custom-client-header": "kept"}
+    received = []
+    with failover_gateway(201, write_headers=received) as (options, _, _item):
+        if asynchronous:
+            async def create():
+                async with AsyncClient(**options, headers=client_headers) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    for number, kwargs in enumerate(requests):
+                        await container.create_item({"id": f"item{number}", "pk": "pk"}, **kwargs)
+
+            asyncio.run(create())
+        else:
+            with CosmosClient(**options, headers=client_headers) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for number, kwargs in enumerate(requests):
+                    container.create_item({"id": f"item{number}", "pk": "pk"}, **kwargs)
+    assert [headers.get("x-ms-dedicatedgateway-max-age") for headers in received] == [None] * 4
+    assert [headers.get("x-custom-client-header") for headers in received] == ["kept"] * 4
+    # 0 means the container's default, which is sent as no header.
+    assert [headers.get("x-ms-indexing-directive") for headers in received] == [None, None, "Include", "Exclude"]
+
+
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 def test_supported_nested_create_options_are_sent(writes, source):
     options = MappingProxyType({

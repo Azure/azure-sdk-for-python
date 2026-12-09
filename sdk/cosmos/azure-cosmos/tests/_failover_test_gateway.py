@@ -14,11 +14,13 @@ _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0,
 
 
 @contextmanager
-def failover_gateway(error_code, *, always_fail=False, read_headers=None, disable_hedging=True,
-                     regions=("East US", "West US"), listeners=None):
+def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
+                     container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None):
     """Serve local regions; inject faults only on point reads and item creates.
 
-    A None fault on a read closes the connection after receiving the request, without a reply.
+    A None fault closes the connection after receiving the request, without a reply.
+    read_headers and write_headers, when given, collect the headers of each item read and item create.
+    container_reads, when given, gets one entry for each request that reads the container.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
     settings once per process, so a variable set by one test would be ignored or would leak into others.
@@ -76,6 +78,8 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, disabl
                     "queryEngineConfiguration": "{}",
                 }
             elif path.endswith("/colls/coll"):
+                if container_reads is not None:
+                    container_reads.append(self.server.region)
                 body = {
                     "id": "coll", "_rid": collection_rid, "_self": f"dbs/{database_rid}/colls/{collection_rid}/",
                     "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
@@ -104,8 +108,13 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, disabl
             path = self.path.rstrip("/")
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if path.endswith("/colls/coll/docs"):
+                if write_headers is not None:
+                    write_headers.append(self.headers)
                 status = error_code if always_fail or not attempts else 201
                 attempts.append((self.server.region, status))
+                if status is None:
+                    self.close_connection = True
+                    return
                 body = sent if status == 201 else {"message": "injected write fault"}
             else:
                 status, body = 404, {"message": "unexpected resource"}

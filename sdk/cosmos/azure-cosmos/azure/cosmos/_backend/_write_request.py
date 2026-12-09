@@ -164,7 +164,8 @@ def prepare_write(container, op, kwargs, hook, default_timeout, client_headers=N
         kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,
     )
-    if indexing:
+    if indexing is not None:
+        # The option wins over a raw header. 0 (Default) sends no header, as in earlier versions.
         headers.pop("x-ms-indexing-directive", None)
     cached = connection._container_properties_cache.get(  # pylint: disable=protected-access
         container.container_link, {}
