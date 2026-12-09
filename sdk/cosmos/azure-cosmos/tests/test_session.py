@@ -473,18 +473,8 @@ class TestSession(unittest.TestCase):
         created_document = container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
                                                  raw_response_hook=test_config.token_response_hook)
         response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
-        # The point read checks are turned off. Point reads do not accept a custom transport, so they
+        # Point reads are not checked here. They do not accept a custom transport, so they
         # cannot reach this fake multi-write account. The other checks in this test still run.
-        # These commented-out lines will be cleaned up in the last pull request of this change.
-        # read_item = container.read_item(item=created_document['id'], partition_key='mypk',
-        #                                 raw_response_hook=test_config.token_response_hook)
-        # read_item2 = container.read_item(item=created_document['id'], partition_key='mypk',
-        #                                  raw_response_hook=test_config.token_response_hook)
-        #
-        # # Since the session hasn't been updated (no write requests have happened) verify session is still the same
-        # assert (read_item.get_response_headers().get(HttpHeaders.SessionToken) ==
-        #         read_item2.get_response_headers().get(HttpHeaders.SessionToken) ==
-        #         response_session_token)
         # Verify session tokens are sent for batch requests too
         batch_operations = [
             ("create", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),

@@ -9,6 +9,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from _failover_test_gateway import failover_gateway
+from azure.cosmos import CosmosClient
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._backend.point_read import PointReadClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -57,10 +60,12 @@ def test_read_item_diagnostics_logging(read, caplog):
     defaults = {"logger": logging.getLogger("test.read.client"), "logging_enable": True}
     item, options = read(_SUCCESS, defaults=defaults, logger=logger)
     assert item["id"] == "private-item"
-    assert item.get_response_headers()["x-ms-cosmos-sdk-diagnostics"] == "diagnostics text"
+    # The summary goes to the log, not into the response headers, which hold only what the service sent.
+    assert "x-ms-cosmos-sdk-diagnostics" not in item.get_response_headers()
     assert "include_attempts" not in options
-    with pytest.raises(CosmosResourceNotFoundError):
+    with pytest.raises(CosmosResourceNotFoundError) as missing:
         read(_ResponseError(_MISSING), defaults={**defaults, "enable_diagnostics_logging": True}, logger=logger)
+    assert "x-ms-cosmos-sdk-diagnostics" not in missing.value.response.headers
     read(_SUCCESS, defaults=defaults, logging_enable=False)
     records = [r for r in caplog.records if hasattr(r, "diagnostics")]
     assert [(r.name, r.levelno, r.status_code, r.sub_status_code, r.operation_type) for r in records] == [
@@ -92,7 +97,8 @@ def test_timeout_inner_exception(read):
     assert credential.value is timeout_error
 
 
-def test_read_item_attempt_spans(read, monkeypatch, request):
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_retried_read_has_only_operation_span(asynchronous, monkeypatch, request):
     trace = pytest.importorskip("opentelemetry.trace")
     sdk = pytest.importorskip("opentelemetry.sdk.trace")
     instrumentation = pytest.importorskip("azure.core.instrumentation")
@@ -106,35 +112,34 @@ def test_read_item_attempt_spans(read, monkeypatch, request):
     instrumentation._get_tracer_cached.cache_clear()
     request.addfinalizer(instrumentation._get_tracer_cached.cache_clear)
     request.addfinalizer(provider.shutdown)
-    payload = {
-        "schema_version": 2, "request_count": 3, "retained_request_count": 2, "complete": False,
-        "incomplete_reasons": ["metadata_diagnostics_unavailable"], "status_code": 200,
-        "attempts": [{"start_ns": 10, "end_ns": 20, "failed": True, "driver_status_code": 429,
-                      "request_charge": 0.1, "execution_context": "hedging", "region": "westus"},
-                     {"start_ns": 20, "end_ns": None}],
-    }
-    kwargs = {"tracing_options": {"enabled": True, "attributes": {"custom": "value"}}}
-    _, options = read((_SUCCESS, payload), **kwargs)
-    assert options["include_attempts"] is True
-    attempt, operation = exporter.get_finished_spans()
-    assert attempt.name == "cosmosdb.request" and attempt.parent == operation.context
-    assert attempt.kind == trace.SpanKind.CLIENT and attempt.status.status_code == trace.StatusCode.ERROR
-    assert (attempt.start_time, attempt.end_time) == (10, 20)
-    assert attempt.attributes["custom"] == "value" and attempt.attributes["db.response.status_code"] == "429"
-    assert operation.attributes["db.namespace"] == "db1" and operation.attributes["db.collection.name"] == "coll1"
-    assert operation.attributes["azure.cosmosdb.operation.diagnostics_complete"] is False
-    assert "azure.cosmosdb.operation.request_count" not in operation.attributes
-    exporter.clear()
-    exc = _ResponseError(_MISSING)
-    exc._cosmos_attempt_payload = payload
-    with pytest.raises(CosmosResourceNotFoundError):
-        read(exc, **kwargs)
-    attempt, operation = exporter.get_finished_spans()
-    assert attempt.parent == operation.context
-    item, _ = read((_SUCCESS, {"schema_version": 99}), **kwargs)
-    assert item["id"] == "private-item"
-    exporter.clear()
-    with trace.get_tracer("test").start_as_current_span("application"):
-        _, options = read(_SUCCESS, tracing_options={"enabled": False})
-        assert "include_attempts" not in options
-    assert [s.name for s in exporter.get_finished_spans()] == ["application"]
+    with failover_gateway(monkeypatch, 503) as (options, attempts, item):
+        result = _read_gateway(asynchronous, options, item, tracing_options={"enabled": True})
+        assert result == item
+        assert attempts == [("East US", 503), ("West US", 200)]
+    operation, = exporter.get_finished_spans()
+    assert operation.name.endswith(".read_item")
+
+
+def _read_gateway(asynchronous, options, item, **kwargs):
+    async def read_async():
+        async with AsyncCosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            return await container.read_item(item["id"], item["pk"], **kwargs)
+
+    if asynchronous:
+        return asyncio.run(read_async())
+    with CosmosClient(**options) as client:
+        container = client.get_database_client("db").get_container_client("coll")
+        return container.read_item(item["id"], item["pk"], **kwargs)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("client_strategy,request_strategy", [
+    (None, {"threshold_ms": 5000}), ({"threshold_ms": 5000}, None),
+    ({"threshold_ms": 5000}, {"threshold_ms": 5000}),
+])
+def test_fast_read_contacts_only_preferred_region(asynchronous, client_strategy, request_strategy, monkeypatch):
+    with failover_gateway(monkeypatch, 200, disable_hedging=False) as (options, attempts, item):
+        options["availability_strategy"] = client_strategy
+        assert _read_gateway(asynchronous, options, item, availability_strategy=request_strategy) == item
+        assert attempts == [("East US", 200)]

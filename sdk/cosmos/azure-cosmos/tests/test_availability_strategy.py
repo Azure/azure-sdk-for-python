@@ -362,10 +362,9 @@ class TestAvailabilityStrategy:
 
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
-        (None, {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50}),
-        ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50}, None),
-        ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50},
-         {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50})
+        (None, {'threshold_ms': STEADY_STATE_HEDGING_THRESHOLD_MS}),
+        ({'threshold_ms': STEADY_STATE_HEDGING_THRESHOLD_MS}, None),
+        ({'threshold_ms': STEADY_STATE_HEDGING_THRESHOLD_MS}, {'threshold_ms': STEADY_STATE_HEDGING_THRESHOLD_MS})
     ])
     def test_availability_strategy_in_steady_state(
             self,
@@ -384,7 +383,10 @@ class TestAvailabilityStrategy:
         excluded_uris = [_location_cache.LocationCache.GetLocationalEndpoint(self.host, self.REGION_2)]
 
         # Test operation
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation == READ:
+            item = setup['col'].read_item(doc['id'], doc['pk'], availability_strategy=request_availability_strategy)
+            assert item["id"] == doc["id"]
+        elif operation in [QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
             _perform_read_operation(
                 operation,
                 setup['col'],

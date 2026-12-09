@@ -1,34 +1,17 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Creates, shares, and releases drivers.
-//!
-//! A driver is the object that sends operations for one account. It is built
-//! from the account address, the credential, and client settings such as
-//! preferred regions. Database, container, and item names are not part of it;
-//! they are given with each operation.
-//!
-//! Clients with the same account, credential, settings, and driver runtime
-//! share one driver. Each `acquire_driver_handle` call adds 1 to the driver's
-//! count. Each handle takes 1 away when it is released, by
-//! `release_driver_handle` or when it is dropped. Releasing it again does
-//! nothing. When the count reaches 0, the driver is removed from the cache. A
-//! handle that an operation still holds keeps its driver alive until the
-//! operation ends.
-//!
-//! Drivers made for different driver runtimes are never shared. All driver
-//! runtimes run their work on one shared Tokio runtime.
+//! Each Python client owns its driver, including the driver's session tokens.
+//! Clients on the same driver runtime share its network connection pool, not
+//! their session state. All driver runtimes use one shared Tokio executor.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use azure_core::http::headers::{HeaderName, HeaderValue};
-use parking_lot::RwLock;
 use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use sha2::{Digest, Sha256};
 
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
@@ -42,7 +25,6 @@ use azure_data_cosmos_driver::{
     },
 };
 use tokio::runtime::Runtime as TokioRuntime;
-use tokio::sync::Mutex;
 use url::Url;
 
 use crate::credential::PyTokenCredential;
@@ -52,129 +34,33 @@ use crate::driver_runtime::{default_runtime, RuntimeHandle};
 // Per-process singletons
 // ---------------------------------------------------------------------------
 
-/// Retain the shared executor, independently of the selected driver runtime.
+/// Holds the Tokio runtime that all operations in this process share. It is
+/// separate from the driver runtime, which can differ between clients.
 pub(crate) struct RuntimeContext {
     pub(crate) tokio_rt: &'static TokioRuntime,
 }
 
-/// One cached driver and the number of open handles to it.
-///
-/// A driver stores its credential and settings, so the cache key includes the
-/// endpoint, credential, settings and runtime. If the key had only the endpoint,
-/// clients with different credentials or settings would wrongly share one driver.
-///
-/// Getting a handle adds 1 to the count, and releasing a handle subtracts 1.
-/// When the count reaches 0, the entry is removed from the cache. The driver
-/// itself stays alive until every handle and running request has finished with it.
-pub(crate) struct DriverEntry {
-    pub(crate) driver: Arc<CosmosDriver>,
-    acquisition_count: usize,
-}
-
-/// A handle to one cached driver, held by one client. While the handle exists,
-/// the driver stays alive. Releasing the handle lowers the cache count, but
-/// requests that are already running keep using the driver until they finish.
+/// A client's driver stays alive until the last handle or operation drops it.
 #[pyclass(frozen, module = "azure.cosmos._rust", name = "_DriverHandle")]
 pub(crate) struct DriverHandle {
-    key: String,
     driver: Arc<CosmosDriver>,
-    released: AtomicBool,
 }
 
 impl DriverHandle {
-    fn from_acquired_entry(key: String, entry: &DriverEntry) -> Self {
-        Self {
-            key,
-            driver: Arc::clone(&entry.driver),
-            released: AtomicBool::new(false),
-        }
-    }
-
     pub(crate) fn driver(&self) -> Arc<CosmosDriver> {
         Arc::clone(&self.driver)
     }
-
-    fn release(&self) {
-        if !self.released.swap(true, Ordering::AcqRel) {
-            release_cached_driver(&self.key, Some(&self.driver));
-        }
-    }
 }
 
-impl Drop for DriverHandle {
-    fn drop(&mut self) {
-        self.release();
-    }
-}
-
-/// Calculate the count after one release and whether to remove the cache entry.
-/// Zero stays zero. `DriverHandle::release` ensures that each handle
-/// decreases the count at most once.
-fn apply_close(acquisition_count: usize) -> (usize, bool) {
-    let next = acquisition_count.saturating_sub(1);
-    (next, next == 0)
-}
-
-// ---------------------------------------------------------------------------
-// Cache key: endpoint, credential, client settings and runtime.
-// ---------------------------------------------------------------------------
-//
-// * Account key: the key is hashed with SHA-256 together with a random value
-//   created once per process, so the cache key never contains the account key.
-//   Do not log cache keys.
-// * Token credential: the key uses the Python credential object's identity, so
-//   two clients match only if they pass the same object. The cached driver keeps
-//   a reference to the credential, so no other credential can get the same
-//   identity while the entry exists. The token itself is never read.
-// * Client settings: the key uses the settings read into ClientSettings, not
-//   the Python object's text form.
-static IDENTITY_SALT: OnceLock<Result<[u8; 32], String>> = OnceLock::new();
-
-fn fingerprint(parts: &[&[u8]]) -> String {
-    let mut hash = Sha256::new();
-    for part in parts {
-        hash.update((part.len() as u64).to_be_bytes());
-        hash.update(part);
-    }
-    format!("{:x}", hash.finalize())
-}
-
-fn master_key_fingerprint(master_key: &str) -> PyResult<String> {
-    let salt = IDENTITY_SALT
-        .get_or_init(|| {
-            let mut bytes = [0; 32];
-            getrandom::fill(&mut bytes)
-                .map_err(|error| format!("driver identity entropy failed: {error}"))?;
-            Ok(bytes)
-        })
-        .as_ref()
-        .map_err(|error| PyRuntimeError::new_err(error.clone()))?;
-    Ok(format!(
-        "mk:{}",
-        fingerprint(&[salt, master_key.as_bytes()])
-    ))
-}
-
-/// Fingerprint a token credential by its Python object identity, tagged `tc:`. The
-/// tag distinguishes it from an account-key fingerprint.
-fn token_credential_fingerprint(object_id: usize) -> String {
-    format!("tc:{object_id:x}")
-}
-
-fn config_fingerprint_from_value(value: &serde_json::Value) -> String {
-    format!("cfg:{}", fingerprint(&[value.to_string().as_bytes()]))
-}
-
-/// A copy of every client setting used to build the cache key and to create the driver.
-/// It is read from Python once, while Python's global interpreter lock (GIL) is held,
-/// so later work can run without the lock. The cache key is built from this struct
-/// as JSON, so a field added here automatically becomes part of the key.
-#[derive(Default, serde::Serialize)]
+/// Read the client settings from Python first, so the driver can be created
+/// without holding Python's lock.
+#[derive(Default)]
 struct ClientSettings {
     preferred_locations: Vec<String>,
     excluded_locations: Vec<String>,
     throttling_max_retry_count: Option<u32>,
     throttling_max_retry_wait_time_seconds: Option<f64>,
+    hedging_enabled: Option<bool>,
     hedging_threshold_ms: Option<u64>,
     user_agent_suffix: Option<String>,
     read_consistency_strategy: Option<String>,
@@ -207,6 +93,7 @@ impl ClientSettings {
                 get_numeric_config_opt(config, "throttling_max_retry_wait_time_seconds")?,
                 "throttling_max_retry_wait_time_seconds",
             )?,
+            hedging_enabled: get_config_opt(config, "hedging_enabled")?,
             hedging_threshold_ms: get_config_opt(config, "hedging_threshold_ms")?,
             user_agent_suffix: get_config_opt::<String>(config, "user_agent_suffix")?
                 .filter(|value| !value.is_empty()),
@@ -220,13 +107,6 @@ impl ClientSettings {
             )?,
             headers: client_headers_from_config(Some(config))?,
         })
-    }
-
-    fn fingerprint(&self) -> PyResult<String> {
-        let value = serde_json::to_value(self).map_err(|error| {
-            PyRuntimeError::new_err(format!("invalid client settings identity: {error}"))
-        })?;
-        Ok(config_fingerprint_from_value(&value))
     }
 }
 
@@ -254,53 +134,11 @@ where
         .map_err(|error| PyValueError::new_err(format!("client config field {name:?}: {error}")))
 }
 
-/// Combine the endpoint, credential and settings parts into one SHA-256 hash.
-/// Each part's length is hashed before the part, so splitting the same text
-/// differently, such as "ab" + "c" and "a" + "bc", gives different keys.
-fn compose_cache_key(endpoint: &str, credential_fp: &str, config_fp: &str) -> String {
-    format!(
-        "driver:{}",
-        fingerprint(&[
-            endpoint.as_bytes(),
-            credential_fp.as_bytes(),
-            config_fp.as_bytes()
-        ])
-    )
-}
-
 fn account_scope(py: Python<'_>, endpoint: &str) -> PyResult<String> {
     py.import_bound("azure.cosmos._base")?
         .getattr("create_scope_from_url")?
         .call1((endpoint,))?
         .extract()
-}
-
-/// Compute the driver identity without initializing RuntimeContext,
-/// acquiring a CosmosDriver reference, or asking the credential for a token.
-fn driver_identity_from_settings(
-    endpoint: &str,
-    master_key: Option<&str>,
-    settings: &ClientSettings,
-    credential: Option<&Bound<'_, PyAny>>,
-) -> PyResult<String> {
-    validate_auth_inputs(master_key, credential)?;
-    let endpoint_url = Url::parse(endpoint)
-        .map_err(|error| PyValueError::new_err(format!("invalid endpoint URL: {error}")))?;
-    let credential_fp = match credential {
-        Some(token_credential) => format!(
-            "{}:scope:{}",
-            token_credential_fingerprint(token_credential.as_ptr() as usize),
-            fingerprint(&[account_scope(token_credential.py(), endpoint)?.as_bytes()])
-        ),
-        None => master_key_fingerprint(
-            master_key.ok_or_else(|| PyValueError::new_err(AUTH_REQUIRED_ERROR))?,
-        )?,
-    };
-    Ok(compose_cache_key(
-        endpoint_url.as_str(),
-        &credential_fp,
-        &settings.fingerprint()?,
-    ))
 }
 
 const AUTH_REQUIRED_ERROR: &str =
@@ -322,98 +160,6 @@ fn validate_auth_inputs(
 }
 
 static RUNTIME_CONTEXT: OnceLock<RuntimeContext> = OnceLock::new();
-static DRIVERS: OnceLock<RwLock<HashMap<String, DriverEntry>>> = OnceLock::new();
-static DRIVER_CREATIONS: OnceLock<RwLock<HashMap<String, Weak<DriverCreation>>>> = OnceLock::new();
-
-/// Return the driver cache, creating the empty table if needed.
-/// Each driver identity maps to a CosmosDriver object and its acquisition count.
-/// Creating this table alone does not create CosmosDriverRuntime or a driver.
-pub(crate) fn drivers() -> &'static RwLock<HashMap<String, DriverEntry>> {
-    DRIVERS.get_or_init(|| RwLock::new(HashMap::new()))
-}
-
-/// The creation lock for one cache key. The caller creating the driver and any callers
-/// waiting for it hold a reference to this lock. It is separate from the cached driver:
-/// it exists only while a creation is in progress or being waited for.
-struct DriverCreation {
-    key: String,
-    lock: Mutex<()>,
-}
-
-fn driver_creations() -> &'static RwLock<HashMap<String, Weak<DriverCreation>>> {
-    DRIVER_CREATIONS.get_or_init(|| RwLock::new(HashMap::new()))
-}
-
-/// Return the creation lock for this key, adding a new one to the list if none is alive.
-/// The list holds only Weak references, so a lock is deleted once no caller uses it.
-fn driver_creation(key: &str) -> Arc<DriverCreation> {
-    let mut creations = driver_creations().write();
-    if let Some(creation) = creations.get(key).and_then(Weak::upgrade) {
-        return creation;
-    }
-    let creation = Arc::new(DriverCreation {
-        key: key.to_owned(),
-        lock: Mutex::new(()),
-    });
-    creations.insert(key.to_owned(), Arc::downgrade(&creation));
-    creation
-}
-
-impl Drop for DriverCreation {
-    fn drop(&mut self) {
-        let mut creations = driver_creations().write();
-        // Before this runs, a new caller may already have put a new lock for this key
-        // in the list. Remove the entry only if it still points to this lock.
-        if creations
-            .get(&self.key)
-            .is_some_and(|entry| std::ptr::eq(entry.as_ptr(), self))
-        {
-            creations.remove(&self.key);
-        }
-    }
-}
-
-/// If a driver is cached for this key, add 1 to its count of open handles and
-/// return a new handle to it. Return None if no driver is cached.
-/// Both steps happen while the cache is locked, so a client closing at the same
-/// time cannot remove the driver in between.
-fn acquire_cached_driver(key: &str) -> Option<DriverHandle> {
-    let mut cache = drivers().write();
-    let entry = cache.get_mut(key)?;
-    entry.acquisition_count += 1;
-    Some(DriverHandle::from_acquired_entry(key.to_owned(), entry))
-}
-
-/// Return a handle to the cached driver for this key, creating the driver if needed.
-/// If two clients ask for the same key at the same time, only one creates the driver.
-/// The other waits on a lock for this key, then finds the new driver in the cache.
-/// Other keys are not blocked. If creation fails, nothing is cached and the next caller tries again.
-fn acquire_driver_handle_with(
-    py: Python<'_>,
-    key: String,
-    create: impl FnOnce() -> PyResult<DriverEntry>,
-) -> PyResult<DriverHandle> {
-    if let Some(handle) = acquire_cached_driver(&key) {
-        return Ok(handle);
-    }
-
-    let creation = driver_creation(&key);
-    // Release the GIL while waiting, because the caller creating the driver may need
-    // to run Python code, such as a credential call. The guard is dropped before
-    // `creation`, so the lock stays alive while it is held.
-    let _guard = py.allow_threads(|| runtime_context().tokio_rt.block_on(creation.lock.lock()));
-    if let Some(handle) = acquire_cached_driver(&key) {
-        return Ok(handle);
-    }
-
-    // If creation fails, nothing is cached, and the next caller waiting for this key
-    // tries again. Only this key is locked while creating, so other keys and clients
-    // closing at the same time are not blocked.
-    let entry = create()?;
-    let handle = DriverHandle::from_acquired_entry(key.clone(), &entry);
-    drivers().write().insert(key, entry);
-    Ok(handle)
-}
 
 pub(crate) fn runtime_context() -> &'static RuntimeContext {
     RUNTIME_CONTEXT.get_or_init(|| RuntimeContext {
@@ -455,9 +201,9 @@ pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) 
     Ok(())
 }
 
-/// Return an initialized RuntimeContext without creating it.
-/// Operation helpers use its Tokio runtime. Missing initialization raises an
-/// error naming the required acquisition step.
+/// Return the shared RuntimeContext. This function does not create it; the
+/// first acquire_driver_handle call does. If no handle was acquired yet, return
+/// an error that says acquire_driver_handle must be called first.
 pub(crate) fn require_runtime_context(operation_name: &str) -> PyResult<&'static RuntimeContext> {
     match RUNTIME_CONTEXT.get() {
         Some(ctx) => Ok(ctx),
@@ -479,10 +225,8 @@ pub(crate) fn runtime_configuration() -> Option<(f64, f64, f64)> {
 /// Returns a driver handle for the given account, credential, and settings.
 /// The Python part of the SDK calls this when a client first needs one.
 ///
-/// Matching calls share one driver. Each call adds 1 to that driver's count,
-/// and `release_driver_handle` takes 1 away. If no matching driver exists, one
-/// is created. Only one creation runs at a time for the same key; other keys
-/// are not blocked.
+/// The Python client retains this handle across its operations. Another client
+/// with the same settings must not inherit the first client's session tokens.
 ///
 /// `runtime` picks the driver runtime. Without it, the shared default runtime
 /// is used.
@@ -511,76 +255,60 @@ pub(crate) fn acquire_driver_handle(
         None => py.allow_threads(|| runtime_ctx.tokio_rt.block_on(default_runtime()))?,
     };
 
-    let key = format!(
-        "{}:runtime-{}",
-        driver_identity_from_settings(endpoint, master_key, &settings, credential)?,
-        selected_runtime.id
-    );
+    let operation_options = operation_options_from_settings(&settings)?;
+    let preferred_regions = preferred_regions_from_settings(&settings)?;
+    let user_agent_suffix = user_agent_suffix_from_settings(&settings)?;
 
-    acquire_driver_handle_with(py, key, || {
-        // Python clients default to no hedging, even when no config was prepared.
-        let operation_options = operation_options_from_settings(&settings)?;
-        let preferred_regions = preferred_regions_from_settings(&settings)?;
-        let user_agent_suffix = user_agent_suffix_from_settings(&settings)?;
+    let account = match credential {
+        Some(token_credential) => {
+            let py_credential: Py<PyAny> = token_credential.clone().unbind();
+            let account_scope = account_scope(py, endpoint)?;
+            AccountReference::with_credential(
+                endpoint_url,
+                Arc::new(PyTokenCredential::for_account(
+                    py_credential,
+                    account_scope,
+                    settings.aad_scope_override.clone(),
+                )),
+            )
+        }
+        None => {
+            let account_key =
+                master_key.ok_or_else(|| PyValueError::new_err(AUTH_REQUIRED_ERROR))?;
+            AccountReference::with_account_key(endpoint_url, account_key.to_string())
+        }
+    };
 
-        // No matching driver is cached. Prepare the account details without holding the
-        // cache lock. For a token credential, PyTokenCredential calls the Python credential.
-        let account = match credential {
-            Some(token_credential) => {
-                let py_credential: Py<PyAny> = token_credential.clone().unbind();
-                let account_scope = account_scope(py, endpoint)?;
-                AccountReference::with_credential(
-                    endpoint_url,
-                    Arc::new(PyTokenCredential::for_account(
-                        py_credential,
-                        account_scope,
-                        settings.aad_scope_override.clone(),
-                    )),
-                )
-            }
-            None => {
-                let account_key =
-                    master_key.ok_or_else(|| PyValueError::new_err(AUTH_REQUIRED_ERROR))?;
-                AccountReference::with_account_key(endpoint_url, account_key.to_string())
-            }
-        };
+    let driver_options = {
+        let mut builder = DriverOptions::builder(account)
+            .with_operation_options(operation_options)
+            .with_partition_failover_options(partition_failover_options()?);
+        if !preferred_regions.is_empty() {
+            builder = builder.with_preferred_regions(preferred_regions);
+        }
+        if let Some(user_agent_suffix) = user_agent_suffix {
+            builder = builder.with_user_agent_suffix(user_agent_suffix);
+        }
+        builder.build()
+    };
 
-        let driver_options = {
-            let mut builder = DriverOptions::builder(account)
-                .with_operation_options(operation_options)
-                .with_partition_failover_options(partition_failover_options()?);
-            if !preferred_regions.is_empty() {
-                builder = builder.with_preferred_regions(preferred_regions);
-            }
-            if let Some(user_agent_suffix) = user_agent_suffix {
-                builder = builder.with_user_agent_suffix(user_agent_suffix);
-            }
-            builder.build()
-        };
+    let driver_runtime = Arc::clone(&selected_runtime.driver_runtime);
+    let build_task = runtime_ctx
+        .tokio_rt
+        .spawn(async move { driver_runtime.create_driver(driver_options).await });
+    let driver = py
+        .allow_threads(|| runtime_ctx.tokio_rt.block_on(build_task))
+        .map_err(|join_error| {
+            PyRuntimeError::new_err(format!("driver init task failed: {join_error}"))
+        })?
+        .map_err(|error| crate::wire::metadata_error(py, error))?;
 
-        // Create the driver on Tokio with the GIL released. Drivers for different keys
-        // can be created at the same time. Callers with the same key wait for this
-        // attempt, then check the cache again.
-        let driver_runtime = Arc::clone(&selected_runtime.driver_runtime);
-        let build_task = runtime_ctx
-            .tokio_rt
-            .spawn(async move { driver_runtime.create_driver(driver_options).await });
-        let driver = py
-            .allow_threads(|| runtime_ctx.tokio_rt.block_on(build_task))
-            .map_err(|join_error| {
-                PyRuntimeError::new_err(format!("driver init task failed: {join_error}"))
-            })?
-            .map_err(|error| crate::wire::driver_setup_error(py, error))?;
-
-        Ok(DriverEntry {
-            driver,
-            acquisition_count: 1,
-        })
-    })
+    Ok(DriverHandle { driver })
 }
 
 pub(crate) fn partition_failover_options() -> PyResult<PartitionFailoverOptions> {
-    // Preserve container resolution without eagerly fetching the physical map.
+    // Load the container's partition layout only when an operation first needs it,
+    // not every time the container is looked up.
     PartitionFailoverOptionsBuilder::new()
         .with_partition_topology_cache_mode(PartitionTopologyCacheMode::Lazy)
         .build()
@@ -630,11 +358,10 @@ fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option
 }
 
 /// Sets defaults for requests made by this client. A request can override them.
-/// Unless the app enables hedging, the client does not send extra requests to
-/// other regions to avoid waiting for a slow response.
+/// Hedging (sending a second copy of a slow read to another region) is left on
+/// by default. The app can turn it off or choose how long to wait first.
 fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<OperationOptions> {
-    let mut builder =
-        OperationOptionsBuilder::new().with_availability_strategy(AvailabilityStrategy::Disabled);
+    let mut builder = OperationOptionsBuilder::new();
     if let Some(mode) = settings.utf8_decoding_mode.as_deref() {
         builder = builder.with_utf8_decoding_mode(utf8_decoding_mode_from_str(mode)?);
     }
@@ -692,11 +419,18 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
         builder = builder.with_throttling_retry_options(throttle.build());
     }
 
-    // hedging threshold -> AvailabilityStrategy::Hedging. Present only when the
-    // customer app enabled hedging (availability_strategy True / dict). The
-    // Python part of the SDK already checks that the threshold is above 0. This
-    // check also catches settings built by hand.
-    if let Some(threshold_ms) = settings.hedging_threshold_ms {
+    // Hedging has three states. Not set: the driver's default applies. Turned
+    // off: send Disabled so no second copy is sent. A wait time: send Hedging
+    // with that wait. The Python part of the SDK already checks that the wait
+    // is above 0. This check also catches settings built by hand.
+    if settings.hedging_enabled == Some(false) {
+        if settings.hedging_threshold_ms.is_some() {
+            return Err(PyValueError::new_err(
+                "hedging_threshold_ms cannot be set when hedging_enabled is False",
+            ));
+        }
+        builder = builder.with_availability_strategy(AvailabilityStrategy::Disabled);
+    } else if let Some(threshold_ms) = settings.hedging_threshold_ms {
         let threshold = HedgeThreshold::new(Duration::from_millis(threshold_ms))
             .ok_or_else(|| PyValueError::new_err("hedging_threshold_ms must be positive"))?;
         builder = builder.with_availability_strategy(AvailabilityStrategy::Hedging(
@@ -773,32 +507,183 @@ where
     }
 }
 
-/// Release this handle's cache acquisition at most once.
-/// The handle itself continues to own its driver until its last Python reference drops.
+/// Called when a client closes. The driver is freed once its last operation
+/// finishes.
 #[pyfunction]
-pub(crate) fn release_driver_handle(driver_handle: &DriverHandle) -> PyResult<()> {
-    driver_handle.release();
-    Ok(())
+pub(crate) fn release_driver_handle(driver_handle: &DriverHandle) {
+    let _ = driver_handle;
 }
 
-fn release_cached_driver(key: &str, expected: Option<&Arc<CosmosDriver>>) {
-    // Remove the cache entry while holding the lock, then release the lock before
-    // dropping the entry. Other handles or operations may still keep the driver alive.
-    let evicted: Option<DriverEntry> = {
-        let mut cache = drivers().write();
-        let evict = match cache.get_mut(key) {
-            Some(entry) if expected.is_none_or(|driver| Arc::ptr_eq(driver, &entry.driver)) => {
-                let (next, evict) = apply_close(entry.acquisition_count);
-                entry.acquisition_count = next;
-                evict
-            }
-            _ => false,
-        };
-        if evict {
-            cache.remove(key)
-        } else {
-            None
-        }
+#[cfg(test)]
+mod session_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use azure_data_cosmos_driver::{
+        diagnostics::HedgeTerminalState,
+        fault_injection::{
+            FaultInjectionConditionBuilder, FaultInjectionResultBuilder, FaultInjectionRuleBuilder,
+            FaultOperationType,
+        },
+        in_memory_emulator::{
+            InMemoryEmulatorHttpClient, ReplicationConfig, VirtualAccountConfig, VirtualRegion,
+        },
+        models::{CosmosOperation, ItemReference, PartitionKey, PartitionKeyDefinition},
     };
-    drop(evicted);
+    use std::process::Command;
+
+    fn strategy(settings: ClientSettings) -> Option<AvailabilityStrategy> {
+        operation_options_from_settings(&settings)
+            .unwrap()
+            .availability_strategy
+    }
+
+    #[test]
+    fn hedging_is_left_to_the_driver_default_when_not_set() {
+        assert_eq!(strategy(ClientSettings::default()), None);
+        let turned_on = ClientSettings {
+            hedging_enabled: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(strategy(turned_on), None);
+    }
+
+    #[test]
+    fn hedging_turned_off_by_the_app_is_sent_as_disabled() {
+        let settings = ClientSettings {
+            hedging_enabled: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(strategy(settings), Some(AvailabilityStrategy::Disabled));
+        let conflicting = ClientSettings {
+            hedging_enabled: Some(false),
+            hedging_threshold_ms: Some(500),
+            ..Default::default()
+        };
+        assert!(operation_options_from_settings(&conflicting).is_err());
+    }
+
+    #[test]
+    fn hedging_wait_time_from_the_app_is_sent_as_hedging() {
+        let settings = ClientSettings {
+            hedging_enabled: Some(true),
+            hedging_threshold_ms: Some(500),
+            ..Default::default()
+        };
+        let expected = AvailabilityStrategy::Hedging(HedgingStrategy::new(
+            HedgeThreshold::new(Duration::from_millis(500)).unwrap(),
+        ));
+        assert_eq!(strategy(settings), Some(expected));
+    }
+
+    /// Reads one item from a two-region account where every read in the first
+    /// region takes 2 seconds. Check whether a second request started and won.
+    async fn check_slow_read(name: &str, settings: ClientSettings, expect_hedge: bool) {
+        let east = Url::parse(&format!("https://{name}-east.emulator.local")).unwrap();
+        let west = Url::parse(&format!("https://{name}-west.emulator.local")).unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+            VirtualAccountConfig::new(vec![
+                VirtualRegion::new("East US", east.clone()),
+                VirtualRegion::new("West US", west),
+            ])
+            .unwrap()
+            .with_replication_config(ReplicationConfig::immediate()),
+        ));
+        emulator.store().create_database("db1");
+        emulator
+            .store()
+            .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
+        let slow_east_reads = FaultInjectionRuleBuilder::new(
+            "slow-east-reads",
+            FaultInjectionResultBuilder::new()
+                .with_delay(Duration::from_secs(2))
+                .build(),
+        )
+        .with_condition(
+            FaultInjectionConditionBuilder::new()
+                .with_operation_type(FaultOperationType::ReadItem)
+                .with_region(Region::EAST_US)
+                .build(),
+        )
+        .build();
+        let driver = emulator
+            .runtime_builder_with_fault_rules(vec![Arc::new(slow_east_reads)])
+            .build()
+            .await
+            .unwrap()
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(
+                    east,
+                    "ZW11bGF0b3Ita2V5",
+                ))
+                .with_preferred_regions(vec![Region::EAST_US, Region::WEST_US])
+                .with_partition_failover_options(partition_failover_options().unwrap())
+                .with_operation_options(operation_options_from_settings(&settings).unwrap())
+                .build(),
+            )
+            .await
+            .unwrap();
+        let container = driver
+            .resolve_container("db1", "coll1", Default::default())
+            .await
+            .unwrap();
+        let item = ItemReference::from_name(&container, PartitionKey::from("pk-1"), "item-1");
+        driver
+            .execute_singleton_operation(
+                CosmosOperation::create_item(item.clone())
+                    .with_body(br#"{"id":"item-1","pk":"pk-1"}"#.to_vec()),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+
+        let response = driver
+            .execute_singleton_operation(CosmosOperation::read_item(item), Default::default())
+            .await
+            .unwrap();
+        let second_region_answered = response
+            .diagnostics()
+            .hedge_diagnostics()
+            .is_some_and(|hedge| hedge.terminal_state() == HedgeTerminalState::AlternateWon);
+        assert_eq!(response.diagnostics().hedging_started(), expect_hedge);
+        assert_eq!(second_region_answered, expect_hedge);
+    }
+
+    #[tokio::test]
+    async fn slow_read_respects_client_and_environment_hedging_settings() {
+        const CASE: &str = "COSMOS_TEST_CHILD_HEDGING_CASE";
+        const SWITCH: &str = "AZURE_COSMOS_HEDGING_ENABLED";
+        let cases = [
+            ("default", None, None, true),
+            ("client-off", Some(false), None, false),
+            ("env-off", Some(true), Some("false"), false),
+            ("env-on", Some(false), Some("true"), true),
+        ];
+        if let Ok(case) = std::env::var(CASE) {
+            let (_, enabled, _, expected) = cases.iter().find(|row| row.0 == case).unwrap();
+            let settings = ClientSettings {
+                hedging_enabled: *enabled,
+                hedging_threshold_ms: enabled.filter(|on| *on).map(|_| 100),
+                ..Default::default()
+            };
+            check_slow_read(&case, settings, *expected).await;
+            return;
+        }
+
+        // The driver reads process-wide settings. Give each case its own process
+        // so neither the caller's environment nor another test changes the result.
+        let thread = std::thread::current();
+        let test = thread.name().unwrap();
+        for (case, _, switch, _) in cases {
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            child.args(["--exact", test, "--nocapture"]).env(CASE, case);
+            if let Some(value) = switch {
+                child.env(SWITCH, value);
+            } else {
+                child.env_remove(SWITCH);
+            }
+            assert!(child.status().unwrap().success(), "hedging case {case}");
+        }
+    }
 }

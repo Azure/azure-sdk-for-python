@@ -19,15 +19,15 @@ use azure_data_cosmos_driver::{
     models::{CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
 };
 
-use super::container_metadata::{metadata_error, metadata_error_with_attempts};
-use super::deadline::with_operation_timeout;
+use super::container_metadata::metadata_error;
+use super::deadline::{driver_time_limit, with_deadline};
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
 };
 use super::request::{
     build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
-use super::response::resolved_response_converter;
+use super::response::tuple_from_result;
 
 #[cfg(test)]
 mod tests;
@@ -88,12 +88,14 @@ fn timed_item_future(
     partition_key_input: BindingPartitionKey,
     item_target: ItemTarget,
     modifiers: RequestHeadersAndOptions,
-    include_attempts: bool,
-) -> PyResult<impl Future<Output = PyResult<ItemResult>> + Send> {
+) -> PyResult<impl Future<Output = ItemResult> + Send> {
+    let deadline = modifiers
+        .remaining_binding_timeout
+        .map(|timeout| tokio::time::Instant::now() + timeout);
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key = partition_key_input.into_item_key()?;
-    Ok(with_operation_timeout(
-        modifiers.remaining_binding_timeout,
+    let timed = with_deadline(
+        deadline,
         execute_item_on_driver(
             driver,
             database_name,
@@ -101,9 +103,16 @@ fn timed_item_future(
             partition_key,
             item_target,
             modifiers,
-            include_attempts,
+            deadline,
         ),
-    ))
+    );
+    Ok(async move {
+        timed.await.map_err(|_| {
+            PyTimeoutError::new_err(
+                "The operation deadline expired before the driver returned diagnostics.",
+            )
+        })?
+    })
 }
 
 /// Runs one item operation and waits for the result. The container lookup and
@@ -117,25 +126,21 @@ pub(crate) fn execute_item_operation_sync<'py>(
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
     operation_name: &str,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_sync(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            let future = timed_item_future(
+            timed_item_future(
                 driver,
                 container_link,
                 partition_key_input,
                 item_target,
                 modifiers,
-                include_attempts,
-            )?;
-            Ok(async move { future.await? })
+            )
         },
-        convert_response,
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -151,25 +156,21 @@ pub(crate) fn execute_item_operation_async<'py>(
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
     operation_name: &str,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            let future = timed_item_future(
+            timed_item_future(
                 driver,
                 container_link,
                 partition_key_input,
                 item_target,
                 modifiers,
-                include_attempts,
-            )?;
-            Ok(async move { future.await? })
+            )
         },
-        convert_response,
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -182,16 +183,13 @@ fn execute_item_on_driver(
     partition_key: PartitionKey,
     item_target: ItemTarget,
     modifiers: RequestHeadersAndOptions,
-    include_attempts: bool,
+    deadline: Option<tokio::time::Instant>,
 ) -> impl Future<Output = ItemResult> + Send {
-    let deadline = modifiers
-        .remaining_binding_timeout
-        .map(|timeout| tokio::time::Instant::now() + timeout);
-    // Keep the timeout future small.
+    // Box the future so it stays small. The large_futures lint rejects large futures.
     Box::pin(async move {
         let resolution_options = build_operation_options(
             modifiers.excluded_regions_value.clone(),
-            modifiers.configured_driver_timeout_policy.clone(),
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone()),
             None,
             None,
             modifiers.utf8_decoding_mode,
@@ -223,15 +221,7 @@ fn execute_item_on_driver(
                     .await
             }
         }
-        .map_err(|error| {
-            Python::with_gil(|py| {
-                if include_attempts {
-                    metadata_error_with_attempts(py, error)
-                } else {
-                    metadata_error(py, error)
-                }
-            })
-        })?;
+        .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?;
         if let ItemTarget::SelfLink {
             database,
             by_rid: true,
@@ -263,9 +253,11 @@ fn execute_item_on_driver(
             modifiers.activity_header,
             modifiers.session_header,
         );
+        // Give the driver only the time that is left, so it stops first and can
+        // report its retries.
         let options = build_operation_options(
             modifiers.excluded_regions_value,
-            modifiers.configured_driver_timeout_policy,
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy),
             modifiers.availability_strategy,
             modifiers.throughput_control,
             modifiers.utf8_decoding_mode,

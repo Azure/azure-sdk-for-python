@@ -190,7 +190,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Enables an availability strategy by using cross-region request hedging.
         Can be True (use default values: threshold_ms=500, threshold_steps_ms=100),
         False (disable hedging), or a dict with keys ``threshold_ms`` and ``threshold_steps_ms``.
-        Default value is False (hedging disabled).
+        If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
+        it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
+        off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
+        ``read_item``.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword int availability_strategy_max_concurrency: The max concurrency for parallel requests.
     :keyword bool enable_compact_utf8_item_writes:
@@ -214,13 +217,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             credential: Union[str, dict[str, str], AsyncTokenCredential],
             *,
             read_consistency_strategy: Optional[str] = None,
-            availability_strategy: Union[bool, dict[str, Any]] = False,
+            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             availability_strategy_max_concurrency: Optional[int] = None,
             **kwargs: Any
     ) -> None:
         """Instantiate a new CosmosClient."""
         auth = _build_auth(credential)
-        point_read_client = PointReadClient(kwargs, read_consistency_strategy)
+        point_read_client = PointReadClient(kwargs, read_consistency_strategy, availability_strategy)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
@@ -228,7 +231,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             auth=auth,
             point_read_client=point_read_client,
             connection_policy=connection_policy,
-            availability_strategy=availability_strategy,
+            availability_strategy=False if availability_strategy is None else availability_strategy,
             availability_strategy_max_concurrency=availability_strategy_max_concurrency,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs

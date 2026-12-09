@@ -34,7 +34,6 @@ from azure.cosmos._change_feed.change_feed_utils import add_args_to_kwargs, vali
 
 from . import _utils as utils
 from ._availability_strategy_config import _validate_request_hedging_strategy
-from ._backend._read_telemetry import capture_read_caller
 from ._base import (_build_properties_cache, _deserialize_throughput, _replace_throughput, build_options,
                     GenerateGuidId, validate_cache_staleness_value)
 from ._change_feed.feed_range_internal import FeedRangeInternalEpk
@@ -216,7 +215,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                                                                _build_properties_cache(container, self.container_link))
         return container
 
-    @capture_read_caller
     @distributed_trace
     def read_item(  # pylint:disable=docstring-missing-param
         self,
@@ -247,10 +245,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
-        :keyword float timeout: Operation deadline in seconds (at least one).
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword bool logging_enable: Log response diagnostics at DEBUG, or INFO when the client
-            enables diagnostics logging. When tracing records this operation, completed attempts are
-            reported as ``cosmosdb.request`` child spans.
+            enables diagnostics logging.
         :keyword ~logging.Logger logger: Logger to use for this read's diagnostics instead of the client's logger.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
             It verifies the server certificate even when ``connection_verify=False``.
@@ -270,7 +267,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's configured strategy.
+            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
+            not set either, hedging is on when the account has two or more regions it can read from.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :returns: A CosmosDict representing the item to be retrieved.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.

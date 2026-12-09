@@ -3,7 +3,7 @@
 """Set up and run synchronous and asynchronous point reads for a client."""
 from __future__ import annotations
 
-import asyncio
+import asyncio  # pylint: disable=do-not-import-asyncio
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from copy import deepcopy
@@ -27,7 +27,7 @@ from ..exceptions import (
 from ..http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 from ._async_credential_bridge import AsyncTokenCredentialBridge, _is_coroutine_method
 from ._read_request import PreparedRead, binding_partition_key, normalized_key, read_settings
-from ._read_telemetry import ReadTelemetry
+from ._read_logging import ReadDiagnosticsLog
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error, reject_unsupported_header
 
@@ -50,8 +50,6 @@ class _Response:
         self.headers = CaseInsensitiveDict(headers or {})
         self.reason = ""
         self.diagnostics = None if diagnostics is None else str(diagnostics)
-        if self.diagnostics is not None:
-            self.headers["x-ms-cosmos-sdk-diagnostics"] = self.diagnostics
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -74,6 +72,8 @@ class _Response:
 
 
 def _timeout_error(exc, attributes):
+    # type() is used on purpose: isinstance() would also accept True and False as int.
+    # pylint: disable=unidiomatic-typecheck,too-many-boolean-expressions
     if "_cosmos_timeout_throttle_status" not in attributes:
         return CosmosClientTimeoutError(error=exc)
     status = attributes["_cosmos_timeout_throttle_status"]
@@ -89,33 +89,27 @@ def _timeout_error(exc, attributes):
 
 
 @contextmanager
-def _map_errors(binding, deadline, telemetry, session, resource_path):
+def _map_errors(binding, deadline, diagnostics_log, session, resource_path):
     try:
         yield
-    except binding._DriverTransportError as exc:
-        telemetry.error(exc)
+    except binding._DriverTransportError as exc:  # pylint: disable=protected-access
         raise ServiceResponseError(message=str(exc)) from exc
-    except binding._DriverResponseError as exc:
-        telemetry.error(exc)
+    except binding._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
             raise RuntimeError("The point-read error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
-        telemetry.log(response)
+        diagnostics_log.log(response)
         raise response.error(session, resource_path) from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
-        telemetry.error(exc)
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
         if deadline is None or attributes.get("_cosmos_credential_error") is True:
             raise
         raise _timeout_error(exc, attributes) from exc
-    except Exception as exc:
-        telemetry.error(exc)
-        raise
 
 
-def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
-    response = _Response(telemetry.response(raw))
-    telemetry.log(response)
+def _finish(raw, connection, hook, deadline, session, diagnostics_log, resource_path):
+    response = _Response(raw)
+    diagnostics_log.log(response)
     if response.status_code != 304 and not 200 <= response.status_code < 300:
         raise response.error(session, resource_path)
     headers = response.headers
@@ -135,13 +129,20 @@ def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
 
 
 class PointReadClient:
-    def __init__(self, options, read_consistency_strategy=None):
+    # This is an internal helper, not a public SDK client, so the public client rules do not apply.
+    # pylint: disable=client-accepts-api-version-keyword,missing-client-constructor-parameter-credential
+    # pylint: disable=missing-client-constructor-parameter-kwargs,client-method-missing-type-annotations
+    # pylint: disable=client-method-name-no-double-underscore,specify-parameter-names-in-call
+    # pylint: disable=too-many-instance-attributes,protected-access
+    def __init__(self, options, read_consistency_strategy=None, availability_strategy=None):
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
         self._default_timeout = options.get("timeout")
-        self._telemetry = {name: options.get(name) for name in
-                           ("logger", "logging_enable", "enable_diagnostics_logging", "tracing_attributes")}
+        # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
+        self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
+        self._log_options = {name: options.get(name) for name in
+                           ("logger", "logging_enable", "enable_diagnostics_logging")}
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)
         self._config = {
             "user_agent_suffix": options.get("user_agent_suffix"),
@@ -195,6 +196,7 @@ class PointReadClient:
                                             else self._throttle_count),
                 throttling_max_retry_wait_time_seconds=(policy.RetryOptions.MaxWaitTimeInSeconds
                                                         if self._throttle_wait is None else self._throttle_wait),
+                hedging_enabled=self._hedging_enabled,
                 hedging_threshold_ms=getattr(connection.availability_strategy, "threshold_ms", None),
                 read_consistency_strategy=self._strategy,
             )
@@ -225,7 +227,7 @@ class PointReadClient:
                     return
             binding.release_driver_handle(handle)
             raise RuntimeError("The Cosmos client is closed.")
-        except BaseException as exc:
+        except BaseException as exc:  # pylint: disable=broad-exception-caught
             with self._lock:
                 self._acquisition = None
                 bridge, self._bridge = self._bridge, None
@@ -249,8 +251,8 @@ class PointReadClient:
     def __del__(self):
         try:
             self.close()
-        except Exception:  # Never raise during interpreter shutdown or failed construction.
-            pass
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass  # Never raise during interpreter shutdown or failed construction.
 
     def _prepare(self, container, item, hook, kwargs):
         options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
@@ -275,7 +277,8 @@ class PointReadClient:
 
     @staticmethod
     def _session_args(connection, path, pk, settings, deadline):
-        # A bare None means cross-partition to the Python session cache, not the JSON null point key.
+        # Here None means the partition key value is JSON null. The session cache treats a plain
+        # None as "all partitions", so pass the null value inside a list.
         if pk is None:
             pk = [None]
         options = {"partitionKey": pk}
@@ -286,7 +289,7 @@ class PointReadClient:
         return (path, pk, connection._container_properties_cache, connection._routing_map_provider, None, options)
 
     def read(self, container, item, partition_key, hook, **kwargs):
-        telemetry = ReadTelemetry(self._telemetry, kwargs, container.container_link)
+        diagnostics_log = ReadDiagnosticsLog(self._log_options, kwargs)
         connection, headers, settings, deadline, item_id, link, session = self._prepare(container, item, hook, kwargs)
         pk = normalized_key(partition_key)
         key = binding_partition_key(pk)
@@ -298,13 +301,13 @@ class PointReadClient:
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
-        with _map_errors(binding, deadline, telemetry, session, path):
+        with _map_errors(binding, deadline, diagnostics_log, session, path):
             handle = future.result(_remaining(deadline))
-            raw = binding.read_item(handle, prepared, **telemetry.request_options(_remaining(deadline)))
-        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+            raw = binding.read_item(handle, prepared, timeout_seconds=_remaining(deadline))
+        return _finish(raw, connection, hook, deadline, session, diagnostics_log, path)
 
     async def read_async(self, container, item, partition_key, hook, **kwargs):
-        telemetry = ReadTelemetry(self._telemetry, kwargs, container.container_link)
+        diagnostics_log = ReadDiagnosticsLog(self._log_options, kwargs)
         connection, headers, settings, deadline, item_id, link, session = self._prepare(container, item, hook, kwargs)
         pk = normalized_key(partition_key)
         key = binding_partition_key(pk)
@@ -316,12 +319,12 @@ class PointReadClient:
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
-        with _map_errors(binding, deadline, telemetry, session, path):
+        with _map_errors(binding, deadline, diagnostics_log, session, path):
             if future.done():
                 handle = future.result()
             else:
                 waiter = asyncio.wrap_future(future)
                 waiter.add_done_callback(lambda done: None if done.cancelled() else done.exception())
                 handle = await asyncio.wait_for(asyncio.shield(waiter), _remaining(deadline))
-            raw = await binding.read_item_async(handle, prepared, **telemetry.request_options(_remaining(deadline)))
-        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+            raw = await binding.read_item_async(handle, prepared, timeout_seconds=_remaining(deadline))
+        return _finish(raw, connection, hook, deadline, session, diagnostics_log, path)

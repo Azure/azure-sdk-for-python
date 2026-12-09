@@ -2,6 +2,11 @@
 > [!IMPORTANT]
 > We strongly recommend that customers use at least version 4.16.3 of `azure-cosmos`.
 
+### 5.0.0b1 (Unreleased)
+
+#### Features Added
+* `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
+
 ### 4.17.2 (Unreleased)
 
 #### Features Added
