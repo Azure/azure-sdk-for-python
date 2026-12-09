@@ -600,15 +600,19 @@ class TraceContextMiddleware:
             ws_headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in raw_ws_headers}
             ws_session_id = _valid_session_id(ws_headers.get(_HEADER_SESSION_ID))
             if ws_session_id is None:
-                raw_baggage = ws_headers.get("baggage")
-                if raw_baggage:
+                raw_baggage_values = [
+                    v.decode("latin-1")
+                    for k, v in raw_ws_headers
+                    if k.decode("latin-1").lower() == "baggage" and v
+                ]
+                if raw_baggage_values:
                     try:
                         from opentelemetry.baggage.propagation import (  # pylint: disable=import-outside-toplevel
                             W3CBaggagePropagator,
                         )
 
                         baggage_ctx = W3CBaggagePropagator().extract(
-                            carrier={"baggage": raw_baggage},
+                            carrier={"baggage": ",".join(raw_baggage_values)},
                             context=_otel_context.Context(),
                         )
                         ws_session_id = _telemetry_session_id(baggage_ctx)

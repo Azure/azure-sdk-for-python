@@ -374,23 +374,51 @@ def _voice_baggage_session_id(context: Any) -> str | None:
     return None
 
 
-def _voice_provisional_session_id(
+def _voice_provisional_platform_session_id(
     raw_headers: list[tuple[bytes, bytes]],
     header_session_id: str | None,
-    fallback: str,
-) -> str:
+) -> str | None:
     if header_session_id is not None:
         return header_session_id
     try:
         base_context = _new_voice_context()
         if base_context is not None:
             baggage_context, _ = _copy_voice_baggage(raw_headers, base_context)
-            baggage_session_id = _voice_baggage_session_id(baggage_context)
-            if baggage_session_id is not None:
-                return baggage_session_id
+            return _voice_baggage_session_id(baggage_context)
     except BaseException:  # pylint: disable=broad-exception-caught
         pass
-    return fallback
+    return None
+
+
+def _attach_voice_session_baggage(validated_session_id: str | None) -> Any:
+    try:
+        current = _otel_context.get_current()
+        if validated_session_id is not None:
+            sanitized = _otel_baggage.set_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                validated_session_id,
+                context=current,
+            )
+        elif _otel_baggage.get_baggage(_VOICE_SESSION_BAGGAGE_KEY, context=current) is not None:
+            sanitized = _otel_baggage.remove_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                context=current,
+            )
+        else:
+            return None
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    return _attach_context(sanitized)
+
+
+def _prepare_voice_session_context(
+    raw_headers: list[tuple[bytes, bytes]],
+    header_session_id: str | None,
+    fallback: str,
+) -> tuple[str, Any]:
+    validated_session_id = _voice_provisional_platform_session_id(raw_headers, header_session_id)
+    attachment = _attach_voice_session_baggage(validated_session_id)
+    return validated_session_id or fallback, attachment
 
 
 def _overlay_voice_session_context(extracted_context: Any, header_session_id: str | None) -> Any:
@@ -746,13 +774,17 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
     async def _ws_endpoint(self, websocket: WebSocket) -> None:
         session_id = self.config.session_id or str(uuid.uuid4())
         start_ns = time.monotonic_ns()
+        session_attachment = None
         parent_attachment = None
         connection_trace = _SpanScope()
         scope = getattr(websocket, "scope", None)
-        raw_headers = _raw_voice_headers(websocket)
-        header_session_id = _voice_header_session_id(raw_headers)
-        telemetry_session_id = _voice_provisional_session_id(raw_headers, header_session_id, session_id)
+        header_session_id = _voice_header_session_id(_raw_voice_headers(websocket))
         try:
+            telemetry_session_id, session_attachment = _prepare_voice_session_context(
+                _raw_voice_headers(websocket),
+                header_session_id,
+                session_id,
+            )
             try:
                 original_subject = FoundryOriginalSubject.from_headers(websocket.headers)
             except ValueError:
@@ -825,6 +857,7 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                 connection_trace.complete_connection("internal_error", InvocationsWSConstants.CLOSE_INTERNAL_ERROR)
             connection_trace.close()
             _reset_context(parent_attachment)
+            _reset_context(session_attachment)
 
     async def _run_voice_endpoint(
         self,

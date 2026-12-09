@@ -1519,6 +1519,21 @@ class TestPublicSessionBaggageMiddleware:
                 "cust-public-01",
             ),
             (
+                [
+                    (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01"),
+                    (b"baggage", b"caller.key=value"),
+                ],
+                "cust-public-01",
+            ),
+            (
+                [
+                    (b"baggage", b"caller.key=value"),
+                    (b"baggage", b""),
+                    (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01"),
+                ],
+                "cust-public-01",
+            ),
+            (
                 [(b"x-agent-session-id", b"cust-public-01"), (b"baggage", b"azure.ai.agentserver.session_id=other-01")],
                 "cust-public-01",
             ),

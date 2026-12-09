@@ -2030,3 +2030,72 @@ def test_i4_voice_does_not_revive_rejected_session_members_from_ambient_baggage(
     close_records = [r for r in caplog.records if r.getMessage() == "Voice connection closed"]
     assert close_records
     assert getattr(close_records[-1], "azure.ai.agentserver.invocations_ws.session_id") == "wp_native_01"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-agent-session-id": "sess:12345678", "x-ms-original-subject": "malformed"},
+        {
+            "baggage": "azure.ai.agentserver.session_id=session-valid;prop=1",
+            "x-ms-original-subject": "malformed",
+        },
+        {
+            "baggage": "azure.ai.agentserver.session_id=session-first,azure.ai.agentserver.session_id=session-second",
+            "x-ms-original-subject": "malformed",
+        },
+    ],
+)
+def test_i4_voice_early_rejection_clears_voice_rejected_session_from_logs(monkeypatch, caplog, headers):
+    from azure.ai.agentserver.core._tracing import _BaggageLogRecordProcessor
+    from azure.ai.agentserver.invocations._invocation import _ensure_log_filter
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp_native_01")
+    _ensure_log_filter()
+    proc = _BaggageLogRecordProcessor(session_id="wp_native_01")
+    captured: list[tuple[str, str, dict]] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            class _Rec:
+                attributes: dict = {}
+
+            class _Data:
+                log_record = _Rec()
+
+            data = _Data()
+            data.log_record = _Rec()
+            data.log_record.attributes = {}
+            proc.on_emit(data)
+            captured.append(
+                (record.getMessage(), getattr(record, "session_id", ""), dict(data.log_record.attributes))
+            )
+
+    app = VoiceAgentServerHost(configure_observability=None)
+    log = logging.getLogger("azure.ai.agentserver")
+    handler = _Capture()
+    log.addHandler(handler)
+    prev_level = log.level
+    log.setLevel(logging.INFO)
+    try:
+        with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+            with TestClient(app).websocket_connect("/invocations_ws", headers=headers) as websocket:
+                msg = websocket.receive()
+                assert msg["type"] == "websocket.close"
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(prev_level)
+
+    voice_entries = [
+        entry
+        for entry in captured
+        if "Voice WebSocket rejected" in entry[0] or entry[0] == "Voice connection closed"
+    ]
+    assert len(voice_entries) >= 2
+    for _msg, filter_sid, otel_attrs in voice_entries:
+        assert filter_sid == ""
+        assert otel_attrs["microsoft.session.id"] == "wp_native_01"
+    close_records = [r for r in caplog.records if r.getMessage() == "Voice connection closed"]
+    assert close_records
+    assert getattr(close_records[-1], "azure.ai.agentserver.invocations_ws.session_id") == "wp_native_01"
+    assert "Failed to detach context" not in caplog.text
