@@ -32,6 +32,13 @@ from ._read_logging import ReadDiagnosticsLog
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error, reject_unsupported_header
 
+# Resolve these per read so the driver cannot reapply a header the request removed.
+_HEADERS_SET_PER_REQUEST = frozenset({
+    "x-ms-activity-id", "x-ms-session-token", "x-ms-dedicatedgateway-max-age", "x-ms-cosmos-priority-level",
+    "x-ms-cosmos-throughput-bucket", "x-ms-cosmos-correlated-activityid", "content-type",
+    "x-ms-cosmos-intended-collection-rid",
+})
+
 
 def _remaining(deadline):
     if deadline is None:
@@ -150,7 +157,7 @@ class PointReadClient:
         self._config = {
             "user_agent_suffix": options.get("user_agent_suffix"),
             "utf8_decoding_mode": options.pop("utf8_decoding_mode", None),
-            "headers": dict(options.get("headers") or {}),
+            "headers": CaseInsensitiveDict(options.get("headers") or {}),
             "aad_scope_override": os.environ.get(_Constants.AAD_SCOPE_OVERRIDE) or None,
         }
         self._throttle_count = options.get("retry_throttle_total")
@@ -193,7 +200,10 @@ class PointReadClient:
                 if name.lower() in ("if-match", "if-none-match"):
                     raise TypeError(f"{name} cannot be a client-wide header.")
             config = SimpleNamespace(
-                **self._config, preferred_locations=tuple(policy.PreferredLocations or ()),
+                **{**self._config, "headers": {
+                    name: value for name, value in self._config["headers"].items()
+                    if name.lower() not in _HEADERS_SET_PER_REQUEST
+                }}, preferred_locations=tuple(policy.PreferredLocations or ()),
                 excluded_locations=tuple(policy.ExcludedLocations or ()),
                 throttling_max_retry_count=(policy.RetryOptions.MaxRetryAttemptCount if self._throttle_count is None
                                             else self._throttle_count),
@@ -263,7 +273,7 @@ class PointReadClient:
             kwargs["timeout"] = self._default_timeout
         connection = container.client_connection
         defaults = CaseInsensitiveDict(connection.default_headers)
-        headers, settings, deadline = read_settings(kwargs, hook, defaults)
+        headers, settings, deadline = read_settings(kwargs, hook, defaults, self._config["headers"])
         item_id = item if isinstance(item, str) else None
         link = None if item_id is not None else item["_self"]
         if item_id is None and not isinstance(link, str):

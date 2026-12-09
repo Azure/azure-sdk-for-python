@@ -227,16 +227,21 @@ def test_client_bucket_and_zero_override_on_wire(asynchronous, client_bucket):
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-def test_cache_staleness_overrides_raw_header_on_wire(asynchronous):
+@pytest.mark.parametrize("client_age", [False, True], ids=["request-age", "client-age"])
+def test_cache_staleness_overrides_raw_header_on_wire(asynchronous, client_age):
     from _failover_test_gateway import failover_gateway
     from azure.cosmos import CosmosClient
     from azure.cosmos.aio import CosmosClient as AsyncClient
 
     header = "x-ms-dedicatedgateway-max-age"
-    requests = [{"initial_headers": {header: "700"}, "max_integrated_cache_staleness_in_ms": value}
+    client_headers = {"X-Client": "first", "x-client": "kept", "X-Shared": "default"}
+    request_headers = {"x-shared": "override", "x-extra": "sent"}
+    (client_headers if client_age else request_headers)[header] = "700"
+    requests = [{"initial_headers": request_headers, "max_integrated_cache_staleness_in_ms": value}
                 for value in (0, None, 100)]
     received = []
     with failover_gateway(200, read_headers=received) as (options, _, item):
+        options["headers"] = client_headers
         if asynchronous:
             async def read():
                 async with AsyncClient(**options) as client:
@@ -251,6 +256,8 @@ def test_cache_staleness_overrides_raw_header_on_wire(asynchronous):
                 for kwargs in requests:
                     container.read_item(item["id"], item["pk"], **kwargs)
     assert [headers.get(header) for headers in received] == [None, "700", "100"]
+    assert all((h.get("x-client"), h.get("x-shared"), h.get("x-extra")) == ("kept", "override", "sent")
+               for h in received)
 
 
 def test_initial_headers_are_sent_as_given(point_read):

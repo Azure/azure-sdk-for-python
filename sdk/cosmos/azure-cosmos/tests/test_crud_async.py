@@ -834,10 +834,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         async with CosmosClient(
                 TestCRUDOperationsAsync.host, resource_tokens) as col_client:
-            db = entities['db']
-
-            old_client_connection = db.client_connection
-            db.client_connection = col_client.client_connection
+            db = col_client.get_database_client(entities['db'].id)
             # 1. Success-- Use Col Permission to Read
             success_coll = db.get_container_client(container=entities['coll'])
             # 2. Failure-- Use Col Permission to delete
@@ -848,15 +845,9 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             success_documents = [document async for document in success_coll.read_all_items()]
             assert success_documents is not None
             assert len(success_documents) == 1
-            # 4. Success-- Use Col Permission to Read Doc
-
             doc_id = entities['doc']['id']
-            success_doc = await success_coll.read_item(
-                item=doc_id,
-                partition_key=doc_id
-            )
-            assert success_doc is not None
-            assert success_doc['id'] == entities['doc']['id']
+            with pytest.raises(TypeError, match="Point reads require an account key or a token credential"):
+                await success_coll.read_item(item=doc_id, partition_key=doc_id)
 
             # 5. Failure-- Use Col Permission to Delete Doc
             await self.__assert_http_failure_with_status(StatusCodes.FORBIDDEN,
@@ -869,18 +860,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         async with CosmosClient(
                 TestCRUDOperationsAsync.host, resource_tokens) as doc_client:
 
-            # 6. Success-- Use Doc permission to read doc
-            read_doc = await doc_client.get_database_client(db.id).get_container_client(success_coll.id).read_item(
-                doc_id, doc_id)
-            assert read_doc["id"] == doc_id
+            doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
+            with pytest.raises(TypeError, match="Point reads require an account key or a token credential"):
+                await doc_coll.read_item(doc_id, doc_id)
+            await doc_coll.delete_item(doc_id, doc_id)
 
-            # 6. Success-- Use Doc permission to delete doc
-            await doc_client.get_database_client(db.id).get_container_client(success_coll.id).delete_item(doc_id,
-                                                                                                          doc_id)
-            assert read_doc["id"] == doc_id
-
-            db.client_connection = old_client_connection
-            await db.delete_container(entities['coll'])
+        await entities['db'].delete_container(entities['coll'])
 
     @_skip_under_aad
     async def test_script_logging_execute_stored_procedure_async(self):

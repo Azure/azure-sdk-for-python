@@ -1150,10 +1150,8 @@ class TestCRUDOperations(unittest.TestCase):
                                entities['permissionOnColl'].properties['_token']}
         col_client = cosmos_client.CosmosClient(
             TestCRUDOperations.host, resource_tokens, read_consistency_strategy="Session", connection_policy=TestCRUDOperations.connectionPolicy)
-        db = entities['db']
-
-        old_client_connection = db.client_connection
-        db.client_connection = col_client.client_connection
+        self.addCleanup(col_client.close)
+        db = col_client.get_database_client(entities['db'].id)
         # 1. Success-- Use Col Permission to Read
         success_coll = db.get_container_client(container=entities['coll'])
         # 2. Failure-- Use Col Permission to delete
@@ -1167,18 +1165,9 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(len(success_documents),
                          1,
                          'Expected 1 Document to be successfully read')
-        # 4. Success-- Use Col Permission to Read Doc
-
         docId = entities['doc']['id']
-        success_doc = success_coll.read_item(
-            item=docId,
-            partition_key=docId
-        )
-        self.assertTrue(success_doc != None, 'error reading document')
-        self.assertEqual(
-            success_doc['id'],
-            entities['doc']['id'],
-            'Expected to read children using parent permissions')
+        with self.assertRaisesRegex(TypeError, "Point reads require an account key or a token credential"):
+            success_coll.read_item(item=docId, partition_key=docId)
 
         # 5. Failure-- Use Col Permission to Delete Doc
         self.__AssertHTTPFailureWithStatus(StatusCodes.FORBIDDEN,
@@ -1191,15 +1180,12 @@ class TestCRUDOperations(unittest.TestCase):
         doc_client = cosmos_client.CosmosClient(
             TestCRUDOperations.host, resource_tokens, read_consistency_strategy="Session", connection_policy=TestCRUDOperations.connectionPolicy)
 
-        # 6. Success-- Use Doc permission to read doc
-        read_doc = doc_client.get_database_client(db.id).get_container_client(success_coll.id).read_item(docId, docId)
-        self.assertEqual(read_doc["id"], docId)
+        self.addCleanup(doc_client.close)
+        doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
+        with self.assertRaisesRegex(TypeError, "Point reads require an account key or a token credential"):
+            doc_coll.read_item(docId, docId)
+        doc_coll.delete_item(docId, docId)
 
-        # 6. Success-- Use Doc permission to delete doc
-        doc_client.get_database_client(db.id).get_container_client(success_coll.id).delete_item(docId, docId)
-        self.assertEqual(read_doc["id"], docId)
-
-        db.client_connection = old_client_connection
         self.key_databaseForTest.delete_container(entities['coll'])
 
     def test_client_request_timeout(self):

@@ -2,9 +2,15 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import json
+import socket
 from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+
+
+# HTTP/2 frames: an empty SETTINGS frame, and a GOAWAY frame with error code HTTP_1_1_REQUIRED.
+_EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
+_HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0, 0, 0, 0, 0, 0x0D])
 
 
 @contextmanager
@@ -22,6 +28,39 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, disabl
     collection_rid = "k6ZZALiESzY="
 
     class Handler(BaseHTTPRequestHandler):
+        def parse_request(self):
+            if self.raw_requestline.startswith(b"PRI * HTTP/2.0"):
+                self._refuse_http2()
+                return False
+            return super().parse_request()
+
+        def _refuse_http2(self):
+            # The SDK may try HTTP/2 first. Answer with a GOAWAY frame that asks for HTTP/1.1, so the
+            # SDK switches to HTTP/1.1. A plain error reply would sometimes reach the SDK as a broken
+            # connection, and then the test would fail at random. Wait for the request first, so the
+            # SDK sees the answer as a reply to that request.
+            self.connection.settimeout(2)
+            try:
+                self.rfile.read(8)  # the rest of the HTTP/2 opening line
+                while True:
+                    frame_header = self.rfile.read(9)
+                    if len(frame_header) < 9:
+                        break
+                    self.rfile.read(int.from_bytes(frame_header[:3], "big"))
+                    if frame_header[3] == 1:  # HEADERS frame: the request has arrived
+                        break
+            except OSError:
+                pass
+            self.wfile.write(_EMPTY_SETTINGS + _HTTP_1_1_REQUIRED_GOAWAY)
+            self.wfile.flush()
+            # Read what the SDK sent before closing. Closing with unread data resets the connection.
+            self.connection.shutdown(socket.SHUT_WR)
+            try:
+                while self.connection.recv(4096):
+                    pass
+            except OSError:
+                pass
+
         def do_GET(self):
             path = self.path.rstrip("/")
             status = 200
