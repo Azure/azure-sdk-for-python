@@ -65,7 +65,12 @@ MINIMUM_VERSION_SPECIFIC_OVERRIDES = {
     "azure-ai-evaluation": {"aiohttp": "3.8.6"},
 }
 
-MAXIMUM_VERSION_SPECIFIC_OVERRIDES = {}
+# MSAL versions >= 1.37.0 require cryptography<51, and azure-identity pulls MSAL into the
+# checkpointstoreblob dev requirement set. Cap cryptography at the last 50.x release so the
+# latest dependency check keeps a satisfiable set.
+MAXIMUM_VERSION_SPECIFIC_OVERRIDES = {
+    "azure-eventhub-checkpointstoreblob": {"cryptography": "50.0.2"},
+}
 
 # PLATFORM SPECIFIC OVERRIDES provide additional generic (EG not tied to the package whose dependencies are being processed)
 # filtering on a _per platform_ basis. Primarily used to limit certain packages due to platform compatibility.
