@@ -9,6 +9,7 @@ from ci_tools.scenario.dependency_resolution import (
 PKGPNAME = "azure-eventhub-checkpointstoreblob"
 
 CRYPTO_VERSIONS = [
+    "40.0.2",
     "41.0.0",
     "44.0.1",
     "49.0.0",
@@ -40,6 +41,7 @@ def test_cryptography_maximum_leaves_generic_minimum_intact():
     result = process_bounded_versions(PKGPNAME, "cryptography", list(CRYPTO_VERSIONS))
     floor = Version(MINIMUM_VERSION_GENERIC_OVERRIDES["cryptography"])
 
+    assert "40.0.2" not in result
     assert all(Version(v) >= floor for v in result)
     assert "41.0.0" in result
 
