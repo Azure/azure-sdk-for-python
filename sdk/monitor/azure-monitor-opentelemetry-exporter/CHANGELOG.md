@@ -1,10 +1,6 @@
 # Release History
 
-## 1.0.0b61 (Unreleased)
-
-### Features Added
-
-### Breaking Changes
+## 1.0.0b61 (2026-12-09)
 
 * On Windows, offline retries no longer work under `%ProgramData%` with its default permissions, even when the cache itself is private. Before upgrading, let pending retries drain and set `storage_directory` to a private path outside `%ProgramData%`. Live export is unaffected.
   ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
