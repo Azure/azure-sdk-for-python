@@ -42,7 +42,9 @@ class TestReadItems(unittest.TestCase):
     def setUp(self):
         # Key client owns the database and containers; the data client (AAD in
         # AAD lanes) writes and reads items, as in the original.
-        self.key_client = create_setup_client(timeout=20)
+        # No operation timeout on setup, as in the original: creating a container in a new
+        # database can take longer than 20 seconds on a live account.
+        self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
         self.client = create_data_client(timeout=20)
         self.addCleanup(self.client.close)

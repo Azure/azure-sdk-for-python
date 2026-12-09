@@ -39,7 +39,9 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         # Key client owns the database and containers; the data client (AAD in
         # AAD lanes) writes and reads items, as in the original.
-        self.key_client = create_setup_client_async(timeout=20)
+        # No operation timeout on setup, as in the original: creating a container in a new
+        # database can take longer than 20 seconds on a live account.
+        self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
         self.client = create_data_client_async(timeout=20)
