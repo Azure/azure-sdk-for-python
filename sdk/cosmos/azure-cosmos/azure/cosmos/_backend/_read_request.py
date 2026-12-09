@@ -39,7 +39,9 @@ def _scalar(value):
         return UNDEFINED_PARTITION_KEY
     if isinstance(value, str):
         text = str.__str__(value)
-        return text if text.isascii() else text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+        if text.isascii():
+            return text
+        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
@@ -89,17 +91,6 @@ _OPTIONS = {
     "max_integrated_cache_staleness_in_ms": "maxIntegratedCacheStaleness",
 }
 
-_NON_READ_HEADERS = frozenset({
-    "x-ms-indexing-directive", "x-ms-max-item-count", "x-ms-cosmos-intended-collection-rid",
-    "x-ms-offer-throughput", "x-ms-cosmos-offer-autopilot-settings", "x-ms-continuation",
-    "x-ms-documentdb-disable-ru-per-minute-usage", "x-ms-documentdb-query-enablecrosspartition",
-    "x-ms-documentdb-query-enable-scan", "x-ms-documentdb-script-enable-logging", "x-ms-cosmos-is-query-plan-request",
-    "x-ms-offer-is-ru-per-minute-throughput-enabled", "x-ms-offer-type", "x-ms-cosmos-populateindexmetrics",
-    "x-ms-documentdb-populatepartitionstatistics", "x-ms-cosmos-populatequeryadvice",
-    "x-ms-documentdb-populatequerymetrics", "x-ms-documentdb-populatequotainfo", "x-ms-cosmos-query-version",
-    "x-ms-documentdb-responsecontinuationtokenlimitinkb", "x-ms-cosmos-supported-query-features",
-})
-
 
 def _add_headers(headers, conditions, raw):
     if not isinstance(raw, Mapping):
@@ -109,8 +100,6 @@ def _add_headers(headers, conditions, raw):
             raise TypeError("Request header names must be strings.")
         name = name.lower()
         reject_unsupported_header(name)
-        if name in _NON_READ_HEADERS:
-            raise TypeError(f"read_item() does not support header {name!r}.")
         if name in ("if-match", "if-none-match"):
             if value is not None:
                 conditions.append((name, value))
@@ -126,8 +115,18 @@ def _add_condition(conditions, value):
     conditions.append(("if-match" if value["type"] == "IfMatch" else "if-none-match", value.get("condition")))
 
 
-def read_settings(kwargs: dict[str, Any], hook, default_headers):
-    """Check the read options before doing any network work."""
+def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: disable=too-many-branches,too-many-statements
+    """Check the read options before doing any network work.
+
+    :param kwargs: The keyword arguments passed to read_item. Options that are used are removed.
+    :type kwargs: dict[str, Any]
+    :param hook: The response hook, or None.
+    :type hook: Callable or None
+    :param default_headers: The client's default request headers.
+    :type default_headers: Mapping[str, str]
+    :return: The request headers, the request settings, and the deadline (None when there is no timeout).
+    :rtype: tuple[dict[str, str], RequestSettings, float or None]
+    """
     started = time.monotonic()
     if hook is not None:
         candidate = hook
@@ -204,7 +203,12 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
         return None
 
     priority = named("priorityLevel", "x-ms-cosmos-priority-level")
-    bucket = named("throughputBucket", "x-ms-cosmos-throughput-bucket")
+    bucket_header = "x-ms-cosmos-throughput-bucket"
+    bucket = options.get("throughputBucket")
+    if bucket is not None:
+        headers.pop(bucket_header, None)
+    elif bucket_header not in headers:
+        bucket = default_headers.get(bucket_header)
     max_age = named("maxIntegratedCacheStaleness", "x-ms-dedicatedgateway-max-age")
     if max_age is not None:
         validate_cache_staleness_value(max_age)
@@ -215,13 +219,14 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
     if timeout is not None:
         if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
             raise TypeError("timeout must be a number of seconds.")
-        if not 1 <= timeout < 2**64:
-            raise ValueError("timeout must be finite, at least one second and less than 2**64.")
+        if not 0 <= timeout < 2**64:
+            raise ValueError("timeout must be finite, not negative and less than 2**64.")
+        # A timeout below one second, including zero, is raised to one second.
+        timeout = max(timeout, 1)
     settings = RequestSettings(
         priority=priority or (default_headers.get("x-ms-cosmos-priority-level")
                               if "x-ms-cosmos-priority-level" not in headers else None),
-        throughput_bucket=bucket or (default_headers.get("x-ms-cosmos-throughput-bucket")
-                                     if "x-ms-cosmos-throughput-bucket" not in headers else None),
+        throughput_bucket=bucket,
         activity_id=headers.pop("x-ms-activity-id", None),
         correlated_activity_id=named("correlatedActivityId", "x-ms-cosmos-correlated-activityid"),
         session_token=named("sessionToken", "x-ms-session-token") or headers.pop("x-ms-session-token", None),

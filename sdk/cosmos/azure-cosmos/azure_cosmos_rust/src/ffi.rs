@@ -62,13 +62,12 @@ fn item_target(
 /// Read an item by its `_self` link or id. Needs an explicit partition key.
 /// Sends no body. If-None-Match is sent as given.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let ItemInputs {
         container_link,
@@ -87,19 +86,17 @@ pub(crate) fn read_item<'py>(
         modifiers,
         target,
         "read_item",
-        include_attempts,
     )
 }
 
 /// Async form of `read_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let ItemInputs {
         container_link,
@@ -118,6 +115,5 @@ pub(crate) fn read_item_async<'py>(
         modifiers,
         target,
         "read_item",
-        include_attempts,
     )
 }

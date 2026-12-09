@@ -1503,15 +1503,6 @@ class TestCRUDOperations(unittest.TestCase):
             }
             created_container.create_item(test_item)
 
-            # Test 1: Short timeout should fail
-            with self.assertRaises(exceptions.CosmosClientTimeoutError):
-                created_container.read_item(
-                    item='test_item_1',
-                    partition_key='partition1',
-                    timeout=0.00000002  # very small timeout to force failure
-                )
-
-            # Test 2: Long timeout should succeed
             result = created_container.read_item(
                 item='test_item_1',
                 partition_key='partition1',

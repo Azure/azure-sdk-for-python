@@ -55,8 +55,9 @@ class SessionContainer(object):
         collection_link = _base.GetItemContainerLink(resource_path)
         cache_key = _base.GetResourceIdOrFullNameFromLink(collection_link)
         if cache_key != collection_link:
-            # Saved documents use RID links. Metadata and tokens are indexed by the bare RID,
-            # but a routing lookup needs the complete collection link.
+            # The link uses resource IDs instead of names, like an item's saved _self link.
+            # Session data is stored under the container's resource ID, but finding the
+            # container's partitions needs the full container link.
             return collection_link, cache_key, cache_key
         collection_rid = self.collection_name_to_rid.get(collection_link)
         if not collection_rid:

@@ -7,9 +7,7 @@
 //! response tuple has five items: status code, sub-status code, headers,
 //! body bytes, and the diagnostics text (or `None`). Errors that come with a
 //! service response use the same tuple, so Python handles them like any other
-//! response. When the caller asks for attempt diagnostics, the tuple is paired
-//! with an attempt payload, and an exception carries that payload in an
-//! attribute.
+//! response.
 
 use pyo3::exceptions::{
     PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError, PyValueError,
@@ -25,158 +23,7 @@ use azure_data_cosmos_driver::{
 };
 
 use super::diagnostics::record_diagnostics;
-use super::driver_runner::ResponseTupleConverter;
-use super::errors::{_DriverResponseError, _DriverTransportError, ClientAuthenticationError};
-
-/// Pick the response builder for a call that looks up the container before
-/// sending its request, with or without attempt details.
-pub(super) fn resolved_response_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<PyResult<Result<CosmosResponse, CosmosError>>> {
-    if include_attempts {
-        |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_result(py, result?)
-    }
-}
-
-/// The diagnostics of a single-response result, if it has any.
-fn result_diagnostics(
-    result: &Result<CosmosResponse, CosmosError>,
-) -> Option<Arc<DiagnosticsContext>> {
-    match result {
-        Ok(response) => Some(response.diagnostics()),
-        Err(error) => error.diagnostics(),
-    }
-}
-
-/// Which parts of the operation the diagnostics cover, not how many attempt
-/// records the driver kept.
-#[derive(Clone, Copy)]
-pub(super) enum AttemptCoverage {
-    /// A part of the operation is missing, such as a container lookup.
-    /// The reason is included in `incomplete_reasons`.
-    Incomplete(&'static str),
-}
-
-/// Returns `(response tuple, attempt payload)` for an operation that looked
-/// up the container first. A successful lookup has no diagnostics, so the
-/// payload is marked incomplete.
-pub(super) fn tuple_from_resolved_result_with_attempts<'py>(
-    py: Python<'py>,
-    result: Result<CosmosResponse, CosmosError>,
-) -> PyResult<Bound<'py, PyTuple>> {
-    let diagnostics = result_diagnostics(&result);
-    with_attempt_diagnostics(
-        py,
-        tuple_from_result(py, result),
-        diagnostics,
-        AttemptCoverage::Incomplete("metadata_diagnostics_unavailable"),
-    )
-}
-
-/// Add the attempt payload to an already built response tuple or exception.
-/// A problem building the payload never changes the response or the error.
-pub(super) fn with_attempt_diagnostics<'py>(
-    py: Python<'py>,
-    response: PyResult<Bound<'py, PyTuple>>,
-    diagnostics: Option<Arc<DiagnosticsContext>>,
-    coverage: AttemptCoverage,
-) -> PyResult<Bound<'py, PyTuple>> {
-    match response {
-        Ok(response) => Ok(PyTuple::new_bound(
-            py,
-            [
-                response.into_any().unbind(),
-                covered_attempt_payload(py, diagnostics, coverage),
-            ],
-        )),
-        Err(error) => Err(with_error_attempt_diagnostics(
-            py,
-            error,
-            diagnostics,
-            coverage,
-        )),
-    }
-}
-
-/// Build the attempt payload with its `complete` and `incomplete_reasons`
-/// fields. Returns `None` when there are no diagnostics.
-fn covered_attempt_payload(
-    py: Python<'_>,
-    diagnostics: Option<Arc<DiagnosticsContext>>,
-    coverage: AttemptCoverage,
-) -> PyObject {
-    match diagnostics {
-        Some(diagnostics) => {
-            let payload =
-                super::diagnostics::attempt_payload(py, &diagnostics).and_then(|payload| {
-                    let reasons = match coverage {
-                        AttemptCoverage::Incomplete(reason) => vec![reason],
-                    };
-                    payload.set_item("complete", reasons.is_empty())?;
-                    payload.set_item("incomplete_reasons", reasons)?;
-                    Ok(payload)
-                });
-            attempt_payload_or_error(py, payload)
-        }
-        None => py.None(),
-    }
-}
-
-/// Put the attempt payload on the `_cosmos_attempt_payload` attribute of an
-/// error raised by an operation: an SDK error type, `TimeoutError`,
-/// `ValueError`, or a credential error. Other errors are returned unchanged.
-pub(super) fn with_error_attempt_diagnostics(
-    py: Python<'_>,
-    error: PyErr,
-    diagnostics: Option<Arc<DiagnosticsContext>>,
-    coverage: AttemptCoverage,
-) -> PyErr {
-    let payload = covered_attempt_payload(py, diagnostics, coverage);
-    if (error.is_instance_of::<_DriverTransportError>(py)
-        || error.is_instance_of::<_DriverResponseError>(py)
-        || error.is_instance_of::<PyTimeoutError>(py)
-        || error.is_instance_of::<PyValueError>(py)
-        || error.is_instance_of::<ClientAuthenticationError>(py)
-        || exception_dict(py, &error)
-            .and_then(|attributes| attributes.get_item("_cosmos_credential_error"))
-            .is_ok_and(|marker| {
-                marker.is_some_and(|value| value.extract::<bool>().is_ok_and(|v| v))
-            }))
-        && !payload.is_none(py)
-    {
-        attach_attempt_payload(py, &error, payload);
-    }
-    error
-}
-
-/// Set the payload attribute. If that fails, report a warning and leave the
-/// error as it is.
-fn attach_attempt_payload(py: Python<'_>, error: &PyErr, payload: PyObject) {
-    if error
-        .value_bound(py)
-        .setattr("_cosmos_attempt_payload", payload)
-        .is_err()
-    {
-        const MESSAGE: &str =
-            "The SDK could not attach diagnostics to the error; the error is unchanged";
-        if PyErr::warn_bound(py, &py.get_type_bound::<PyRuntimeWarning>(), MESSAGE, 1).is_err() {
-            // Warning filters or hooks must not replace the original operation error.
-            PyRuntimeWarning::new_err(MESSAGE).write_unraisable_bound(py, None);
-        }
-    }
-}
-
-/// Return the payload, or a short text in its place when it could not be
-/// built.
-fn attempt_payload_or_error(py: Python<'_>, payload: PyResult<Bound<'_, PyDict>>) -> PyObject {
-    match payload {
-        Ok(payload) => payload.into_any().unbind(),
-        // Python reports rejected detail without exposing the conversion error.
-        Err(_) => "attempt payload conversion failed".into_py(py),
-    }
-}
+use super::errors::_DriverTransportError;
 
 /// Turn the result of an operation that returns one response into a response
 /// tuple or a Python exception. The checks run in this order:
@@ -426,9 +273,8 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
 /// Build the response tuple for an error that comes with a service response.
 /// A credential error is raised again as the original Python exception, and
 /// a 503 error that the driver created from a service response becomes a
-/// response tuple with that response's headers. Returns `None` for any other error;
-
-/// that alone does not say whether a request was sent.
+/// response tuple with that response's headers. Returns `None` for any other
+/// error. `None` alone does not say whether a request was sent.
 fn backend_response_tuple_from_cosmos_error<'py>(
     py: Python<'py>,
     error: &CosmosError,

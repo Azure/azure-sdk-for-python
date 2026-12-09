@@ -12,7 +12,8 @@ or stop its loop. Keep the loop running through client and credential cleanup.
 
 from __future__ import annotations
 
-# This bridge schedules credential coroutines; it never implements transport sleeps.
+# asyncio is needed to run the credential's async token calls on its event loop.
+# This file never calls asyncio.sleep(), which is what the pylint rule is about.
 import asyncio  # pylint: disable=do-not-import-asyncio
 import concurrent.futures
 import inspect

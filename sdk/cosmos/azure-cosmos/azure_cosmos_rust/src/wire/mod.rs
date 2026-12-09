@@ -11,7 +11,7 @@ pub(crate) mod partition_key_input;
 mod request;
 mod response;
 pub(crate) mod settings;
-pub(crate) use container_metadata::driver_setup_error;
+pub(crate) use container_metadata::metadata_error;
 pub use errors::{_DriverResponseError, _DriverTransportError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use request::{

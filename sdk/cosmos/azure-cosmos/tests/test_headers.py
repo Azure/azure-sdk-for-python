@@ -9,6 +9,7 @@ import uuid
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
+from _failover_test_gateway import failover_gateway
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import _rust
 from azure.cosmos import http_constants, DatabaseProxy, _endpoint_discovery_retry_policy
@@ -81,11 +82,6 @@ class TestHeaders(unittest.TestCase):
         assert args[3]["x-ms-cosmos-correlated-activityid"]  # cspell:disable-line
         raise StopIteration
 
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
-
     def test_correlated_activity_id(self):
         query = 'SELECT * from c ORDER BY c._ts'
 
@@ -129,17 +125,19 @@ class TestHeaders(unittest.TestCase):
             assert isinstance(exception, ValueError)
 
     def test_client_id(self):
-        # Client ID should be sent on every request, Verify it is sent on a read_item request
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_get = cosmos_client_connection._CosmosClientConnection__Get
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_client_id)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1")
-        except StopIteration:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Get = original_connection_get
+        # The client ID should be sent on every request, including retries. A local test server fails the
+        # first read with 503 so the read is retried, and keeps the headers of both attempts.
+        headers = []
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            with failover_gateway(monkeypatch, 503, read_headers=headers) as (options, _, item):
+                with cosmos_client.CosmosClient(**options) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    assert container.read_item(item["id"], item["pk"]) == item
+        client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
+        assert len(client_ids) == 2
+        assert all(client_ids)
+        # Both attempts come from the same client, so they carry the same ID.
+        assert client_ids[0] == client_ids[1]
 
 
     def test_client_level_throughput_bucket(self):
