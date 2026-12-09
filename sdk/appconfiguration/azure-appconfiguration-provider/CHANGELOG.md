@@ -1,5 +1,15 @@
 # Release History
 
+## 2.6.0b3 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+### Other Changes
+
 ## 2.6.0b2 (2026-12-09)
 
 ### Bugs Fixed
