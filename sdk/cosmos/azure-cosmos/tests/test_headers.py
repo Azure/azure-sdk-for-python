@@ -2,14 +2,16 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import uuid
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
+from _failover_test_gateway import failover_gateway
 import azure.cosmos.exceptions as exceptions
+from azure.cosmos import _rust
 from azure.cosmos import http_constants, DatabaseProxy, _endpoint_discovery_retry_policy
 from azure.cosmos.partition_key import PartitionKey
 
@@ -65,24 +67,9 @@ class TestHeaders(unittest.TestCase):
         cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
-    def side_effect_dedicated_gateway_max_age_thousand(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2]["x-ms-dedicatedgateway-max-age"] == self.dedicated_gateway_max_age_thousand
-        raise StopIteration
-
-    def side_effect_dedicated_gateway_max_age_million(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2]["x-ms-dedicatedgateway-max-age"] == self.dedicated_gateway_max_age_million
-        raise StopIteration
-
     def side_effect_correlated_activity_id(self, *args, **kwargs):
         # Extract request headers from args
         assert args[3]["x-ms-cosmos-correlated-activityid"]  # cspell:disable-line
-        raise StopIteration
-
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
         raise StopIteration
 
     def test_correlated_activity_id(self):
@@ -100,45 +87,33 @@ class TestHeaders(unittest.TestCase):
             cosmos_client_connection._CosmosClientConnection__Post = original_connection_post
 
     def test_max_integrated_cache_staleness(self):
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_get = cosmos_client_connection._CosmosClientConnection__Get
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_dedicated_gateway_max_age_thousand)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_thousand)
-        except StopIteration:
-            pass
-
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_dedicated_gateway_max_age_million)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_million)
-        except StopIteration:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Get = original_connection_get
+        headers = []
+        ages = (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million)
+        with failover_gateway(200, read_headers=headers) as (options, _, item):
+            with cosmos_client.CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for age in ages:
+                    assert container.read_item(item["id"], item["pk"], max_integrated_cache_staleness_in_ms=age) == item
+        assert [h["x-ms-dedicatedgateway-max-age"] for h in headers] == [str(age) for age in ages]
 
     def test_negative_max_integrated_cache_staleness(self):
-        try:
+        with pytest.raises(ValueError):
             self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative)
-        except Exception as exception:
-            assert isinstance(exception, ValueError)
+                                          max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative)
 
     def test_client_id(self):
-        # Client ID should be sent on every request, Verify it is sent on a read_item request
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_get = cosmos_client_connection._CosmosClientConnection__Get
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_client_id)
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1")
-        except StopIteration:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Get = original_connection_get
+        # The client ID should be sent on every request, including retries. A local test server fails the
+        # first read with 503 so the read is retried, and keeps the headers of both attempts.
+        headers = []
+        with failover_gateway(503, read_headers=headers) as (options, _, item):
+            with cosmos_client.CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                assert container.read_item(item["id"], item["pk"]) == item
+        client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
+        assert len(client_ids) == 2
+        assert all(client_ids)
+        # Both attempts come from the same client, so they carry the same ID.
+        assert client_ids[0] == client_ids[1]
 
 
     def test_client_level_throughput_bucket(self):
@@ -164,11 +139,15 @@ class TestHeaders(unittest.TestCase):
 
     def test_container_read_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        self.data_container.read_item(
-             item=created_document['id'],
-             partition_key="mypk",
-             throughput_bucket=request_throughput_bucket_number,
-             raw_response_hook=request_raw_response_hook)
+        # Check the throughput bucket that the read sends.
+        with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
+            result = self.data_container.read_item(
+                item=created_document["id"], partition_key="mypk", throughput_bucket=request_throughput_bucket_number
+            )
+        self.assertEqual(result["id"], created_document["id"])
+        self.assertEqual(read.call_args.args[1].settings.throughput_bucket, request_throughput_bucket_number)
+        with self.assertRaisesRegex(ValueError, "throughput_bucket"):
+            self.data_container.read_item(item=created_document["id"], partition_key="mypk", throughput_bucket=-1)
 
     def test_container_read_all_items_throughput_bucket(self):
         for i in range(10):

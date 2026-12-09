@@ -583,7 +583,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             read_permission.properties['_token'])
 
         restricted_client = cosmos_client.CosmosClient(
-            self.host, resource_tokens, "Session", connection_policy=self.connectionPolicy)
+            self.host, resource_tokens, read_consistency_strategy="Session", connection_policy=self.connectionPolicy)
 
         document_definition = {'id': 'document1',
                                'key': 1
@@ -1576,7 +1576,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         # Client without any authorization will fail.
         try:
-            cosmos_client.CosmosClient(self.host, {}, "Session",
+            cosmos_client.CosmosClient(self.host, {}, read_consistency_strategy="Session",
                                        connection_policy=self.connectionPolicy)
             raise Exception("Test did not fail as expected.")
         except exceptions.CosmosHttpResponseError as error:
@@ -1588,11 +1588,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id:
                                entities['permissionOnColl'].properties['_token']}
         col_client = cosmos_client.CosmosClient(
-            self.host, resource_tokens, "Session", connection_policy=self.connectionPolicy)
-        db = entities['db']
-
-        old_client_connection = db.client_connection
-        db.client_connection = col_client.client_connection
+            self.host, resource_tokens, read_consistency_strategy="Session", connection_policy=self.connectionPolicy)
+        self.addCleanup(col_client.close)
+        db = col_client.get_database_client(entities['db'].id)
         # 1. Success-- Use Col Permission to Read
         success_coll = db.get_container_client(container=entities['coll'])
         # 2. Failure-- Use Col Permission to delete
@@ -1606,18 +1604,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(len(success_documents),
                          1,
                          'Expected 1 Document to be successfully read')
-        # 4. Success-- Use Col Permission to Read Doc
-
         docId = entities['doc']['id']
-        success_doc = success_coll.read_item(
-            item=docId,
-            partition_key=docId
-        )
-        self.assertTrue(success_doc != None, 'error reading document')
-        self.assertEqual(
-            success_doc['id'],
-            entities['doc']['id'],
-            'Expected to read children using parent permissions')
+        with self.assertRaisesRegex(TypeError, "Point reads require an account key or a token credential"):
+            success_coll.read_item(item=docId, partition_key=docId)
 
         # 5. Failure-- Use Col Permission to Delete Doc
         self.__AssertHTTPFailureWithStatus(StatusCodes.FORBIDDEN,
@@ -1628,18 +1617,15 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                entities['permissionOnDoc'].properties['_token']}
 
         doc_client = cosmos_client.CosmosClient(
-            self.host, resource_tokens, "Session", connection_policy=self.connectionPolicy)
+            self.host, resource_tokens, read_consistency_strategy="Session", connection_policy=self.connectionPolicy)
 
-        # 6. Success-- Use Doc permission to read doc
-        read_doc = doc_client.get_database_client(db.id).get_container_client(success_coll.id).read_item(docId, docId)
-        self.assertEqual(read_doc["id"], docId)
+        self.addCleanup(doc_client.close)
+        doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
+        with self.assertRaisesRegex(TypeError, "Point reads require an account key or a token credential"):
+            doc_coll.read_item(docId, docId)
+        doc_coll.delete_item(docId, docId)
 
-        # 6. Success-- Use Doc permission to delete doc
-        doc_client.get_database_client(db.id).get_container_client(success_coll.id).delete_item(docId, docId)
-        self.assertEqual(read_doc["id"], docId)
-
-        db.client_connection = old_client_connection
-        db.delete_container(entities['coll'])
+        entities['db'].delete_container(entities['coll'])
 
     @_skip_under_aad
 
@@ -2102,7 +2088,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             connection_policy.ReadTimeout = 0.000000000001
             # client does a getDatabaseAccount on initialization, which will not time out because
             # there is a forced timeout for those calls
-            client = cosmos_client.CosmosClient(self.host, self.masterKey, "Session",
+            client = cosmos_client.CosmosClient(self.host, self.masterKey, read_consistency_strategy="Session",
                                                     connection_policy=connection_policy)
             with self.assertRaises(ServiceResponseError):
                 databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)

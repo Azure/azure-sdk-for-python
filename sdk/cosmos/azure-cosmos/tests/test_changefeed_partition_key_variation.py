@@ -95,7 +95,8 @@ class TestChangeFeedPKVariation(unittest.TestCase):
     def insert_items(self, container, items):
         """Helper to insert items into a container."""
         for item in items:
-            container.create_item(body=item)
+            partition_key = item["pk"] if "pk" in item else [item["pk1"], item["pk2"]]
+            test_config.create_change_feed_test_item(container, item, partition_key)
 
     def validate_changefeed(self, container):
         """Helper to validate changefeed results."""

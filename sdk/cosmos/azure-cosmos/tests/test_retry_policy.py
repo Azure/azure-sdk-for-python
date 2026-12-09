@@ -62,7 +62,7 @@ class TestRetryPolicy(unittest.TestCase):
                 "'masterKey' and 'host' at the top of this class to run the "
                 "tests.")
 
-        cls.client = cosmos_client.CosmosClient(cls.host, cls.masterKey, consistency_level="Session",
+        cls.client = cosmos_client.CosmosClient(cls.host, cls.masterKey, read_consistency_strategy="Session",
                                                 connection_policy=cls.connectionPolicy)
         cls.created_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.retry_after_in_milliseconds = 1000

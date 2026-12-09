@@ -1,0 +1,689 @@
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License.
+
+//! Each Python client owns its driver, including the driver's session tokens.
+//! Clients on the same driver runtime share its network connection pool, not
+//! their session state. All driver runtimes use one shared Tokio executor.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use azure_core::http::headers::{HeaderName, HeaderValue};
+use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyValueError};
+use pyo3::prelude::*;
+
+use azure_data_cosmos_driver::{
+    driver::CosmosDriver,
+    models::AccountReference,
+    options::{
+        AvailabilityStrategy, DriverOptions, EndToEndOperationLatencyPolicy, ExcludedRegions,
+        HedgeThreshold, HedgingStrategy, OperationOptions, OperationOptionsBuilder,
+        PartitionFailoverOptions, PartitionFailoverOptionsBuilder, PartitionTopologyCacheMode,
+        ReadConsistencyStrategy, Region, ThrottlingRetryOptionsBuilder, UserAgentSuffix,
+        Utf8DecodingMode,
+    },
+};
+use tokio::runtime::Runtime as TokioRuntime;
+use url::Url;
+
+use crate::credential::PyTokenCredential;
+use crate::driver_runtime::{default_runtime, RuntimeHandle};
+
+// ---------------------------------------------------------------------------
+// Per-process singletons
+// ---------------------------------------------------------------------------
+
+/// Holds the Tokio runtime that all operations in this process share. It is
+/// separate from the driver runtime, which can differ between clients.
+pub(crate) struct RuntimeContext {
+    pub(crate) tokio_rt: &'static TokioRuntime,
+}
+
+/// A client's driver stays alive until the last handle or operation drops it.
+#[pyclass(frozen, module = "azure.cosmos._rust", name = "_DriverHandle")]
+pub(crate) struct DriverHandle {
+    driver: Arc<CosmosDriver>,
+}
+
+impl DriverHandle {
+    pub(crate) fn driver(&self) -> Arc<CosmosDriver> {
+        Arc::clone(&self.driver)
+    }
+}
+
+/// Read the client settings from Python first, so the driver can be created
+/// without holding Python's lock.
+#[derive(Default)]
+struct ClientSettings {
+    preferred_locations: Vec<String>,
+    excluded_locations: Vec<String>,
+    throttling_max_retry_count: Option<u32>,
+    throttling_max_retry_wait_time_seconds: Option<f64>,
+    hedging_enabled: Option<bool>,
+    hedging_threshold_ms: Option<u64>,
+    user_agent_suffix: Option<String>,
+    read_consistency_strategy: Option<String>,
+    utf8_decoding_mode: Option<String>,
+    aad_scope_override: Option<String>,
+    operation_timeout_seconds: Option<f64>,
+    headers: BTreeMap<String, String>,
+}
+
+impl ClientSettings {
+    fn from_python(config: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+        validate_runtime_configuration(config)?;
+        let Some(config) = config else {
+            return Ok(Self::default());
+        };
+        let finite = |value: Option<f64>, name: &str| -> PyResult<Option<f64>> {
+            if value.is_some_and(|value| !value.is_finite()) {
+                return Err(PyValueError::new_err(format!("{name} must be finite")));
+            }
+            Ok(value.map(|value| if value == 0.0 { 0.0 } else { value }))
+        };
+        Ok(Self {
+            preferred_locations: get_config_opt(config, "preferred_locations")?.unwrap_or_default(),
+            excluded_locations: get_config_opt(config, "excluded_locations")?.unwrap_or_default(),
+            throttling_max_retry_count: get_numeric_config_opt(
+                config,
+                "throttling_max_retry_count",
+            )?,
+            throttling_max_retry_wait_time_seconds: finite(
+                get_numeric_config_opt(config, "throttling_max_retry_wait_time_seconds")?,
+                "throttling_max_retry_wait_time_seconds",
+            )?,
+            hedging_enabled: get_config_opt(config, "hedging_enabled")?,
+            hedging_threshold_ms: get_config_opt(config, "hedging_threshold_ms")?,
+            user_agent_suffix: get_config_opt::<String>(config, "user_agent_suffix")?
+                .filter(|value| !value.is_empty()),
+            read_consistency_strategy: get_config_opt(config, "read_consistency_strategy")?,
+            utf8_decoding_mode: get_config_opt(config, "utf8_decoding_mode")?,
+            aad_scope_override: get_config_opt::<String>(config, "aad_scope_override")?
+                .filter(|value| !value.is_empty()),
+            operation_timeout_seconds: finite(
+                get_numeric_config_opt(config, "operation_timeout_seconds")?,
+                "operation_timeout_seconds",
+            )?,
+            headers: client_headers_from_config(Some(config))?,
+        })
+    }
+}
+
+fn get_numeric_config_opt<'py, T>(config: &Bound<'py, PyAny>, name: &str) -> PyResult<Option<T>>
+where
+    T: FromPyObject<'py>,
+{
+    let Some(value) = get_config_opt::<PyObject>(config, name)? else {
+        return Ok(None);
+    };
+    let value = value.bind(config.py());
+    if value.is_instance_of::<pyo3::types::PyBool>() {
+        let name = if name == "operation_timeout_seconds" {
+            "timeout"
+        } else {
+            name
+        };
+        return Err(PyValueError::new_err(format!(
+            "{name} must be numeric, not bool"
+        )));
+    }
+    value
+        .extract()
+        .map(Some)
+        .map_err(|error| PyValueError::new_err(format!("client config field {name:?}: {error}")))
+}
+
+fn account_scope(py: Python<'_>, endpoint: &str) -> PyResult<String> {
+    py.import_bound("azure.cosmos._base")?
+        .getattr("create_scope_from_url")?
+        .call1((endpoint,))?
+        .extract()
+}
+
+const AUTH_REQUIRED_ERROR: &str =
+    "acquire_driver_handle requires either a master_key or a token credential";
+const AUTH_EXCLUSIVE_ERROR: &str =
+    "acquire_driver_handle received both master_key and token credential; exactly one must be set";
+
+/// Require exactly one credential input: account key or Python token credential.
+/// Reject both or neither rather than silently choosing an authentication path.
+fn validate_auth_inputs(
+    master_key: Option<&str>,
+    credential: Option<&Bound<'_, PyAny>>,
+) -> PyResult<()> {
+    match (master_key, credential) {
+        (Some(_), Some(_)) => Err(PyValueError::new_err(AUTH_EXCLUSIVE_ERROR)),
+        (None, None) => Err(PyValueError::new_err(AUTH_REQUIRED_ERROR)),
+        _ => Ok(()),
+    }
+}
+
+static RUNTIME_CONTEXT: OnceLock<RuntimeContext> = OnceLock::new();
+
+pub(crate) fn runtime_context() -> &'static RuntimeContext {
+    RUNTIME_CONTEXT.get_or_init(|| RuntimeContext {
+        tokio_rt: pyo3_async_runtimes::tokio::get_runtime(),
+    })
+}
+
+/// Reject unsupported client configuration without initializing a runtime.
+#[pyfunction(name = "_validate_runtime_configuration")]
+#[pyo3(signature = (config=None))]
+pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+    if let Some(config) = config {
+        crate::wire::settings::reject_consistency_level(config)?;
+        if get_config_opt::<Vec<PyObject>>(config, "fault_injection_rules")?
+            .is_some_and(|rules| !rules.is_empty())
+        {
+            return Err(PyValueError::new_err(
+                "Non-empty fault_injection_rules are not supported.",
+            ));
+        }
+        for name in [
+            "connection_timeout_seconds",
+            "read_timeout_seconds",
+            "proxy_allowed",
+        ] {
+            match config.getattr(name) {
+                Ok(value) if !value.is_none() => {
+                    return Err(PyValueError::new_err(format!(
+                        "{name} is not a client setting; use CosmosRuntime with ConnectionPoolOptions. \
+                         Read-inactivity timeouts are not supported."
+                    )));
+                }
+                Ok(_) => {}
+                Err(error) if error.is_instance_of::<PyAttributeError>(config.py()) => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Return the shared RuntimeContext. This function does not create it; the
+/// first acquire_driver_handle call does. If no handle was acquired yet, return
+/// an error that says acquire_driver_handle must be called first.
+pub(crate) fn require_runtime_context(operation_name: &str) -> PyResult<&'static RuntimeContext> {
+    match RUNTIME_CONTEXT.get() {
+        Some(ctx) => Ok(ctx),
+        None => Err(PyRuntimeError::new_err(format!(
+            "acquire_driver_handle must be called before {operation_name}"
+        ))),
+    }
+}
+
+#[pyfunction(name = "_runtime_configuration")]
+pub(crate) fn runtime_configuration() -> Option<(f64, f64, f64)> {
+    crate::driver_runtime::default_configuration()
+}
+
+// ---------------------------------------------------------------------------
+// acquire_driver_handle
+// ---------------------------------------------------------------------------
+//
+/// Returns a driver handle for the given account, credential, and settings.
+/// The Python part of the SDK calls this when a client first needs one.
+///
+/// The Python client retains this handle across its operations. Another client
+/// with the same settings must not inherit the first client's session tokens.
+///
+/// `runtime` picks the driver runtime. Without it, the shared default runtime
+/// is used.
+///
+/// Exactly one of `master_key` and `credential` must be given.
+
+#[pyfunction]
+#[pyo3(signature = (endpoint, master_key=None, config=None, credential=None, runtime=None))]
+pub(crate) fn acquire_driver_handle(
+    py: Python<'_>,
+    endpoint: &str,
+    master_key: Option<&str>,
+    config: Option<&Bound<'_, PyAny>>,
+    credential: Option<&Bound<'_, PyAny>>,
+    runtime: Option<PyRef<'_, RuntimeHandle>>,
+) -> PyResult<DriverHandle> {
+    validate_auth_inputs(master_key, credential)?;
+
+    let endpoint_url = Url::parse(endpoint)
+        .map_err(|e| PyValueError::new_err(format!("invalid endpoint URL: {e}")))?;
+
+    let settings = ClientSettings::from_python(config)?;
+    let runtime_ctx = runtime_context();
+    let selected_runtime = match runtime {
+        Some(runtime) => runtime.clone(),
+        None => py.allow_threads(|| runtime_ctx.tokio_rt.block_on(default_runtime()))?,
+    };
+
+    let operation_options = operation_options_from_settings(&settings)?;
+    let preferred_regions = preferred_regions_from_settings(&settings)?;
+    let user_agent_suffix = user_agent_suffix_from_settings(&settings)?;
+
+    let account = match credential {
+        Some(token_credential) => {
+            let py_credential: Py<PyAny> = token_credential.clone().unbind();
+            let account_scope = account_scope(py, endpoint)?;
+            AccountReference::with_credential(
+                endpoint_url,
+                Arc::new(PyTokenCredential::for_account(
+                    py_credential,
+                    account_scope,
+                    settings.aad_scope_override.clone(),
+                )),
+            )
+        }
+        None => {
+            let account_key =
+                master_key.ok_or_else(|| PyValueError::new_err(AUTH_REQUIRED_ERROR))?;
+            AccountReference::with_account_key(endpoint_url, account_key.to_string())
+        }
+    };
+
+    let driver_options = {
+        let mut builder = DriverOptions::builder(account)
+            .with_operation_options(operation_options)
+            .with_partition_failover_options(partition_failover_options()?);
+        if !preferred_regions.is_empty() {
+            builder = builder.with_preferred_regions(preferred_regions);
+        }
+        if let Some(user_agent_suffix) = user_agent_suffix {
+            builder = builder.with_user_agent_suffix(user_agent_suffix);
+        }
+        builder.build()
+    };
+
+    let driver_runtime = Arc::clone(&selected_runtime.driver_runtime);
+    let build_task = runtime_ctx
+        .tokio_rt
+        .spawn(async move { driver_runtime.create_driver(driver_options).await });
+    let driver = py
+        .allow_threads(|| runtime_ctx.tokio_rt.block_on(build_task))
+        .map_err(|join_error| {
+            PyRuntimeError::new_err(format!("driver init task failed: {join_error}"))
+        })?
+        .map_err(|error| crate::wire::metadata_error(py, error))?;
+
+    Ok(DriverHandle { driver })
+}
+
+pub(crate) fn partition_failover_options() -> PyResult<PartitionFailoverOptions> {
+    // Load the container's partition layout only when an operation first needs it,
+    // not every time the container is looked up.
+    PartitionFailoverOptionsBuilder::new()
+        .with_partition_topology_cache_mode(PartitionTopologyCacheMode::Lazy)
+        .build()
+        .map_err(|error| {
+            PyValueError::new_err(format!("invalid partition failover settings: {error}"))
+        })
+}
+
+/// Convert the ClientSettings snapshot's preferred locations into driver Region values.
+/// Reject blank names; an empty input yields an empty list.
+fn preferred_regions_from_settings(settings: &ClientSettings) -> PyResult<Vec<Region>> {
+    validate_region_names(&settings.preferred_locations)?;
+    Ok(settings
+        .preferred_locations
+        .iter()
+        .cloned()
+        .map(Region::from)
+        .collect())
+}
+
+fn validate_region_names(names: &[String]) -> PyResult<()> {
+    if names.iter().any(|name| name.trim().is_empty()) {
+        return Err(PyValueError::new_err(
+            "region names must be non-empty strings",
+        ));
+    }
+    Ok(())
+}
+
+/// Turns the optional user agent suffix into the driver's type. Missing or empty
+/// means no suffix. A value that breaks the driver's length or character rules
+/// raises `ValueError`.
+fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option<UserAgentSuffix>> {
+    let suffix = match &settings.user_agent_suffix {
+        Some(suffix) => suffix,
+        None => return Ok(None),
+    };
+    match UserAgentSuffix::try_new(suffix.as_str()) {
+        Some(value) => Ok(Some(value)),
+        None => Err(PyValueError::new_err(format!(
+            "user_agent_suffix {suffix:?} is not valid: it \
+             must be at most {} characters and contain only alphanumeric, '-', \
+             '_', '.', or '~' characters.",
+            UserAgentSuffix::MAX_LENGTH
+        ))),
+    }
+}
+
+/// Sets defaults for requests made by this client. A request can override them.
+/// Hedging (sending a second copy of a slow read to another region) is left on
+/// by default. The app can turn it off or choose how long to wait first.
+fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<OperationOptions> {
+    let mut builder = OperationOptionsBuilder::new();
+    if let Some(mode) = settings.utf8_decoding_mode.as_deref() {
+        builder = builder.with_utf8_decoding_mode(utf8_decoding_mode_from_str(mode)?);
+    }
+    if let Some(seconds) = settings.operation_timeout_seconds {
+        let timeout = Duration::try_from_secs_f64(seconds)
+            .map_err(|_| PyValueError::new_err("timeout must be finite seconds within range"))?;
+        if timeout < Duration::from_secs(1) {
+            return Err(PyValueError::new_err("timeout must be at least one second"));
+        }
+        builder =
+            builder.with_end_to_end_latency_policy(EndToEndOperationLatencyPolicy::new(timeout));
+    }
+    let headers = &settings.headers;
+    if !headers.is_empty() {
+        builder = builder.with_custom_headers(
+            headers
+                .iter()
+                .map(|(name, value)| {
+                    (
+                        HeaderName::from(name.clone()),
+                        HeaderValue::from(value.clone()),
+                    )
+                })
+                .collect(),
+        );
+    }
+
+    // Convert excluded_locations to the same ExcludedRegions type used by
+    // per-operation settings.
+    let region_names = &settings.excluded_locations;
+    validate_region_names(region_names)?;
+    if !region_names.is_empty() {
+        builder = builder
+            .with_excluded_regions(region_names.iter().cloned().collect::<ExcludedRegions>());
+    }
+
+    // throttling_max_retry_count / _wait_time_seconds -> ThrottlingRetryOptions.
+    // Set only when at least one field was supplied; otherwise leave this option
+    // to the driver defaults.
+    let max_retry_count = settings.throttling_max_retry_count;
+    let max_retry_wait_seconds = settings.throttling_max_retry_wait_time_seconds;
+    if max_retry_count.is_some() || max_retry_wait_seconds.is_some() {
+        let mut throttle = ThrottlingRetryOptionsBuilder::new();
+        if let Some(count) = max_retry_count {
+            throttle = throttle.with_max_retry_count(count);
+        }
+        if let Some(seconds) = max_retry_wait_seconds {
+            let duration = Duration::try_from_secs_f64(seconds).map_err(|_| {
+                PyValueError::new_err(
+                    "throttling retry wait must be finite nonnegative seconds within range",
+                )
+            })?;
+            throttle = throttle.with_max_retry_wait_time(duration);
+        }
+        builder = builder.with_throttling_retry_options(throttle.build());
+    }
+
+    // Hedging has three states. Not set: the driver's default applies. Turned
+    // off: send Disabled so no second copy is sent. A wait time: send Hedging
+    // with that wait. The Python part of the SDK already checks that the wait
+    // is above 0. This check also catches settings built by hand.
+    if settings.hedging_enabled == Some(false) {
+        if settings.hedging_threshold_ms.is_some() {
+            return Err(PyValueError::new_err(
+                "hedging_threshold_ms cannot be set when hedging_enabled is False",
+            ));
+        }
+        builder = builder.with_availability_strategy(AvailabilityStrategy::Disabled);
+    } else if let Some(threshold_ms) = settings.hedging_threshold_ms {
+        let threshold = HedgeThreshold::new(Duration::from_millis(threshold_ms))
+            .ok_or_else(|| PyValueError::new_err("hedging_threshold_ms must be positive"))?;
+        builder = builder.with_availability_strategy(AvailabilityStrategy::Hedging(
+            HedgingStrategy::new(threshold),
+        ));
+    }
+
+    if let Some(strategy) = &settings.read_consistency_strategy {
+        builder = builder.with_read_consistency_strategy(read_consistency_from_str(strategy)?);
+    }
+
+    Ok(builder.build())
+}
+
+fn client_headers_from_config(
+    config: Option<&Bound<'_, PyAny>>,
+) -> PyResult<BTreeMap<String, String>> {
+    let mut headers = BTreeMap::new();
+    if let Some(config) = config {
+        if let Some(value) = get_config_opt::<PyObject>(config, "headers")? {
+            for pair in value.bind(config.py()).call_method0("items")?.iter()? {
+                let (name, value) = pair?.extract::<(String, String)>()?;
+                crate::wire::settings::validate_custom_header(&name)?;
+                headers.insert(name.to_ascii_lowercase(), value);
+            }
+        }
+    }
+    Ok(headers)
+}
+
+/// Parse `Strict` or `Lossy`, returning `PyValueError` for any other name.
+pub(crate) fn utf8_decoding_mode_from_str(mode: &str) -> PyResult<Utf8DecodingMode> {
+    match mode {
+        "Strict" => Ok(Utf8DecodingMode::Strict),
+        "Lossy" => Ok(Utf8DecodingMode::Lossy),
+        _ => Err(PyValueError::new_err(
+            "utf8_decoding_mode must be 'Strict' or 'Lossy'.",
+        )),
+    }
+}
+
+/// The Python binding accepts only these exact strategy names.
+pub(crate) fn read_consistency_from_str(strategy: &str) -> PyResult<ReadConsistencyStrategy> {
+    match strategy {
+        "Default" => Ok(ReadConsistencyStrategy::Default),
+        "Eventual" => Ok(ReadConsistencyStrategy::Eventual),
+        "Session" => Ok(ReadConsistencyStrategy::Session),
+        "LatestCommitted" => Ok(ReadConsistencyStrategy::LatestCommitted),
+        "GlobalStrong" => Ok(ReadConsistencyStrategy::GlobalStrong),
+        _ => Err(PyValueError::new_err(format!(
+            "Invalid read_consistency_strategy {strategy:?}; expected Default, Eventual, \
+             Session, LatestCommitted, or GlobalStrong."
+        ))),
+    }
+}
+
+/// Read an optional PreparedClientConfig attribute.
+/// Missing or None yields Ok(None); a wrongly typed value raises ValueError.
+pub(crate) fn get_config_opt<'py, T>(config: &Bound<'py, PyAny>, attr: &str) -> PyResult<Option<T>>
+where
+    T: FromPyObject<'py>,
+{
+    match config.getattr(attr) {
+        Ok(value) => value
+            .extract::<Option<T>>()
+            .map_err(|e| PyValueError::new_err(format!("client config field {attr:?}: {e}"))),
+        Err(err) => {
+            if err.is_instance_of::<PyAttributeError>(config.py()) {
+                Ok(None)
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+/// Called when a client closes. The driver is freed once its last operation
+/// finishes.
+#[pyfunction]
+pub(crate) fn release_driver_handle(driver_handle: &DriverHandle) {
+    let _ = driver_handle;
+}
+
+#[cfg(test)]
+mod session_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use azure_data_cosmos_driver::{
+        diagnostics::HedgeTerminalState,
+        fault_injection::{
+            FaultInjectionConditionBuilder, FaultInjectionResultBuilder, FaultInjectionRuleBuilder,
+            FaultOperationType,
+        },
+        in_memory_emulator::{
+            InMemoryEmulatorHttpClient, ReplicationConfig, VirtualAccountConfig, VirtualRegion,
+        },
+        models::{CosmosOperation, ItemReference, PartitionKey, PartitionKeyDefinition},
+    };
+    use std::process::Command;
+
+    fn strategy(settings: ClientSettings) -> Option<AvailabilityStrategy> {
+        operation_options_from_settings(&settings)
+            .unwrap()
+            .availability_strategy
+    }
+
+    #[test]
+    fn hedging_is_left_to_the_driver_default_when_not_set() {
+        assert_eq!(strategy(ClientSettings::default()), None);
+        let turned_on = ClientSettings {
+            hedging_enabled: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(strategy(turned_on), None);
+    }
+
+    #[test]
+    fn hedging_turned_off_by_the_app_is_sent_as_disabled() {
+        let settings = ClientSettings {
+            hedging_enabled: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(strategy(settings), Some(AvailabilityStrategy::Disabled));
+        let conflicting = ClientSettings {
+            hedging_enabled: Some(false),
+            hedging_threshold_ms: Some(500),
+            ..Default::default()
+        };
+        assert!(operation_options_from_settings(&conflicting).is_err());
+    }
+
+    #[test]
+    fn hedging_wait_time_from_the_app_is_sent_as_hedging() {
+        let settings = ClientSettings {
+            hedging_enabled: Some(true),
+            hedging_threshold_ms: Some(500),
+            ..Default::default()
+        };
+        let expected = AvailabilityStrategy::Hedging(HedgingStrategy::new(
+            HedgeThreshold::new(Duration::from_millis(500)).unwrap(),
+        ));
+        assert_eq!(strategy(settings), Some(expected));
+    }
+
+    /// Reads one item from a two-region account where every read in the first
+    /// region takes 2 seconds. Check whether a second request started and won.
+    async fn check_slow_read(name: &str, settings: ClientSettings, expect_hedge: bool) {
+        let east = Url::parse(&format!("https://{name}-east.emulator.local")).unwrap();
+        let west = Url::parse(&format!("https://{name}-west.emulator.local")).unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+            VirtualAccountConfig::new(vec![
+                VirtualRegion::new("East US", east.clone()),
+                VirtualRegion::new("West US", west),
+            ])
+            .unwrap()
+            .with_replication_config(ReplicationConfig::immediate()),
+        ));
+        emulator.store().create_database("db1");
+        emulator
+            .store()
+            .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
+        let slow_east_reads = FaultInjectionRuleBuilder::new(
+            "slow-east-reads",
+            FaultInjectionResultBuilder::new()
+                .with_delay(Duration::from_secs(2))
+                .build(),
+        )
+        .with_condition(
+            FaultInjectionConditionBuilder::new()
+                .with_operation_type(FaultOperationType::ReadItem)
+                .with_region(Region::EAST_US)
+                .build(),
+        )
+        .build();
+        let driver = emulator
+            .runtime_builder_with_fault_rules(vec![Arc::new(slow_east_reads)])
+            .build()
+            .await
+            .unwrap()
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(
+                    east,
+                    "ZW11bGF0b3Ita2V5",
+                ))
+                .with_preferred_regions(vec![Region::EAST_US, Region::WEST_US])
+                .with_partition_failover_options(partition_failover_options().unwrap())
+                .with_operation_options(operation_options_from_settings(&settings).unwrap())
+                .build(),
+            )
+            .await
+            .unwrap();
+        let container = driver
+            .resolve_container("db1", "coll1", Default::default())
+            .await
+            .unwrap();
+        let item = ItemReference::from_name(&container, PartitionKey::from("pk-1"), "item-1");
+        driver
+            .execute_singleton_operation(
+                CosmosOperation::create_item(item.clone())
+                    .with_body(br#"{"id":"item-1","pk":"pk-1"}"#.to_vec()),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+
+        let response = driver
+            .execute_singleton_operation(CosmosOperation::read_item(item), Default::default())
+            .await
+            .unwrap();
+        let second_region_answered = response
+            .diagnostics()
+            .hedge_diagnostics()
+            .is_some_and(|hedge| hedge.terminal_state() == HedgeTerminalState::AlternateWon);
+        assert_eq!(response.diagnostics().hedging_started(), expect_hedge);
+        assert_eq!(second_region_answered, expect_hedge);
+    }
+
+    #[tokio::test]
+    async fn slow_read_respects_client_and_environment_hedging_settings() {
+        const CASE: &str = "COSMOS_TEST_CHILD_HEDGING_CASE";
+        const SWITCH: &str = "AZURE_COSMOS_HEDGING_ENABLED";
+        let cases = [
+            ("default", None, None, true),
+            ("client-off", Some(false), None, false),
+            ("env-off", Some(true), Some("false"), false),
+            ("env-on", Some(false), Some("true"), true),
+        ];
+        if let Ok(case) = std::env::var(CASE) {
+            let (_, enabled, _, expected) = cases.iter().find(|row| row.0 == case).unwrap();
+            let settings = ClientSettings {
+                hedging_enabled: *enabled,
+                hedging_threshold_ms: enabled.filter(|on| *on).map(|_| 100),
+                ..Default::default()
+            };
+            check_slow_read(&case, settings, *expected).await;
+            return;
+        }
+
+        // The driver reads process-wide settings. Give each case its own process
+        // so neither the caller's environment nor another test changes the result.
+        let thread = std::thread::current();
+        let test = thread.name().unwrap();
+        for (case, _, switch, _) in cases {
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            child.args(["--exact", test, "--nocapture"]).env(CASE, case);
+            if let Some(value) = switch {
+                child.env(SWITCH, value);
+            } else {
+                child.env_remove(SWITCH);
+            }
+            assert!(child.status().unwrap().success(), "hedging case {case}");
+        }
+    }
+}

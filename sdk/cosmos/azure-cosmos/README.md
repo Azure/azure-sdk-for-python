@@ -176,16 +176,15 @@ When using queries that try to find items based on an **id** value, always make 
 
 ## Note on client consistency levels
 
-As of release version 4.3.0b3, if a user does not pass in an explicit consistency level to their client initialization,
-their client will use their database account's default level. Previously, the default was being set to `Session` consistency.
-If for some reason you'd like to keep doing this, you can change your client initialization to include the explicit parameter for this like shown:
+Clients use the account’s consistency level by default. To override consistency for point reads,
+pass `read_consistency_strategy` as a keyword. The old client argument `consistency_level` is not supported.
 ```python
 from azure.cosmos import CosmosClient
 
 import os
 URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
-client = CosmosClient(URL, credential=KEY, consistency_level='Session')
+client = CosmosClient(URL, credential=KEY, read_consistency_strategy='Session')
 ```
 
 ## Limitations

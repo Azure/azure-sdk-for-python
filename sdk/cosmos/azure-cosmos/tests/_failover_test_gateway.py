@@ -1,0 +1,129 @@
+# The MIT License (MIT)
+# Copyright (c) Microsoft Corporation. All rights reserved.
+
+import json
+import socket
+from contextlib import ExitStack, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+
+# HTTP/2 frames: an empty SETTINGS frame, and a GOAWAY frame with error code HTTP_1_1_REQUIRED.
+_EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
+_HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0, 0, 0, 0, 0, 0x0D])
+
+
+@contextmanager
+def failover_gateway(error_code, *, always_fail=False, read_headers=None, disable_hedging=True,
+                     regions=("East US", "West US"), listeners=None):
+    """Serve local regions. A None fault closes the connection after receiving the read, without a reply.
+
+    Hedging is turned off with a client option, not an environment variable. The SDK reads environment
+    settings once per process, so a variable set by one test would be ignored or would leak into others.
+    """
+    attempts = []
+    locations = []
+    item = {"id": "item", "pk": "pk"}
+    database_rid = "k6ZZAA=="  # cspell:disable-line
+    collection_rid = "k6ZZALiESzY="
+
+    class Handler(BaseHTTPRequestHandler):
+        def parse_request(self):
+            if self.raw_requestline.startswith(b"PRI * HTTP/2.0"):
+                self._refuse_http2()
+                return False
+            return super().parse_request()
+
+        def _refuse_http2(self):
+            # The SDK may try HTTP/2 first. Answer with a GOAWAY frame that asks for HTTP/1.1, so the
+            # SDK switches to HTTP/1.1. A plain error reply would sometimes reach the SDK as a broken
+            # connection, and then the test would fail at random. Wait for the request first, so the
+            # SDK sees the answer as a reply to that request.
+            self.connection.settimeout(2)
+            try:
+                self.rfile.read(8)  # the rest of the HTTP/2 opening line
+                while True:
+                    frame_header = self.rfile.read(9)
+                    if len(frame_header) < 9:
+                        break
+                    self.rfile.read(int.from_bytes(frame_header[:3], "big"))
+                    if frame_header[3] == 1:  # HEADERS frame: the request has arrived
+                        break
+            except OSError:
+                pass
+            self.wfile.write(_EMPTY_SETTINGS + _HTTP_1_1_REQUIRED_GOAWAY)
+            self.wfile.flush()
+            # Read what the SDK sent before closing. Closing with unread data resets the connection.
+            self.connection.shutdown(socket.SHUT_WR)
+            try:
+                while self.connection.recv(4096):
+                    pass
+            except OSError:
+                pass
+
+        def do_GET(self):
+            path = self.path.rstrip("/")
+            status = 200
+            if not path:
+                body = {
+                    "id": "account", "_rid": "account", "_self": "", "_dbs": "//dbs/",
+                    "media": "//media/", "addresses": "//addresses/",
+                    "readableLocations": locations, "writableLocations": locations[:1],
+                    "enableMultipleWriteLocations": False,
+                    "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
+                    "queryEngineConfiguration": "{}",
+                }
+            elif path.endswith("/colls/coll"):
+                body = {
+                    "id": "coll", "_rid": collection_rid, "_self": f"dbs/{database_rid}/colls/{collection_rid}/",
+                    "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
+                }
+            elif path.endswith("/pkranges"):
+                # The driver drains the range change feed until the ETag is unchanged.
+                if self.headers.get("If-None-Match") == '"1"':
+                    self.send_response(304)
+                    self.end_headers()
+                    return
+                body = {"PartitionKeyRanges": [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}], "_count": 1}
+            elif path.endswith("/docs/item"):
+                if read_headers is not None:
+                    read_headers.append(self.headers)
+                status = error_code if always_fail or not attempts else 200
+                attempts.append((self.server.region, status))
+                if status is None:
+                    self.close_connection = True
+                    return
+                body = item if status == 200 else {"message": "injected read fault"}
+            else:
+                status, body = 404, {"message": "unexpected resource"}
+            payload = json.dumps(body).encode()
+            self.send_response(status)
+            if path.endswith("/pkranges"):
+                self.send_header("ETag", '"1"')
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    with ExitStack() as stack:
+        for region in regions:
+            server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
+            server.region = region
+            thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+            thread.start()
+            stack.callback(thread.join)
+            stack.callback(server.shutdown)
+            if listeners is not None:
+                listeners[region] = server
+            locations.append({"name": region, "databaseAccountEndpoint": f"http://127.0.0.1:{server.server_port}/"})
+        options = {
+            "url": locations[0]["databaseAccountEndpoint"],
+            "credential": "ZmFrZQ==",
+            "preferred_locations": [location["name"] for location in locations],
+        }
+        if disable_hedging:
+            options["availability_strategy"] = False
+        yield options, attempts, item

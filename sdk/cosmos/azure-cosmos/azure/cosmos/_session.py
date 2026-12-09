@@ -51,6 +51,21 @@ class SessionContainer(object):
         self.rid_to_session_token = {}
         self.session_lock = threading.RLock()
 
+    def _collection_keys(self, resource_path, container_properties_cache):
+        collection_link = _base.GetItemContainerLink(resource_path)
+        cache_key = _base.GetResourceIdOrFullNameFromLink(collection_link)
+        if cache_key != collection_link:
+            # The link uses resource IDs instead of names, like an item's saved _self link.
+            # Session data is stored under the container's resource ID, but finding the
+            # container's partitions needs the full container link.
+            return collection_link, cache_key, cache_key
+        collection_rid = self.collection_name_to_rid.get(collection_link)
+        if not collection_rid:
+            collection_rid = container_properties_cache.get(cache_key, {}).get("_rid")
+            if collection_rid:
+                self.collection_name_to_rid[collection_link] = collection_rid
+        return collection_link, cache_key, collection_rid
+
     def get_session_token(
             self,
             resource_path: str,
@@ -77,27 +92,14 @@ class SessionContainer(object):
         """
 
         with self.session_lock:
-            is_name_based = _base.IsNameBased(resource_path)
             session_token = ""
-            collection_name = ""
 
             try:
-                if is_name_based:
-                    # get the collection name
-                    collection_name = _base.GetItemContainerLink(resource_path)
-                    if collection_name in self.collection_name_to_rid:
-                        # if the collection name is already in the map, use the rid from there
-                        collection_rid = self.collection_name_to_rid[collection_name]
-                    else:
-                        # if the collection name is not in the map, we need to get the rid from containers cache
-                        collection_rid = container_properties_cache.get(collection_name, {}).get("_rid")
-                        if collection_rid:
-                            self.collection_name_to_rid[collection_name] = collection_rid
-                else:
-                    collection_rid = _base.GetItemContainerLink(resource_path)
+                collection_link, cache_key, collection_rid = self._collection_keys(
+                    resource_path, container_properties_cache)
 
-                if collection_rid in self.rid_to_session_token and (collection_name in container_properties_cache or
-                                                                    collection_rid in container_properties_cache):
+                if collection_rid in self.rid_to_session_token and (
+                        cache_key in container_properties_cache or collection_rid in container_properties_cache):
                     token_dict = self.rid_to_session_token[collection_rid]
                     if partition_key_range_id is not None:
                         # if we find a cached session token for the relevant pk range id, use that session token
@@ -108,7 +110,7 @@ class SessionContainer(object):
                         # this should only happen immediately after a partition split
                         else:
                             container_routing_map = \
-                                routing_map_provider._collection_routing_map_by_item[collection_name]
+                                routing_map_provider._collection_routing_map_by_item[cache_key]
                             current_range = container_routing_map._rangeById.get(partition_key_range_id)
                             if current_range is not None:
                                 vector_session_token = self._resolve_partition_local_session_token(current_range,
@@ -116,12 +118,12 @@ class SessionContainer(object):
                                 if vector_session_token is not None:
                                     session_token = "{0}:{1}".format(partition_key_range_id, vector_session_token)
                     elif pk_value is not None:
-                        collection_pk_definition = container_properties_cache[collection_name]["partitionKey"]
+                        collection_pk_definition = container_properties_cache[cache_key]["partitionKey"]
                         partition_key = PartitionKey(path=collection_pk_definition['paths'],
                                                      kind=collection_pk_definition['kind'],
                                                      version=collection_pk_definition.get('version', 1))
                         epk_range = partition_key._get_epk_range_for_partition_key(pk_value=pk_value)
-                        pk_range = routing_map_provider.get_overlapping_ranges(collection_name,
+                        pk_range = routing_map_provider.get_overlapping_ranges(collection_link,
                                                                                [epk_range],
                                                                                options)
                         if len(pk_range) > 0:
@@ -171,26 +173,14 @@ class SessionContainer(object):
         """
 
         with self.session_lock:
-            is_name_based = _base.IsNameBased(resource_path)
             session_token = ""
 
             try:
-                if is_name_based:
-                    # get the collection name
-                    collection_name = _base.GetItemContainerLink(resource_path)
-                    if collection_name in self.collection_name_to_rid:
-                        # if the collection name is already in the map, use the rid from there
-                        collection_rid = self.collection_name_to_rid[collection_name]
-                    else:
-                        # if the collection name is not in the map, we need to get the rid from containers cache
-                        collection_rid = container_properties_cache.get(collection_name, {}).get("_rid")
-                        if collection_rid:
-                            self.collection_name_to_rid[collection_name] = collection_rid
-                else:
-                    collection_rid = _base.GetItemContainerLink(resource_path)
+                collection_link, cache_key, collection_rid = self._collection_keys(
+                    resource_path, container_properties_cache)
 
-                if collection_rid in self.rid_to_session_token and (collection_name in container_properties_cache or
-                                                                    collection_rid in container_properties_cache):
+                if collection_rid in self.rid_to_session_token and (
+                        cache_key in container_properties_cache or collection_rid in container_properties_cache):
                     token_dict = self.rid_to_session_token[collection_rid]
                     if partition_key_range_id is not None:
                         # if we find a cached session token for the relevant pk range id, use that session token
@@ -202,7 +192,7 @@ class SessionContainer(object):
                         # this should only happen immediately after a partition split
                         else:
                             container_routing_map = \
-                                routing_map_provider._collection_routing_map_by_item[collection_name]
+                                routing_map_provider._collection_routing_map_by_item[cache_key]
                             current_range = container_routing_map._rangeById.get(partition_key_range_id)
                             if current_range is not None:
                                 vector_session_token = self._resolve_partition_local_session_token(current_range,
@@ -210,12 +200,12 @@ class SessionContainer(object):
                                 if vector_session_token is not None:
                                     session_token = "{0}:{1}".format(partition_key_range_id, vector_session_token)
                     elif pk_value is not None:
-                        collection_pk_definition = container_properties_cache[collection_name]["partitionKey"]
+                        collection_pk_definition = container_properties_cache[cache_key]["partitionKey"]
                         partition_key = PartitionKey(path=collection_pk_definition['paths'],
                                                      kind=collection_pk_definition['kind'],
                                                      version=collection_pk_definition.get('version', 1))
                         epk_range = partition_key._get_epk_range_for_partition_key(pk_value=pk_value)
-                        pk_range = await routing_map_provider.get_overlapping_ranges(collection_name,
+                        pk_range = await routing_map_provider.get_overlapping_ranges(collection_link,
                                                                                      [epk_range],
                                                                                      options)
                         if len(pk_range) > 0:
@@ -348,6 +338,19 @@ class SessionContainer(object):
                     collection_rid = self.collection_name_to_rid[alt_content_path]
                     del self.collection_name_to_rid[alt_content_path]
                     del self.rid_to_session_token[collection_rid]
+
+    def clear_session_token_for_read(self, resource_path):
+        collection_link = _base.GetItemContainerLink(resource_path)
+        with self.session_lock:
+            if _base.IsNameBased(collection_link):
+                rid = self.collection_name_to_rid.pop(collection_link, None)
+            else:
+                rid = _base.GetResourceIdOrFullNameFromLink(collection_link)
+                for name, cached_rid in list(self.collection_name_to_rid.items()):
+                    if cached_rid == rid:
+                        del self.collection_name_to_rid[name]
+            if rid is not None:
+                self.rid_to_session_token.pop(rid, None)
 
     @staticmethod
     def parse_session_token(response_headers):

@@ -38,9 +38,10 @@ from ._database import DatabaseProxy, _get_database_link
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .._base import build_options as _build_options, _set_throughput_options
 from .._constants import _Constants as Constants
+from .._backend.point_read import PointReadClient
 from .._cosmos_responses import CosmosDict
 from ..cosmos_client import _parse_connection_str
-from ..documents import ConnectionPolicy, DatabaseAccount
+from ..documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
 from ..exceptions import CosmosResourceNotFoundError
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -75,6 +76,7 @@ def _build_auth(credential: CredentialType) -> CredentialDict:
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
     policy = kwargs.pop('connection_policy', None) or ConnectionPolicy()
+    _validate_endpoint_discovery(kwargs, policy)
 
     # Connection config
     # `request_timeout` is supported as a legacy parameter later replaced by `connection_timeout`
@@ -87,7 +89,6 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
 
     policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
     policy.ProxyConfiguration = kwargs.pop('proxy_config', policy.ProxyConfiguration)
-    policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery', policy.EnableEndpointDiscovery)
     policy.PreferredLocations = kwargs.pop('preferred_locations', policy.PreferredLocations)
     policy.ExcludedLocations = kwargs.pop('excluded_locations', policy.ExcludedLocations)
     policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations', policy.UseMultipleWriteLocations)
@@ -146,8 +147,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :param str url: The URL of the Cosmos DB account.
     :param credential: Can be the account key, or a dictionary of resource tokens.
     :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
-    :keyword str consistency_level: Consistency level to use for the session. Default value is None (account-level).
-        More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
+    :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
+        LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
     :keyword int timeout: An absolute timeout in seconds, for the combined HTTP request and response processing.
     :keyword int connection_timeout: The HTTP request timeout in seconds.
     :keyword float read_timeout: The socket read timeout in seconds. This is the time the client will wait for a
@@ -171,8 +172,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword bool retry_write: Indicates whether the SDK should automatically retry write operations for items, even if
         the operation is not guaranteed to be idempotent. This should only be enabled if the application can
         tolerate such risks or has logic to safely detect and handle duplicate operations.
-    :keyword bool enable_endpoint_discovery: Enable endpoint discovery for
-        geo-replicated database accounts. (Default: True)
+    :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -189,7 +189,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Enables an availability strategy by using cross-region request hedging.
         Can be True (use default values: threshold_ms=500, threshold_steps_ms=100),
         False (disable hedging), or a dict with keys ``threshold_ms`` and ``threshold_steps_ms``.
-        Default value is False (hedging disabled).
+        If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
+        it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
+        off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
+        ``read_item``.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword int availability_strategy_max_concurrency: The max concurrency for parallel requests.
     :keyword bool enable_compact_utf8_item_writes:
@@ -212,21 +215,22 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             url: str,
             credential: Union[str, dict[str, str], AsyncTokenCredential],
             *,
-            consistency_level: Optional[str] = None,
-            availability_strategy: Union[bool, dict[str, Any]] = False,
+            read_consistency_strategy: Optional[str] = None,
+            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             availability_strategy_max_concurrency: Optional[int] = None,
             **kwargs: Any
     ) -> None:
         """Instantiate a new CosmosClient."""
         auth = _build_auth(credential)
+        point_read_client = PointReadClient(kwargs, read_consistency_strategy, availability_strategy)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
             url_connection=url,
             auth=auth,
-            consistency_level=consistency_level,
+            point_read_client=point_read_client,
             connection_policy=connection_policy,
-            availability_strategy=availability_strategy,
+            availability_strategy=False if availability_strategy is None else availability_strategy,
             availability_strategy_max_concurrency=availability_strategy_max_concurrency,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs
@@ -249,6 +253,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
                 self.client_connection._routing_map_provider.release()  # pylint: disable=protected-access
             except Exception:  # pylint: disable=broad-except
                 pass
+            finally:
+                self.client_connection.point_read_client.close()
 
     async def close(self) -> None:
         """Close this instance of CosmosClient."""
@@ -260,7 +266,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         conn_str: str,
         *,
         credential: Optional[Union[str, dict[str, str]]] = None,
-        consistency_level: Optional[str] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> "CosmosClient":
         """Create a CosmosClient instance from a connection string.
@@ -271,8 +277,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :param str conn_str: The connection string.
         :keyword credential: Alternative credentials to use instead of the key provided in the connection string.
         :paramtype credential: Union[str, dict[str, str]]
-        :keyword str consistency_level: Consistency level to use for the session. Default value is None (account-level).
-            More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
+        :keyword str read_consistency_strategy: Default strategy for point reads.
         :returns: a CosmosClient instance
         :rtype: ~azure.cosmos.aio.CosmosClient
         """
@@ -280,7 +285,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return cls(
             url=settings['AccountEndpoint'],
             credential=settings['AccountKey'],
-            consistency_level=consistency_level,
+            read_consistency_strategy=read_consistency_strategy,
             **kwargs
         )
 

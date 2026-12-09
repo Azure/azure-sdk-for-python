@@ -1,19 +1,70 @@
 [package]
-name = "azure_cosmos_rust"
-version = "0.1.0"
-description = "Compiled extension for the Azure Cosmos DB Python SDK."
-authors.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
+name        = "azure_cosmos_rust"
+version     = "0.1.0"
+description = "Compiled part of the azure-cosmos Python SDK. It calls the azure_data_cosmos_driver crate."
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+repository.workspace   = true
 rust-version.workspace = true
 publish = false
 
 [lints]
 workspace = true
 
+# `cdylib` makes Cargo build a library that Python can load. Maturin names it
+# `_rust` with the right file extension for the platform and puts it in
+# azure/cosmos/ next to the .py files.
 [lib]
+name       = "azure_cosmos_rust"
 crate-type = ["cdylib"]
 
+[features]
+# `extension-module` is needed when building the package. Turn it off to run
+# `cargo test` without Python linking.
+default = [
+    "extension-module",
+]
+extension-module = ["pyo3/extension-module"]
+
 [dependencies]
-pyo3 = { workspace = true, features = ["extension-module", "abi3-py310", "generate-import-lib"] }
+# PyO3 lets Python call Rust functions.
+#
+# `abi3-py310`         : one build works on Python 3.10 and later.
+# `generate-import-lib`: lets an x64 machine build for Windows ARM64.
+pyo3 = { workspace = true, features = [
+    "abi3-py310",
+    "generate-import-lib",
+] }
+
+# The workspace pins the driver to one GitHub commit of azure-sdk-for-rust.
+azure_data_cosmos_driver.workspace = true
+
+# The Tokio runtime runs the driver's async work. This crate creates it, because
+# sync Python calls must wait for that work to finish.
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+# Locks for the token cache. A lock stays usable after a
+# panic, but data that a panic left half-changed is not fixed.
+parking_lot = { workspace = true }
+
+# Turns a Rust future into a Python awaitable, so an async call does not hold a
+# thread while it waits. Keep its version the same as pyo3 (0.22).
+pyo3-async-runtimes = { workspace = true, features = ["tokio-runtime"] }
+
+# Needed to implement azure_core's `TokenCredential` trait for the customer
+# app's Python credential.
+async-trait = { workspace = true }
+
+# Parses the account endpoint.
+url = { workspace = true }
+
+# Serializes error response bodies.
+serde_json.workspace = true
+
+# Error and credential types shared with the driver. Uses the workspace version
+# so the types match the driver's.
+azure_core = { workspace = true }
+
+[dev-dependencies]
+azure_data_cosmos_driver = { workspace = true, features = ["__internal_in_memory_emulator", "fault_injection"] }

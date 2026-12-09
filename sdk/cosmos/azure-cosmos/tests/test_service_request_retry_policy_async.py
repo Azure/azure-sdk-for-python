@@ -57,7 +57,6 @@ class TestServiceRequestRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
 
         # 2. Set up a client with one region excluded and a fault injection transport.
         policy = ConnectionPolicy()  # Create a new policy object for this test
-        policy.EnableEndpointDiscovery = True
         policy.UseMultipleWriteLocations = True
         policy.ExcludedLocations = [region_to_exclude]
         fault_injection_transport = FaultInjectionTransport()

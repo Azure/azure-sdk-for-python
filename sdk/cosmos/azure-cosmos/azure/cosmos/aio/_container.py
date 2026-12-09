@@ -322,13 +322,16 @@ class ContainerProxy:
         item: Union[str, Mapping[str, Any]],
         partition_key: PartitionKeyType,
         *,
-        post_trigger_include: Optional[str] = None,
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Get the item identified by `item`.
@@ -339,10 +342,19 @@ class ContainerProxy:
             to fetch an item with a partition key of null. To learn more about using partition keys, see `here
             <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str post_trigger_include: trigger id to be used as post operation trigger.
+        :keyword str etag: ETag for a conditional read.
+        :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
+        :paramtype match_condition: ~azure.core.MatchConditions
+        :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword bool logging_enable: Log response diagnostics at DEBUG, or INFO when the client
+            enables diagnostics logging.
+        :keyword ~logging.Logger logger: Logger to use for this read's diagnostics instead of the client's logger.
+        :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
+            It verifies the server certificate even when ``connection_verify=False``.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword response_hook: Synchronous callback invoked once on success with independent headers and body.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
@@ -356,10 +368,8 @@ class ContainerProxy:
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
+            not set either, hedging is on when the account has two or more regions it can read from.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
         :returns: A CosmosDict representing the retrieved item.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
@@ -374,29 +384,13 @@ class ContainerProxy:
                 :caption: Get an item from the database and update one of its properties:
                 :name: update_item
         """
-        doc_link = self._get_document_link(item)
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if priority is not None:
-            kwargs['priority'] = priority
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-
-        request_options = _build_options(kwargs)
-        request_options["partitionKey"] = await self._set_partition_key(partition_key)
-        if max_integrated_cache_staleness_in_ms is not None:
-            validate_cache_staleness_value(max_integrated_cache_staleness_in_ms)
-            request_options["maxIntegratedCacheStaleness"] = max_integrated_cache_staleness_in_ms
-        await self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        return await self.client_connection.ReadItem(document_link=doc_link, options=request_options, **kwargs)
+        return await self.client_connection.point_read_client.read_async(
+            self, item, partition_key, response_hook, etag=etag, match_condition=match_condition,
+            session_token=session_token, initial_headers=initial_headers, priority=priority,
+            throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
+            max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
+            read_consistency_strategy=read_consistency_strategy, **kwargs,
+        )
 
     @distributed_trace
     def read_all_items(
