@@ -167,7 +167,7 @@ class PointReadClient:
         self._closed = False
 
     def _acquire(self, connection, loop):
-        from .. import _rust  # Load the extension only when a read needs it.
+        from .. import _rust  # pylint: disable=no-name-in-module  # Load the extension only when a read needs it.
 
         with self._lock:
             if self._closed:

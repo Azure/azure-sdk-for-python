@@ -145,7 +145,7 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: dis
     for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
-    conditions = []
+    conditions: list[tuple[str, str]] = []
     nested_headers = options.pop("initialHeaders", None)
     if nested_headers is not None:
         _add_headers(headers, conditions, nested_headers)
