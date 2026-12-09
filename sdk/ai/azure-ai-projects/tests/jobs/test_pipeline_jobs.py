@@ -1876,9 +1876,7 @@ async def test_dsl_metadata_maps_to_async_submission(surface: str) -> None:
 @pytest.mark.parametrize(
     "metadata",
     [
-        {"description": "Nested description"},
         {"tags": {"team": "training"}},
-        {"description": ""},
         {"tags": {}},
     ],
 )
@@ -1899,6 +1897,26 @@ def test_dsl_nested_pipeline_rejects_job_only_metadata_without_running_builder(m
     job = inner()
     assert calls == ["inner"]
     assert all(getattr(job, name) == value for name, value in metadata.items())
+
+
+@pytest.mark.parametrize("description", [None, "", "Explicit pipeline description"])
+def test_dsl_pipeline_description_matches_azure_ml_for_jobs_and_nested_components(description: Optional[str]) -> None:
+    @dsl.pipeline(**_DSL_RUNTIME, description=description)
+    def inner():
+        """Pipeline summary.
+
+        Full details retain their indentation and trailing newline.
+        """
+
+    @dsl.pipeline(**_DSL_RUNTIME)
+    def outer():
+        inner()
+
+    expected = description if description else inner.__doc__
+    assert inner().description == expected
+    node = outer().as_dict()["jobs"]["inner"]
+    assert node["component"]["description"] == expected
+    assert "description" not in node
 
 
 def test_dsl_repeated_component_calls_get_distinct_nodes() -> None:
@@ -2447,6 +2465,29 @@ def test_dsl_command_component_maps_azure_ml_metadata_to_component_spec() -> Non
             assert spec["is_deterministic"] is False
         assert nodes["plain"]["component"]["name"] == "plain"
         assert not {"version", "description", "tags", "is_deterministic"} & nodes["plain"]["component"].keys()
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+@pytest.mark.parametrize("description", [None, "", "Explicit component description"])
+def test_dsl_command_component_description_matches_mldesigner(description: Optional[str]) -> None:
+    @dsl.command_component(description=description)
+    def write() -> None:
+        """Component summary.
+
+        Full details retain their indentation and trailing newline.
+        """
+        print("hello")
+
+    @dsl.pipeline(**_DSL_RUNTIME)
+    def workflow():
+        write()
+
+    job = workflow()
+    try:
+        expected = write.__doc__ if description is None else description
+        assert job.as_dict()["jobs"]["write"]["component"]["description"] == expected
     finally:
         for directory in job._component_code_dirs:
             directory.cleanup()

@@ -609,7 +609,8 @@ def component(
     :keyword version: Version of the registered component. Defaults to a version derived from the
         component's content.
     :paramtype version: str or None
-    :keyword description: Description of the component.
+    :keyword description: Description of the component. Defaults to the function's full, unmodified
+        docstring when None.
     :paramtype description: str or None
     :keyword tags: Tags of the component.
     :paramtype tags: dict[str, str] or None
@@ -651,19 +652,19 @@ def component(
         )
     if distribution is not None:
         raise ValueError("Component distribution is not supported for Foundry command components.")
-    component_fields = {
-        key: value
-        for key, value in (
-            ("name", name),
-            ("version", version),
-            ("description", description),
-            ("tags", tags),
-            ("is_deterministic", is_deterministic),
-        )
-        if value is not None
-    }
 
     def decorate(source_func: Callable[..., Any]) -> Callable[..., SimpleNamespace]:
+        component_fields = {
+            key: value
+            for key, value in (
+                ("name", name),
+                ("version", version),
+                ("description", source_func.__doc__ if description is None else description),
+                ("tags", tags),
+                ("is_deterministic", is_deterministic),
+            )
+            if value is not None
+        }
         inputs, outputs = _component_ports(source_func)
         source = _source_for_component(source_func, code) if code is not None else None
         input_names = {port.name for port in inputs}
@@ -791,9 +792,9 @@ def pipeline(  # pylint: disable=too-many-statements
     Calling it inside another pipeline adds a nested Pipeline component and returns
     parent-owned output references instead of a standalone job. A different nested
     compute resource ID is retained on that Pipeline node.
-    Description and tags belong to a standalone job; calling a pipeline with either
-    of these metadata arguments inside another pipeline raises ValueError rather
-    than discarding them.
+    Description belongs to the standalone job or nested Pipeline component. Tags
+    belong to a standalone job; calling a pipeline with tags inside another pipeline
+    raises ValueError rather than discarding them.
 
     :keyword default_compute: Default compute resource ID inherited by the pipeline nodes. A node can
         override it by setting its ``compute``.
@@ -806,7 +807,8 @@ def pipeline(  # pylint: disable=too-many-statements
     :keyword display_name: Display name of the pipeline job, or of the nested Pipeline component and its
         default node display name. Defaults to the function name for a pipeline job.
     :paramtype display_name: str or None
-    :keyword description: Description of the top-level PipelineJob.
+    :keyword description: Description of the PipelineJob or nested Pipeline component. Defaults to
+        the function's full, unmodified docstring when None or empty.
     :paramtype description: str or None
     :keyword tags: Tags of the top-level PipelineJob.
     :paramtype tags: dict[str, str] or None
@@ -822,6 +824,7 @@ def pipeline(  # pylint: disable=too-many-statements
     def decorate(func: Callable[..., Any]) -> Callable[..., Any]:  # pylint: disable=too-many-statements
         signature = inspect.signature(func)
         annotations = get_type_hints(func)
+        pipeline_description = description if description else func.__doc__
 
         @wraps(func)
         def build(  # pylint: disable=too-many-branches,too-many-statements
@@ -830,10 +833,8 @@ def pipeline(  # pylint: disable=too-many-statements
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
             parent = _ACTIVE_PIPELINE.get()
-            if parent is not None and any(value is not None for value in (description, tags)):
-                raise ValueError(
-                    "description and tags are top-level PipelineJob metadata and cannot be set on a nested pipeline."
-                )
+            if parent is not None and tags is not None:
+                raise ValueError("tags are top-level PipelineJob metadata and cannot be set on a nested pipeline.")
             context = _PipelineContext(default_compute, _DEFAULT_IMAGE, user_assigned_identity_id, instance_type)
             if parent is not None:
                 context.code_dirs_by_root.update(parent.code_dirs_by_root)
@@ -900,7 +901,7 @@ def pipeline(  # pylint: disable=too-many-statements
                 if parent is None:
                     job = PipelineJob(
                         display_name=display_name or func.__name__,
-                        description=description,
+                        description=pipeline_description,
                         tags=tags,
                         compute_id=default_compute,
                         settings={"default_compute": default_compute, "force_rerun": True},
@@ -919,6 +920,9 @@ def pipeline(  # pylint: disable=too-many-statements
                         pipeline_context=context,
                         display_name=display_name,
                     )
+                    if pipeline_description is not None:
+                        component_spec = node._graph_node["component"]  # pylint: disable=protected-access
+                        component_spec["description"] = pipeline_description
                     parent.code_dirs.extend(context.code_dirs)
                     parent.code_dirs_by_root.update(context.code_dirs_by_root)
                     job = node

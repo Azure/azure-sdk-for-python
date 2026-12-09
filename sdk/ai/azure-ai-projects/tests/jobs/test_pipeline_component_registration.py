@@ -572,6 +572,10 @@ def test_explicit_component_version_is_kept_when_code_changes(monkeypatch: pytes
 def _author_metadata_job(**metadata: Any) -> PipelineJob:
     @component(**metadata)
     def hello_world(message: ComponentOutput(type="uri_file")) -> None:
+        """Write a greeting.
+
+        Preserve the full component docstring in registration.
+        """
         from pathlib import Path
 
         Path(message).write_text("hello", encoding="utf-8")
@@ -600,6 +604,22 @@ def test_component_metadata_is_registered_under_component_name(monkeypatch: pyte
     assert {key: spec[key] for key in metadata} == metadata
     assert scenario.component_prefix.endswith("/components/greeting_writer/versions/")
     assert "hello_world" in scenario.submissions[-1]["jobs"]
+
+
+@pytest.mark.parametrize("metadata", [{}, {"description": None}, {"description": ""}])
+def test_component_docstring_description_reaches_registration(
+    monkeypatch: pytest.MonkeyPatch, metadata: dict[str, Any]
+) -> None:
+    job = _author_metadata_job(**metadata)
+    assert job.jobs is not None
+    expected = metadata.get("description")
+    if expected is None:
+        expected = "Write a greeting.\n\n        Preserve the full component docstring in registration.\n        "
+    scenario = _submit_job(job, monkeypatch)
+    assert scenario.registrations[0]["properties"]["componentSpec"]["description"] == expected
+    submitted = scenario.submissions[-1]["jobs"]["hello_world"]
+    assert submitted["componentId"] == _COMPONENT_ID
+    assert "component" not in submitted
 
 
 def test_component_name_without_version_still_derives_content_version(monkeypatch: pytest.MonkeyPatch) -> None:
