@@ -3,6 +3,7 @@
 
 import unittest
 import uuid
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -178,6 +179,36 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         assert len(first_response.get_response_headers()) > 0
         new_throughput = await db.get_throughput()
         assert replace_throughput_value == new_throughput.offer_throughput
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("resource", ["database", "container"])
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up_before_clients_close(monkeypatch, resource, assertion_fails):
+    events = []
+    client = MagicMock()
+    client.close = AsyncMock(side_effect=lambda: events.append("close-control"))
+    data_client = MagicMock()
+    data_client.close = AsyncMock(side_effect=lambda: events.append("close-data"))
+    monkeypatch.setattr(test_config.TestConfig, "create_data_client_async", lambda: data_client)
+    monkeypatch.setattr(__name__ + ".CosmosClient", lambda *args: client)
+    owner = client if resource == "database" else client.get_database_client.return_value
+    proxy = MagicMock()
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    setattr(owner, "create_{}".format(resource), AsyncMock(return_value=(proxy, properties)))
+    delete = AsyncMock(side_effect=lambda *args: events.append("delete"))
+    setattr(owner, "delete_{}".format(resource), delete)
+    case = TestCosmosResponsesAsync("test_create_{}_headers_async".format(resource))
+    result = unittest.TestResult()
+
+    case.run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    resource_id = getattr(owner, "create_{}".format(resource)).call_args.kwargs["id"]
+    delete.assert_awaited_once_with(resource_id)
+    assert events == ["delete", "close-data", "close-control"]
 
 
 if __name__ == '__main__':

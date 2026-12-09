@@ -3,6 +3,7 @@
 
 import unittest
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -42,10 +43,10 @@ class TestCosmosResponses(unittest.TestCase):
         # `client.create_database` / `create_container` / `replace_throughput`,
         # which cannot run under an AAD data-plane token).
         cls.client = CosmosClient(cls.host, cls.masterKey)
-        cls.addClassCleanup(cls.client.close)
+        cls.addClassCleanup(cls.client.__exit__, None, None, None)
         cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.data_client = test_config.TestConfig.create_data_client()
-        cls.addClassCleanup(cls.data_client.close)
+        cls.addClassCleanup(cls.data_client.__exit__, None, None, None)
         cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
 
     def _create_database_for_test(self, *, id=None, if_not_exists=False, **kwargs):
@@ -176,6 +177,30 @@ class TestCosmosResponses(unittest.TestCase):
         first_response = db.replace_throughput(replace_throughput_value)
         assert len(first_response.get_response_headers()) > 0
         assert replace_throughput_value == db.get_throughput().offer_throughput
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("resource", ["database", "container"])
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up(resource, assertion_fails):
+    case = TestCosmosResponses("test_create_{}_headers".format(resource))
+    proxy = MagicMock()
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    owner = MagicMock()
+    getattr(owner, "create_{}".format(resource)).return_value = (proxy, properties)
+    if resource == "database":
+        case.client = owner
+    else:
+        case.test_database = owner
+    result = unittest.TestResult()
+
+    case.run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    resource_id = getattr(owner, "create_{}".format(resource)).call_args.kwargs["id"]
+    getattr(owner, "delete_{}".format(resource)).assert_called_once_with(resource_id)
+
 
 if __name__ == '__main__':
     unittest.main()
