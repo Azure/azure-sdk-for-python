@@ -123,14 +123,24 @@ def _scrub_for_log(value: str) -> str:
 
 
 def _valid_session_id(value: Any) -> Optional[str]:
-    """Return *value* if it is a valid platform session identifier, else ``None``."""
+    """Return *value* if it is a valid platform session identifier, else ``None``.
+
+    :param value: Candidate session identifier.
+    :type value: Any
+    :return: The validated session identifier, or ``None`` if invalid.
+    :rtype: str or None
+    """
     if isinstance(value, str) and value and len(value) <= MAX_ID_LENGTH and _VALID_ID_RE.match(value):
         return value
     return None
 
 
 def _telemetry_session_id_from_baggage() -> Optional[str]:
-    """Return the validated session ID from ambient OTel baggage, never raising."""
+    """Return the validated session ID from ambient OTel baggage, never raising.
+
+    :return: The validated session identifier from baggage, or ``None``.
+    :rtype: str or None
+    """
     try:
         return _valid_session_id(_otel_baggage.get_baggage(BaggageKeys.SESSION_ID))
     except Exception:  # pylint: disable=broad-exception-caught
@@ -138,7 +148,13 @@ def _telemetry_session_id_from_baggage() -> Optional[str]:
 
 
 def _resolve_telemetry_session_id(request: Request) -> Optional[str]:
-    """Resolve the platform telemetry session ID: raw header -> ambient baggage."""
+    """Resolve the platform telemetry session ID: raw header -> ambient baggage.
+
+    :param request: The incoming HTTP request.
+    :type request: ~starlette.requests.Request
+    :return: The validated platform telemetry session identifier, or ``None``.
+    :rtype: str or None
+    """
     header_value = _valid_session_id(request.headers.get(ActivityConstants.SESSION_ID_HEADER))
     if header_value is not None:
         return header_value

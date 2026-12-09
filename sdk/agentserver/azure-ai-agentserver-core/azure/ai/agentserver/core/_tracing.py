@@ -81,14 +81,26 @@ _VALID_SESSION_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,256}")
 
 
 def _valid_session_id(value: Any) -> Optional[str]:
-    """Return *value* if it is a valid platform session identifier, else ``None``."""
+    """Return *value* if it is a valid platform session identifier, else ``None``.
+
+    :param value: Candidate session identifier.
+    :type value: Any
+    :return: The validated session identifier, or ``None`` if invalid.
+    :rtype: str or None
+    """
     if isinstance(value, str) and _VALID_SESSION_ID_RE.fullmatch(value):
         return value
     return None
 
 
 def _telemetry_session_id(context: Any = None) -> Optional[str]:
-    """Return the validated session ID from OTel baggage in *context* (or current)."""
+    """Return the validated session ID from OTel baggage in *context* (or current).
+
+    :param context: Optional OpenTelemetry context to inspect. Defaults to current.
+    :type context: Any
+    :return: The validated session identifier from baggage, or ``None``.
+    :rtype: str or None
+    """
     ctx = context if context is not None else _otel_context.get_current()
     return _valid_session_id(_otel_baggage.get_baggage(_BAGGAGE_SESSION_ID, context=ctx))
 

@@ -362,8 +362,6 @@ async def test_ac1_early_rejections_use_public_session_in_logs_and_otel(
         async def _noop_handle(_request):
             return JSONResponse({})
 
-        from starlette.testclient import TestClient
-
         app = ActivityAgentServerHost(request_handler=_noop_handle, configure_observability=None)
         headers = {
             "Authorization": "Bearer test-token",
@@ -372,8 +370,8 @@ async def test_ac1_early_rejections_use_public_session_in_logs_and_otel(
             **extra_headers,
         }
         with caplog.at_level(logging.WARNING, logger="azure.ai.agentserver.activity.host"):
-            with TestClient(app) as client:
-                resp = client.post(
+            async with asgi_client(app) as client:
+                resp = await client.post(
                     "/activity/messages?agent_session_id=query-x",
                     content=body,
                     headers=headers,
@@ -421,16 +419,15 @@ async def test_ac2_core_2_3_0_shape_without_middleware_override_still_uses_heade
         "x-agent-session-id": "cust-public-01",
         **extra_headers,
     }
-    from starlette.testclient import TestClient
 
     with caplog.at_level(logging.INFO, logger="azure.ai.agentserver.activity.host"):
-        with TestClient(app) as client:
-            resp = client.post(
+        async with asgi_client(app) as client:
+            resp = await client.post(
                 "/activity/messages?agent_session_id=query-x",
                 json={"type": "message", "text": "hello"},
                 headers=headers,
             )
-            rej = client.post(
+            rej = await client.post(
                 "/activity/messages?agent_session_id=query-x",
                 content=b"{bad-json",
                 headers={**headers, "Content-Type": "application/json"},

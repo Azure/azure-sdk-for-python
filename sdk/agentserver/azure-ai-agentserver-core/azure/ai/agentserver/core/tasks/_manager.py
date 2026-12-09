@@ -99,7 +99,13 @@ Output = TypeVar("Output")
 
 
 def _persisted_telemetry_session_id(task_info: TaskInfo) -> str | None:
-    """Return the validated telemetry session ID persisted in *task_info*, if any."""
+    """Return the validated telemetry session ID persisted in *task_info*, if any.
+
+    :param task_info: Persisted task record to inspect.
+    :type task_info: TaskInfo
+    :return: The validated persisted telemetry session ID, or ``None``.
+    :rtype: str or None
+    """
     payload = task_info.payload
     if not isinstance(payload, Mapping):
         return None
@@ -113,6 +119,13 @@ def _task_session_scope(task_info: TaskInfo, entry_mode: EntryMode) -> Iterator[
     Recovered entries prefer the persisted slot (ambient may be a restore request
     or scanner context); request-driven entries (fresh/resumed) prefer ambient
     baggage and fall back to the persisted slot.
+
+    :param task_info: Persisted task record whose telemetry slot may be restored.
+    :type task_info: TaskInfo
+    :param entry_mode: Execution entry mode (``"fresh"``, ``"resumed"``, or ``"recovered"``).
+    :type entry_mode: EntryMode
+    :return: Context manager yielding control while session baggage is attached.
+    :rtype: Iterator[None]
     """
     slot = _persisted_telemetry_session_id(task_info)
     ambient = _telemetry_session_id()
