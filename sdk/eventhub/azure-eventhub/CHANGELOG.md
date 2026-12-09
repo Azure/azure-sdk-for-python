@@ -1,10 +1,11 @@
 # Release History
 
-## 5.15.2 (Unreleased)
+## 5.15.2 (2026-12-09)
 
 ### Bugs Fixed
 
 - Fixed a leak of `aiohttp.ClientSession` instances when the async `AmqpOverWebsocket` transport could not connect or its WebSocket failed while closing. ([#49131](https://github.com/Azure/azure-sdk-for-python/issues/49131))
+- Bounded the element count of AMQP compound types (lists, arrays, and maps) in the pyAMQP decoder at 65,536, the same limit the azure-uamqp-c decoder applies. The decoder now rejects a frame whose declared count exceeds this limit before it allocates storage, so a small frame can no longer demand a multi-gigabyte allocation. The frame decoder also reads the list32 COUNT field as the unsigned 32-bit value defined by AMQP 1.0 (it was previously read as a signed integer), and the map decoders now reject an odd element count instead of flooring it, which left a trailing key without a value. ([#46953](https://github.com/Azure/azure-sdk-for-python/pull/46953))
 - Bounded the nesting depth of AMQP compound types (lists, maps, arrays, and described types) in the pyAMQP decoder to a maximum of 64. A payload nested deeper than that is now rejected early with a `ValueError`; previously such payloads were bounded only by the Python recursion limit and raised `RecursionError`.
 - Fixed a bug where the async pure-Python AMQP transport failed to connect with `[Errno 22] Invalid argument` (`amqp:socket-error`) inside containerized/virtualized environments such as Docker Desktop on macOS. The transport no longer reads back and re-applies platform-negotiated TCP options (e.g. `TCP_MAXSEG`) that some platforms reject via `setsockopt`. Also fixed the async transport to apply default TCP socket settings even when no custom `socket_settings` are provided. ([#45394](https://github.com/Azure/azure-sdk-for-python/issues/45394))
 - Fixed a bug in the pyAMQP transport where decoding an incoming performative whose trailing null fields were omitted by the sender (permitted by AMQP 1.0 section 1.4) raised `IndexError`/`TypeError`. The decoded field list is now padded to the performative's full field count so omitted trailing fields read back as their AMQP-defined default, including the compact `list0` encoding where every field is omitted. A field encoded as an explicit null but whose declared default is non-null (for example a `max_frame_size` set to null so the connection would compare `None < 512`) now also reads back as that default.
