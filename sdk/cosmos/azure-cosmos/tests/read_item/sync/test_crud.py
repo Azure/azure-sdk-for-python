@@ -2,7 +2,8 @@
 # Licensed under the MIT License.
 """Read items by dictionary and object reference.
 
-The fixture owns its database and client.
+Like the original, the test uses the session database's shared multi-partition
+container, which session setup created before any test runs.
 """
 
 import unittest
@@ -10,8 +11,8 @@ import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey
-from config.clients import create_data_client, create_setup_client
+from config.clients import create_data_client
+from config.settings import TestSettings
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -19,21 +20,17 @@ from config.clients import create_data_client, create_setup_client
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(unittest.TestCase):
     def setUp(self):
-        # Key client owns the database and container; the data client (AAD in
-        # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client()
-        self.addCleanup(self.key_client.close)
+        # The data client (AAD in AAD lanes) does item work, as in the original.
         self.client = create_data_client()
         self.addCleanup(self.client.close)
-        key_database = self.key_client.create_database("read_dictionary_" + uuid.uuid4().hex)
-        self.addCleanup(self.key_client.delete_database, key_database.id)
-        print(f"\nOwned read-test database: {key_database.id}")
-        key_database.create_container("orders", partition_key=PartitionKey(path="/pk"))
-        self.container = self.client.get_database_client(key_database.id).get_container_client("orders")
+        self.container = self.client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
 
     def test_get_resource_with_dictionary_and_object(self):
         created_container = self.container
         created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
+        self.addCleanup(created_container.delete_item, created_item['id'], partition_key=created_item['pk'])
 
         # read item with id
         read_item = created_container.read_item(item=created_item['id'], partition_key=created_item['pk'])

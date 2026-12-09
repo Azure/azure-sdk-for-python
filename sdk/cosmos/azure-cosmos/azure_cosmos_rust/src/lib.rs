@@ -142,6 +142,7 @@ fn _rust(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
         add_pyfn!(m, runtime::_debug_fault_injection_rule_hit_count);
         add_pyfn!(m, runtime::_debug_set_fault_injection_rule_enabled);
         add_pyfn!(m, runtime::_debug_cached_account_regions);
+        add_pyfn!(m, driver_runtime::create_in_memory_emulator_runtime);
         // Counts calls to operation functions, not successful operations or
         // network requests. Container metadata lookups are not counted.
         add_pyfn!(m, wire::operation_count);

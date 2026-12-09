@@ -217,7 +217,9 @@ def test_driver_library_is_pinned_with_expected_features():
     assert binding["dev-dependencies"]["azure_data_cosmos_driver"]["features"] == [
         "__internal_in_memory_emulator", "fault_injection"
     ]
-    assert binding["features"]["test-probes"] == ["azure_data_cosmos_driver/fault_injection"]
+    assert binding["features"]["test-probes"] == [
+        "azure_data_cosmos_driver/fault_injection", "azure_data_cosmos_driver/__internal_in_memory_emulator"
+    ]
     assert binding["features"]["default"] == ["extension-module"]
     assert binding["features"]["extension-module"] == ["pyo3/extension-module"]
     assert set(binding["dependencies"]["pyo3"]["features"]) == {

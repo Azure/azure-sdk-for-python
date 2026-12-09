@@ -28,7 +28,7 @@ default = [
 extension-module = ["pyo3/extension-module"]
 # Turns on fault injection, debug counters and cancellation probes for tests.
 # Never used in customer builds.
-test-probes = ["azure_data_cosmos_driver/fault_injection"]
+test-probes = ["azure_data_cosmos_driver/fault_injection", "azure_data_cosmos_driver/__internal_in_memory_emulator"]
 
 [dependencies]
 # PyO3 lets Python call Rust functions.

@@ -2,9 +2,9 @@
 
 <!-- cspell:ignore vnext updsert -->
 
-This document covers customer-visible API changes. **v4** is the previous
-major release of the Azure Cosmos DB Python SDK. **vNext** is the release
-under review.
+This document describes the customer-facing API for **v5 (vNext)** of the
+Azure Cosmos DB Python SDK. Comparisons with **v4 (legacy Python)** explain
+what changes for apps migrating to v5.
 
 ## Contents
 
@@ -14,7 +14,7 @@ under review.
   - [Timeouts](#timeout-settings-are-explicit-about-their-scope)
   - [Response hook and response headers](#response-hook-rules)
   - [Logging](#logging)
-  - [Tracing span names](#request-attempt-spans-retain-customer-tracing-attributes)
+  - [Tracing SDK operations](#request-attempt-spans-retain-customer-tracing-attributes)
   - [Custom headers that the SDK also sets](#sdk-set-headers)
   - [Conditions (`If-Match` and `If-None-Match`)](#conditional-requests)
   - [Priority](#priority)
@@ -120,7 +120,8 @@ The table covers changes across APIs. For client settings, see
 | An If-Match or If-None-Match condition raises `TypeError` on calls where the service doesn't check it, and when two conditions conflict | Apps that pass a condition the service ignored, for example If-Match on a read | Remove the condition. Conditions keep working where the service checks them. [Details](#conditional-requests) |
 | `read_timeout` is removed, on the client and on each call | Apps that limit how long a read waits for data | Use `timeout` for the whole call. [Details](#timeout-settings-are-explicit-about-their-scope) |
 | `threshold_steps_ms` in `availability_strategy` is rejected | Apps that set a different delay for each extra region | Use one `threshold_ms` delay. [Details](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
-| Response header names are lowercase, standard HTTP headers such as `Date`, `Server` and `Content-Type` are no longer returned, and a new `x-ms-cosmos-sdk-diagnostics` entry appears | Apps that loop over header names, compare them exactly, or check them against an allowlist | Look headers up by name (lookups ignore case); allow the new entry. [Details](#success-responses-expose-selected-headers) |
+| v5 (vNext) enables hedging by default for eligible reads when at least two regions can serve them. v4 (legacy Python) normally left it off, except on accounts with per-partition automatic failover. | Apps using more than one region. A slow read can send a second request and consume additional request units (RUs). | No change is required. To disable hedging, pass `availability_strategy=False`. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
+| Response header names are lowercase, and standard HTTP headers such as `Date`, `Server` and `Content-Type` are no longer returned | Apps that loop over header names, compare them exactly, or check them against an allowlist | Look headers up by name (lookups ignore case). See [response headers](#success-responses-expose-selected-headers). |
 | `session_token` on item calls is always sent. v4 sent it only on Session-consistency reads, queries and batches, and on writes for accounts with writes in more than one region. A malformed token v4 dropped, for example on a write, now fails with 400 | Apps that pass `session_token` to writes or to non-Session reads | Pass only tokens taken from a response, and only where the app needs to read its own writes. [Details](#removed-session-and-metrics) |
 | After retries, three service errors now surface as 503 instead of v4's 404 or 403: the session is unavailable, the write is forbidden, or the service reports that the account was not found | Apps that catch `CosmosResourceNotFoundError`, check for 403, or retry on 503 | Check `sub_status` to distinguish the three cases. [Status codes](#removed-session-and-metrics) |
 | Partitionless containers (very old containers created without a partition key) are not supported | Apps using such containers | Stay on v4 for that container, or move its items to a container with a partition key. [Details](#older-containers-need-their-existing-partition-key-representation) |
@@ -324,7 +325,9 @@ Lookups ignore case in both versions, so
 |---|---|
 | Header names are lowercase. For example, `x-ms-global-Committed-lsn` becomes `x-ms-global-committed-lsn` | Lookups ignore case; apps that iterate or compare names see the new spelling |
 | `x-ms-gatewayversion` and `x-ms-serviceversion` are still available when returned. Headers such as `Date`, `Server`, `Content-Type`, `Cache-Control`, `Content-Location`, `Pragma`, `Transfer-Encoding` and `Access-Control-*` are no longer exposed | Don't depend on the result containing every HTTP response header |
-| A new entry, `x-ms-cosmos-sdk-diagnostics`, holds a short summary of the call: how long it took, how many requests were sent and their cost. The SDK adds it; the service backend did not send it | It lets the app see what one call cost without turning on tracing. Treat it as text to read, not a format to parse. Apps that check headers against an allowlist must allow it |
+
+Response headers do not contain an SDK-generated diagnostics entry. To see the
+SDK's summary, enable [logging](#logging).
 
 <a id="logging"></a>
 
@@ -337,28 +340,27 @@ per attempt. Listings and queries produce one entry per page. Service errors
 are logged when diagnostics are available.
 
 Set `enable_diagnostics_logging=True` to log summaries at `INFO`. With only
-`logging_enable=True`, the same summaries are logged at `DEBUG`. The entry's
-`diagnostics` field contains the same summary as the
-`x-ms-cosmos-sdk-diagnostics` response header. Entries go to the `logger`
+`logging_enable=True`, the same summaries are logged at `DEBUG`. The summary
+appears in the log entry's `diagnostics` field. Entries go to the `logger`
 passed to the client, or to `azure.cosmos.diagnostics` by default.
 
 <a id="request-attempt-spans-retain-customer-tracing-attributes"></a>
+<a id="tracing-span-names"></a>
 
-### Tracing span names
+### Tracing SDK operations
 
-With tracing enabled, v4 passed the outgoing HTTP request to the app's
-`network_span_namer` function and used the text it returned to name the
-request's entry in the trace (its *span*). In vNext, the Rust driver sends
-the Python tracing code a summary of each request attempt, not the HTTP
-request itself. Python cannot pass that request to the function, so remove
-`network_span_namer` from client creation (including `from_connection_string`)
-and individual calls. Passing it raises `TypeError`, even if its value is `None`.
+With tracing enabled, v5 records the SDK operation as one entry in the trace
+(a *span*). For example, a `read_item` call that retries in another region still
+produces one operation span. Python does not create a separate span for each
+HTTP attempt.
 
-In vNext, request spans are named `cosmosdb.request`. To find checkout
-requests, for example, set `tracing_attributes={"app.feature": "checkout"}`
-on the checkout call, or on a client used only for checkout. This adds a
-label; it does not rename the span. If a dashboard or alert filtered by a
-custom name such as `checkout-db`, change its filter to `app.feature = checkout`.
+To find checkout reads in a trace, pass `tracing_attributes={"app.feature": "checkout"}`
+on the `read_item` call and filter by `app.feature = checkout`. This labels the
+operation span; it does not rename it.
+
+If your v4 app used `network_span_namer` to name HTTP request spans, remove it
+from client creation (including `from_connection_string`) and individual calls.
+In v5, passing it raises `TypeError`, even if its value is `None`.
 
 <a id="sdk-set-headers"></a>
 
@@ -424,9 +426,16 @@ An empty ETag on a supported condition raises `ValueError`.
 
 ### Hedging: one extra region, one delay
 
-When at least two regions can serve a read, `availability_strategy={"threshold_ms": 100}`
-lets the SDK send the same read to a second region if the first hasn't finished
-after 100 milliseconds. This is called hedging.
+Hedging means sending the same read to a second region if the first region hasn't
+answered in time. In v5 (vNext), hedging is on by default for the eligible reads
+in the table below when at least two regions can serve them. A read that
+finishes before the delay does not send a second request.
+
+By default, the driver waits the shorter of one second and half its request
+timeout. If no request timeout is configured, it waits one second. Set
+`availability_strategy={"threshold_ms": 100}` to change the delay to 100 milliseconds.
+Set `availability_strategy=False` on the client or on one call to turn hedging off.
+If `AZURE_COSMOS_HEDGING_ENABLED` is set, it overrides the on/off choice in code.
 
 | Read | Extra request to a second region? |
 |---|---|
@@ -460,11 +469,11 @@ client = CosmosClient(
 orders = client.get_database_client("sales").get_container_client("orders")
 ```
 
-The sync client (`azure.cosmos`) and the async client (`azure.cosmos.aio`)
-take the same arguments:
+Import `CosmosClient` from `azure.cosmos` for sync code or `azure.cosmos.aio`
+for async code. In either case, create the client with the account URL and credential:
 
 ```python
-CosmosClient(url, credential, *, read_consistency_strategy=None, availability_strategy=False, runtime=None, **kwargs)
+client = CosmosClient(url, credential)
 ```
 
 The credential is an account key, `{"masterKey": key}`, or a Microsoft Entra
@@ -482,6 +491,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | General retry settings such as `retry_total` are removed | Only throttling retries can be tuned. See [removed options and replacements](#options-removed-from-every-call) |
 | `connection_timeout` and `request_timeout` are rejected on the client | Use `timeout` for the whole call or `ConnectionPoolOptions` for a connection or a single attempt. See [timeouts](#timeout-settings-are-explicit-about-their-scope) |
 | `consistency_level` is removed | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how reads see recent writes |
+| `availability_strategy` | Omit it or pass `None` to use the driver default. Pass `False` to disable hedging or `{"threshold_ms": 100}` to change the delay. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 | `proxies`, `proxy_config`, `connection_verify`, `ssl_config`, `connection_cert` and `transport` raise `TypeError`, even as `None`. So do `ProxyConfiguration`, `SSLConfiguration` and `DisableSSLVerification` on a `ConnectionPolicy`. The `ProxyConfiguration` and `SSLConfiguration` classes are gone | Custom certificates and transports have no replacement in this preview |
 | Proxies set in the environment, such as `HTTPS_PROXY`, are ignored by default; v4 used them. To use one for every client in the process, also set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true`. For selected clients, pass `runtime=CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=True))`. See [`CosmosRuntime`](#cosmos-runtime) | Apps that require a proxy must explicitly enable it |
 | Passing either `enable_endpoint_discovery` or `multiple_write_locations` raises `TypeError`, even for `False` or `None`. Explicitly setting `EnableEndpointDiscovery` or `UseMultipleWriteLocations` on a `ConnectionPolicy` also raises `TypeError` | Omit both settings. The SDK discovers the account's regions and uses its write configuration. `preferred_locations` and `excluded_locations` guide routing; they do not change which regions are writable |
@@ -489,7 +499,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | A bad `user_agent_suffix`, longer than 25 characters or containing anything other than ASCII letters, digits, `-`, `_`, `.` or `~`, raises `ValueError` during construction. v4 accepted it | The suffix is added to every request's User-Agent, so it is checked once, up front |
 | A constructor `response_hook` raises `TypeError`, even as `None`. v4 sync called the hook once during setup, never for operations. On v4 async, entering `async with` raised `TypeError`; without `async with`, the hook was never called | Pass the [hook](#response-hook-rules) to the operation instead |
 | Both clients raise `TypeError` for an unknown keyword before contacting the account. v4 sync raised `TypeError` while contacting the account. v4 async raised it on entering `async with` and otherwise ignored the keyword | Correct misspellings such as `preferred_location` instead of `preferred_locations` |
-| New settings: `read_consistency_strategy`, `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share), `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it) and `tracing_attributes` (labels added to each request's tracing span). v4 sync raised `TypeError` for them | |
+| New settings: `read_consistency_strategy`, `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share) and `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it). v4 sync raised `TypeError` for them | |
 
 <a id="read-consistency-strategy"></a>
 
@@ -1333,7 +1343,7 @@ exist, both versions raise `CosmosResourceNotFoundError` (404).
 | **Drop `populate_query_metrics`.** v4 sync accepted `read_item(id, pk, False)` but warned that query metrics did not apply. v4 async already rejected a third positional argument. Neither vNext client accepts the option, even by name. | Use `read_item(id, pk)`. Reading one known item does not run a query. |
 | **`If-None-Match` is now honored in `initial_headers`.** When the supplied ETag matched, v4 ignored the header and returned the item; vNext returns an empty result (304 Not Modified). Passing `etag` with `MatchConditions.IfModified` already worked in v4. | Keep the cached item when the result is empty. Do not use `If-Match` on a read: v4 returned the item even for a stale value; vNext raises `TypeError`. See [conditional requests](#conditional-requests). |
 | **Invalid item addresses produce different errors.** An empty string ID produced HTTP 401 in v4; vNext returns HTTP 400. If the item is a dictionary and its `_self` value is not a string, vNext raises `TypeError` instead of v4's `AttributeError`. | Pass a non-empty ID or an item dictionary with a valid `_self` link. An empty ID is not a credential error. |
-| **A slow read can try one additional region.** v4 accepted `threshold_steps_ms` to stagger attempts in further regions. vNext rejects it with `TypeError`. | Use `availability_strategy={"threshold_ms": 100}` to allow a second attempt after 100 ms when another region can serve the read. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
+| **Hedging is on by default for eligible point reads.** v5 (vNext) can try one additional region. It rejects `threshold_steps_ms`, which v4 (legacy Python) accepted. | Use `threshold_ms` to change the delay, not to enable hedging. Use `False` to turn it off. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 
 <a id="older-containers-need-their-existing-partition-key-representation"></a>
 

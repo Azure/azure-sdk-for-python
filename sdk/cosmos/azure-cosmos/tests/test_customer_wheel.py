@@ -21,6 +21,7 @@ pytestmark = pytest.mark.cosmosCustomerWheel
 def test_customer_wheel_has_no_test_probes():
     assert not hasattr(_rust, "_AsyncOperationProbe")
     assert not [name for name in dir(_rust) if name.startswith("_debug_")]
+    assert not hasattr(_rust, "_create_in_memory_emulator_runtime")
     for adapter_type in (BindingAdapter, AsyncBindingAdapter):
         assert not hasattr(adapter_type, "_debug_fault_injection_rule_hit_count")
 
