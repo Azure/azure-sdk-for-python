@@ -12,6 +12,7 @@ import errno
 from contextlib import ExitStack, contextmanager, nullcontext
 from typing import Union, Optional, Any, ContextManager, Generator, Iterator, Tuple, List, Type
 from enum import Enum
+from pathlib import Path
 
 from azure.monitor.opentelemetry.exporter._utils import PeriodicTask
 from azure.monitor.opentelemetry.exporter._storage_directory import (
@@ -73,23 +74,29 @@ class LocalFileBlob:
         self.fullpath: str = fullpath
         self._storage = storage
 
-    def _access(self) -> ContextManager[_Directory]:
+    @contextmanager
+    def _access(self) -> Iterator[tuple[_Directory, str]]:
+        parent, name = os.path.split(self.fullpath)
+        access: ContextManager[_Directory]
         if self._storage is not None:
-            return self._storage._access()  # pylint: disable=protected-access
-        return nullcontext(_Directory(os.path.dirname(self.fullpath), None, ()))
+            access = self._storage._access()  # pylint: disable=protected-access
+        else:
+            access = nullcontext(_Directory(Path(parent), None, ()))
+        with access as directory:
+            yield directory, directory.entry(name)
 
     def delete(self) -> None:
         try:
-            with self._access() as directory:
-                os.remove(directory.entry(os.path.basename(self.fullpath)), dir_fd=directory.fd)
+            with self._access() as (directory, path):
+                os.remove(path, dir_fd=directory.fd)
         except Exception:
             pass  # keep silent
 
     def get(self) -> Optional[Tuple[Any, ...]]:
         try:
-            with self._access() as directory:
+            with self._access() as (directory, path):
                 flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-                fd = os.open(directory.entry(os.path.basename(self.fullpath)), flags, dir_fd=directory.fd)
+                fd = os.open(path, flags, dir_fd=directory.fd)
                 try:
                     with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as file:
                         return tuple(json.loads(line.strip()) for line in file.readlines())
@@ -101,8 +108,7 @@ class LocalFileBlob:
 
     def put(self, data: List[Any], lease_period: int = 0) -> Union[StorageExportResult, str]:
         try:
-            with self._access() as directory:
-                name = directory.entry(os.path.basename(self.fullpath))
+            with self._access() as (directory, name):
                 tmp = name + ".tmp"
                 flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY  # cspell:disable-line
                 fd = os.open(tmp, flags, 0o600, dir_fd=directory.fd)
@@ -131,10 +137,10 @@ class LocalFileBlob:
             fullpath = fullpath[: fullpath.rindex("@")]
         fullpath += "@{}.lock".format(_fmt(timestamp))
         try:
-            with self._access() as directory:
+            with self._access() as (directory, path):
                 os.rename(
-                    directory.entry(os.path.basename(self.fullpath)),
-                    directory.entry(os.path.basename(fullpath)),
+                    path,
+                    directory.entry(Path(fullpath).name),
                     src_dir_fd=directory.fd,
                     dst_dir_fd=directory.fd,
                 )
@@ -157,9 +163,9 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
         lease_period: int = 60,  # 1 minute
         capacity_path: Optional[str] = None,
     ) -> None:
-        self._path = os.path.abspath(path)
-        self._capacity_path = os.path.abspath(capacity_path) if capacity_path is not None else self._path
-        self._capacity_lock = _get_capacity_lock(self._capacity_path) if capacity_path is not None else None
+        self._path = Path(os.path.abspath(path))
+        self._capacity_path = Path(os.path.abspath(capacity_path)) if capacity_path is not None else self._path
+        self._capacity_lock = _get_capacity_lock(str(self._capacity_path)) if capacity_path is not None else None
         self._max_size = max_size
         self._retention_period = retention_period
         self._write_timeout = write_timeout
@@ -267,7 +273,7 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
                 except OSError:
                     pass
             else:
-                return LocalFileBlob(os.path.join(directory.path, name), self)
+                return LocalFileBlob(str(directory.path / name), self)
         return None
 
     def get(self) -> Optional[LocalFileBlob]:
@@ -303,16 +309,8 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
     def _put(self, data: List[Any], lease_period: Optional[int]) -> Union[StorageExportResult, str]:
         if not self._check_storage_size():
             return StorageExportResult.CLIENT_PERSISTENCE_CAPACITY_REACHED
-        blob = LocalFileBlob(
-            os.path.join(
-                self._path,
-                "{}-{}.blob".format(
-                    _fmt(_now()),
-                    "{:08x}".format(random.getrandbits(32)),  # thread-safe random
-                ),
-            ),
-            self,
-        )
+        name = f"{_fmt(_now())}-{random.getrandbits(32):08x}.blob"
+        blob = LocalFileBlob(str(self._path / name), self)
         if lease_period is None:
             lease_period = self._lease_period
         return blob.put(data, lease_period=lease_period)
@@ -365,12 +363,12 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
                     with ExitStack() as handles:
                         try:
                             child = handles.enter_context(
-                                _open_storage_directory(os.path.join(directory.path, entry.name), parent=directory)
+                                _open_storage_directory(directory.path / entry.name, parent=directory)
                             )
                         except OSError:
                             logger.warning("Skipping an inaccessible or unsafe retry storage directory.")
                         else:
-                            if os.path.normcase(child.path) == os.path.normcase(self._verified_path):
+                            if child.path == self._verified_path:
                                 self._verify_identity(child, self._identity)
                             yield from self._walk_storage_files(child)
                 else:

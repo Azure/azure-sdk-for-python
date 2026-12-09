@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 
 from contextlib import ExitStack, closing
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -19,14 +20,14 @@ except ImportError:
         raise
 
 
-def open_windows_directory(chain: list[str], handles: ExitStack, *, create: bool) -> tuple[int, ...]:
+def open_windows_directory(chain: list[Path], handles: ExitStack, *, create: bool) -> tuple[int, ...]:
     try:
         return _open_windows_directory(chain, handles, create=create)
     except pywintypes.error as exc:
         raise OSError(f"Could not secure retry storage (Windows error {exc.winerror})") from exc
 
 
-def _open_windows_directory(chain: list[str], handles: ExitStack, *, create: bool) -> tuple[int, ...]:
+def _open_windows_directory(chain: list[Path], handles: ExitStack, *, create: bool) -> tuple[int, ...]:
     try:
         token = win32security.OpenThreadToken(win32api.GetCurrentThread(), win32con.TOKEN_QUERY, True)
     except pywintypes.error as exc:
@@ -53,7 +54,7 @@ def _open_windows_directory(chain: list[str], handles: ExitStack, *, create: boo
             if not create or exc.winerror != winerror.ERROR_FILE_NOT_FOUND:
                 raise
             try:
-                win32file.CreateDirectory(directory, attributes)
+                win32file.CreateDirectory(str(directory), attributes)
             except pywintypes.error as create_error:
                 if create_error.winerror != winerror.ERROR_ALREADY_EXISTS:
                     raise
@@ -110,9 +111,9 @@ def _check_access_list(acl: Any, trusted: set[str], *, leaf: bool) -> None:
             raise PermissionError("Retry storage path grants unsafe access to another principal")
 
 
-def _open_directory(path: str) -> Any:
+def _open_directory(path: Path) -> Any:
     return win32file.CreateFile(
-        path,
+        str(path),
         win32con.READ_CONTROL | ntsecuritycon.FILE_READ_ATTRIBUTES,
         win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE,
         None,

@@ -5,6 +5,7 @@ import os
 import stat
 import sys
 from contextlib import ExitStack, contextmanager
+from pathlib import Path
 from typing import Iterator, NamedTuple, Optional
 
 from ._storage_macos import check_directory_acl
@@ -12,54 +13,57 @@ from ._storage_windows import open_windows_directory
 
 
 class _Directory(NamedTuple):
-    path: str
+    path: Path
     fd: Optional[int]
     identity: tuple[int, ...]
 
     def entry(self, name: str) -> str:
-        return os.path.join(self.path, name) if self.fd is None else name
+        if name in ("", ".", ".."):
+            raise IsADirectoryError("Expected a retry storage entry name")
+        return str(self.path / name) if self.fd is None else name
 
     @property
-    def listing(self) -> int | str:
+    def listing(self) -> int | Path:
         return self.path if self.fd is None else self.fd
 
 
-def _directory_chain(path: str) -> list[str]:
-    path = os.path.abspath(path)
+def _directory_chain(path: str | Path) -> list[Path]:
+    # Normalize ".." without resolving symlinks before the component-by-component checks.
+    directory = Path(os.path.abspath(path))
+    if not directory.parents:
+        raise PermissionError("The filesystem root cannot be used for retry storage")
     if sys.platform == "darwin":
         # Standard macOS temp paths start with a system alias under the filesystem root.
-        first = "/" + path.split("/", 2)[1]
-        if first in ("/var", "/tmp") and os.path.islink(first) and os.readlink(first) == "private" + first:
-            path = "/private" + path
-    chain = [path]
-    while (parent := os.path.dirname(path)) != path:
-        chain.append(parent)
-        path = parent
-    if len(chain) == 1:
-        raise PermissionError("The filesystem root cannot be used for retry storage")
-    return chain[::-1]
+        alias = Path(*directory.parts[:2])
+        if (
+            alias in (Path("/var"), Path("/tmp"))
+            and alias.is_symlink()
+            and os.readlink(alias) == f"private/{alias.name}"
+        ):
+            directory = Path("/private") / directory.relative_to("/")
+    return [*reversed(directory.parents), directory]
 
 
-def _ensure_storage_directory(path: str) -> tuple[str, tuple[int, ...]]:
+def _ensure_storage_directory(path: str | Path) -> tuple[Path, tuple[int, ...]]:
     with _open_storage_directory(path, create=True) as directory:
         return directory.path, directory.identity
 
 
 @contextmanager
 def _open_storage_directory(
-    path: str, *, create: bool = False, parent: Optional[_Directory] = None
+    path: str | Path, *, create: bool = False, parent: Optional[_Directory] = None
 ) -> Iterator[_Directory]:
-    chain = _directory_chain(path) if parent is None else [path]
+    chain = _directory_chain(path) if parent is None else [Path(path)]
     with ExitStack() as handles:
-        if os.name == "nt":
+        if sys.platform == "win32":
             identity = open_windows_directory(chain, handles, create=create)
-            yield _Directory(path, None, identity)
+            yield _Directory(chain[-1], None, identity)
         else:
             yield _open_posix_directory(chain, handles, create=create, parent=parent)
 
 
 def _open_posix_directory(
-    chain: list[str], handles: ExitStack, *, create: bool, parent: Optional[_Directory]
+    chain: list[Path], handles: ExitStack, *, create: bool, parent: Optional[_Directory]
 ) -> _Directory:
     uid = os.geteuid()  # type: ignore[attr-defined]  # pylint: disable=no-member
     directory_flags = os.O_DIRECTORY | os.O_NOFOLLOW  # type: ignore[attr-defined]  # pylint: disable=no-member
@@ -68,7 +72,7 @@ def _open_posix_directory(
     for directory in chain:
         leaf = directory == chain[-1]
         flags = directory_flags | (os.O_RDONLY if leaf else search_only)
-        name = directory if parent_fd is None else os.path.basename(directory)
+        name = directory if parent_fd is None else directory.name
         try:
             fd = os.open(name, flags, dir_fd=parent_fd)
         except FileNotFoundError:

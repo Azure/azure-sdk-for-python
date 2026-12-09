@@ -343,19 +343,21 @@ class BaseExporter:
 
     @staticmethod
     def _try_reserve_route_partition(path: str) -> bool:
-        root = os.path.dirname(path)
+        partition = Path(path)
         try:
-            with _open_storage_directory(root, create=True) as directory, _get_capacity_lock(str(directory.identity)):
+            with _open_storage_directory(partition.parent, create=True) as directory, _get_capacity_lock(
+                str(directory.identity)
+            ):
                 with os.scandir(directory.listing) as entries:
                     names = {entry.name for entry in entries if entry.is_dir(follow_symlinks=False)}
-                if os.path.basename(path) not in names and len(names) >= _MAX_ROUTE_STORAGE_PARTITIONS:
+                if partition.name not in names and len(names) >= _MAX_ROUTE_STORAGE_PARTITIONS:
                     logger.warning(
                         "Multi-endpoint routing: The %s offline storage partition limit has been reached. "
                         "Using a short-lived client without offline storage; existing partitions are retained.",
                         _MAX_ROUTE_STORAGE_PARTITIONS,
                     )
                     return False
-                with _open_storage_directory(path, create=True, parent=directory):
+                with _open_storage_directory(partition, create=True, parent=directory):
                     return True
         except OSError:
             logger.error(

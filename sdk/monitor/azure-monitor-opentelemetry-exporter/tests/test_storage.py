@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import closing, contextmanager
+from pathlib import Path
 from unittest import mock
 
 from azure.monitor.opentelemetry.exporter._storage import (
@@ -31,7 +32,7 @@ STORAGE_MODULE = "azure.monitor.opentelemetry.exporter._storage"
 
 @contextmanager
 def mock_unix():
-    with mock.patch("os.name", "posix"), mock.patch("sys.platform", "linux"):
+    with mock.patch("sys.platform", "linux"):
         yield
 
 
@@ -76,6 +77,14 @@ class TestLocalFileBlob(unittest.TestCase):
     def test_delete(self):
         blob = LocalFileBlob(os.path.join(TEST_FOLDER, "foobar"))
         blob.delete()
+
+    def test_blob_path_requires_a_filename(self):
+        path = Path(TEST_FOLDER) / "keep.blob"
+        path.write_bytes(b"keep")
+        for suffix in (os.sep, os.sep + "."):
+            with self.subTest(suffix=suffix):
+                LocalFileBlob(str(path) + suffix).delete()
+                self.assertEqual(path.read_bytes(), b"keep")
 
     def test_get(self):
         blob = LocalFileBlob(os.path.join(TEST_FOLDER, "foobar"))
