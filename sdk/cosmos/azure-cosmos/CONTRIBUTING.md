@@ -291,26 +291,42 @@ SDK in three steps:
    `Cargo.toml` and updates `Cargo.lock`.
 
 To test a driver change with the SDK before step 2, build against a local
-copy of the driver. From `sdk\cosmos\azure-cosmos`:
+copy of the driver. `maturin develop` always passes `--locked` to Cargo,
+because `pyproject.toml` sets `locked = true` under `[tool.maturin]`. So the
+local copy must be recorded in `Cargo.lock` before Maturin runs. From
+`sdk\cosmos\azure-cosmos`:
 
-```powershell
-$driver = "C:/src/azure-sdk-for-rust/sdk/cosmos/azure_data_cosmos_driver"
-maturin develop --release --features test-probes --config "patch.crates-io.azure_data_cosmos_driver.path='$driver'"
-```
+1. Create `.cargo\config.toml`, or add to it if it exists, with the path to
+   your copy of the driver. Git ignores the `.cargo` folder, so the setting
+   stays on your machine:
 
-- `--config "patch.crates-io..."` makes Cargo use the local folder instead
-  of the crates.io download.
-- `--locked` is left out, because the local copy changes `Cargo.lock`.
-  With `--locked`, the build fails with "cannot update the lock file".
-- Cargo uses the local copy only if its version satisfies the version in
-  `Cargo.toml`. Otherwise it prints "patch ... was not used" and builds with
-  the crates.io version. For example, the driver's `main` branch may carry a
-  pre-release version such as `1.2.0-beta.1`, which does not satisfy
-  `1.1.0`. Start your change from the driver release tag that matches
-  `Cargo.toml`, such as `azure_data_cosmos_driver@1.1.0`.
+   ```toml
+   [patch.crates-io]
+   azure_data_cosmos_driver = { path = 'C:/src/azure-sdk-for-rust/sdk/cosmos/azure_data_cosmos_driver' }
+   ```
 
-Do not commit the changed `Cargo.lock`. Restore it before opening a pull
-request here:
+2. Record the local copy in `Cargo.lock`, then build:
+
+   ```powershell
+   cargo update -p azure_data_cosmos_driver
+   maturin develop --release --features test-probes
+   ```
+
+3. Check that the build used your copy. This prints `local`:
+
+   ```powershell
+   python -c "from azure.cosmos import _rust; print(_rust.__rust_driver_commit__)"
+   ```
+
+Cargo uses the local copy only if its version satisfies the version in
+`Cargo.toml`. Otherwise it prints "patch ... was not used" and builds with
+the crates.io version. For example, the driver's `main` branch may carry a
+pre-release version such as `1.2.0-beta.1`, which does not satisfy `1.1.0`.
+Start your change from the driver release tag that matches `Cargo.toml`,
+such as `azure_data_cosmos_driver@1.1.0`.
+
+Do not commit the changed `Cargo.lock`. When you finish, remove the
+`[patch.crates-io]` lines from `.cargo\config.toml` and restore the file:
 
 ```powershell
 git checkout -- Cargo.lock
