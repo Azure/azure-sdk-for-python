@@ -1,5 +1,5 @@
 directory: specification/webpubsub/data-plane/WebPubSubChat
-commit: f3aa40d8afd5474f09689233dadd045372395ac1
-repo: Y-Sindo/azure-rest-api-specs # cspell:ignore Sindo
+commit: c73a3487b29991de359feb5eadd02f6037773548
+repo: Azure/azure-rest-api-specs
 additionalDirectories: []
 entrypointFile: client.tsp

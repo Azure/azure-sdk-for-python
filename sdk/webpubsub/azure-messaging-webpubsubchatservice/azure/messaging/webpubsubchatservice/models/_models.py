@@ -630,7 +630,7 @@ class HumanChatUser(ChatUser, discriminator="Human"):  # pylint: disable=docstri
     :ivar etag: The entity tag for this resource. Required.
     :vartype etag: str
     :ivar kind: Required. A human end-user.
-    :vartype kind: str or ~azure.messaging.webpubsubchatservice.models.HUMAN
+    :vartype kind: str or ~azure.messaging.webpubsubchatservice.models.ChatUserKind
     :ivar role_name: Global user role assigned to the user. Must start with ``user.``. Required.
     :vartype role_name: str
     """
@@ -666,7 +666,7 @@ class HumanChatUserCreateOrReplace(
     """Properties supplied when creating or replacing a human user.
 
     :ivar kind: Required. A human end-user.
-    :vartype kind: str or ~azure.messaging.webpubsubchatservice.models.HUMAN
+    :vartype kind: str or ~azure.messaging.webpubsubchatservice.models.ChatUserKind
     :ivar role_name: Global user role assigned to the user. Must start with ``user.``. Required.
     :vartype role_name: str
     :ivar nickname: User's display nickname. Required.

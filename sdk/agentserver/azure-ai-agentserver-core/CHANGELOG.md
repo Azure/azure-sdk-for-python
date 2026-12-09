@@ -1,5 +1,22 @@
 # Release History
 
+## 2.4.0b2 (Unreleased)
+
+### Bugs Fixed
+
+- Propagate the platform's public session name in request-scoped telemetry:
+  `TraceContextMiddleware` applies a valid `x-agent-session-id` header into
+  `azure.ai.agentserver.session_id` baggage for HTTP requests and applies a
+  session-only baggage overlay (header, then upgrade baggage) for WebSocket
+  requests without changing trace parenting.
+- Persist the creating request's telemetry session baggage in a reserved
+  `telemetry_session_id` task payload slot and restore it across resumed and
+  recovered durable task executions (including lease renewal, watchdogs, and
+  task-lifecycle logs). Recovered executions prefer the persisted slot; live
+  request-driven fresh/resumed turns prefer the driving request's session and
+  refresh the slot. Process-level logs, handler-visible session IDs, response
+  headers, and durable task keys are unchanged.
+
 ## 2.4.0b1 (2026-12-02)
 
 ### Features Added

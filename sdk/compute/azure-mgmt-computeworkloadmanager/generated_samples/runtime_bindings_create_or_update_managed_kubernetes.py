@@ -36,7 +36,6 @@ def main():
         binding_name="kubernetes-default",
         resource={
             "kind": "Kubernetes",
-            "location": "eastus2",
             "properties": {"managedProfile": {"offering": "Automatic"}, "provisioningMode": "Managed"},
         },
     ).result()

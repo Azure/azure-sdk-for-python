@@ -20,6 +20,7 @@ from starlette.responses import Response
 from starlette.types import Message, Receive, Scope, Send
 
 from azure.ai.agentserver.core import AgentConfig, detach_context, end_span, schedule_flush_spans
+from azure.ai.agentserver.core._tracing import _telemetry_session_id
 
 from ._version import VERSION
 from ._protocol import resolve_protocol_version
@@ -171,7 +172,7 @@ def _start_hosted_invocation(config: Optional[AgentConfig], attributes: dict[str
         ("gen_ai.agent.version", config.agent_version),
         ("gen_ai.agent.id", config.agent_id),
         ("microsoft.foundry.project.id", config.project_id),
-        ("microsoft.session.id", config.session_id),
+        ("microsoft.session.id", _telemetry_session_id() or config.session_id),
     ):
         hosted.pop(key, None)
         if value:
