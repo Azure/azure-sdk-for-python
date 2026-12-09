@@ -17,7 +17,7 @@ from azure.ai.ml.constants._common import AzureDevopsArtifactsType
 from azure.ai.ml.entities._validation import MutableValidationResult, ValidationResultBuilder
 
 from ..._utils._artifact_utils import ArtifactCache
-from ..._utils._asset_utils import IgnoreFile, get_upload_files_from_folder
+from ..._utils._asset_utils import IgnoreFile, _is_dir_wholly_excluded, get_upload_files_from_folder
 from ..._utils._path_containment import (
     SPEC_ROOT_DESCRIPTION,
     propagate_spec_root,
@@ -208,30 +208,27 @@ class AdditionalIncludes:
         boundary: Optional[Path] = None,
         allow_spec_root: bool = True,
     ) -> None:
-        if ignore_file and ignore_file.is_file_excluded(src):
-            return
-        if not src.exists():
-            raise ValueError(f"Path {src} does not exist.")
-        if boundary is not None:
-            # copying follows symbolic links, so make sure they don't pull in content from outside of the boundary,
-            # or the spec root of the component (see upload_spec_root) if allowed
-            validate_symlink_in_upload_root(src, boundary, allow_spec_root=allow_spec_root)
-        if src.is_file():
-            _general_copy(src, dst)
-        if src.is_dir():
-            # TODO: should we cover empty folder?
-            # use os.walk to replace shutil.copytree, which may raise FileExistsError
-            # for same folder, the expected behavior is merging
-            # ignore will be also applied during this process
-            for name in src.glob("*"):
-                if ignore_file is not None:
-                    AdditionalIncludes._copy(
-                        name,
-                        dst / name.name,
-                        ignore_file=ignore_file.merge(name),
-                        boundary=boundary,
-                        allow_spec_root=allow_spec_root,
-                    )
+        def copy_entry(source: Path, target: Path, rules: Optional[Any], *, merge_rules: bool) -> None:
+            if rules is not None and (
+                rules.is_file_excluded(source) or (_is_dir_wholly_excluded(rules, source) and source.is_dir())
+            ):
+                return
+            if not source.exists():
+                raise ValueError(f"Path {source} does not exist.")
+            if boundary is not None:
+                validate_symlink_in_upload_root(source, boundary, allow_spec_root=allow_spec_root)
+            # Merging can read the directory's ignore file, so validate the source first.
+            if merge_rules and rules is not None:
+                rules = rules.merge(source)
+                if rules.is_file_excluded(source):
+                    return
+            if source.is_file():
+                _general_copy(source, target)
+            elif source.is_dir() and rules is not None:
+                for child in source.glob("*"):
+                    copy_entry(child, target / child.name, rules, merge_rules=True)
+
+        copy_entry(src, dst, ignore_file, merge_rules=False)
 
     def _validate_local_include_in_spec_root(self, src_path: Path) -> None:
         """Ensure a local include resolves inside the spec root captured when the component was loaded.

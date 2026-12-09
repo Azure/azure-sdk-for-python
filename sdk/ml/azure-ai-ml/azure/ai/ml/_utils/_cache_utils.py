@@ -213,7 +213,7 @@ class CachedNodeResolver(object):
             else:
                 code_path = code.path if os.path.isabs(code.path) else os.path.join(code.base_path, code.path)
                 if os.path.exists(code_path):
-                    content_hash = get_object_hash(code_path)
+                    content_hash = get_object_hash(code_path, spec_root=getattr(code, "_spec_root", None))
                 else:
                     # this will be gated by schema validation, so it shouldn't happen except for mock tests
                     return in_memory_hash

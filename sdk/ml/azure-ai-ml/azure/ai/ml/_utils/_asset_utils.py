@@ -12,7 +12,7 @@ import uuid
 import warnings
 from collections.abc import MutableMapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from multiprocessing import cpu_count
 from os import PathLike
 from pathlib import Path
@@ -53,8 +53,12 @@ from azure.ai.ml._restclient.arm_ml_service.operations import (
     ModelContainersOperations,
     ModelVersionsOperations,
 )
+from azure.ai.ml._utils._path_containment import (
+    is_external_path_allowed,
+    upload_spec_root,
+    validate_symlink_in_upload_root,
+)
 from azure.ai.ml._utils._pathspec import GitWildMatchPattern, normalize_file
-from azure.ai.ml._utils._path_containment import is_external_path_allowed, validate_symlink_in_upload_root
 from azure.ai.ml._utils.utils import convert_windows_path_to_unix, retry, snake_to_camel
 from azure.ai.ml.constants._common import MAX_AUTOINCREMENT_ATTEMPTS, DefaultOpenEncoding, OrderString
 from azure.ai.ml.entities._assets.asset import Asset
@@ -309,6 +313,8 @@ def _get_dir_hash(
     _hash: hash_type,
     ignore_file: IgnoreFile,
     in_tree_directory: Optional[Union[str, os.PathLike]] = None,
+    *,
+    upload_root: Optional[Path] = None,
 ) -> hash_type:
     # directory is the resolved target of a symlinked folder, while in_tree_directory keeps the path inside the hashed
     # folder. Like get_upload_files_from_folder, ignore rules are checked against both, so files in symlinked folders
@@ -321,12 +327,16 @@ def _get_dir_hash(
         if ignore_file.is_file_excluded(path) or ignore_file.is_file_excluded(in_tree_path):
             continue
         _hash.update(path.name.encode())
+        if upload_root is not None:
+            if _is_dir_wholly_excluded(ignore_file, in_tree_path) and path.is_dir():
+                continue
+            validate_symlink_in_upload_root(in_tree_path, upload_root)
         if os.path.islink(path):  # ensure we're hashing the contents of the linked file
             path = _resolve_path(path)
         if path.is_file():
             _hash = _get_file_hash(path, _hash)
         elif path.is_dir():
-            _hash = _get_dir_hash(path, _hash, ignore_file, in_tree_path)
+            _hash = _get_dir_hash(path, _hash, ignore_file, in_tree_path, upload_root=upload_root)
     return _hash
 
 
@@ -359,11 +369,16 @@ def _build_metadata_dict(name: str, version: str) -> Dict[str, str]:
     return metadata_dict
 
 
-def get_object_hash(path: Union[str, os.PathLike], ignore_file: IgnoreFile = IgnoreFile()) -> str:
+def get_object_hash(
+    path: Union[str, os.PathLike], ignore_file: IgnoreFile = IgnoreFile(), *, spec_root: Optional[Path] = None
+) -> str:
     _hash = hashlib.sha256(b"Initialize for october 2021 AML CLI version")  # nosec
     if Path(path).is_dir():
         # Resolve only the top folder, like get_upload_files_from_folder, so ignore rules match the uploaded files.
-        object_hash = _get_dir_hash(directory=Path(path).resolve(), _hash=_hash, ignore_file=ignore_file)
+        root = Path(path).resolve()
+        with upload_spec_root(spec_root) if spec_root is not None else nullcontext():
+            boundary = None if is_external_path_allowed() else root
+            object_hash = _get_dir_hash(root, _hash, ignore_file, upload_root=boundary)
     else:
         if os.path.islink(path):  # ensure we're hashing the contents of the linked file
             path = _resolve_path(Path(path))

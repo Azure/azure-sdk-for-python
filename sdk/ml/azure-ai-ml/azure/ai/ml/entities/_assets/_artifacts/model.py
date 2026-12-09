@@ -123,7 +123,7 @@ class Model(Artifact):  # pylint: disable=too-many-instance-attributes
             ]
         if self._is_anonymous and self.path:
             _ignore_file = get_ignore_file(self.path)
-            _upload_hash = get_object_hash(self.path, _ignore_file)
+            _upload_hash = get_object_hash(self.path, _ignore_file, spec_root=getattr(self, "_spec_root", None))
             self.name = get_sha256_string(_upload_hash)
 
     @classmethod

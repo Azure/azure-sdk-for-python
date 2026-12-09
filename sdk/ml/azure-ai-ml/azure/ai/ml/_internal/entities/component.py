@@ -17,13 +17,16 @@ from ... import Input, Output
 from ..._restclient.arm_ml_service.models import ComponentVersion, ComponentVersionProperties
 from ..._schema import PathAwareSchema
 from ..._utils._arm_id_utils import parse_name_label
-from ..._utils._asset_utils import IgnoreFile
+from ..._utils._asset_utils import IgnoreFile, _is_dir_wholly_excluded
 from ..._utils._path_containment import (
     SPEC_ROOT_DESCRIPTION,
+    LocalPathContainmentError,
     get_spec_root,
+    is_external_path_allowed,
     propagate_spec_root,
     upload_spec_root,
     validate_additional_include_in_spec_dir,
+    validate_symlink_in_upload_root,
 )
 from ...constants._common import DefaultOpenEncoding
 from ...entities import Component
@@ -339,7 +342,22 @@ class InternalComponent(Component, AdditionalIncludesMixin):
         :return: The snapshot id of a component in ml-components with code_path as its working directory.
         :rtype: str
         """
-        curr_root = create_merkletree(code_path, ignore_file.is_file_excluded)
+        root = Path(code_path).resolve()
+        check_links = not is_external_path_allowed()
+
+        def exclude_entry(path: str) -> bool:
+            if ignore_file.is_file_excluded(path):
+                return True
+            if check_links:
+                try:
+                    validate_symlink_in_upload_root(path, root)
+                except LocalPathContainmentError:
+                    if _is_dir_wholly_excluded(ignore_file, path) and Path(path).is_dir():
+                        return True
+                    raise
+            return False
+
+        curr_root = create_merkletree(code_path, exclude_entry)
         snapshot_id = str(UUID(curr_root.hexdigest_hash[::4]))
         return snapshot_id
 

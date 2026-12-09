@@ -5,6 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from typing import Callable, List, Tuple
+from unittest.mock import patch
 
 import pytest
 
@@ -224,6 +225,23 @@ class TestAssetUtils:
 
         assert no_ignore_hash != amlignore_hash != gitignore_hash
 
+    def test_object_hash_checks_path_before_hashing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        root = tmp_path.resolve()
+        entry = root / "sample.txt"
+        entry.touch()
+        with (
+            patch(
+                "azure.ai.ml._utils._asset_utils.validate_symlink_in_upload_root",
+                side_effect=LocalPathContainmentError("invalid path", "invalid path"),
+            ) as validate,
+            patch("azure.ai.ml._utils._asset_utils._get_file_hash") as hash_file,
+        ):
+            with pytest.raises(LocalPathContainmentError):
+                get_object_hash(root)
+            validate.assert_called_once_with(entry, root)
+            hash_file.assert_not_called()
+
     def test_exclude(
         self,
         storage_test_directory: str,
@@ -341,7 +359,7 @@ class TestAssetUtils:
 
     @pytest.mark.parametrize("through_linked_parent", [False, True], ids=["direct", "linked_parent"])
     def test_object_hash_skips_ignored_files_inside_symlinked_folder(
-        self, tmp_path: Path, through_linked_parent: bool
+        self, tmp_path: Path, through_linked_parent: bool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         code_dir, outside_dir = _create_code_with_symlinked_secrets(tmp_path, through_linked_parent)
         ignore_file = get_ignore_file(code_dir)
@@ -349,6 +367,7 @@ class TestAssetUtils:
 
         # Uploads made while the ignored files were included used this identity, so they can't be reused.
         assert object_hash != get_object_hash(code_dir, IgnoreFile())
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
         (outside_dir / "token.txt").write_text("changed secret")
         assert get_object_hash(code_dir, ignore_file) == object_hash
 

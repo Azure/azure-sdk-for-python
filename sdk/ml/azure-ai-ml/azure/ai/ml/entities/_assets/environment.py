@@ -201,7 +201,9 @@ class Environment(Asset, LocalizableMixin):
         if self._is_anonymous:
             if self.path:
                 self._ignore_file = get_ignore_file(path)
-                self._upload_hash = get_object_hash(path, self._ignore_file)
+                self._upload_hash = get_object_hash(
+                    path, self._ignore_file, spec_root=getattr(self, "_spec_root", None)
+                )
                 self._generate_anonymous_name_version(source="build")
             elif self.image:
                 self._generate_anonymous_name_version(

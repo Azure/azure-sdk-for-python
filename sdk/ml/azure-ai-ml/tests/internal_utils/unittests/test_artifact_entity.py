@@ -6,17 +6,20 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from azure.ai.ml import Input, load_component, load_data, load_job
-from azure.ai.ml.entities._load_functions import load_code
 from azure.ai.ml._artifacts._artifact_utilities import _check_and_upload_path, _get_snapshot_path_info
+from azure.ai.ml._internal.entities.component import InternalComponent
 from azure.ai.ml._utils._asset_utils import get_upload_files_from_folder
 from azure.ai.ml._utils._path_containment import (
     ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR,
     LocalPathContainmentError,
+    spec_file_root,
     upload_spec_root,
 )
-from azure.ai.ml.entities._assets import Code, Data
+from azure.ai.ml.entities._assets import Code, Data, Environment, Model
+from azure.ai.ml.entities._assets.environment import BuildContext
 from azure.ai.ml.entities._component._additional_includes import AdditionalIncludes
 from azure.ai.ml.entities._component.code import ComponentIgnoreFile
+from azure.ai.ml.entities._load_functions import load_code
 
 
 @pytest.mark.unittest
@@ -257,6 +260,16 @@ class TestPathContainmentPolicy:
 @pytest.mark.unittest
 @pytest.mark.core_sdk_test
 class TestAdditionalIncludesCopyBoundary:
+    def test_copy_skips_fully_ignored_directory(self, spec_project: Path) -> None:
+        src = (spec_project / "src").resolve()
+        _symlink_or_skip(spec_project.parent / "outside", src / "extras")
+        (src / ".amlignore").write_text("extras/\n")
+        dst = spec_project / "dst"
+
+        AdditionalIncludes._copy(src, dst, ignore_file=ComponentIgnoreFile(src), boundary=src)
+
+        assert sorted(path.name for path in dst.iterdir()) == [".amlignore", "main.py"]
+
     def test_copy_rejects_symlink_out_of_boundary(self, spec_project: Path) -> None:
 
         _symlink_or_skip(spec_project.parent / "outside" / "external.txt", spec_project / "src" / "linked.txt")
@@ -313,6 +326,26 @@ class TestCodeHashSymlinkRoot:
     def test_load_code_accepts_in_repo_sibling_symlink(self, sibling_link_project: Path) -> None:
         code = load_code(_write_code_spec(sibling_link_project, "./src"))
         assert code._hash_sha256
+
+    def test_anonymous_asset_hash_accepts_in_repo_link(self, sibling_link_project: Path) -> None:
+        src = sibling_link_project / "src"
+        with spec_file_root(sibling_link_project):
+            assert Model(path=src).name
+            assert Environment(build=BuildContext(path=src))._upload_hash
+
+    def test_internal_snapshot_checks_path_before_hashing(self, spec_project: Path) -> None:
+        src = (spec_project / "src").resolve()
+        with (
+            patch(
+                "azure.ai.ml._internal.entities.component.validate_symlink_in_upload_root",
+                side_effect=LocalPathContainmentError("invalid path", "invalid path"),
+            ) as validate,
+            patch("azure.ai.ml._internal.entities._merkle_tree._get_hash") as hash_file,
+        ):
+            with pytest.raises(LocalPathContainmentError):
+                InternalComponent._get_snapshot_id(src, ComponentIgnoreFile(src))
+            validate.assert_called_once_with(str(src / "main.py"), src)
+            hash_file.assert_not_called()
 
     def test_load_code_rejects_out_of_repo_symlink(self, spec_project: Path) -> None:
         _symlink_or_skip(spec_project.parent / "outside" / "external.txt", spec_project / "src" / "linked.txt")
