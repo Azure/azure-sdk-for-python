@@ -862,5 +862,8 @@
 # Add Johnathan Walker as code owner for Event Hubs SDK
 /sdk/eventhub/azure-eventhub/* @j7nw4r @meetamitbhatia @SwayGom @sagar0207
 
+# Event Hubs Blob checkpoint store code owners
+/sdk/eventhub/azure-eventhub-checkpointstoreblob/ @j7nw4r @sagar0207 @SwayGom
+
 # Service Bus SDK team code owners
 /sdk/servicebus/azure-servicebus/* @j7nw4r @meetamitbhatia @SwayGom @sagar0207 @pranz1996 @EldertGrootenboer
