@@ -14,12 +14,13 @@ from typing import List
 import pytest
 import pytest_asyncio
 
-from azure.cosmos import documents
+from azure.cosmos import documents, exceptions
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient
 from query_items._feed_range_helpers import decode_composite_checkpoint
 from azure.cosmos.partition_key import PartitionKey
-from config.clients import create_data_client_async
+from config.clients import create_data_client_async, create_setup_client_async
+from config.resources import wait_for_container_aad_async
 from config.settings import TestSettings, unique_database_id
 
 DATABASE_ID = unique_database_id("upsert-feed-range-mp-async")
@@ -59,11 +60,14 @@ class TestFeedRangeMultiPartitionAsync:
         await self._check_paging(resume_via_partition_key=True)
 
     async def _check_paging(self, *, resume_via_partition_key):
+        # The account key creates and deletes the container; the upserts and queries under test
+        # use the data client, which signs in with AAD in the AAD lane.
+        setup_client = create_setup_client_async()
         client = _client()
         try:
-            db = client.get_database_client(DATABASE_ID)
+            setup_db = setup_client.get_database_client(DATABASE_ID)
             container_id = "FeedRangeMultiPartitionAsyncFullPK-" + str(uuid.uuid4())
-            created_container = await db.create_container_if_not_exists(
+            await setup_db.create_container(
                 id=container_id,
                 partition_key=PartitionKey(
                     path=['/state', '/city', '/zipcode'],
@@ -71,6 +75,8 @@ class TestFeedRangeMultiPartitionAsync:
                 offer_throughput=400,
             )
             try:
+                await wait_for_container_aad_async(DATABASE_ID, container_id, key=['aad-readiness'] * 3, query=True)
+                created_container = client.get_database_client(DATABASE_ID).get_container_client(container_id)
                 full_key = ['CA', 'Oxnard', '93033']
                 for i in range(25):
                     await created_container.upsert_item({
@@ -184,11 +190,12 @@ class TestFeedRangeMultiPartitionAsync:
                 assert expected_epk_remaining_ids == resumed_ids
             finally:
                 try:
-                    await db.delete_container(created_container.id)
-                except Exception:  # pylint: disable=broad-except
+                    await setup_db.delete_container(container_id)
+                except exceptions.CosmosResourceNotFoundError:
                     pass
         finally:
             await client.close()
+            await setup_client.close()
 
 
 if __name__ == "__main__":

@@ -122,14 +122,26 @@ def prepare_operation_kwargs(
 
 
 def reject_max_item_count(kwargs: Mapping[str, Any], operation: str) -> None:
-    """Reject an explicit page size on a call that does not return pages."""
+    """Reject an explicit page size on a call that does not return pages.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :param str operation: Operation name used in the error message.
+    :raises TypeError: A page size was supplied.
+    """
     for options in option_mappings(kwargs):
         if "max_item_count" in options or "maxItemCount" in options:
             raise TypeError(f"{operation}() does not support the 'max_item_count' option; this call returns no pages.")
 
 
 def reject_no_response(kwargs: Mapping[str, Any], operation: str) -> None:
-    """Reject explicit response suppression on calls that cannot use it."""
+    """Reject explicit response suppression on calls that cannot use it.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :param str operation: Operation name used in the error message.
+    :raises TypeError: Response suppression was supplied.
+    """
     for options in option_mappings(kwargs):
         if "no_response" in options or "responsePayloadOnWriteDisabled" in options:
             raise TypeError(
@@ -139,7 +151,13 @@ def reject_no_response(kwargs: Mapping[str, Any], operation: str) -> None:
 
 
 def reject_query_metrics(kwargs: Mapping[str, Any], operation: str) -> None:
-    """Reject query metrics on any operation other than query_items."""
+    """Reject query metrics on any operation other than query_items.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :param str operation: Operation name used in the error message.
+    :raises TypeError: Query metrics were requested.
+    """
     for options in option_mappings(kwargs):
         if "populate_query_metrics" in options or "populateQueryMetrics" in options:
             raise TypeError(
@@ -155,6 +173,11 @@ def reject_throughput_control(kwargs: Mapping[str, Any], operation: str) -> None
     container's throughput, so setting them on one of these calls raises
     TypeError. A priority or throughput bucket set on the client does not
     block these calls.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :param str operation: Operation name used in the error message.
+    :raises TypeError: A priority or throughput bucket was supplied.
     """
     for options in option_mappings(kwargs):
         for name, alias in (("priority", "priorityLevel"), ("throughput_bucket", "throughputBucket")):
@@ -163,7 +186,12 @@ def reject_throughput_control(kwargs: Mapping[str, Any], operation: str) -> None
 
 
 def validate_replace_throughput_options(kwargs: Mapping[str, Any]) -> None:
-    """Reject unsupported per-call options before any throughput lookup."""
+    """Reject unsupported per-call options before any throughput lookup.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :raises TypeError: An unsupported option was supplied.
+    """
     reject_no_response(kwargs, "replace_throughput")
     reject_max_item_count(kwargs, "replace_throughput")
     reject_query_metrics(kwargs, "replace_throughput")
@@ -171,7 +199,12 @@ def validate_replace_throughput_options(kwargs: Mapping[str, Any]) -> None:
 
 
 def validate_get_throughput_options(kwargs: Mapping[str, Any]) -> None:
-    """Reject unsupported per-call options before reading resource metadata."""
+    """Reject unsupported per-call options before reading resource metadata.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :raises TypeError: An unsupported option was supplied.
+    """
     reject_no_response(kwargs, "get_throughput")
     reject_max_item_count(kwargs, "get_throughput")
     reject_query_metrics(kwargs, "get_throughput")
@@ -182,7 +215,12 @@ def validate_get_throughput_options(kwargs: Mapping[str, Any]) -> None:
 
 
 def reject_availability_strategy(kwargs: Mapping[str, Any]) -> None:
-    """Reject explicit hedging settings on an operation that cannot use them."""
+    """Reject explicit hedging settings on an operation that cannot use them.
+
+    :param kwargs: Operation keywords, including nested request and feed options.
+    :type kwargs: Mapping[str, Any]
+    :raises TypeError: An availability strategy was supplied.
+    """
     for options in option_mappings(kwargs):
         if "availability_strategy" in options or "availabilityStrategy" in options:
             raise TypeError("availability_strategy is supported only on read_item, read_items, and query_items.")

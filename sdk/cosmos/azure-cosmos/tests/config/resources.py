@@ -9,6 +9,7 @@ import time
 from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 
+from config.account_discovery import read_account
 from config.settings import TestSettings
 from config import clients
 from config.provisioning import (
@@ -37,13 +38,22 @@ def check_aad_reads(container, *, key="aad-readiness", query=False, change_feed=
         next(container.query_items_change_feed(partition_key=key, start_time="Beginning", max_item_count=1).by_page(), None)
 
 
-def wait_for_aad_reads(setup_client, *, point_read_only=False):
+def account_regions():
+    """Return the account's (write regions, read regions).
+
+    Reads the account directly with the key, so setup works with the customer wheel,
+    which has no test probes.
+    """
+    account = read_account(TestSettings.host, TestSettings.masterKey)
+    return ([region["name"] for region in account.get("writableLocations", [])],
+            [region["name"] for region in account.get("readableLocations", [])])
+
+
+def wait_for_aad_reads(*, point_read_only=False):
     """Check the shared container used by the selected circuit-breaker lane."""
     container_id = (TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID if point_read_only
                     else TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID)
-    from azure.cosmos import _rust
-
-    _, reads = _rust._debug_cached_account_regions(setup_client._adapter._ensure_driver_handle())
+    _, reads = account_regions()
     if not reads:
         raise RuntimeError("Cannot check AAD permissions: the account returned no read regions")
     for region in reads:
@@ -96,7 +106,7 @@ async def wait_for_container_aad_async(database_id, container_id, **checks):
 _REGION_NOT_READY = frozenset({(404, 1013), (403, 5302), (401, 5007)})
 
 
-def wait_for_shared_containers_in_regions(setup_client, *, timeout=120):
+def wait_for_shared_containers_in_regions(*, timeout=120):
     """Wait until every account region serves the shared containers.
 
     Legacy tests slept after setup so new resources could reach the other regions. Here, each
@@ -105,9 +115,7 @@ def wait_for_shared_containers_in_regions(setup_client, *, timeout=120):
     """
     if TestSettings.is_emulator:
         return
-    from azure.cosmos import _rust
-
-    writes, reads = _rust._debug_cached_account_regions(setup_client._adapter._ensure_driver_handle())
+    writes, reads = account_regions()
     regions = list(dict.fromkeys([*writes, *reads]))
     if len(regions) < 2:
         return

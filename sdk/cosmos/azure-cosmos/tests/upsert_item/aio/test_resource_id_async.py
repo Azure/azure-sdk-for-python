@@ -49,9 +49,8 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
         self._owned_database_ids.append(database_id)
         return database_id
 
-    @pytest.mark.skip(reason="driver-gap: database names with non-English letters, spaces or symbols break container "
-                             "calls on the Rust driver (false 409 on create, 401 on list).")
-    async def test_id_unicode_validation_async(self):
+    async def _create_unicode_databases(self):
+        # Database names with non-English letters, spaces and symbols.
         resource_id1 = self._unique_database_id(
             "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
@@ -62,13 +61,23 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
             u'\u0939\u0948'
         )
         resource_id2 = self._unique_database_id("special-chars", "!@$%^&*()-~`'_[]{}|;:,.<>")
-
-        # verify that databases are created with specified IDs (control-plane -> key_client)
         created_db1 = await self.key_client.create_database_if_not_exists(resource_id1)
         created_db2 = await self.key_client.create_database_if_not_exists(resource_id2)
 
         assert resource_id1 == created_db1.id
         assert resource_id2 == created_db2.id
+        return resource_id1, resource_id2, created_db1, created_db2
+
+    async def test_unicode_database_ids_async(self):
+        # The driver gap below affects containers in these databases, not the databases themselves.
+        resource_id1, resource_id2, created_db1, created_db2 = await self._create_unicode_databases()
+        assert (await created_db1.read())["id"] == resource_id1
+        assert (await created_db2.read())["id"] == resource_id2
+
+    @pytest.mark.skip(reason="driver-gap: database names with non-English letters, spaces or symbols break container "
+                             "calls on the Rust driver (false 409 on create, 401 on list).")
+    async def test_id_unicode_validation_async(self):
+        resource_id1, resource_id2, created_db1, created_db2 = await self._create_unicode_databases()
 
         # verify that collections are created with specified IDs (control-plane -> key_client db)
         created_collection1_ref = await created_db1.create_container(

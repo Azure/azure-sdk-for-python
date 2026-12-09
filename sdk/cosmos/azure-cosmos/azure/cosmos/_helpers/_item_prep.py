@@ -88,7 +88,12 @@ _ITEM_ARGUMENT_RULES = {
 
 
 def reject_item_connection_timeout(operation: str, arguments: Mapping[str, Any]) -> None:
-    """Check all supplied options before request_options can hide a feed_options value."""
+    """Check all supplied options before request_options can hide a feed_options value.
+
+    :param str operation: Item operation name used in the error message.
+    :param Mapping[str, Any] arguments: The call's keywords, including the option mappings.
+    :raises TypeError: A connection timeout was supplied.
+    """
     for options in option_mappings(arguments):
         if "connection_timeout" in options:
             reject_unsupported_feed_options(operation, {"connection_timeout"}, {})

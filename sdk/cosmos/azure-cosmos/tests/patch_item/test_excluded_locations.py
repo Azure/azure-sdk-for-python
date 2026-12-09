@@ -3,14 +3,15 @@
 """Patch results and destinations for the original read/write exclusion matrix."""
 
 import asyncio
+import time
 import uuid
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, ExitStack
 from unittest.mock import patch
 
 import pytest
 
-from azure.cosmos import _rust
-from config import clients, settings
+from azure.cosmos import _rust, exceptions
+from config import clients, resources, settings
 from create_item._routing import (
     CREATE_ITEM_TEST_DATA, DEFAULT_LOCATION, PREFERRED_LOCATIONS, WRITE_LOCATION,
     expected_write_region, normalize_region,
@@ -30,6 +31,44 @@ def orders():
         )
 
 
+@pytest.fixture(scope="module")
+def regional_readers():
+    """One key client per account region, each pinned to that region by excluding the others."""
+    regions = []
+    if not settings.TestSettings.is_emulator:
+        writes, reads = resources.account_regions()
+        regions = list(dict.fromkeys([*writes, *reads]))
+    if len(regions) < 2:
+        yield []
+        return
+    with ExitStack() as stack:
+        readers = []
+        for region in regions:
+            client = stack.enter_context(clients.create_setup_client(
+                preferred_locations=[region], excluded_locations=[other for other in regions if other != region]))
+            readers.append(client.get_database_client(settings.TestSettings.TEST_DATABASE_ID).get_container_client(
+                settings.TestSettings.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID))
+        yield readers
+
+
+def wait_for_seed(readers, item_id, key, timeout=60):
+    """Wait until every region can read the new item.
+
+    The patch may be routed to a region other than the one that created the item; it must not
+    see 404 only because replication has not caught up.
+    """
+    deadline = time.monotonic() + timeout
+    for reader in readers:
+        while True:
+            try:
+                reader.read_item(item_id, key)
+                break
+            except exceptions.CosmosResourceNotFoundError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.5)
+
+
 @pytest.fixture(scope="module", params=[False, pytest.param(True, marks=requires_account_regions)], ids=["result", "regions"])
 def account_regions(request):
     if not request.param:
@@ -45,13 +84,14 @@ def account_regions(request):
     return regions
 
 
-async def check_patch(orders, row, asynchronous, account_regions):
+async def check_patch(orders, row, asynchronous, account_regions, regional_readers):
     database_id, orders = orders
     client_exclusions, request_exclusions, expected = row
     factory = clients.create_data_client_async if asynchronous else clients.create_data_client
     item_id = uuid.uuid4().hex
     key = ["customer", item_id]
     orders.create_item({"id": item_id, "pk1": key[0], "pk2": key[1]})
+    wait_for_seed(regional_readers, item_id, key)
     async with AsyncExitStack() as stack:
         client = factory(preferred_locations=PREFERRED_LOCATIONS, excluded_locations=client_exclusions)
         if asynchronous:
@@ -95,12 +135,12 @@ async def check_patch(orders, row, asynchronous, account_regions):
 
 
 @pytest.mark.parametrize("row", CREATE_ITEM_TEST_DATA)
-def test_patch_item_excluded_locations(orders, row, account_regions):
-    asyncio.run(check_patch(orders, row, False, account_regions))
+def test_patch_item_excluded_locations(orders, row, account_regions, regional_readers):
+    asyncio.run(check_patch(orders, row, False, account_regions, regional_readers))
 
 
 @pytest.mark.asyncio(loop_scope="class")
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize("row", CREATE_ITEM_TEST_DATA)
-    async def test_patch_item_excluded_locations_async(self, orders, row, account_regions):
-        await check_patch(orders, row, True, account_regions)
+    async def test_patch_item_excluded_locations_async(self, orders, row, account_regions, regional_readers):
+        await check_patch(orders, row, True, account_regions, regional_readers)

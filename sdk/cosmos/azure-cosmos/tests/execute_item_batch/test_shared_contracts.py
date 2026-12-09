@@ -390,12 +390,21 @@ async def test_batch_recreated_hierarchical_key_definition(
                 container.execute_item_batch, [("create", (body,))], partition_key=key
             )
             assert [result["statusCode"] for result in response] == [201]
-            # Keep the storage observer independent of old-container sessions.
-            with clients.create_setup_client() as observer_client:
+            # Clients with the same endpoint, key, and settings share one driver and its
+            # session tokens. A unique suffix gives the observer its own driver, so it never
+            # sends the deleted container's session token (404/1002, surfaced as 503/20310).
+            # The batch's own session token keeps the read from missing the new write.
+            batch_session_token = response.get_response_headers()["x-ms-session-token"]
+            with clients.create_setup_client(
+                user_agent_suffix="observer-" + uuid.uuid4().hex[:12]
+            ) as observer_client:
                 observer = observer_client.get_database_client(
                     batch_database.id
                 ).get_container_client(identifier)
-                stored = await invoke(observer.read_item, body["id"], partition_key=key)
+                stored = await invoke(
+                    observer.read_item, body["id"], partition_key=key,
+                    session_token=batch_session_token,
+                )
             assert all(stored[field] == value for field, value in body.items())
         assert run.native.call_count == 2
     finally:

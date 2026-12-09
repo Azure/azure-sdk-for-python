@@ -62,7 +62,7 @@ if TYPE_CHECKING:
 class QueryConfig(ClientFeedConfig):
     """The checked inputs of one query_items call, shared by all of its page iterators."""
 
-    def __init__(self, proxy: Any, kwargs: dict[str, Any]) -> None:
+    def __init__(self, proxy: Any, kwargs: dict[str, Any]) -> None:  # pylint: disable=too-many-statements
         self.query, self.parameters = normalize_query_specification(
             kwargs.pop("query", None),
             kwargs.pop("parameters", None),

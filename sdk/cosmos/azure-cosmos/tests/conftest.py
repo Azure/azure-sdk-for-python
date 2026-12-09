@@ -1,5 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# cspell:ignore markexpr
 
 import os
 import subprocess
@@ -138,11 +139,11 @@ def pytest_collection_finish(session):
     resources.create_multi_partition_container_if_not_exist(client)
     resources.create_single_partition_prefix_pk_container_if_not_exist(client)
     resources.create_multi_partition_prefix_pk_container_if_not_exist(client)
-    resources.wait_for_shared_containers_in_regions(client)
+    resources.wait_for_shared_containers_in_regions()
     if TestSettings.data_auth_mode == "aad" and not TestSettings.is_emulator:
         marker = session.config.option.markexpr
         if marker in ("cosmosAADCircuitBreaker", "cosmosAADCircuitBreakerMultiRegion"):
-            resources.wait_for_aad_reads(client, point_read_only=marker == "cosmosAADCircuitBreakerMultiRegion")
+            resources.wait_for_aad_reads(point_read_only=marker == "cosmosAADCircuitBreakerMultiRegion")
 
 
 def pytest_sessionfinish(session, exitstatus):

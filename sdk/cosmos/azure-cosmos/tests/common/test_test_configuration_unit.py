@@ -231,9 +231,7 @@ def test_transient_setup_retry_is_bounded(monkeypatch):
 def test_aad_readiness_checks_both_regions_and_only_retries_setup_transients(
     monkeypatch, status, sub_status, failures, expected_attempts
 ):
-    from azure.cosmos import _rust
-
-    monkeypatch.setattr(_rust, "_debug_cached_account_regions", lambda _: (["a", "b"], ["a", "b"]), raising=False)
+    monkeypatch.setattr(resources, "account_regions", lambda: (["a", "b"], ["a", "b"]))
     factory = Mock(return_value=MagicMock())
     monkeypatch.setattr(clients, "create_data_client", factory)
     monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
@@ -248,12 +246,12 @@ def test_aad_readiness_checks_both_regions_and_only_retries_setup_transients(
 
     monkeypatch.setattr(resources, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep))
     if expected_attempts == 3:
-        resources.wait_for_aad_reads(Mock())
+        resources.wait_for_aad_reads()
         assert [(call.kwargs["preferred_locations"], call.kwargs["excluded_locations"])
                 for call in factory.call_args_list] == [(["a"], ["b"]), (["b"], ["a"])]
     else:
         with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
-            resources.wait_for_aad_reads(Mock())
+            resources.wait_for_aad_reads()
         assert caught.value is error
     assert probe.call_count == expected_attempts
 
@@ -296,9 +294,7 @@ def test_container_readiness_probes_each_target_region(monkeypatch):
 def test_shared_containers_wait_for_every_account_region(monkeypatch, writes, reads, status, sub_status,
                                                          expected_regions):
     """Each region is read on its own until a new shared container stops returning a not-ready error."""
-    from azure.cosmos import _rust
-
-    monkeypatch.setattr(_rust, "_debug_cached_account_regions", lambda _: (writes, reads), raising=False)
+    monkeypatch.setattr(resources, "account_regions", lambda: (writes, reads))
     factory = MagicMock()
     monkeypatch.setattr(clients, "create_data_client", factory)
     monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
@@ -307,7 +303,7 @@ def test_shared_containers_wait_for_every_account_region(monkeypatch, writes, re
     probe = Mock(side_effect=[not_ready] + [None] * 8)
     monkeypatch.setattr(resources, "check_aad_reads", probe)
     monkeypatch.setattr(resources, "time", SimpleNamespace(monotonic=lambda: 0, sleep=Mock()))
-    resources.wait_for_shared_containers_in_regions(Mock())
+    resources.wait_for_shared_containers_in_regions()
     assert [(call.kwargs["preferred_locations"], call.kwargs["excluded_locations"])
             for call in factory.call_args_list] == expected_regions
     if expected_regions:
@@ -318,10 +314,29 @@ def test_shared_containers_wait_for_every_account_region(monkeypatch, writes, re
         probe.assert_not_called()
 
 
-def test_shared_containers_wait_does_not_hide_other_errors(monkeypatch):
+def test_shared_containers_wait_works_without_test_probes(monkeypatch):
+    """Customer wheels have no test probes; setup reads the regions from the account instead."""
     from azure.cosmos import _rust
 
-    monkeypatch.setattr(_rust, "_debug_cached_account_regions", lambda _: (["a"], ["a", "b"]), raising=False)
+    monkeypatch.delattr(_rust, "_debug_cached_account_regions", raising=False)
+    account = {"writableLocations": [{"name": "East US", "databaseAccountEndpoint": "https://e"}],
+               "readableLocations": [{"name": "East US", "databaseAccountEndpoint": "https://e"},
+                                     {"name": "West US", "databaseAccountEndpoint": "https://w"}]}
+    read = Mock(return_value=account)
+    monkeypatch.setattr(resources, "read_account", read)
+    factory = MagicMock()
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    monkeypatch.setattr(resources.TestSettings, "is_emulator", False)
+    monkeypatch.setattr(resources, "check_aad_reads", Mock())
+    resources.wait_for_shared_containers_in_regions()
+    read.assert_called_once_with(resources.TestSettings.host, resources.TestSettings.masterKey)
+    assert [(call.kwargs["preferred_locations"], call.kwargs["excluded_locations"])
+            for call in factory.call_args_list] == [(["East US"], ["West US"]), (["West US"], ["East US"])]
+
+
+def test_shared_containers_wait_does_not_hide_other_errors(monkeypatch):
+    monkeypatch.setattr(resources, "account_regions", lambda: (["a"], ["a", "b"]))
     monkeypatch.setattr(clients, "create_data_client", MagicMock())
     monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
     monkeypatch.setattr(resources.TestSettings, "is_emulator", False)
@@ -329,7 +344,7 @@ def test_shared_containers_wait_does_not_hide_other_errors(monkeypatch):
     probe = Mock(side_effect=error)
     monkeypatch.setattr(resources, "check_aad_reads", probe)
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
-        resources.wait_for_shared_containers_in_regions(Mock())
+        resources.wait_for_shared_containers_in_regions()
     assert caught.value is error
     assert probe.call_count == 1
 

@@ -84,17 +84,22 @@ async def _round_trip_emoji_document(contract_client, monkeypatch, via_query, co
     rust_create = observe_rust_create(monkeypatch, contract_client, asynchronous=True)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "multibyte_content": content}
     created = await container.create_item(body)
-    assert_created(created, body, False, rust_create)
-    if via_query:
-        rows = [item async for item in container.query_items(
-            "SELECT * FROM c WHERE c.id = @id", parameters=[{"name": "@id", "value": body["id"]}], partition_key="pk"
-        )]
-        assert len(rows) == 1
-        read = rows[0]
-    else:
-        read = await container.read_item(body["id"], partition_key="pk")
-    assert_fields(read, body)
-    assert read["multibyte_content"].encode("utf-8") == content.encode("utf-8")
+    try:
+        assert_created(created, body, False, rust_create)
+        if via_query:
+            rows = [item async for item in container.query_items(
+                "SELECT * FROM c WHERE c.id = @id", parameters=[{"name": "@id", "value": body["id"]}],
+                partition_key="pk"
+            )]
+            assert len(rows) == 1
+            read = rows[0]
+        else:
+            read = await container.read_item(body["id"], partition_key="pk")
+        assert_fields(read, body)
+        assert read["multibyte_content"].encode("utf-8") == content.encode("utf-8")
+    finally:
+        # Other tests count the items in partition "pk" of this shared container (test_aad).
+        await container.delete_item(body["id"], partition_key="pk")
 
 
 @pytest.mark.cosmosEmulator
@@ -122,9 +127,12 @@ async def test_compact_utf8_create(contract_client, monkeypatch):
     rust_create = observe_rust_create(monkeypatch, contract_client, asynchronous=True)
     body = {"id": uuid.uuid4().hex, "pk": "\u65e5\u672c", "content": COMPACT_CONTENT}
     created = await container.create_item(body)
-    assert_created(created, body, False, rust_create)
-    assert_rust_create_body(rust_create, body, compact=True)
-    assert_fields(await container.read_item(body["id"], partition_key=body["pk"]), body)
+    try:
+        assert_created(created, body, False, rust_create)
+        assert_rust_create_body(rust_create, body, compact=True)
+        assert_fields(await container.read_item(body["id"], partition_key=body["pk"]), body)
+    finally:
+        await container.delete_item(body["id"], partition_key=body["pk"])
 
 
 async def _large_cjk_create(monkeypatch, compact):

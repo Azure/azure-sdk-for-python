@@ -57,6 +57,9 @@ class AsyncItemHelper:
         :param str op: Single-item operation identifier.
         :param dict[str, Any] arguments: Target, body, and caller request options to normalize.
         :keyword float or None deadline: Monotonic deadline passed through preparation and execution.
+        :keyword resolve_key: Optional coroutine function that receives the partition key and the
+            request options and returns the partition key to send.
+        :paramtype resolve_key: callable or None
         :return: Parsed item properties, or None for deletion.
         :rtype: ~azure.cosmos.CosmosDict or None
         """

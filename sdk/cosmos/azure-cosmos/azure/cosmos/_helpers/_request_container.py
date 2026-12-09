@@ -24,7 +24,16 @@ from ._wire_encoding import serialize_body_to_bytes
 
 
 def container_write_deadline(started: float, timeout: Any, deadline: Optional[float]) -> Optional[float]:
-    """Keep the caller's deadline or start one budget for source lookup and write."""
+    """Keep the caller's deadline or start one budget for source lookup and write.
+
+    :param float started: Monotonic time when the call started.
+    :param timeout: Operation timeout in seconds, or None.
+    :type timeout: Any
+    :param deadline: Deadline already set by the caller (time.monotonic), or None.
+    :type deadline: float or None
+    :return: The caller's deadline if set, otherwise started plus timeout, or None when neither is given.
+    :rtype: float or None
+    """
     validate_operation_timeout(timeout)
     if deadline is None and timeout is not None:
         return started + float(timeout)

@@ -117,13 +117,17 @@ async def _round_trip_unicode(monkeypatch, body):
         rust_create = observe_rust_create(monkeypatch, client, asynchronous=True)
         original = deepcopy(body)
         created = await container.create_item(body)
-        assert body == original
-        assert_created(created, original, False, rust_create)
-        read = await container.read_item(created["id"], partition_key=body["pk"])
-        assert_fields(read, original)
-        for key in ("pk", "unicode_content"):
-            if key in original:
-                assert read[key].encode("utf-8") == original[key].encode("utf-8")
+        try:
+            assert body == original
+            assert_created(created, original, False, rust_create)
+            read = await container.read_item(created["id"], partition_key=body["pk"])
+            assert_fields(read, original)
+            for key in ("pk", "unicode_content"):
+                if key in original:
+                    assert read[key].encode("utf-8") == original[key].encode("utf-8")
+        finally:
+            # Other tests count the items in partition "pk" of this shared container (test_aad).
+            await container.delete_item(original["id"], partition_key=original["pk"])
 
 
 @pytest.mark.cosmosLong

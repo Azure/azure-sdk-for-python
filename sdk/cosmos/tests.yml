@@ -1,4 +1,4 @@
-# cspell:ignore msrustup
+# cspell:ignore msrustup issecret
 trigger: none
 
 extends:

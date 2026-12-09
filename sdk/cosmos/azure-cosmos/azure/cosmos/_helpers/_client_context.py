@@ -136,7 +136,15 @@ class _HasLastResponseHeaders:
 def service_default_headers(
     priority: Optional[str], throughput_bucket: Optional[int],
 ) -> dict[str, Any]:
-    """Build the client defaults used by offer and feed request builders."""
+    """Build the client defaults used by offer and feed request builders.
+
+    :param priority: Client priority level, or None.
+    :type priority: str or None
+    :param throughput_bucket: Client throughput bucket, or None.
+    :type throughput_bucket: int or None
+    :return: Default request headers.
+    :rtype: dict[str, Any]
+    """
     headers: dict[str, Any] = {HttpHeaders.IsContinuationExpected: False}
     if priority:
         headers[HttpHeaders.PriorityLevel] = priority
@@ -204,7 +212,14 @@ class CosmosClientContext(Generic[_AdapterT]):
 
 
 def require_client_context(context: Optional[CosmosClientContext[_AdapterT]]) -> CosmosClientContext[_AdapterT]:
-    """Require a proxy created by a CosmosClient."""
+    """Require a proxy created by a CosmosClient.
+
+    :param context: The proxy's client context, or None.
+    :type context: CosmosClientContext or None
+    :return: The client context.
+    :rtype: CosmosClientContext
+    :raises RuntimeError: The context is None.
+    """
     if context is None:
         raise RuntimeError("This operation needs a client obtained from a CosmosClient.")
     return context

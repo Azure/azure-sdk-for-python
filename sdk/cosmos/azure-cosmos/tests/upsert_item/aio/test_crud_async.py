@@ -94,30 +94,37 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def test_upsert_mapping_body_async(self):
         # Upsert a dictionary-like body and read the saved item.
         container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
-        self.addAsyncCleanup(self._delete_item_if_exists, container, "order-42", "north")
+        order_id = str(uuid.uuid4())
+        order = UserDict({"id": order_id, "pk": "north", "status": "shipped"})
+        self.addAsyncCleanup(self._delete_item_if_exists, container, order_id, "north")
         await container.upsert_item(order)
-        stored = await container.read_item("order-42", partition_key="north")
+        stored = await container.read_item(order_id, partition_key="north")
         self.assertEqual(stored["status"], "shipped")
 
     async def test_document_upsert_async(self):
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # The shared container outlives this test; remove its items even if an assertion fails.
+        # The shared container outlives this test and other tests write to it. Use a partition
+        # only this run writes to, count only that partition, and remove its items even if an
+        # assertion fails.
+        pk = 'upsert-' + str(uuid.uuid4())
         for item_id in ('doc', 'new id'):
-            self.addAsyncCleanup(self._delete_item_if_exists, created_collection, item_id, 'pk')
+            self.addAsyncCleanup(self._delete_item_if_exists, created_collection, item_id, pk)
+
+        async def count_documents():
+            return len([item_id async for item_id in created_collection.query_items(
+                "SELECT VALUE c.id FROM c", partition_key=pk)])
 
         # read documents and check count
-        document_list = [document async for document in created_collection.read_all_items()]
-        before_create_documents_count = len(document_list)
+        before_create_documents_count = await count_documents()
 
         # create document definition
         document_definition = {'id': 'doc',
                                'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
-                               'pk': 'pk'}
+                               'pk': pk}
 
         # create document using Upsert API
         created_document = await created_collection.upsert_item(body=document_definition)
@@ -131,8 +138,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             await created_collection.upsert_item(body=document_definition)
 
         # read documents after creation and verify updated count
-        document_list = [document async for document in created_collection.read_all_items()]
-        assert len(document_list) == before_create_documents_count + 1
+        assert await count_documents() == before_create_documents_count + 1
 
         # update document
         created_document['name'] = 'replaced document'
@@ -149,8 +155,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert upserted_document['id'] == created_document['id']
 
         # read documents after upsert and verify count doesn't increases again
-        document_list = [document async for document in created_collection.read_all_items()]
-        assert len(document_list) == before_create_documents_count + 1
+        assert await count_documents() == before_create_documents_count + 1
 
         created_document['id'] = 'new id'
 
@@ -170,16 +175,14 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert created_document['id'] == new_document['id']
 
         # read documents after upsert and verify count increases
-        document_list = [document async for document in created_collection.read_all_items()]
-        assert len(document_list) == before_create_documents_count + 2
+        assert await count_documents() == before_create_documents_count + 2
 
         # delete documents
         await created_collection.delete_item(item=upserted_document, partition_key=upserted_document['pk'])
         await created_collection.delete_item(item=new_document, partition_key=new_document['pk'])
 
         # read documents after delete and verify count remains the same
-        document_list = [document async for document in created_collection.read_all_items()]
-        assert len(document_list) == before_create_documents_count
+        assert await count_documents() == before_create_documents_count
 
     async def _assert_concurrent_upserts(self, container):
         orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]

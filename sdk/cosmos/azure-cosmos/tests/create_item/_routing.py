@@ -1,5 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+# cspell:ignore unpreferred
 """Routing cases for create, and a helper that records which region each create request went to."""
 
 import os

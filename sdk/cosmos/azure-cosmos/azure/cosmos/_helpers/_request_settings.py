@@ -573,7 +573,7 @@ def build_customer_headers(
     return result
 
 
-def build_request_headers_and_settings(  # pylint: disable=too-many-statements
+def build_request_headers_and_settings(  # pylint: disable=too-many-statements,too-many-branches
     options: Mapping[str, Any],
 ) -> tuple[dict[str, str], RequestSettings]:
     """Return request headers and typed settings without changing the options mapping.

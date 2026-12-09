@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+# cspell:ignore markexpr
 """Unit coverage for the rule that a test run only creates live Azure resources when it
 is actually going to use them.
 
@@ -133,7 +134,8 @@ def test_live_run_still_creates_shared_resources(setup_module_under_test, monkey
         "create_multi_partition_prefix_pk_container_if_not_exist",
         "wait_for_shared_containers_in_regions",
     ]
-    assert all(call.args == (client,) for call in config.method_calls)
+    assert all(call.args == (client,) for call in config.method_calls[:-1])
+    assert config.method_calls[-1].args == ()
     assert setup_module_under_test._live_resources_initialized
 
 
@@ -152,4 +154,4 @@ def test_aad_readiness_matches_selected_lane(setup_module_under_test, monkeypatc
     if point_read_only is None:
         setup.resources.wait_for_aad_reads.assert_not_called()
     else:
-        setup.resources.wait_for_aad_reads.assert_called_once_with(client, point_read_only=point_read_only)
+        setup.resources.wait_for_aad_reads.assert_called_once_with(point_read_only=point_read_only)

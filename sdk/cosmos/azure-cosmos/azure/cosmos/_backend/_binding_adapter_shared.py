@@ -97,7 +97,12 @@ def _binding_error_type(rust_module: Optional[Any], name: str) -> _BindingErrorM
 
 
 def transport_exception_from_binding(exc: BaseException) -> Union[ServiceRequestError, ServiceResponseError]:
-    """Use ServiceRequestError only for a confirmed failure before sending."""
+    """Use ServiceRequestError only for a confirmed failure before sending.
+
+    :param BaseException exc: Transport exception raised by the binding.
+    :return: ServiceRequestError if the request was not sent, otherwise ServiceResponseError.
+    :rtype: ~azure.core.exceptions.ServiceRequestError or ~azure.core.exceptions.ServiceResponseError
+    """
     if getattr(exc, "_cosmos_request_not_sent", False) is True:
         return ServiceRequestError(message=str(exc))
     return ServiceResponseError(message=str(exc))

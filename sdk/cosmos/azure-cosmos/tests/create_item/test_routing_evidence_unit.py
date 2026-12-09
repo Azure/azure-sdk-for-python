@@ -1,5 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+# cspell:ignore unpreferred
 """Offline checks of the create routing helpers in ``_routing.py``.
 
 They make sure the helpers fail when the recorded region is wrong or missing, so

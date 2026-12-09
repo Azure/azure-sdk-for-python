@@ -92,6 +92,7 @@ def _read_database_offers(
     :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str database_link: Name-based database resource link.
     :keyword callable get_properties: Metadata reader accepting an optional deadline.
+    :keyword Any adapter: Backend adapter that runs the offer query.
     :keyword Mapping[str, Any] options: Internal offer-query options.
     :keyword OperationRouting routing: Routing for the offer query, already checked.
     :keyword float or None deadline: Deadline of the whole call (time.monotonic), or None.

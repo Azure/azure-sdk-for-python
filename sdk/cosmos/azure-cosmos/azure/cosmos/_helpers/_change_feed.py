@@ -78,7 +78,7 @@ def _decode_continuation_payload(token: str, *, urlsafe: bool = False) -> dict[s
     return value
 
 
-def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
+def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:  # pylint: disable=too-many-statements,too-many-branches
     """Check the change-feed keywords and return them in one standard form.
 
     The checks are:

@@ -118,38 +118,44 @@ class TestCRUDOperations(unittest.TestCase):
     def test_upsert_mapping_body(self):
         # Upsert a dictionary-like body and read the saved item.
         container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
-        self.addCleanup(self._delete_item_if_exists, container, "order-42", "north")
+        order_id = str(uuid.uuid4())
+        order = UserDict({"id": order_id, "pk": "north", "status": "shipped"})
+        self.addCleanup(self._delete_item_if_exists, container, order_id, "north")
         container.upsert_item(order)
-        self.assertEqual(container.read_item("order-42", partition_key="north")["status"], "shipped")
+        self.assertEqual(container.read_item(order_id, partition_key="north")["status"], "shipped")
 
     def test_document_upsert(self):
         created_db = self.databaseForTest
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # The shared container outlives this test; remove its items even if an assertion fails.
+        # The shared container outlives this test and other tests write to it. Use a partition
+        # only this run writes to, count only that partition, and remove its items even if an
+        # assertion fails.
+        pk = 'upsert-' + str(uuid.uuid4())
         for item_id in ('doc', 'new id'):
-            self.addCleanup(self._delete_item_if_exists, created_collection, item_id, 'pk')
-        documents = list(created_collection.read_all_items())
-        before_create_documents_count = len(documents)
+            self.addCleanup(self._delete_item_if_exists, created_collection, item_id, pk)
+
+        def count_documents():
+            return len(list(created_collection.query_items("SELECT VALUE c.id FROM c", partition_key=pk)))
+
+        before_create_documents_count = count_documents()
         document_definition = {'id': 'doc',
                                'name': 'sample document',
                                'spam': 'eggs',
-                               'pk': 'pk',
+                               'pk': pk,
                                'key': 'value'}
         created_document = created_collection.upsert_item(body=document_definition)
         self.assertEqual(created_document['id'], document_definition['id'])
         with self.assertRaises(TypeError):
             document_definition['id'] = 7
             created_collection.upsert_item(body=document_definition)
-        documents = list(created_collection.read_all_items())
         self.assertEqual(
-            len(documents),
+            count_documents(),
             before_create_documents_count + 1,
             'create should increase the number of documents')
-        stored_document = created_collection.read_item(item='doc', partition_key='pk')
+        stored_document = created_collection.read_item(item='doc', partition_key=pk)
         self.assertEqual(
             {key: stored_document[key] for key in ('id', 'name', 'spam', 'pk', 'key')},
-            {'id': 'doc', 'name': 'sample document', 'spam': 'eggs', 'pk': 'pk', 'key': 'value'})
+            {'id': 'doc', 'name': 'sample document', 'spam': 'eggs', 'pk': pk, 'key': 'value'})
         created_document['name'] = 'replaced document'
         created_document['spam'] = 'not eggs'
         upserted_document = created_collection.upsert_item(body=created_document)
@@ -162,15 +168,14 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(upserted_document['id'],
                          created_document['id'],
                          'document id should stay the same')
-        documents = list(created_collection.read_all_items())
         self.assertEqual(
-            len(documents),
+            count_documents(),
             before_create_documents_count + 1,
             'number of documents should remain same')
-        stored_document = created_collection.read_item(item='doc', partition_key='pk')
+        stored_document = created_collection.read_item(item='doc', partition_key=pk)
         self.assertEqual(
             {key: stored_document[key] for key in ('id', 'name', 'spam', 'pk', 'key')},
-            {'id': 'doc', 'name': 'replaced document', 'spam': 'not eggs', 'pk': 'pk', 'key': 'value'})
+            {'id': 'doc', 'name': 'replaced document', 'spam': 'not eggs', 'pk': pk, 'key': 'value'})
         created_document['id'] = 'new id'
         new_document = created_collection.upsert_item(body=created_document)
         created_document['spam'] = 'more eggs'
@@ -183,16 +188,14 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(created_document['id'],
                          new_document['id'],
                          'document id should be same')
-        documents = list(created_collection.read_all_items())
         self.assertEqual(
-            len(documents),
+            count_documents(),
             before_create_documents_count + 2,
             'upsert should increase the number of documents')
         created_collection.delete_item(item=upserted_document, partition_key=upserted_document['pk'])
         created_collection.delete_item(item=new_document, partition_key=new_document['pk'])
-        documents = list(created_collection.read_all_items())
         self.assertEqual(
-            len(documents),
+            count_documents(),
             before_create_documents_count,
             'number of documents should remain same')
 

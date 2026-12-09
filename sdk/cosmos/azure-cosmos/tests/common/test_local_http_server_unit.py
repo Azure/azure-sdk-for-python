@@ -1,5 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+# cspell:ignore gethostbyaddr
 """The local test server must start without a reverse DNS lookup."""
 
 from http.server import BaseHTTPRequestHandler

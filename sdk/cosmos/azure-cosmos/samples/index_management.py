@@ -34,7 +34,7 @@ def obtain_client():
     return cosmos_client.CosmosClient(
         HOST,
         MASTER_KEY,
-        "Session",
+        read_consistency_strategy="Session",
     )
 
 # Query for Entity / Entities

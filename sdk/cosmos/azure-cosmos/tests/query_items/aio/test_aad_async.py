@@ -11,6 +11,7 @@ import base64
 import json
 import time
 import unittest
+import uuid
 from io import StringIO
 
 import pytest
@@ -27,9 +28,9 @@ def _remove_padding(encoded_string):
     return encoded_string
 
 
-def get_test_item(num):
+def get_test_item(num, partition_key):
     test_item = {
-        'pk': 'pk',
+        'pk': partition_key,
         'id': 'Item_' + str(num),
         'test_object': True,
         'lastName': 'Smith'
@@ -92,12 +93,18 @@ class TestAADAsync(unittest.IsolatedAsyncioTestCase):
     @_skip_scope_tests_on_non_emulator
     async def test_aad_credentials_async(self):
         print("Container info: " + str(await self.container.read()))
-        await self.container.create_item(get_test_item(0))
-        print("Point read result: " + str(await self.container.read_item(item='Item_0', partition_key='pk')))
-        query_results = [item async for item in self.container.query_items(query='select * from c', partition_key='pk')]
-        assert len(query_results) == 1
-        print("Query result: " + str(query_results[0]))
-        await self.container.delete_item(item='Item_0', partition_key='pk')
+        # The container is shared, so this run uses its own partition key for the exact count.
+        partition_key = 'aad-' + uuid.uuid4().hex
+        await self.container.create_item(get_test_item(0, partition_key))
+        try:
+            print("Point read result: " + str(
+                await self.container.read_item(item='Item_0', partition_key=partition_key)))
+            query_results = [item async for item in self.container.query_items(
+                query='select * from c', partition_key=partition_key)]
+            assert len(query_results) == 1
+            print("Query result: " + str(query_results[0]))
+        finally:
+            await self.container.delete_item(item='Item_0', partition_key=partition_key)
 
 
 if __name__ == "__main__":

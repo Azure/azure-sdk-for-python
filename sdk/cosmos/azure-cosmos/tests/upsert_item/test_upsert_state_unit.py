@@ -126,7 +126,8 @@ def test_upsert_checks_both_stored_states_and_cleanup(monkeypatch, failure):
 
     container.upsert_item.side_effect = upsert
     container.read_item.side_effect = read
-    container.read_all_items.side_effect = lambda: copy.deepcopy(list(store.values()))
+    container.query_items.side_effect = lambda query, partition_key: [
+        item_id for item_id, pk in store if pk == partition_key]
     container.delete_item.side_effect = delete
     setup_client.close.side_effect = close_setup
     client.close.side_effect = close

@@ -44,9 +44,8 @@ class TestResourceIds(unittest.TestCase):
             except exceptions.CosmosResourceNotFoundError:
                 pass
 
-    @pytest.mark.skip(reason="driver-gap: database names with non-English letters, spaces or symbols break container "
-                             "calls on the Rust driver (false 409 on create, 401 on list).")
-    def test_id_unicode_validation(self):
+    def _create_unicode_databases(self):
+        # Database names with non-English letters, spaces and symbols.
         resource_id1 = self._unique_database_id(
             "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
@@ -57,13 +56,23 @@ class TestResourceIds(unittest.TestCase):
             u'\u0939\u0948'
         )
         resource_id2 = self._unique_database_id("special-chars", "!@$%^&*()-~`'_[]{}|;:,.<>")
-
-        # verify that databases are created with specified IDs
         created_db1 = self.key_client.create_database_if_not_exists(resource_id1)
         created_db2 = self.key_client.create_database_if_not_exists(resource_id2)
 
         assert resource_id1 == created_db1.id
         assert resource_id2 == created_db2.id
+        return resource_id1, resource_id2, created_db1, created_db2
+
+    def test_unicode_database_ids(self):
+        # The driver gap below affects containers in these databases, not the databases themselves.
+        resource_id1, resource_id2, created_db1, created_db2 = self._create_unicode_databases()
+        assert created_db1.read()["id"] == resource_id1
+        assert created_db2.read()["id"] == resource_id2
+
+    @pytest.mark.skip(reason="driver-gap: database names with non-English letters, spaces or symbols break container "
+                             "calls on the Rust driver (false 409 on create, 401 on list).")
+    def test_id_unicode_validation(self):
+        resource_id1, resource_id2, created_db1, created_db2 = self._create_unicode_databases()
 
         # verify that collections are created with specified IDs
         created_collection1_ref = created_db1.create_container(
