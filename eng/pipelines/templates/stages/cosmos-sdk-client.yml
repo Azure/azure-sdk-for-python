@@ -29,6 +29,7 @@ extends:
   parameters:
     # Run only emulator tests in Emulator CI
     TestMarkArgument: cosmosEmulator
+    TestTimeoutInMinutes: 90
     ServiceDirectory: cosmos
     InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
     MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
