@@ -18197,7 +18197,6 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.SkillInlineContent(_Model):
-        allowed_tools: Optional[list[str]]
         compatibility: Optional[str]
         description: str
         instructions: str
@@ -18208,7 +18207,6 @@ namespace azure.ai.projects.models
         def __init__(
                 self, 
                 *, 
-                allowed_tools: Optional[list[str]] = ..., 
                 compatibility: Optional[str] = ..., 
                 description: str, 
                 instructions: str, 
