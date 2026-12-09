@@ -3,9 +3,9 @@
   "apiVersions": {
     "Microsoft.Compute.WorkloadManager": "2026-11-01-preview"
   },
-  "commit": "14c2effd362b22573f7567d34ae34f1111d96059",
+  "commit": "411fb227a905864f972d26ab88b21ef69e1f67b2",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/compute/resource-manager/Microsoft.Compute/WorkloadManager",
-  "emitterVersion": "0.63.8",
-  "httpClientPythonVersion": "0.38.0"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

@@ -61,16 +61,18 @@ class _ASGIClient:
     async def __aexit__(self, *_exc):
         return False
 
-    async def post(self, url, *, json=None, headers=None):
-        return await self._send("POST", url, json, headers)
+    async def post(self, url, *, json=None, content=None, headers=None):
+        return await self._send("POST", url, json, headers, content=content)
 
     async def get(self, url, *, json=None, headers=None):
         return await self._send("GET", url, json, headers)
 
-    async def _send(self, method, url, json_body, headers):
+    async def _send(self, method, url, json_body, headers, *, content=None):
         path, _, query = url.partition("?")
         req_headers = dict(headers or {})
-        if json_body is not None:
+        if content is not None:
+            body = content if isinstance(content, bytes) else content.encode("utf-8")
+        elif json_body is not None:
             body = _json.dumps(json_body).encode("utf-8")
             req_headers.setdefault("content-type", "application/json")
         else:
