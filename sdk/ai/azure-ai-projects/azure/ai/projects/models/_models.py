@@ -35298,8 +35298,6 @@ class SkillInlineContent(_Model):  # pylint: disable=docstring-keyword-should-ma
     :vartype compatibility: str
     :ivar metadata: Arbitrary key-value metadata for additional properties.
     :vartype metadata: dict[str, str]
-    :ivar allowed_tools: List of pre-approved tools the skill may use. Experimental.
-    :vartype allowed_tools: list[str]
     """
 
     description: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -35313,8 +35311,6 @@ class SkillInlineContent(_Model):  # pylint: disable=docstring-keyword-should-ma
     """Environment requirements or compatibility notes for the skill."""
     metadata: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Arbitrary key-value metadata for additional properties."""
-    allowed_tools: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """List of pre-approved tools the skill may use. Experimental."""
 
     @overload
     def __init__(
@@ -35325,7 +35321,6 @@ class SkillInlineContent(_Model):  # pylint: disable=docstring-keyword-should-ma
         license: Optional[str] = None,
         compatibility: Optional[str] = None,
         metadata: Optional[dict[str, str]] = None,
-        allowed_tools: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
