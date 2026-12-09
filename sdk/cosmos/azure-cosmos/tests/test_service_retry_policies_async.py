@@ -16,11 +16,6 @@ from _failover_test_gateway import failover_gateway
 from azure.cosmos import DatabaseAccount, _location_cache
 from azure.cosmos._location_cache import RegionalRoutingContext
 from azure.cosmos.aio import CosmosClient, _retry_utility_async, _global_endpoint_manager_async
-from azure.cosmos.exceptions import CosmosHttpResponseError
-
-
-_ITEM_RETRY_SKIP = ("Item reads and writes do not use the retry code that this test replaces, so it cannot "
-                    "count their retries.")
 
 
 @pytest.mark.cosmosEmulator
@@ -52,6 +47,40 @@ async def test_point_read_connection_lost_after_send_async(regions):
                 await container.read_item(item["id"], item["pk"], timeout=30)
         # The SDK tries the read four times, moving through the regions in order.
         assert attempts == [(regions[i % len(regions)], None) for i in range(4)]
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("regions", [("East US",), ("East US", "West US", "West US 2")])
+async def test_item_create_connection_refused_async(regions):
+    listeners = {}
+    with failover_gateway(201, regions=regions, listeners=listeners) as (options, attempts, _):
+        async with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            await container.create_item({"id": "first", "pk": "pk"}, timeout=30)
+            assert attempts == [("East US", 201)]
+            attempts.clear()
+            # East US is the only region that accepts writes.
+            listeners["East US"].shutdown()
+            listeners["East US"].server_close()
+            with pytest.raises(ServiceRequestError):
+                await container.create_item({"id": "second", "pk": "pk"}, timeout=30)
+        assert not attempts
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("regions", [("East US",), ("East US", "West US", "West US 2")])
+async def test_item_create_connection_lost_after_send_async(regions):
+    with failover_gateway(None, always_fail=True, regions=regions) as (options, attempts, _):
+        async with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            with pytest.raises(ServiceResponseError):
+                await container.create_item({"id": "new_item", "pk": "pk"}, timeout=30)
+        # The create is tried four times, all in East US, the only region that accepts writes. The SDK tries
+        # again even though the service may have saved the item; a repeated create of a saved item fails
+        # with a conflict error.
+        assert attempts == [("East US", None)] * 4
 
 
 @pytest.mark.cosmosEmulator
@@ -161,33 +190,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
         # produce for the same topology.
         location_cache.update_location_cache()
 
-    def _setup_write_regions(self, location_cache, regions):
-        """Populate the write side of the location cache with N distinct regions.
-
-        Companion to ``_setup_read_regions`` — see that docstring for the
-        rationale on clearing unavailability state and re-running
-        ``update_location_cache()``.
-        """
-        if self._uses_localhost_endpoint():
-            shared_context = RegionalRoutingContext(self.host)
-            location_cache.account_write_locations = list(regions)
-            location_cache.account_write_regional_routing_contexts_by_location = {
-                r: shared_context for r in regions
-            }
-            location_cache.account_locations_by_write_endpoints = {self.host: regions[0]}
-            location_cache.write_regional_routing_contexts = [shared_context for _ in regions]
-            location_cache.location_unavailability_info_by_endpoint = {}
-            return
-
-        endpoints_by_region = {r: self._make_regional_endpoint(r) for r in regions}
-        location_cache.account_write_locations = list(regions)
-        location_cache.account_write_regional_routing_contexts_by_location = endpoints_by_region
-        location_cache.account_locations_by_write_endpoints = {
-            ctx.get_primary(): name for name, ctx in endpoints_by_region.items()
-        }
-        location_cache.location_unavailability_info_by_endpoint = {}
-        location_cache.update_location_cache()
-
     def _setup_shared_write_endpoint_regions(self, location_cache, regions):
         """Set write routing contexts to one shared endpoint for all regions.
 
@@ -200,7 +202,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
         location_cache.account_write_locations = list(regions)
         location_cache.write_regional_routing_contexts = [shared_context for _ in regions]
 
-    @pytest.mark.skip(reason=_ITEM_RETRY_SKIP)
     async def test_service_request_retry_policy_async(self):
         # ServiceRequestErrors will always retry, and will retry once per preferred region
         async with CosmosClient(self.host, self.masterKey) as mock_client:
@@ -244,16 +245,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                     await container.read()
                 assert mf.counter == expected_counter
 
-            # Now we try it out with a write request
-            self._setup_write_regions(original_location_cache, [self.REGION1, self.REGION2])
-            expected_counter = len(original_location_cache.write_regional_routing_contexts)
-            mf = self.MockExecuteServiceRequestException()
-            with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
-                with pytest.raises(ServiceRequestError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-                assert mf.counter == expected_counter
-
-    @pytest.mark.skip(reason=_ITEM_RETRY_SKIP)
     async def test_service_response_retry_policy_async(self):
         # For ServiceResponseErrors, we only do cross region retries on read requests or on ClientConnectionErrors
         # We also only do retries within the ConnectionRetryPolicy for the cases above
@@ -285,33 +276,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                     await container.read()
                 assert mf.counter == expected_counter
 
-            # Now we try it out with a write request
-            self._setup_write_regions(original_location_cache, [self.REGION1, self.REGION2])
-            mf = self.MockExecuteServiceResponseException(AttributeError, None)
-            with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
-                with pytest.raises(ServiceResponseError):
-                    # Even though we have 2 preferred write endpoints,
-                    # we will only run the exception once due to no retries on write requests
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-                assert mf.counter == 1
-
-            # If we do a write request with a ClientConnectionError,
-            # we will do cross-region retries like with read requests
-            self._setup_write_regions(original_location_cache, [self.REGION1, self.REGION2])
-            mf = self.MockExecuteServiceResponseException(ClientConnectionError, ClientConnectionError())
-            with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
-                with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-                assert mf.counter == 2
-
-            # Now we try it out with a write request with retry write enabled - which should retry once
-            mf = self.MockExecuteServiceResponseException(AttributeError, None)
-            with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
-                with pytest.raises(ServiceResponseError):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}, retry_write=2)
-                assert mf.counter == 2
-
-    @pytest.mark.skip(reason=_ITEM_RETRY_SKIP)
     async def test_service_request_connection_retry_policy_async(self):
         # Mock the client retry policy to see the same-region retries that happen there
         exception = ServiceRequestError("mock exception")
@@ -326,18 +290,11 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             # We retry ServiceRequestExceptions 3 times in the to the same endpoint before raising the exception
             # regardless of operation type
             try:
-                await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-                pytest.fail("Exception was not raised.")
-            except ServiceRequestError:
-                assert connection_retry_policy.counter == 3
-
-            try:
                 _ = [item async for item in container.read_all_items()]
                 pytest.fail("Exception was not raised.")
             except ServiceRequestError:
                 assert connection_retry_policy.counter == 3
 
-    @pytest.mark.skip(reason=_ITEM_RETRY_SKIP)
     async def test_service_response_connection_retry_policy_async(self):
         # Mock the client retry policy to see the same-region retries that happen there
         exception = ServiceResponseError("mock exception")
@@ -350,20 +307,16 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             container = db.get_container_client(self.TEST_CONTAINER_ID)
 
             # We retry ServiceResponseExceptions 3 times in the to the same endpoint before raising the exception
-            # for read operations, but 0 times for write requests
-            try:
-                await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-                pytest.fail("Exception was not raised.")
-            except ServiceResponseError:
-                assert connection_retry_policy.counter == 0
-
+            # for read operations
             try:
                 _ = [item async for item in container.read_all_items()]
                 pytest.fail("Exception was not raised.")
             except ServiceResponseError:
                 assert connection_retry_policy.counter == 3
 
-    @pytest.mark.skip(reason=_ITEM_RETRY_SKIP)
+    @pytest.mark.skip(reason="Item writes do not use the retry code that this test replaces, so it cannot "
+                             "count their retries. test_item_create_connection_lost_after_send_async checks "
+                             "item write retries.")
     async def test_service_response_errors_async(self):
         # Test for errors that are subclasses of ClientConnectionError for write requests
         async with CosmosClient(self.host, self.masterKey) as mock_client:
@@ -451,7 +404,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                     await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
                 assert mf.counter == 2
 
-    @pytest.mark.skip(reason=_ITEM_RETRY_SKIP)
     async def test_global_endpoint_manager_retry_async(self):
         # For this test we mock both the ConnectionRetryPolicy and the GetDatabaseAccountStub
         # - ConnectionRetryPolicy allows us to raise Service exceptions only for chosen requests and track endpoints used
@@ -459,7 +411,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
         exception = ServiceRequestError("mock exception")
         exception.exc_type = Exception
         connection_policy = self.connectionPolicy
-        connection_retry_policy = test_config.MockConnectionRetryPolicyAsync(resource_type="docs", error=exception)
+        connection_retry_policy = test_config.MockConnectionRetryPolicyAsync(resource_type="colls", error=exception)
         connection_policy.ConnectionRetryConfiguration = connection_retry_policy
         with patch.object(_global_endpoint_manager_async._GlobalEndpointManager, '_GetDatabaseAccountStub',
                           self.MockGetDatabaseAccountStub):
@@ -468,15 +420,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                 db = mock_client.get_database_client(self.TEST_DATABASE_ID)
                 container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-                with pytest.raises((ServiceRequestError, CosmosHttpResponseError)):
-                    await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-                assert connection_retry_policy.counter == 3
-                # 4 total in region retries
-                assert len(connection_retry_policy.request_endpoints) == 4
-
-                # Now we try with a read request - reset the policy to reset the counter
-                connection_retry_policy.request_endpoints = []
-                connection_retry_policy.resource_type = "colls"
                 with pytest.raises(ServiceRequestError):
                     await container.read()
                 assert connection_retry_policy.counter == 3

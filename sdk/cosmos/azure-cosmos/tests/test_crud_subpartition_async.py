@@ -20,7 +20,7 @@ from azure.cosmos._routing import routing_range
 from azure.cosmos._routing.collection_routing_map import CollectionRoutingMap
 from azure.cosmos.aio import CosmosClient, _retry_utility_async
 from azure.cosmos.diagnostics import RecordDiagnostics
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
+from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
 
@@ -247,13 +247,9 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = await created_collection.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        self._assert_partition_key_header_captured('["WA","Redmond"]')
-        del self.last_headers[:]
+        await created_collection.read_item(document_definition['id'], partition_key=["WA", "Redmond"])
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('address').get('state') == document_definition.get('address').get('state')
@@ -265,8 +261,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                        kind=documents.PartitionKind.MultiHash)
         )
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._MockExecuteFunction
         # Create document with partitionkey not present in the document
         try:
             created_document = await created_collection1.create_item(document_definition)
@@ -274,9 +268,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosHttpResponseError as error:
             assert error.status_code == StatusCodes.BAD_REQUEST
             assert error.sub_status == SubStatusCodes.PARTITION_KEY_MISMATCH
-            del self.last_headers[:]
-        finally:
-            _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
 
         await created_db.delete_container(created_collection.id)
         await created_db.delete_container(created_collection1.id)
@@ -297,12 +288,8 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                "second level' 1*()": {"le/vel2": 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._MockExecuteFunction
         created_document = await created_collection1.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        self._assert_partition_key_header_captured('["val1","val2"]')
-        del self.last_headers[:]
+        await created_collection1.read_item(document_definition['id'], partition_key=["val1", "val2"])
 
         collection_definition2 = {
             'id': 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4()),
@@ -327,13 +314,9 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                'second level\" 1*()': {'second le/vel2': 'val4'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = await created_collection2.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        self._assert_partition_key_header_captured('["val3","val4"]')
-        del self.last_headers[:]
+        await created_collection2.read_item(document_definition['id'], partition_key=["val3", "val4"])
 
         await created_db.delete_container(created_collection1.id)
         await created_db.delete_container(created_collection2.id)
@@ -857,19 +840,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
     #     self.assertDictEqual(pk2_item, items[0])
     #
     #     await created_db.delete_container(created_collection)
-
-    async def _MockExecuteFunction(self, function, *args, **kwargs):
-        try:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey]
-                                     if HttpHeaders.PartitionKey in args[4].headers else '')
-        except IndexError:
-            self.last_headers.append('')
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _assert_partition_key_header_captured(self, expected_header):
-        captured_headers = [header for header in self.last_headers if header]
-        assert expected_header in captured_headers, \
-            "Expected partition key header '{}' in captured headers {}".format(expected_header, captured_headers)
 
 
 if __name__ == '__main__':

@@ -164,7 +164,7 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         key: value for key, value in _OPTIONS.items()
         if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
     }
-    unsupported_headers = frozenset()
+    unsupported_headers: frozenset[str] = frozenset()
     if not is_read:
         # The integrated cache applies only to reads, and a new item has no version to compare against.
         unsupported_headers = frozenset({"x-ms-dedicatedgateway-max-age"})

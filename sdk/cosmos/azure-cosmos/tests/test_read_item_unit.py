@@ -260,6 +260,35 @@ def test_cache_staleness_overrides_raw_header_on_wire(asynchronous, client_age):
                for h in received)
 
 
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_cache_staleness_overrides_client_header_on_wire(asynchronous):
+    """The read option replaces a client-wide header of the same name; other client-wide headers are kept."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    header = "x-ms-dedicatedgateway-max-age"
+    client_headers = {header: "700", "x-custom-client-header": "kept"}
+    requests = [{"max_integrated_cache_staleness_in_ms": value} for value in (0, None, 100)]
+    received = []
+    with failover_gateway(200, read_headers=received) as (options, _, item):
+        if asynchronous:
+            async def read():
+                async with AsyncClient(**options, headers=client_headers) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    for kwargs in requests:
+                        await container.read_item(item["id"], item["pk"], **kwargs)
+
+            asyncio.run(read())
+        else:
+            with CosmosClient(**options, headers=client_headers) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for kwargs in requests:
+                    container.read_item(item["id"], item["pk"], **kwargs)
+    assert [headers.get(header) for headers in received] == [None, "700", "100"]
+    assert [headers.get("x-custom-client-header") for headers in received] == ["kept"] * 3
+
+
 def test_initial_headers_are_sent_as_given(point_read):
     """A custom header in ``initial_headers`` is sent with its value unchanged."""
     point_read.call("item", "pk", initial_headers={"x-trace-id": "abc-123"})

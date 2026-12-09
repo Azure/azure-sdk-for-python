@@ -35,7 +35,7 @@ from ._write_request import prepare_write
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error, reject_unsupported_header
 
-# Resolve these per read so the driver cannot reapply a header the request removed.
+# Request options can replace or remove these headers, so they are never sent from the client-wide list alone.
 _HEADERS_SET_PER_REQUEST = frozenset({
     "x-ms-activity-id", "x-ms-session-token", "x-ms-dedicatedgateway-max-age", "x-ms-cosmos-priority-level",
     "x-ms-cosmos-throughput-bucket", "x-ms-cosmos-correlated-activityid", "content-type",
@@ -225,6 +225,8 @@ class ItemOperationClient:
                 if name.lower() in ("if-match", "if-none-match"):
                     raise TypeError(f"{name} cannot be a client-wide header.")
             config = SimpleNamespace(
+                # Client-wide headers are added to each request in Python, where the request options
+                # can replace them. The driver keeps only the others, for the lookups it makes itself.
                 **{**self._config, "headers": {
                     name: value for name, value in self._config["headers"].items()
                     if name.lower() not in _HEADERS_SET_PER_REQUEST

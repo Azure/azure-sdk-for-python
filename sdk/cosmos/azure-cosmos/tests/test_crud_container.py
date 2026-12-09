@@ -24,7 +24,7 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import _retry_utility, ThroughputProperties
+from azure.cosmos import ThroughputProperties
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
@@ -57,7 +57,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     client: cosmos_client.CosmosClient = None
     key_client: cosmos_client.CosmosClient = None
 
@@ -192,13 +191,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["WA"]')
-        del self.last_headers[:]
+        created_collection.read_item(document_definition['id'], partition_key="WA")
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
         self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
@@ -210,13 +205,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
         )
         created_collection1 = data_db.get_container_client(created_collection1_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present as a leaf level property but a dict
         created_document = created_collection1.create_item(document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -227,13 +218,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
         )
         created_collection2 = data_db.get_container_client(created_collection2_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present in the document
         created_document = created_collection2.create_item(document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -257,12 +244,8 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                "level' 1*()": {"le/vel2": 'val1'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         created_document = created_collection1.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val1"]')
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key="val1")
 
         collection_definition2 = {
             'id': 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4()),
@@ -285,13 +268,9 @@ class TestCRUDContainerOperations(unittest.TestCase):
                                'level\" 1*()': {'le/vel2': 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection2.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val2"]')
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key="val2")
 
         created_db.delete_container(created_collection1.id)
         created_db.delete_container(created_collection2.id)
@@ -967,11 +946,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
 
         with pytest.raises(KeyError):
             collection.replace_throughput(new_throughput)
-
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
 
 if __name__ == '__main__':
     try:
