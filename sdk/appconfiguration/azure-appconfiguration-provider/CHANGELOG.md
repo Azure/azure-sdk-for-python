@@ -1,16 +1,10 @@
 # Release History
 
-## 2.6.0b2 (Unreleased)
-
-### Features Added
-
-### Breaking Changes
+## 2.6.0b2 (2026-12-09)
 
 ### Bugs Fixed
 
 - Pinned `azure-appconfiguration` to `1.11.0b1` to prevent installation with SDK versions that do not export the required preview `FeatureFlag` and `FeatureFlagClient` types. The pin must be updated explicitly when adopting a newer SDK preview, preventing stable releases that omit these APIs from causing an import error.
-
-### Other Changes
 
 ## 2.5.1 (2026-10-30)
 
