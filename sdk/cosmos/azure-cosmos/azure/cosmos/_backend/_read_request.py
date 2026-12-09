@@ -115,7 +115,7 @@ def _add_condition(conditions, value):
     conditions.append(("if-match" if value["type"] == "IfMatch" else "if-none-match", value.get("condition")))
 
 
-def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: disable=too-many-branches,too-many-statements
+def read_settings(kwargs: dict[str, Any], hook, default_headers, client_headers=None):  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
     """Check the read options before doing any network work.
 
     :param kwargs: The keyword arguments passed to read_item. Options that are used are removed.
@@ -124,6 +124,8 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: dis
     :type hook: Callable or None
     :param default_headers: The client's default request headers.
     :type default_headers: Mapping[str, str]
+    :param client_headers: Raw headers configured on the client.
+    :type client_headers: Mapping[str, str] or None
     :return: The request headers, the request settings, and the deadline (None when there is no timeout).
     :rtype: tuple[dict[str, str], RequestSettings, float or None]
     """
@@ -182,6 +184,10 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):  # pylint: dis
             "prefer", "if-match", "if-none-match",
         )):
             _add_headers(headers, conditions, {name: options.pop(name)})
+    for name, value in (client_headers or {}).items():
+        name = name.lower()
+        if name not in ("x-ms-activity-id", "x-ms-session-token"):
+            headers.setdefault(name, value)
     unknown = options.keys() - set(_OPTIONS.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"read_item() does not support request option {next(iter(unknown))!r}.")

@@ -155,22 +155,42 @@ async def retry_control_plane_async(operation, *args, **kwargs):
     raise AssertionError("unreachable")  # pragma: no cover
 
 
-def create_change_feed_test_item(container, item, partition_key):
-    """Create a test item. If the create times out, try once more; if the item was in fact created, return it
-    instead of failing."""
-    try:
-        return container.create_item(body=item)
-    except CosmosHttpResponseError as error:
-        if error.status_code != 408:
-            raise
+_CHANGE_FEED_RETRY_DELAYS = (0, 0.5, 1, 2, 4)
 
-    try:
-        return container.create_item(body=item)
-    except exceptions.CosmosResourceExistsError:
-        stored = container.read_item(item["id"], partition_key=partition_key)
-        if any(stored[key] != value for key, value in item.items()):
+
+def create_change_feed_test_item(container, item, partition_key):
+    """Retry only timed-out creates. Never upsert: it would add another feed event."""
+    for delay in _CHANGE_FEED_RETRY_DELAYS:
+        if delay:
+            time.sleep(delay)
+        try:
+            return container.create_item(body=item)
+        except exceptions.CosmosResourceExistsError:
+            if not delay:
+                raise
+            stored = container.read_item(item["id"], partition_key=partition_key)
+            if any(key not in stored or stored[key] != value for key, value in item.items()):
+                raise
+            return stored
+        except CosmosHttpResponseError as error:
+            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
+                raise
+
+
+async def delete_change_feed_test_item_async(container, item, partition_key):
+    """A missing fixture item is expected only if an earlier delete timed out."""
+    for delay in _CHANGE_FEED_RETRY_DELAYS:
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            return await container.delete_item(item=item, partition_key=partition_key)
+        except exceptions.CosmosResourceNotFoundError:
+            if delay:
+                return
             raise
-        return stored
+        except CosmosHttpResponseError as error:
+            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
+                raise
 
 
 class TestConfig(object):
