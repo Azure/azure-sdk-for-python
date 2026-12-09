@@ -1,5 +1,11 @@
 # Release History
 
+## 2.5.0b2 (Unreleased)
+
+### Features Added
+
+- Added optional `model` parameter to terminal helpers on `ResponseEventStream` (`emit_completed`, `emit_failed`, `emit_incomplete`) and support best-effort auto-population of `response["model"]` from `gen_ai.response.model` on the active OpenTelemetry span when omitted. (#50068)
+
 ## 2.5.0b1 (2026-12-02)
 
 ### Bugs Fixed
