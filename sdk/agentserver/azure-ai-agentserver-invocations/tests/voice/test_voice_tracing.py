@@ -1877,3 +1877,156 @@ def test_target_attach_failure_falls_back_to_connection_parent(monkeypatch, span
     customer = _span_by_name(exporter, "customer.fallback")
     assert customer.parent is not None
     assert customer.parent.span_id == connection.context.span_id
+
+
+# --------------------------------------------------------------------------- #
+# Public session name telemetry tests (I4)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-agent-session-id": "cust-public-01"},
+        {"baggage": "azure.ai.agentserver.session_id=cust-public-01"},
+        {
+            "x-agent-session-id": "cust-public-01",
+            "baggage": "azure.ai.agentserver.session_id=other-value-01",
+        },
+    ],
+)
+def test_i4_voice_uses_public_session_in_spans_and_close_event_while_keeping_context_native(
+    monkeypatch, caplog, spans, headers
+):
+    from azure.ai.agentserver.core import get_request_context
+    from azure.ai.agentserver.core._tracing import _FoundryEnrichmentSpanProcessor
+
+    provider, exporter = spans
+    provider.add_span_processor(_FoundryEnrichmentSpanProcessor())
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    observed_ctx: list[str | None] = []
+    app = VoiceAgentServerHost(configure_observability=None)
+
+    @app.on_session_start
+    async def on_session_start(session, _event):
+        observed_ctx.append(get_request_context().session_id)
+        await session.send(SessionReady())
+
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+        with TestClient(app).websocket_connect("/invocations_ws", headers=headers) as websocket:
+            websocket.send_json(_session_start_frame())
+            assert websocket.receive_json()["type"] == "session.ready"
+            websocket.send_json(
+                {
+                    "type": "session.end",
+                    "id": "m_end",
+                    "ts": "2026-08-17T00:00:01Z",
+                    "reason": "completed",
+                }
+            )
+            assert websocket.receive()["type"] == "websocket.close"
+
+    assert observed_ctx == ["wp-native-01"]
+    connection = _span_by_name(exporter, "agentserver.connection")
+    callback = _span_by_name(exporter, "voice.callback")
+    assert connection.attributes["azure.ai.agentserver.invocations_ws.session_id"] == "cust-public-01"
+    assert connection.attributes["microsoft.session.id"] == "cust-public-01"
+    assert callback.attributes["microsoft.session.id"] == "cust-public-01"
+
+    close_records = [r for r in caplog.records if r.getMessage() == "Voice connection closed"]
+    assert close_records
+    assert getattr(close_records[-1], "azure.ai.agentserver.invocations_ws.session_id") == "cust-public-01"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-agent-session-id": "cust-public-01", "x-ms-original-subject": "malformed"},
+        {
+            "baggage": "azure.ai.agentserver.session_id=cust-public-01",
+            "x-ms-original-subject": "malformed",
+        },
+    ],
+)
+@pytest.mark.parametrize("fail_accept", [False, True])
+async def test_i4_voice_invalid_original_subject_early_exit_uses_public_session(
+    monkeypatch, caplog, headers, fail_accept
+):
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    app = VoiceAgentServerHost(configure_observability=None)
+
+    if fail_accept:
+
+        async def _receive():
+            return {"type": "websocket.connect"}
+
+        async def _failing_send(message):
+            if message["type"] == "websocket.accept":
+                raise RuntimeError("accept-boom")
+
+        scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "scheme": "ws",
+            "path": "/invocations_ws",
+            "raw_path": b"/invocations_ws",
+            "query_string": b"",
+            "headers": [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in headers.items()],
+            "subprotocols": [],
+        }
+        with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+            await app(scope, _receive, _failing_send)
+    else:
+        with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+            with TestClient(app).websocket_connect("/invocations_ws", headers=headers) as websocket:
+                msg = websocket.receive()
+                assert msg["type"] == "websocket.close"
+
+    close_records = [r for r in caplog.records if r.getMessage() == "Voice connection closed"]
+    assert close_records
+    assert getattr(close_records[-1], "azure.ai.agentserver.invocations_ws.session_id") == "cust-public-01"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"baggage": "azure.ai.agentserver.session_id=session-first,azure.ai.agentserver.session_id=session-second"},
+        {"baggage": "azure.ai.agentserver.session_id=session-valid;prop=1"},
+        {"x-agent-session-id": "sess:12345678"},
+    ],
+)
+def test_i4_voice_does_not_revive_rejected_session_members_from_ambient_baggage(monkeypatch, caplog, spans, headers):
+    from azure.ai.agentserver.core._tracing import _FoundryEnrichmentSpanProcessor
+
+    provider, exporter = spans
+    provider.add_span_processor(_FoundryEnrichmentSpanProcessor())
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp_native_01")
+    app = VoiceAgentServerHost(configure_observability=None)
+
+    @app.on_session_start
+    async def on_session_start(session, _event):
+        await session.send(SessionReady())
+
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+        with TestClient(app).websocket_connect("/invocations_ws", headers=headers) as websocket:
+            websocket.send_json(_session_start_frame())
+            assert websocket.receive_json()["type"] == "session.ready"
+            websocket.send_json(
+                {
+                    "type": "session.end",
+                    "id": "m_end",
+                    "ts": "2026-08-17T00:00:01Z",
+                    "reason": "completed",
+                }
+            )
+            assert websocket.receive()["type"] == "websocket.close"
+
+    connection = _span_by_name(exporter, "agentserver.connection")
+    callback = _span_by_name(exporter, "voice.callback")
+    assert connection.attributes["azure.ai.agentserver.invocations_ws.session_id"] == "wp_native_01"
+    assert "microsoft.session.id" not in connection.attributes
+    assert "microsoft.session.id" not in callback.attributes
+    close_records = [r for r in caplog.records if r.getMessage() == "Voice connection closed"]
+    assert close_records
+    assert getattr(close_records[-1], "azure.ai.agentserver.invocations_ws.session_id") == "wp_native_01"

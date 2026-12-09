@@ -53,7 +53,7 @@ OpenTelemetry tracing with Azure Monitor and OTLP exporters is included by defau
 - **Health probe** — `GET /readiness` returns `200 OK` when the server is ready.
 - **Snapshot lifecycle** — Private platform hooks prepare a process for capture and restore session-specific state.
 - **Graceful shutdown** — On `SIGTERM` the server drains in-flight requests (default 30 s timeout) before exiting.
-- **OpenTelemetry tracing** — Automatic span creation with Azure Monitor and OTLP export when configured.
+- **OpenTelemetry tracing** — Automatic span creation with Azure Monitor and OTLP export when configured. `TraceContextMiddleware` propagates `x-agent-session-id` into `azure.ai.agentserver.session_id` baggage for HTTP and WebSocket request-scoped telemetry.
 - **Hypercorn ASGI server** — Serves on `0.0.0.0:${PORT:-8088}` with HTTP/1.1.
 
 Protocol packages (e.g. `azure-ai-agentserver-invocations`) subclass `AgentServerHost` and add their endpoints in `__init__`.

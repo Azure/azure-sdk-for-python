@@ -23,12 +23,19 @@ from functools import wraps
 from itertools import takewhile
 from typing import Any, Concatenate, ParamSpec, TypeVar
 
+from opentelemetry import baggage as _otel_baggage, context as _otel_context
+
 from .._config import AgentConfig, resolve_state_subdir
 from .._request_context import (
     FoundryAgentRequestContext,
     get_request_context,
     reset_request_context,
     set_request_context,
+)
+from .._tracing import (
+    _BAGGAGE_SESSION_ID,
+    _telemetry_session_id,
+    _valid_session_id,
 )
 from ._client import TransportClassifiedError
 from ._context import EntryMode, TaskContext
@@ -85,9 +92,44 @@ _ENV_HOSTING = "FOUNDRY_HOSTING_ENVIRONMENT"
 #: Task API — a future migrator must be able to bump this via a payload PATCH.
 _SCHEMA_VERSION = "1"
 _SCHEMA_VERSION_KEY = "schema_version"
+_TELEMETRY_SESSION_KEY = "telemetry_session_id"
 
 Input = TypeVar("Input")
 Output = TypeVar("Output")
+
+
+def _persisted_telemetry_session_id(task_info: TaskInfo) -> str | None:
+    """Return the validated telemetry session ID persisted in *task_info*, if any."""
+    payload = task_info.payload
+    if not isinstance(payload, Mapping):
+        return None
+    return _valid_session_id(payload.get(_TELEMETRY_SESSION_KEY))
+
+
+@contextmanager
+def _task_session_scope(task_info: TaskInfo, entry_mode: EntryMode) -> Iterator[None]:
+    """Attach the task's telemetry session baggage for the enclosing scope.
+
+    Recovered entries prefer the persisted slot (ambient may be a restore request
+    or scanner context); request-driven entries (fresh/resumed) prefer ambient
+    baggage and fall back to the persisted slot.
+    """
+    slot = _persisted_telemetry_session_id(task_info)
+    ambient = _telemetry_session_id()
+    selected = (slot or ambient) if entry_mode == "recovered" else (ambient or slot)
+    if selected is None:
+        yield
+        return
+    ctx = _otel_baggage.set_baggage(
+        _BAGGAGE_SESSION_ID,
+        selected,
+        context=_otel_context.get_current(),
+    )
+    token = _otel_context.attach(ctx)
+    try:
+        yield
+    finally:
+        _otel_context.detach(token)
 
 
 def _call_id_from_input(input_value: Any) -> str | None:
@@ -1462,9 +1504,13 @@ class TaskManager:  # pylint: disable=too-many-instance-attributes,protected-acc
         # Merged shallowly so callers cannot clobber `input`.
         if initial_payload_extras:
             for k, v in initial_payload_extras.items():
-                if k == "input":
+                if k in {"input", _TELEMETRY_SESSION_KEY}:
                     continue
                 payload[k] = v
+
+        telemetry_session_id = _telemetry_session_id()
+        if telemetry_session_id is not None:
+            payload[_TELEMETRY_SESSION_KEY] = telemetry_session_id
 
         # Auto-stamp source provenance (framework-owned, not user-overridable)
         source = self._build_source(fn_name)
@@ -1815,7 +1861,41 @@ class TaskManager:  # pylint: disable=too-many-instance-attributes,protected-acc
         task_id = task_info.id
         resolved_opts = opts or TaskOptions(name=fn_name, ephemeral=False)
         lease_duration = _DEFAULT_LEASE_SECONDS
+        persisted_telemetry_session = _persisted_telemetry_session_id(task_info)
+        ambient_telemetry_session = _telemetry_session_id()
 
+        with _task_session_scope(task_info, entry_mode):
+            return await self._start_existing_task_scoped(
+                fn=fn,
+                fn_name=fn_name,
+                task_id=task_id,
+                task_info=task_info,
+                entry_mode=entry_mode,
+                input_val=input_val,
+                input_type=input_type,
+                resolved_opts=resolved_opts,
+                lease_duration=lease_duration,
+                retry=retry,
+                persisted_telemetry_session=persisted_telemetry_session,
+                ambient_telemetry_session=ambient_telemetry_session,
+            )
+
+    async def _start_existing_task_scoped(  # pylint: disable=too-many-locals,too-many-statements
+        self,
+        *,
+        fn: Callable[..., Awaitable[Any]],
+        fn_name: str,
+        task_id: str,
+        task_info: TaskInfo,
+        entry_mode: EntryMode,
+        input_val: Any | None,
+        input_type: type[Any] | None,
+        resolved_opts: TaskOptions,
+        lease_duration: int,
+        retry: RetryPolicy | None,
+        persisted_telemetry_session: str | None,
+        ambient_telemetry_session: str | None,
+    ) -> TaskRun[Any]:
         #: write a new turn-start timestamp for
         # every NEW turn boundary — fresh entry from suspended/pending
         # and developer-initiated resume. EXCEPTION: do NOT re-stamp
@@ -1824,6 +1904,8 @@ class TaskManager:  # pylint: disable=too-many-instance-attributes,protected-acc
         turn_start_payload: dict[str, Any] = {}
         if entry_mode != "recovered":
             turn_start_payload[_TURN_STARTED_AT_KEY] = _utc_now_iso()
+            if ambient_telemetry_session is not None and ambient_telemetry_session != persisted_telemetry_session:
+                turn_start_payload[_TELEMETRY_SESSION_KEY] = ambient_telemetry_session
 
         #  / SOT §11/§20: the framework does not write
         # payload["output"] at any point. No clear is needed on resume.
@@ -3513,6 +3595,10 @@ class TaskManager:  # pylint: disable=too-many-instance-attributes,protected-acc
         :param task_info: Stale record selected by the recovery scan.
         :type task_info: TaskInfo
         """
+        with _task_session_scope(task_info, "recovered"):
+            await self._recover_stale_task_scoped(task_info)
+
+    async def _recover_stale_task_scoped(self, task_info: TaskInfo) -> None:
         if (
             self._shutdown_event.is_set()
             or task_info.id in self._active_tasks
