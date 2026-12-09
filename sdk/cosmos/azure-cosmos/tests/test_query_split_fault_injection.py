@@ -9,8 +9,12 @@ Initialization expands parents into real ranges, including cascading splits.
 Consumed-page recovery retires aliases for one real range, preserving its real
 continuations. An empty-page transform defers real rows until the next response;
 it never invents document data or continuation tokens.
+The two-child consumed-page case merges one service page from each child into
+a synthetic parent page. At the HTTP boundary, its continuation maps to each
+child's saved service token; the SDK must pass the parent token to both children.
 """
 
+import copy
 import json
 import unittest
 from collections import Counter
@@ -35,6 +39,7 @@ class _SplitScenario:  # pylint: disable=too-many-instance-attributes
         start=0,
         cascading=False,
         empty_page=False,
+        two_children=False,
         exhaust=False,
         status=StatusCodes.GONE,
         sub_status=SubStatusCodes.PARTITION_KEY_RANGE_GONE,
@@ -44,10 +49,11 @@ class _SplitScenario:  # pylint: disable=too-many-instance-attributes
         self.start = start
         self.cascading = cascading
         self.empty_page = empty_page
+        self.two_children = two_children
         self.exhaust = exhaust
         self.status = status
         self.sub_status = sub_status
-        self.width = 1 if after_page or exhaust else 3 if cascading else 2
+        self.width = 2 if two_children else 1 if after_page or exhaust else 3 if cascading else 2
         self.aliases = {self.parent_id: self.width}
         self.retired = []
         self.requests = []
@@ -60,6 +66,9 @@ class _SplitScenario:  # pylint: disable=too-many-instance-attributes
         self.parent_page_rows = 0
         self.deferred_rows = []
         self.empty_checkpoint = None
+        self.parent_checkpoint = None
+        self.child_checkpoints = {}
+        self.child_rows = {}
 
     def _metadata_ranges(self):
         ranges = [
@@ -93,6 +102,8 @@ class _SplitScenario:  # pylint: disable=too-many-instance-attributes
             return
         token = request.headers.get(HttpHeaders.Continuation)
         self.requests.append((range_id, token))
+        if self.two_children and range_id in self.child_checkpoints and token == self.parent_checkpoint:
+            request.headers[HttpHeaders.Continuation] = self.child_checkpoints[range_id]
         if range_id in self.aliases and range_id not in self.retired:
             pages_before_retirement = 2 if self.empty_page and range_id == self.parent_id else 1
             if not self.after_page or (token and self.successful_pages[range_id] >= pages_before_retirement):
@@ -101,6 +112,34 @@ class _SplitScenario:  # pylint: disable=too-many-instance-attributes
                 # The pre-retirement reader uses a real range's pages and tokens.
                 self.forwarded[id(request)] = range_id
                 request.headers[HttpHeaders.PartitionKeyRangeID] = self.ranges[self.start]["id"]
+                if self.two_children:
+                    request.headers[HttpHeaders.PageSize] = "1"
+
+    def sibling_request(self, request):
+        if not self.two_children or self.forwarded.get(id(request)) != self.parent_id:
+            return None
+        sibling = copy.deepcopy(request)
+        sibling.headers[HttpHeaders.PartitionKeyRangeID] = self.ranges[self.start + 1]["id"]
+        return sibling
+
+    def combine_parent_pages(self, request, first, second, response_class):
+        if first.status_code != 200 or second.status_code != 200:
+            raise AssertionError("Both child service pages must succeed before retiring the parent")
+        for target, response in zip(self.ranges[self.start : self.start + 2], (first, second)):
+            token = response.headers.get(HttpHeaders.Continuation)
+            if not token or not json.loads(response.body())["Documents"]:
+                raise AssertionError("Each child must have a nonempty first page and a service continuation")
+            self.child_checkpoints[target["id"]] = token
+        self.parent_checkpoint = first.headers[HttpHeaders.Continuation]
+        content = json.loads(first.body())
+        sibling_rows = json.loads(second.body())["Documents"]
+        content["Documents"] = sorted(content["Documents"] + sibling_rows, key=lambda row: row["payload"]["ordinal"])
+        self.parent_page_rows += len(sibling_rows)
+        content["_count"] = len(content["Documents"])
+        response = response_class(request, 200, content)
+        response.headers.update(first.headers)
+        response.headers["x-ms-item-count"] = str(content["_count"])
+        return response
 
     def is_retired_request(self, request):
         return request.headers.get(HttpHeaders.PartitionKeyRangeID) in self.retired
@@ -113,6 +152,8 @@ class _SplitScenario:  # pylint: disable=too-many-instance-attributes
         content = json.loads(response.body())
         rows = content["Documents"]
         self.returned_rows[range_id] += len(rows)
+        if self.two_children and self.retired and range_id in self.child_checkpoints:
+            self.child_rows.setdefault(range_id, set()).update(row["payload"]["id"] for row in rows)
         if alias:
             self.successful_pages[alias] += 1
             if alias == self.parent_id:
@@ -228,7 +269,12 @@ class _SplitTransport(FaultInjectionTransport):
 
     def send(self, request, **kwargs):
         self.scenario.prepare_request(request)
-        return super().send(request, **kwargs)
+        sibling = self.scenario.sibling_request(request)
+        response = super().send(request, **kwargs)
+        if sibling is not None:
+            second = super().send(sibling, **kwargs)
+            return self.scenario.combine_parent_pages(request, response, second, self.MockHttpResponse)
+        return response
 
 
 class _AsyncSplitTransport(FaultInjectionTransportAsync):
@@ -252,7 +298,12 @@ class _AsyncSplitTransport(FaultInjectionTransportAsync):
 
     async def send(self, request, **kwargs):
         self.scenario.prepare_request(request)
-        return await super().send(request, **kwargs)
+        sibling = self.scenario.sibling_request(request)
+        response = await super().send(request, **kwargs)
+        if sibling is not None:
+            second = await super().send(sibling, **kwargs)
+            return self.scenario.combine_parent_pages(request, response, second, self.MockHttpResponse)
+        return response
 
 
 class _ServiceFixture(unittest.TestCase):
@@ -306,6 +357,7 @@ class _ServiceFixture(unittest.TestCase):
                 yield {"ordered": ordered, "after_page": after_page, "cascading": True}
             yield {"ordered": ordered, "empty_child": True}
             yield {"ordered": ordered, "after_page": True, "empty_page": True}
+        yield {"ordered": True, "take": 80, "after_page": True, "two_children": True}
 
     def query_case(self, case):
         options = dict(case)
@@ -336,6 +388,20 @@ class _ServiceFixture(unittest.TestCase):
             self.assertCountEqual(rows, expected)
         if case.get("empty_child"):
             self.assertEqual(scenario.returned_rows[self.ranges[0]["id"]], 0)
+        if case.get("two_children"):
+            self.assertEqual(scenario.width, 2)
+            self.assertTrue(scenario.parent_checkpoint)
+            result_ids = [row["id"] for row in rows]
+            self.assertEqual(result_ids, [row["id"] for row in expected[:take]])
+            for target in self.ranges[scenario.start : scenario.start + 2]:
+                child_id = target["id"]
+                tokens = [token for range_id, token in scenario.requests if range_id == child_id]
+                self.assertTrue(tokens, "Both children must be queried after the parent retires")
+                self.assertEqual(tokens[0], scenario.parent_checkpoint)
+                self.assertTrue(
+                    scenario.child_rows.get(child_id, set()).intersection(result_ids),
+                    "The ordered TOP result must include rows fetched after the split from each child",
+                )
         scenario.assert_recovery(self)
 
     @staticmethod
