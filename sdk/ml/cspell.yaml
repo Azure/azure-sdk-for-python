@@ -4,6 +4,7 @@ import:
   - ../../.vscode/cspell.json
 words:
   - aadtoken
+  - abfs
   - abfss
   - adamw
   - adla
@@ -54,6 +55,7 @@ words:
   - Fproviders
   - Fresource
   - fset
+  - fspath
   - fstring
   - Fsubscriptions
   - funcs

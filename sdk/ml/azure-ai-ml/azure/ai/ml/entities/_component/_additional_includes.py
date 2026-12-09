@@ -502,7 +502,7 @@ class AdditionalIncludes:
             # TODO: skip ignored files defined in code when copying additional includes
             # copy additional includes disregarding ignore files as current ignore file implementation
             # is based on absolute path, which is not suitable for additional includes
-            artifact_local_paths = set()
+            artifact_local_paths: Set[str] = set()
             for additional_include_local_path in self._get_resolved_additional_include_configs(
                 artifact_local_paths=artifact_local_paths
             ):

@@ -1426,7 +1426,9 @@ class JobOperations(_ScopeDependentOperations):
                 pass
         else:
             try:
-                self._resolve_job_inputs(job.inputs.values(), job._base_path, spec_root=getattr(job, "_spec_root", None))  # type: ignore
+                self._resolve_job_inputs(
+                    job.inputs.values(), job._base_path, spec_root=getattr(job, "_spec_root", None)  # type: ignore
+                )
             except AttributeError:
                 # If the job object doesn't have "inputs" attribute, we don't need to resolve. E.g. AutoML jobs
                 pass

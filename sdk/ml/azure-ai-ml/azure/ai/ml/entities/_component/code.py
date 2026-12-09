@@ -9,6 +9,7 @@ from typing import Any, Generator, List, Optional, Union
 
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
 from azure.ai.ml._utils._asset_utils import IgnoreFile, get_ignore_file
+from azure.ai.ml._utils._asset_utils import _is_dir_wholly_excluded as _ignore_file_is_dir_wholly_excluded
 from azure.ai.ml._utils._path_containment import propagate_spec_root, upload_spec_root
 from azure.ai.ml._utils.utils import is_private_preview_enabled
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, AzureMLResourceType
@@ -124,7 +125,7 @@ class ComponentIgnoreFile(IgnoreFile):
         return res
 
     def _is_dir_wholly_excluded(self, dir_path: Union[str, Path]) -> bool:
-        if any(ignore_file._is_dir_wholly_excluded(dir_path) for ignore_file in self._extra_ignore_list):
+        if any(_ignore_file_is_dir_wholly_excluded(ignore_file, dir_path) for ignore_file in self._extra_ignore_list):
             return True
         return super(ComponentIgnoreFile, self)._is_dir_wholly_excluded(dir_path)
 

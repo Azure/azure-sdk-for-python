@@ -36,7 +36,9 @@ class InputSchema(metaclass=PatchedSchemaMeta):
         from azure.ai.ml.entities._inputs_outputs import Input
 
         # local input paths are uploaded on job submission, so they must stay within the spec root
-        validate_job_input_path_in_spec_dir(data.get("path"), self.context.get(BASE_PATH_CONTEXT_KEY), "inputs.path")
+        validate_job_input_path_in_spec_dir(
+            data.get("path"), self.context.get(BASE_PATH_CONTEXT_KEY), "inputs.path"  # pylint: disable=no-member
+        )
         return Input(**data)
 
     @pre_dump
