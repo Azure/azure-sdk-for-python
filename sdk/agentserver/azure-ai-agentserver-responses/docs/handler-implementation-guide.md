@@ -1330,7 +1330,7 @@ The library sets baggage items on the span:
 | `provider.name` | Fixed: `"azure.ai.responses"` |
 | `request.id` | From the `X-Request-Id` HTTP header (if present) |
 
-When the platform supplies an `x-agent-session-id` header or incoming `azure.ai.agentserver.session_id` baggage, Core's `TraceContextMiddleware` propagates `azure.ai.agentserver.session_id` baggage (header preferred) into request, streaming, background, and recovered durable task telemetry.
+When the platform supplies an `x-agent-session-id` header or incoming `azure.ai.agentserver.session_id` baggage, the host propagates `azure.ai.agentserver.session_id` baggage (header preferred) into request, streaming, background, and recovered durable task telemetry.
 
 ### SSE Keep-Alive
 
