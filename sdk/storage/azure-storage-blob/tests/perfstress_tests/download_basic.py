@@ -21,6 +21,7 @@ class DownloadBasicTest(_BlobTest):
     def __init__(self, arguments):
         super().__init__(arguments)
         self.chunk_size = self.args.max_block_size or 4 * 1024 * 1024
+        self.max_concurrency = self.args.max_concurrency if self.args.max_concurrency is not None else 1
 
     async def setup(self):
         await super().setup()
@@ -35,13 +36,13 @@ class DownloadBasicTest(_BlobTest):
 
     def run_sync(self):
         chunk_ranges = self._get_chunk_ranges()
-        with ThreadPoolExecutor(self.args.max_concurrency) as executor:
+        with ThreadPoolExecutor(self.max_concurrency) as executor:
             with requests.sessions.Session() as session:
                 executor.map(lambda r: self.download_chunk_requests(session, r[0], r[1]), chunk_ranges)
 
     async def run_async(self):
         chunk_ranges = self._get_chunk_ranges()
-        semaphore = asyncio.Semaphore(self.args.max_concurrency)
+        semaphore = asyncio.Semaphore(self.max_concurrency)
 
         async with aiohttp.ClientSession() as session:
             tasks = [self.download_chunk_aiohttp(session, offset, end, semaphore) for offset, end in chunk_ranges]
