@@ -122,7 +122,7 @@ def test_key_credential_request_uses_full_uri_audience_and_sixty_second_token():
         claims = jwt.decode(token, ACCESS_KEY, algorithms=["HS256"], audience=request.url)
 
         assert claims["aud"] == request.url
-        assert "api-version=2026-08-01-preview" in request.url
+        assert "api-version=2026-11-01" in request.url
         assert 0 < claims["exp"] - int(time.time()) <= 60
     finally:
         client.close()

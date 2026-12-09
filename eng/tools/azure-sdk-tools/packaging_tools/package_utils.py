@@ -167,7 +167,7 @@ def modify_file(file_path: str, func: Any):
 class CheckFile:
 
     def __init__(self, package_path: Path):
-        self.package_path = package_path
+        self.package_path = package_path.resolve()
         self.package_name = package_path.name
         self.package_name_last_part = self.package_name.split("-", 2)[-1]
 
@@ -183,7 +183,7 @@ class CheckFile:
         Returns:
             str: The client title if found, empty string otherwise
         """
-        init_file = Path(self.package_name) / self.package_name.replace("-", "/") / "__init__.py"
+        init_file = self.package_path / self.package_name.replace("-", "/") / "__init__.py"
         try:
             with open(init_file, "r") as f:
                 content = f.read()

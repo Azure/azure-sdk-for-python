@@ -27,9 +27,22 @@ from azure.ai.ml._azure_environments import AzureEnvironments, _get_default_clou
 from azure.ai.ml._scope_dependent_operations import OperationScope
 from azure.ai.ml._telemetry import configure_appinsights_logging
 from azure.ai.ml._user_agent import USER_AGENT
-from azure.ai.ml.constants._common import AZUREML_CLOUD_ENV_NAME
+from azure.ai.ml._utils._registry_utils import get_registry_client
+from azure.ai.ml.constants._common import AZUREML_CLOUD_ENV_NAME, WorkspaceDiscoveryUrlKey
 from azure.ai.ml.exceptions import ValidationException
 from azure.identity import ClientSecretCredential, DefaultAzureCredential
+
+
+def _mock_registry_discovery(resource_provider_url):
+    response = Mock()
+    response.primary_region_resource_provider_uri = resource_provider_url
+    response.subscription_id = Test_Subscription
+    response.resource_group = Test_Resource_Group
+    return patch(
+        "azure.ai.ml._restclient.registry_discovery.operations._operations."
+        "RegistryManagementNonWorkspaceOperations.get_registry_management_non_workspace",
+        return_value=response,
+    )
 
 
 @pytest.mark.unittest
@@ -471,6 +484,80 @@ class TestMachineLearningClient:
         message = exception.value.args[0]
         assert message == "Both workspace_name and registry_name cannot be used together, for the ml_client."
 
+    @pytest.mark.parametrize(
+        "resource_provider_url",
+        [
+            "https://cert-eastus.experiments.azureml.net/",
+            "https://cert-int.experiments.azureml-test.net/",
+            "https://eastus.api.azureml.ms/",
+        ],
+    )
+    def test_ml_client_with_registry_uses_discovered_resource_provider_url(
+        self, mock_credential, resource_provider_url
+    ) -> None:
+        with mock.patch.dict(os.environ), _mock_registry_discovery(resource_provider_url), patch(
+            "azure.ai.ml._utils._registry_utils.MachineLearningServicesMgmtClient"
+        ) as registry_client, patch("azure.ai.ml._utils._registry_utils.ServiceClientModelDataPlane") as model_client:
+            MLClient(
+                credential=mock_credential,
+                subscription_id=Test_Subscription,
+                resource_group_name=Test_Resource_Group,
+                registry_name="testfeed",
+                cloud=AzureEnvironments.ENV_DEFAULT,
+            )
+        expected_url = f"{resource_provider_url}mferp/managementfrontend"
+        assert registry_client.call_args.kwargs["base_url"] == expected_url
+        assert model_client.call_args.kwargs["base_url"] == expected_url
+
+    @pytest.mark.parametrize(
+        "resource_provider_url",
+        [
+            "https://untrusted.invalid/",
+            "http://cert-eastus.experiments.azureml.net/",
+            "https://cert-eastus.experiments.azureml.net.untrusted.invalid/",
+            "https://cert-eastus.experiments.azureml.net@untrusted.invalid/",
+            "https://cert-eastus.experiments.azureml.net:8443/",
+            "https://cert-eastus.experiments.azureml.net",
+            None,
+        ],
+    )
+    def test_ml_client_with_registry_rejects_untrusted_resource_provider_url(
+        self, mock_credential, resource_provider_url
+    ) -> None:
+        with mock.patch.dict(os.environ), _mock_registry_discovery(resource_provider_url), patch(
+            "azure.ai.ml._utils._registry_utils.MachineLearningServicesMgmtClient"
+        ) as registry_client, patch("azure.ai.ml._utils._registry_utils.ServiceClientModelDataPlane") as model_client:
+            with pytest.raises(ValidationException, match="registry 'testfeed' is not trusted"):
+                MLClient(
+                    credential=mock_credential,
+                    subscription_id=Test_Subscription,
+                    resource_group_name=Test_Resource_Group,
+                    registry_name="testfeed",
+                    cloud=AzureEnvironments.ENV_DEFAULT,
+                )
+        registry_client.assert_not_called()
+        model_client.assert_not_called()
+
+    def test_get_registry_client_uses_the_cloud_of_the_client(self, mock_credential) -> None:
+        response = Mock()
+        response.primary_region_resource_provider_uri = "https://cert-eastus.experiments.azureml.net/"
+        # Another client has changed the process-wide default cloud.
+        with mock.patch.dict(os.environ, {AZUREML_CLOUD_ENV_NAME: AzureEnvironments.ENV_CHINA}), patch(
+            "azure.ai.ml._utils._registry_utils.ServiceClientRegistryDiscovery"
+        ) as discovery_client, patch(
+            "azure.ai.ml._utils._registry_utils.MachineLearningServicesMgmtClient"
+        ) as registry_client, patch(
+            "azure.ai.ml._utils._registry_utils.ServiceClientModelDataPlane"
+        ):
+            operations = discovery_client.return_value.registry_management_non_workspace
+            operations.get_registry_management_non_workspace.return_value = response
+            get_registry_client(mock_credential, "testfeed", cloud=AzureEnvironments.ENV_DEFAULT)
+        assert discovery_client.call_args.kwargs["base_url"] == "https://eastus.api.azureml.ms/"
+        assert (
+            registry_client.call_args.kwargs["base_url"]
+            == "https://cert-eastus.experiments.azureml.net/mferp/managementfrontend"
+        )
+
     def test_ml_client_with_cli_config(self, mock_credential):
         # This cloud config should not work and it should NOT overwrite the hardcoded AzureCloud
         kwargs = {
@@ -531,6 +618,47 @@ class TestMachineLearningClient:
         assert ml_client._cloud == "test_cloud"
         assert ml_client._base_url == "https://test.management.azure.com"
         assert _get_default_cloud_name() == "test_cloud"
+
+    @pytest.mark.parametrize(
+        "run_discovery",
+        [
+            lambda client: client._jobs._get_workspace_url(WorkspaceDiscoveryUrlKey.API),
+            lambda client: client._indexes._azure_ai_assets,
+            lambda client: client._batch_endpoints.list_jobs(endpoint_name="ept"),
+        ],
+        ids=["jobs", "indexes", "batch_endpoints"],
+    )
+    def test_workspace_discovery_uses_client_cloud(self, mock_credential, run_discovery) -> None:
+        with patch.dict(os.environ):
+            public_client = MLClient(
+                credential=mock_credential,
+                subscription_id=Test_Subscription,
+                resource_group_name=Test_Resource_Group,
+                workspace_name="test-ws1",
+                cloud=AzureEnvironments.ENV_DEFAULT,
+            )
+            MLClient(
+                credential=mock_credential,
+                subscription_id=Test_Subscription,
+                resource_group_name=Test_Resource_Group,
+                workspace_name="test-ws2",
+                cloud=AzureEnvironments.ENV_US_GOVERNMENT,
+            )
+            discovery_response = Mock(status_code=200)
+            discovery_response.text.return_value = '{"api": "https://eastus.api.azureml.ms"}'
+            list_response = Mock(status_code=200)
+            list_response.text.return_value = '{"value": [], "nextLink": null}'
+            workspace = Mock(discovery_url="https://eastus.api.azureml.ms/discovery")
+            requests_pipeline = public_client._requests_pipeline
+            with patch.object(public_client._workspaces, "get", return_value=workspace), patch.object(
+                requests_pipeline, "with_policies"
+            ) as with_policies, patch.object(requests_pipeline, "get", return_value=list_response):
+                with_policies.return_value.get.return_value = discovery_response
+                run_discovery(public_client)
+
+        with_policies.return_value.get.assert_called_once_with(
+            "https://eastus.api.azureml.ms/discovery", permit_redirects=False
+        )
 
     @patch("azure.ai.ml._telemetry.logging_handler.setup_azure_monitor")
     def test_enable_telemetry(self, mock_setup_azure_monitor) -> None:

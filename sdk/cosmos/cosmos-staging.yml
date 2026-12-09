@@ -20,8 +20,10 @@ jobs:
     fetchTags: true
   - task: UsePythonVersion@0
     name: ''
-    displayName: Use Python 3.x
+    displayName: Use Python 3.13
     condition: succeededOrFailed()
+    inputs:
+      versionSpec: '3.13'
   - task: Bash@3
     displayName: Install azpysdk
     condition: succeededOrFailed()
