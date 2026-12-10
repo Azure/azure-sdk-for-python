@@ -408,7 +408,8 @@ foreach ($node in $nodes) {
     $change = $changedByNode[$node.NodeId]
     $recordingState = if ($change) { "changed ($($change.Status))" } else { "unchanged" }
     Write-Output "test: $($node.NodeId) | record: $recordOutcome | playback: $playbackOutcome | recording: $recordingState"
-    if ($playbackOutcome -in @("failed", "error", "not reported") -or $recordOutcome -in @("failed", "error")) {
+    # pytest exits zero when it skips a test, so publish only recordings whose tests passed.
+    if ($playbackOutcome -ne "passed" -or ($recording -and $recordOutcome -ne "passed")) {
         $failedNodes.Add([pscustomobject]@{ Node = $node; Change = $change })
     }
 }
@@ -440,7 +441,7 @@ if ($playbackFailed) {
 
 if ($Push) {
     $blockers = @()
-    if ($playbackFailed) { $blockers += "playback failed for one or more selected tests" }
+    if ($playbackFailed) { $blockers += "one or more selected tests didn't pass" }
     if ($secretFindings.Count -gt 0) { $blockers += "the secret scan reported findings" }
     if ($otherChanges.Count -gt 0) { $blockers += "recordings changed outside the selection" }
     if ($blockers.Count -gt 0) {

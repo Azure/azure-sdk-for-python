@@ -73,7 +73,7 @@ Ask the user with the question tool: "Push the recordings of these tests to Azur
    -Mode "playback-only" -BaseBranch "<base-branch>" -Run -Push -ConfirmPush
 ```
 
-It verifies playback again, and refuses to push if any selected test fails, the scan reports findings, or a recording outside the selection changed. It pushes with `scripts\manage_recordings.py` and confirms each push by the changed `Tag`, because that script doesn't report push failures in its exit code.
+It verifies playback again, and refuses to push unless every selected test passes, or if the scan reports findings or a recording outside the selection changed. It pushes with `scripts\manage_recordings.py` and confirms each push by the changed `Tag`, because that script doesn't report push failures in its exit code.
 
 ## 6. Publish assets.json
 

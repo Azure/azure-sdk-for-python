@@ -87,9 +87,18 @@ Describe "InvokeTestRecording.ps1" {
         $repo = New-SyntheticRecordingRepository (Join-Path $TestDrive "flaky")
         $result = Invoke-Runner $repo ($approved + @{ Tests = @("$agents::test_flaky"); Push = $true; ConfirmPush = $true })
 
-        $result.Error.Exception.Message | Should Match "Not pushing: playback failed"
+        $result.Error.Exception.Message | Should Match "Not pushing: one or more selected tests didn't pass"
         $result.Text | Should Match "record: passed \| playback: failed \| recording: changed"
         $result.Text | Should Match "to drop the recording of $([regex]::Escape("$agents::test_flaky")): git -C .* clean -f --"
+        Get-AgentsTag $repo | Should Be "python/ai/azure-ai-projects_agents0"
+    }
+
+    It "refuses to push a changed recording whose test was skipped in playback" {
+        $repo = New-SyntheticRecordingRepository (Join-Path $TestDrive "skipped")
+        $result = Invoke-Runner $repo ($approved + @{ Tests = @("$agents::test_skipped"); Push = $true; ConfirmPush = $true })
+
+        $result.Error.Exception.Message | Should Match "Not pushing: one or more selected tests didn't pass"
+        $result.Text | Should Match "record: passed \| playback: skipped \| recording: changed"
         Get-AgentsTag $repo | Should Be "python/ai/azure-ai-projects_agents0"
     }
 

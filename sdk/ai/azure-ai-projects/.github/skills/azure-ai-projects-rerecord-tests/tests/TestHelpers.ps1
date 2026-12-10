@@ -188,6 +188,12 @@ class TestAgentsSynthetic(TestBase):
         record_or_play("agents", FILE, CLASS, "test_flaky", [{"ResponseBody": {}}])
 
     @servicePreparer()
+    def test_skipped(self, **kwargs):
+        if not is_recording():
+            pytest.skip("synthetic playback skip")
+        record_or_play("agents", FILE, CLASS, "test_skipped", [{"ResponseBody": {}}])
+
+    @servicePreparer()
     def test_leaky(self, **kwargs):
         # cspell:disable-next-line
         token = ".".join(["ey" + "JhbGciOiJub25lIn0", "ey" + "JzdWIiOiJyZWFsLXVzZXIifQ", "c2lnbmF0dXJlLXZhbHVl"])
