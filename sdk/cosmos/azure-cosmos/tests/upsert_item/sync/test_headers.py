@@ -1,0 +1,126 @@
+# The MIT License (MIT)
+# Copyright (c) Microsoft Corporation. All rights reserved.
+
+import unittest
+from unittest.mock import patch
+
+import pytest
+import uuid
+
+import azure.cosmos.cosmos_client as cosmos_client
+import test_config
+from _write_settings_assertions import expect_write_settings
+import azure.cosmos.exceptions as exceptions
+from azure.cosmos import _rust
+from azure.cosmos import http_constants, DatabaseProxy
+from azure.cosmos.partition_key import PartitionKey
+
+client_throughput_bucket_number = 2
+request_throughput_bucket_number = 3
+client_priority = "Low"
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
+class TestHeaders(unittest.TestCase):
+    database: DatabaseProxy = None
+    key_client: cosmos_client.CosmosClient = None
+    client: cosmos_client.CosmosClient = None
+    configs = test_config.TestConfig
+    host = configs.host
+    masterKey = configs.masterKey
+
+    dedicated_gateway_max_age_thousand = 1000
+    dedicated_gateway_max_age_million = 1000000
+    dedicated_gateway_max_age_negative = -1
+
+    @classmethod
+    def setUpClass(cls):
+        # Key-auth client is used for control-plane operations in this test class.
+        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
+        cls.database = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
+        cls.container = cls.database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # AAD (or key) client for data-plane operations
+        cls.client = test_config.TestConfig.create_data_client()
+        cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
+        cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+
+    def side_effect_client_id(self, *args, **kwargs):
+        # Extract request headers from args
+        assert args[2][http_constants.HttpHeaders.ClientId]
+        raise StopIteration
+
+
+    def test_container_upsert_item_throughput_bucket(self):
+        with expect_write_settings('upsert_item', throughput_bucket=request_throughput_bucket_number):
+            self.data_container.upsert_item(
+                body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
+                throughput_bucket=request_throughput_bucket_number)
+
+
+    def test_container_delete_all_items_by_partition_key_throughput_bucket(self):
+        # Control-plane container creation.
+        created_collection_ref = self.database.create_container(
+            id='test_delete_all_items_by_partition_key_' + str(uuid.uuid4()),
+            partition_key=PartitionKey(path='/pk', kind='Hash'))
+        data_collection = self.data_database.get_container_client(created_collection_ref.id)
+
+        # Create two partition keys
+        partition_key1 = "{}-{}".format("Partition Key 1", str(uuid.uuid4()))
+        partition_key2 = "{}-{}".format("Partition Key 2", str(uuid.uuid4()))
+
+        # add items for partition key 1
+        for i in range(1, 3):
+            data_collection.upsert_item(
+                dict(id="item{}".format(i), pk=partition_key1))
+
+        # add items for partition key 2
+        pk2_item = data_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
+
+        try:
+            # delete all items for partition key 1
+            with expect_write_settings('delete_all_items_by_partition_key',
+                                       throughput_bucket=request_throughput_bucket_number):
+                data_collection.delete_all_items_by_partition_key(
+                    partition_key1,
+                    throughput_bucket=request_throughput_bucket_number)
+        except exceptions.CosmosHttpResponseError as e:
+            error_text = " ".join(
+                message for message in (getattr(e, "http_error_message", None), str(e))
+                if message
+            ).lower()
+            if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
+                pytest.skip("delete_all_items_by_partition_key is not enabled for this account")
+            raise
+        finally:
+            self.database.delete_container(created_collection_ref.id)
+
+    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
+    """
+    def test_container_read_item_negative_throughput_bucket(self):
+        # Creates an item and then tries to read item with an invalid throughput bucket
+        created_document = self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        try:
+            self.container.read_item(
+                 item=created_document['id'],
+                 partition_key="mypk",
+                 throughput_bucket=256)
+            pytest.fail("Read Item should have failed invalid throughput bucket.")
+        except exceptions.CosmosHttpResponseError as e:
+            assert e.status_code == 400
+            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
+
+    """
+
+
+    def test_max_integrated_cache_staleness(self):
+        created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        # Check the cache staleness that each read sends.
+        for staleness in (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million):
+            with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
+                self.data_container.read_item(item=created_document["id"], partition_key="mypk",
+                                              max_integrated_cache_staleness_in_ms=staleness)
+            self.assertEqual(read.call_args.args[1].settings.item.max_staleness_ms, staleness)
+
+
+if __name__ == "__main__":
+    unittest.main()
