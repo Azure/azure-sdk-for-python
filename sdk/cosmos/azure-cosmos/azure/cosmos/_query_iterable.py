@@ -22,6 +22,7 @@
 """Iterable query results in the Azure Cosmos database service.
 """
 import time
+from typing import Any, Mapping
 
 from azure.core.paging import PageIterator  # type: ignore
 from azure.cosmos._constants import _Constants, TimeoutScope
@@ -75,21 +76,32 @@ class QueryIterable(PageIterator):  # pylint: disable=too-many-instance-attribut
         self._options = options
         if continuation_token:
             options['continuation'] = continuation_token
-        self._fetch_function = fetch_function
+        self._response_headers: Mapping[str, Any] = {}
+
+        def capture_fetch(options):
+            items, headers = fetch_function(options)
+            self._response_headers = headers
+            return items, headers
+
+        def capture_response(headers, result):
+            # Pipelined queries fetch through document producers rather than
+            # capture_fetch, so capture their response hooks as well.
+            self._response_headers = headers
+            if response_hook:
+                response_hook(headers, result)
+
+        self._fetch_function = capture_fetch
         self._collection_link = collection_link
         self._database_link = database_link
         self._partition_key = partition_key
         self._ex_context = execution_dispatcher._ProxyQueryExecutionContext(
             self._client, self._collection_link, self._query, self._options, self._fetch_function,
-            response_hook, raw_response_hook, resource_type)
+            capture_response, raw_response_hook, resource_type)
 
         super(QueryIterable, self).__init__(self._fetch_next, self._unpack, continuation_token=continuation_token)
 
     def _unpack(self, block):
-        continuation = None
-        if self._client.last_response_headers:
-            continuation = self._client.last_response_headers.get("x-ms-continuation") or \
-                self._client.last_response_headers.get('etag')
+        continuation = self._response_headers.get("x-ms-continuation") or self._response_headers.get('etag')
         if block:
             self._did_a_call_already = False
         return continuation, block

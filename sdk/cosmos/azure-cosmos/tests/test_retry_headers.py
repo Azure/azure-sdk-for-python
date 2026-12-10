@@ -13,6 +13,8 @@ import pytest
 from requests.structures import CaseInsensitiveDict
 
 from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos._change_feed.change_feed_iterable import ChangeFeedIterable
+from azure.cosmos._query_iterable import QueryIterable
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from _fault_injection_transport import FaultInjectionTransport
 import test_config
@@ -218,3 +220,113 @@ def test_query_throttle_statistics_with_injected_responses(retry_headers_contain
         assert len(injected) == (9 if terminal_failure else 2)
         assert headers[HttpHeaders.ThrottleRetryCount] == 2
         assert headers[HttpHeaders.ThrottleRetryWaitTimeInMs] == 2
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("writer", ["health", "application"])
+@pytest.mark.parametrize("feed", ["query", "read_feed", "change_feed"])
+def test_page_checkpoint_survives_competing_failure(retry_headers_container, writer, feed):
+    transport = FaultInjectionTransport()
+    enabled = threading.Event()
+    entered = threading.Event()
+    release = threading.Event()
+    injected = []
+
+    def fail_competing_request(request, inner):
+        entered.set()
+        assert release.wait(30), "Page never reached unpacking"
+        inner()
+        injected.append(StatusCodes.BAD_REQUEST)
+        return FaultInjectionTransport.MockHttpResponse(
+            request, StatusCodes.BAD_REQUEST,
+            {"code": "BadRequest", "message": "Injected competing request failure"},
+        )
+
+    transport.add_response_transformation(
+        lambda request: enabled.is_set() and (
+            FaultInjectionTransport.predicate_is_database_account_call(request)
+            if writer == "health" else request.method == "GET" and "/colls/items" in request.url
+        ) and threading.current_thread() is not threading.main_thread(),
+        fail_competing_request,
+    )
+    with test_config.TestConfig.create_data_client(transport=transport) as client:
+        refresh = client.client_connection._global_endpoint_manager._refresh_thread
+        if refresh:
+            refresh.join(30)
+            assert not refresh.is_alive()
+        database_id, container_id = retry_headers_container
+        container = client.get_database_client(database_id).get_container_client(container_id)
+        container.read()
+        enabled.set()
+
+        def make_pager():
+            if feed == "query":
+                return container.query_items("SELECT * FROM c", partition_key="repro", max_item_count=1)
+            if feed == "read_feed":
+                return container.read_all_items(max_item_count=1)
+            return container.query_items_change_feed(
+                partition_key="repro", start_time="Beginning", max_item_count=1
+            )
+
+        def competing_failure():
+            with pytest.raises(exceptions.CosmosHttpResponseError) as raised:
+                if writer == "health":
+                    client.client_connection.health_check()
+                else:
+                    container.read()
+            assert raised.value.status_code == StatusCodes.BAD_REQUEST
+
+        observed = []
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(competing_failure)
+            previous_trace = sys.gettrace()
+
+            def trace(frame, event, _arg):
+                if event == "call" and frame.f_locals.get("self") is pages and frame.f_code in (
+                    QueryIterable._unpack.__code__, ChangeFeedIterable._unpack.__code__
+                ):
+                    sys.settrace(None)
+                    release.set()
+                    future.result(timeout=30)
+                    assert injected
+                    assert not client.client_connection.last_response_headers.get(HttpHeaders.Continuation)
+                    assert not client.client_connection.last_response_headers.get(HttpHeaders.ETag)
+                    observed.append(True)
+                return None
+
+            try:
+                assert entered.wait(30), "Competing request did not reach transport"
+                pages = make_pager().by_page()
+                sys.settrace(trace)
+                first = list(next(pages))
+            finally:
+                sys.settrace(previous_trace)
+                release.set()
+                future.result(timeout=30)
+
+        assert observed, "Test did not exercise the page-unpacking window"
+        assert len(first) == 1
+        checkpoint = pages.continuation_token
+        assert checkpoint, "Successful page lost its resume checkpoint"
+        resumed = make_pager().by_page(continuation_token=checkpoint)
+        remaining = [item for page in resumed for item in page]
+        assert sorted(item["id"] for item in first + remaining) == ["0", "1", "2"]
+
+
+@pytest.mark.cosmosEmulator
+def test_order_by_query_preserves_response_hooks(retry_headers_container):
+    with test_config.TestConfig.create_data_client() as client:
+        database_id, container_id = retry_headers_container
+        container = client.get_database_client(database_id).get_container_client(container_id)
+        responses = []
+
+        def response_hook(headers, result):
+            responses.append((headers, result))
+
+        pager = container.query_items(
+            "SELECT * FROM c ORDER BY c.id", enable_cross_partition_query=True,
+            max_item_count=1, response_hook=response_hook,
+        )
+        assert [item["id"] for item in pager] == ["0", "1", "2"]
+        assert responses
+        assert all(float(headers[HttpHeaders.RequestCharge]) > 0 for headers, _ in responses)
