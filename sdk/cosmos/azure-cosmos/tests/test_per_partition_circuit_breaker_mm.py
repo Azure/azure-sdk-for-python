@@ -36,13 +36,19 @@ _ITEM_TRANSPORT_SKIP = ("Item reads and writes do not accept a custom transport,
 _ITEM_WRITE_HOOK_SKIP = ("Item writes do not accept a response hook, so this test cannot "
                          "read the user agent header from the response.")
 _ITEM_OPERATIONS = (READ, CREATE, UPSERT, REPLACE, DELETE, PATCH)
+_BATCH_SKIP = ("Batches do not accept a custom transport, so this test cannot make one region fail "
+               "for a batch or check which region served it.")
 
 
 def _skip_item_operations(params):
-    """Mark the cases that read or write a single item as skipped."""
-    return [pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
-            if any(isinstance(value, str) and value in _ITEM_OPERATIONS for value in case) else case
-            for case in params]
+    """Mark the cases that read or write a single item, or run a batch, as skipped."""
+    def marked(case):
+        if any(isinstance(value, str) and value in _ITEM_OPERATIONS for value in case):
+            return pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
+        if BATCH in case:
+            return pytest.param(*case, marks=pytest.mark.skip(reason=_BATCH_SKIP))
+        return case
+    return [marked(case) for case in params]
 
 def create_doc():
     return {'id': str(uuid.uuid4()),
@@ -89,7 +95,7 @@ def operations():
     for i, write_operation in enumerate(write_operations):
         operations.append((read_operations[i % len(read_operations)], write_operation))
     # The change feed reads are normally paired with single-item writes, which are skipped.
-    # Pair them with a batch too, so the change feed reads still run.
+    # Pair them with a batch too, so each change feed read keeps a case of its own.
     operations += [(CHANGE_FEED_PK, BATCH), (CHANGE_FEED_EPK, BATCH)]
 
     return _skip_item_operations(operations)

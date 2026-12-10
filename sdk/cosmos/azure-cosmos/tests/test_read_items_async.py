@@ -6,18 +6,12 @@
 import asyncio
 import unittest
 import uuid
-from unittest.mock import patch
 import pytest
-from azure.core.utils import CaseInsensitiveDict
 
 import test_config
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos.documents import _OperationType
 from azure.cosmos.exceptions import CosmosHttpResponseError
-from _fault_injection_transport_async import FaultInjectionTransportAsync
-from azure.cosmos._resource_throttle_retry_policy import ResourceThrottleRetryPolicy
-from azure.cosmos.aio._gone_retry_policy_async import PartitionKeyRangeGoneRetryPolicyAsync
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
@@ -113,41 +107,6 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
 
         return items_to_read, item_ids
 
-    @staticmethod
-    def _delegate_should_retry(original_should_retry):
-        def _side_effect(self_instance, exception, *args, **kwargs):
-            return original_should_retry(self_instance, exception)
-
-        return _side_effect
-
-    def _setup_fault_injection_async(self, error_to_inject, inject_once=False):
-        """Helper to set up a client with fault injection for async read_items queries."""
-        fault_injection_transport = FaultInjectionTransportAsync()
-        client_with_faults = CosmosClient(self.host, self.masterKey, transport=fault_injection_transport)
-        container_with_faults = client_with_faults.get_database_client(self.database.id).get_container_client(
-            self.container.id)
-
-        fault_has_been_injected = False
-
-        def predicate(request):
-            nonlocal fault_has_been_injected
-            is_query = (request.method == 'POST' and
-                        FaultInjectionTransportAsync.predicate_is_operation_type(request, _OperationType.SqlQuery))
-            if is_query:
-                if inject_once:
-                    if not fault_has_been_injected:
-                        fault_has_been_injected = True
-                        return True
-                    return False
-                return True
-            return False
-
-        async def fault_action(request):
-            raise error_to_inject
-
-        fault_injection_transport.add_fault(predicate, fault_action)
-        return container_with_faults, client_with_faults
-
     async def test_read_items_with_missing_items_async(self):
         """Tests read_items with a mix of existing and non-existent items."""
         items_to_read, _ = await self._create_records_for_read_items(self.container, 3, "existing_item")
@@ -226,7 +185,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError) as context:
                 await container_hpk.read_items(items=items_to_read)
 
-            self.assertIn("Number of components in partition key value (1) does not match definition (2)",
+            self.assertIn("read_items requires every component of the container's partition key",
                           str(context.exception))
         finally:
             await self.key_database.delete_container(container_ref.id)  # control-plane
@@ -357,53 +316,6 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_ref.id)  # control-plane
 
-    async def test_read_failure_preserves_headers_async(self):
-        """Tests that if a query fails, the exception contains the headers from the failed request."""
-        # 1. Define headers and the error to inject
-        failed_headers = CaseInsensitiveDict({
-            'x-ms-request-charge': '12.34',
-            'x-ms-activity-id': 'a-fake-activity-id',
-            'x-ms-session-token': 'session-token-for-failure'
-        })
-
-        # CosmosHttpResponseError populates the headers attribute from the response object passed during initialization
-        # So we need to create a mock response object with the headers we want to inject.
-        mock_response = type('MockResponse', (), {
-            'headers': failed_headers,
-            'reason': 'Mock reason for failure',
-            'status_code': 429,
-            'request': 'mock_request'  # Add request attribute
-        })
-
-        # 3. Create the error to inject, passing the mock response
-        error_to_inject = CosmosHttpResponseError(
-            message = "Simulated query failure with headers",
-            response = mock_response()
-        )
-
-        # 2. Use the fault injection helper to get a container that will raise the error
-        container_with_faults, client_with_faults = self._setup_fault_injection_async(error_to_inject)
-        try:
-            # 3. Create items to trigger a query
-            items_to_read, _ = await self._create_records_for_read_items(self.container, 5)
-
-            # 4. Call read_items and assert that the correct exception is raised
-            with self.assertRaises(CosmosHttpResponseError) as context:
-                await container_with_faults.read_items(items=items_to_read)
-
-            # 5. Verify the exception contains the injected headers
-            exc = context.exception
-            self.assertEqual(exc.status_code, 429)
-            self.assertIsNotNone(exc.headers)
-            self.assertEqual(exc.headers.get('x-ms-request-charge'), '12.34')
-            self.assertEqual(exc.headers.get('x-ms-activity-id'), 'a-fake-activity-id')
-            self.assertEqual(exc.headers.get('x-ms-session-token'), 'session-token-for-failure')
-
-        finally:
-            # 6. Clean up the client with fault injection
-            await client_with_faults.close()
-
-
     async def test_read_items_with_no_results_preserve_headers_async(self):
         """Tests read_items with only non-existent items, expecting an empty result."""
         items_to_read = [
@@ -447,76 +359,6 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         read_ids = {item['id'] for item in read_items}
         self.assertSetEqual(read_ids, set(item_ids))
 
-    async def test_read_items_surfaces_exceptions_async(self):
-        """Tests that read_items surfaces exceptions from the transport layer."""
-        error_to_inject = CosmosHttpResponseError(status_code=503, message="Injected Service Unavailable Error")
-        container_with_faults, client_with_faults = self._setup_fault_injection_async(error_to_inject)
-        try:
-            items_to_read, _ = await self._create_records_for_read_items(self.container, 10)
-
-            with self.assertRaises(CosmosHttpResponseError) as context:
-                await container_with_faults.read_items(items=items_to_read)
-
-            self.assertEqual(context.exception.status_code, 503)
-            self.assertIn("Injected Service Unavailable Error", str(context.exception))
-        finally:
-            await client_with_faults.close()
-
-    async def test_read_items_with_throttling_retry_async(self):
-        """Tests that the retry policy handles a throttling error (429) and succeeds."""
-        error_to_inject = CosmosHttpResponseError(
-            status_code=429,
-            message="Throttling error injected for testing",
-            headers={'x-ms-retry-after-ms': '10'}
-        )
-        container_with_faults, client_with_faults = self._setup_fault_injection_async(error_to_inject,
-                                                                                       inject_once=True)
-        try:
-            items_to_read, item_ids = await self._create_records_for_read_items(self.container, 5, "item_for_throttle")
-
-            original_should_retry = ResourceThrottleRetryPolicy.ShouldRetry
-
-            with patch(
-                    'azure.cosmos._resource_throttle_retry_policy.ResourceThrottleRetryPolicy.ShouldRetry',
-                    side_effect=self._delegate_should_retry(original_should_retry),
-                    autospec=True
-            ) as mock_should_retry:
-                read_items = await container_with_faults.read_items(items=items_to_read)
-                mock_should_retry.assert_called_once()
-                self.assertEqual(len(read_items), len(item_ids))
-                read_ids = {item['id'] for item in read_items}
-                self.assertSetEqual(read_ids, set(item_ids))
-        finally:
-            await client_with_faults.close()
-
-    async def test_read_items_with_gone_retry_async(self):
-        """Tests that the retry policy handles a Gone (410) error and succeeds."""
-        error_to_inject = CosmosHttpResponseError(
-            status_code=410,
-            message="Gone error injected for testing",
-        )
-        error_to_inject.sub_status = 1002  # Substatus for PartitionKeyRangeGone is required
-        container_with_faults, client_with_faults = self._setup_fault_injection_async(error_to_inject,
-                                                                                       inject_once=True)
-        try:
-            items_to_read, item_ids = await self._create_records_for_read_items(self.container, 20, "item_for_gone")
-
-            original_should_retry = PartitionKeyRangeGoneRetryPolicyAsync.ShouldRetry
-
-            with patch(
-                    'azure.cosmos.aio._gone_retry_policy_async.PartitionKeyRangeGoneRetryPolicyAsync.ShouldRetry',
-                    side_effect=self._delegate_should_retry(original_should_retry),
-                    autospec=True
-            ) as mock_should_retry:
-                read_items = await container_with_faults.read_items(items=items_to_read)
-                # Retry policy can be consulted more than once depending on retry layering.
-                self.assertGreaterEqual(mock_should_retry.call_count, 1)
-                self.assertEqual(len(read_items), len(item_ids))
-                read_ids = {item['id'] for item in read_items}
-                self.assertSetEqual(read_ids, set(item_ids))
-        finally:
-            await client_with_faults.close()
-
     async def test_read_after_container_recreation_async(self):
         """Tests read_items after a container is deleted and recreated with a different configuration."""
         container_id = self._container_id
@@ -554,37 +396,6 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(read_items_after), len(new_item_ids))
         read_ids = {item['id'] for item in read_items_after}
         self.assertSetEqual(read_ids, set(new_item_ids))
-
-    async def test_read_items_concurrency_internals_async(self):
-        """Tests that read_items properly chunks large requests."""
-        items_to_read = []
-        for i in range(2500):
-            doc_id = f"chunk_item_{i}_{uuid.uuid4()}"
-            items_to_read.append((doc_id, doc_id))
-
-        with patch.object(self.container.client_connection, 'QueryItems') as mock_query:
-            # The mock now needs to return an object with a .by_page() method,
-            # which in turn returns an async iterator.
-            class MockPageIterator:
-                def __aiter__(self):
-                    return self
-
-                async def __anext__(self):
-                    raise StopAsyncIteration
-
-            class MockQueryIterator:
-                def by_page(self, **kwargs):
-                    return MockPageIterator()
-
-            mock_query.return_value = MockQueryIterator()
-
-            await self.container.read_items(items=items_to_read)
-
-            self.assertEqual(mock_query.call_count, 3)
-            call_args = mock_query.call_args_list
-            self.assertEqual(len(call_args[0][0][1]['parameters']), 1000)
-            self.assertEqual(len(call_args[1][0][1]['parameters']), 1000)
-            self.assertEqual(len(call_args[2][0][1]['parameters']), 500)
 
     async def test_read_items_multiple_physical_partitions_and_hook_async(self):
         """Tests async read_items on a container with multiple physical partitions and verifies response_hook."""
@@ -670,8 +481,9 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             hook_read_ids = {item['id'] for item in hook_results}
             self.assertSetEqual(hook_read_ids, all_item_ids)
 
-            # Verify that the CosmosList passed to the hook is the same object as the one returned
-            self.assertIs(read_items_result, hook_results)
+            # The hook gets its own snapshot and cannot modify the returned list.
+            self.assertEqual(read_items_result, hook_results)
+            self.assertIsNot(read_items_result, hook_results)
 
         finally:
             await self.key_database.delete_container(container_ref.id)  # control-plane

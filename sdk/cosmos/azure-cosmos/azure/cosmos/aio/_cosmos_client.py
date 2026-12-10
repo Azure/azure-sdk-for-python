@@ -169,11 +169,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword int retry_status: Maximum number of retry attempts on error status codes.
     :keyword list[int] retry_on_status_codes: A list of specific status codes to retry on.
     :keyword float retry_backoff_factor: Factor to calculate wait time between retry attempts.
-    :keyword bool retry_write: Indicates whether the SDK should automatically retry write operations for items, even if
-        the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-        tolerate such risks or has logic to safely detect and handle duplicate operations. Transactional batches use
-        this setting. Single-item writes (create, upsert, replace, patch, and delete) do not, and passing
-        ``retry_write`` to one of them raises ``TypeError``.
+    :keyword bool retry_write: This setting does not apply to single-item writes or transactional batches.
+        Passing it to one of those operations raises ``TypeError``.
     :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations

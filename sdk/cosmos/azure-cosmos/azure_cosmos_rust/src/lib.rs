@@ -13,6 +13,7 @@ mod wire;
 fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<driver_runtime::RuntimeHandle>()?;
     m.add_class::<runtime::DriverHandle>()?;
+    m.add_class::<wire::read_many::ReadItemsCursor>()?;
     m.add_function(wrap_pyfunction!(
         wire::settings::_request_settings_schema,
         m
@@ -43,6 +44,10 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wire::refresh_container_if_recreated_async,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(wire::batch::execute_item_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(wire::batch::execute_item_batch_async, m)?)?;
+    m.add_function(wrap_pyfunction!(wire::read_many::read_items, m)?)?;
+    m.add_function(wrap_pyfunction!(wire::read_many::read_items_async, m)?)?;
     m.add(
         "_DriverResponseError",
         m.py().get_type_bound::<wire::_DriverResponseError>(),

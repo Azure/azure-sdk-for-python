@@ -15,6 +15,21 @@ use azure_data_cosmos_driver::options::EndToEndOperationLatencyPolicy;
 use pyo3::{exceptions::PyValueError, PyResult};
 use tokio::time::error::Elapsed;
 
+pub(super) fn deadline_error(_: Elapsed) -> pyo3::PyErr {
+    pyo3::exceptions::PyTimeoutError::new_err(
+        "The operation deadline expired before the driver returned diagnostics.",
+    )
+}
+
+pub(super) fn check_before_send(deadline: Option<tokio::time::Instant>) -> PyResult<()> {
+    if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+        return Err(pyo3::exceptions::PyTimeoutError::new_err(
+            "The operation timed out before the request was sent.",
+        ));
+    }
+    Ok(())
+}
+
 /// Give the driver slightly less time than is left, so it can finish and report
 /// what happened before the SDK's own time limit ends.
 const DRIVER_REPORT_MARGIN: Duration = Duration::from_millis(5);
