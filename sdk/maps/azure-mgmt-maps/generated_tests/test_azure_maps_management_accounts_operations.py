@@ -31,8 +31,8 @@ class TestAzureMapsManagementAccountsOperations(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_accounts_create_or_update(self, resource_group):
-        response = self.client.accounts.create_or_update(
+    def test_accounts_begin_create_or_update(self, resource_group):
+        response = self.client.accounts.begin_create_or_update(
             resource_group_name=resource_group.name,
             account_name="str",
             maps_account={
@@ -104,15 +104,15 @@ class TestAzureMapsManagementAccountsOperations(AzureMgmtRecordedTestCase):
                 "tags": {"str": "str"},
                 "type": "str",
             },
-        )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_accounts_update(self, resource_group):
-        response = self.client.accounts.update(
+    def test_accounts_begin_update(self, resource_group):
+        response = self.client.accounts.begin_update(
             resource_group_name=resource_group.name,
             account_name="str",
             maps_account_update_parameters={
@@ -169,21 +169,21 @@ class TestAzureMapsManagementAccountsOperations(AzureMgmtRecordedTestCase):
                     "publicNetworkAccess": "str",
                     "uniqueId": "str",
                 },
-                "sku": {"name": "str", "tier": "str"},
+                "sku": {"name": "str"},
                 "tags": {"str": "str"},
             },
-        )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_accounts_delete(self, resource_group):
-        response = self.client.accounts.delete(
+    def test_accounts_begin_delete(self, resource_group):
+        response = self.client.accounts.begin_delete(
             resource_group_name=resource_group.name,
             account_name="str",
-        )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...

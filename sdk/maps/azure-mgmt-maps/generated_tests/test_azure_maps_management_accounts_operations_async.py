@@ -32,159 +32,165 @@ class TestAzureMapsManagementAccountsOperationsAsync(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_accounts_create_or_update(self, resource_group):
-        response = await self.client.accounts.create_or_update(
-            resource_group_name=resource_group.name,
-            account_name="str",
-            maps_account={
-                "location": "str",
-                "sku": {"name": "str", "tier": "str"},
-                "id": "str",
-                "identity": {
-                    "type": "str",
-                    "principalId": "str",
-                    "tenantId": "str",
-                    "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
-                },
-                "kind": "str",
-                "name": "str",
-                "properties": {
-                    "cors": {"corsRules": [{"allowedOrigins": ["str"]}]},
-                    "disableLocalAuth": bool,
-                    "encryption": {
-                        "customerManagedKeyEncryption": {
-                            "keyEncryptionKeyIdentity": {
-                                "delegatedIdentityClientId": "str",
-                                "federatedClientId": "str",
-                                "identityType": "str",
-                                "userAssignedIdentityResourceId": "str",
-                            },
-                            "keyEncryptionKeyUrl": "str",
-                        },
-                        "infrastructureEncryption": "str",
+    async def test_accounts_begin_create_or_update(self, resource_group):
+        response = await (
+            await self.client.accounts.begin_create_or_update(
+                resource_group_name=resource_group.name,
+                account_name="str",
+                maps_account={
+                    "location": "str",
+                    "sku": {"name": "str", "tier": "str"},
+                    "id": "str",
+                    "identity": {
+                        "type": "str",
+                        "principalId": "str",
+                        "tenantId": "str",
+                        "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
                     },
-                    "linkedResources": [{"id": "str", "uniqueName": "str"}],
-                    "locations": [{"locationName": "str"}],
-                    "privateEndpointConnections": [
-                        {
-                            "id": "str",
-                            "name": "str",
-                            "properties": {
-                                "privateLinkServiceConnectionState": {
-                                    "actionsRequired": "str",
-                                    "description": "str",
-                                    "status": "str",
+                    "kind": "str",
+                    "name": "str",
+                    "properties": {
+                        "cors": {"corsRules": [{"allowedOrigins": ["str"]}]},
+                        "disableLocalAuth": bool,
+                        "encryption": {
+                            "customerManagedKeyEncryption": {
+                                "keyEncryptionKeyIdentity": {
+                                    "delegatedIdentityClientId": "str",
+                                    "federatedClientId": "str",
+                                    "identityType": "str",
+                                    "userAssignedIdentityResourceId": "str",
                                 },
-                                "groupIds": ["str"],
-                                "privateEndpoint": {"id": "str"},
-                                "provisioningState": "str",
+                                "keyEncryptionKeyUrl": "str",
                             },
-                            "systemData": {
-                                "createdAt": "2020-02-20 00:00:00",
-                                "createdBy": "str",
-                                "createdByType": "str",
-                                "lastModifiedAt": "2020-02-20 00:00:00",
-                                "lastModifiedBy": "str",
-                                "lastModifiedByType": "str",
-                            },
-                            "type": "str",
-                        }
-                    ],
-                    "provisioningState": "str",
-                    "publicNetworkAccess": "str",
-                    "uniqueId": "str",
+                            "infrastructureEncryption": "str",
+                        },
+                        "linkedResources": [{"id": "str", "uniqueName": "str"}],
+                        "locations": [{"locationName": "str"}],
+                        "privateEndpointConnections": [
+                            {
+                                "id": "str",
+                                "name": "str",
+                                "properties": {
+                                    "privateLinkServiceConnectionState": {
+                                        "actionsRequired": "str",
+                                        "description": "str",
+                                        "status": "str",
+                                    },
+                                    "groupIds": ["str"],
+                                    "privateEndpoint": {"id": "str"},
+                                    "provisioningState": "str",
+                                },
+                                "systemData": {
+                                    "createdAt": "2020-02-20 00:00:00",
+                                    "createdBy": "str",
+                                    "createdByType": "str",
+                                    "lastModifiedAt": "2020-02-20 00:00:00",
+                                    "lastModifiedBy": "str",
+                                    "lastModifiedByType": "str",
+                                },
+                                "type": "str",
+                            }
+                        ],
+                        "provisioningState": "str",
+                        "publicNetworkAccess": "str",
+                        "uniqueId": "str",
+                    },
+                    "systemData": {
+                        "createdAt": "2020-02-20 00:00:00",
+                        "createdBy": "str",
+                        "createdByType": "str",
+                        "lastModifiedAt": "2020-02-20 00:00:00",
+                        "lastModifiedBy": "str",
+                        "lastModifiedByType": "str",
+                    },
+                    "tags": {"str": "str"},
+                    "type": "str",
                 },
-                "systemData": {
-                    "createdAt": "2020-02-20 00:00:00",
-                    "createdBy": "str",
-                    "createdByType": "str",
-                    "lastModifiedAt": "2020-02-20 00:00:00",
-                    "lastModifiedBy": "str",
-                    "lastModifiedByType": "str",
-                },
-                "tags": {"str": "str"},
-                "type": "str",
-            },
-        )
+            )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_accounts_update(self, resource_group):
-        response = await self.client.accounts.update(
-            resource_group_name=resource_group.name,
-            account_name="str",
-            maps_account_update_parameters={
-                "identity": {
-                    "type": "str",
-                    "principalId": "str",
-                    "tenantId": "str",
-                    "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
-                },
-                "kind": "str",
-                "properties": {
-                    "cors": {"corsRules": [{"allowedOrigins": ["str"]}]},
-                    "disableLocalAuth": bool,
-                    "encryption": {
-                        "customerManagedKeyEncryption": {
-                            "keyEncryptionKeyIdentity": {
-                                "delegatedIdentityClientId": "str",
-                                "federatedClientId": "str",
-                                "identityType": "str",
-                                "userAssignedIdentityResourceId": "str",
-                            },
-                            "keyEncryptionKeyUrl": "str",
-                        },
-                        "infrastructureEncryption": "str",
+    async def test_accounts_begin_update(self, resource_group):
+        response = await (
+            await self.client.accounts.begin_update(
+                resource_group_name=resource_group.name,
+                account_name="str",
+                maps_account_update_parameters={
+                    "identity": {
+                        "type": "str",
+                        "principalId": "str",
+                        "tenantId": "str",
+                        "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
                     },
-                    "linkedResources": [{"id": "str", "uniqueName": "str"}],
-                    "locations": [{"locationName": "str"}],
-                    "privateEndpointConnections": [
-                        {
-                            "id": "str",
-                            "name": "str",
-                            "properties": {
-                                "privateLinkServiceConnectionState": {
-                                    "actionsRequired": "str",
-                                    "description": "str",
-                                    "status": "str",
+                    "kind": "str",
+                    "properties": {
+                        "cors": {"corsRules": [{"allowedOrigins": ["str"]}]},
+                        "disableLocalAuth": bool,
+                        "encryption": {
+                            "customerManagedKeyEncryption": {
+                                "keyEncryptionKeyIdentity": {
+                                    "delegatedIdentityClientId": "str",
+                                    "federatedClientId": "str",
+                                    "identityType": "str",
+                                    "userAssignedIdentityResourceId": "str",
                                 },
-                                "groupIds": ["str"],
-                                "privateEndpoint": {"id": "str"},
-                                "provisioningState": "str",
+                                "keyEncryptionKeyUrl": "str",
                             },
-                            "systemData": {
-                                "createdAt": "2020-02-20 00:00:00",
-                                "createdBy": "str",
-                                "createdByType": "str",
-                                "lastModifiedAt": "2020-02-20 00:00:00",
-                                "lastModifiedBy": "str",
-                                "lastModifiedByType": "str",
-                            },
-                            "type": "str",
-                        }
-                    ],
-                    "provisioningState": "str",
-                    "publicNetworkAccess": "str",
-                    "uniqueId": "str",
+                            "infrastructureEncryption": "str",
+                        },
+                        "linkedResources": [{"id": "str", "uniqueName": "str"}],
+                        "locations": [{"locationName": "str"}],
+                        "privateEndpointConnections": [
+                            {
+                                "id": "str",
+                                "name": "str",
+                                "properties": {
+                                    "privateLinkServiceConnectionState": {
+                                        "actionsRequired": "str",
+                                        "description": "str",
+                                        "status": "str",
+                                    },
+                                    "groupIds": ["str"],
+                                    "privateEndpoint": {"id": "str"},
+                                    "provisioningState": "str",
+                                },
+                                "systemData": {
+                                    "createdAt": "2020-02-20 00:00:00",
+                                    "createdBy": "str",
+                                    "createdByType": "str",
+                                    "lastModifiedAt": "2020-02-20 00:00:00",
+                                    "lastModifiedBy": "str",
+                                    "lastModifiedByType": "str",
+                                },
+                                "type": "str",
+                            }
+                        ],
+                        "provisioningState": "str",
+                        "publicNetworkAccess": "str",
+                        "uniqueId": "str",
+                    },
+                    "sku": {"name": "str"},
+                    "tags": {"str": "str"},
                 },
-                "sku": {"name": "str", "tier": "str"},
-                "tags": {"str": "str"},
-            },
-        )
+            )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_accounts_delete(self, resource_group):
-        response = await self.client.accounts.delete(
-            resource_group_name=resource_group.name,
-            account_name="str",
-        )
+    async def test_accounts_begin_delete(self, resource_group):
+        response = await (
+            await self.client.accounts.begin_delete(
+                resource_group_name=resource_group.name,
+                account_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...
