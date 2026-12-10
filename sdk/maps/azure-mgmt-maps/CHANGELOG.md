@@ -15,13 +15,10 @@
   - Model `MapsAccountProperties` added property `locations`
   - Model `MapsAccountProperties` added property `private_endpoint_connections`
   - Model `MapsAccountProperties` added property `public_network_access`
-  - Model `MapsAccountUpdateParameters` added property `properties`
   - Model `Resource` added property `system_data`
   - Model `TrackedResource` added property `system_data`
   - Added enum `ActionType`
   - Added model `LocationsItem`
-  - Added model `MapsAccountUpdateProperties`
-  - Added model `Operation`
   - Added model `OperationStatusResult`
   - Added enum `Origin`
   - Added model `PrivateEndpoint`
@@ -36,15 +33,13 @@
   - Added enum `PublicNetworkAccess`
   - Added enum `ResourceProvisioningState`
   - Added model `SkuUpdate`
-  - Operation group `AccountsOperations` added method `begin_create_or_update`
-  - Operation group `AccountsOperations` added method `begin_delete`
-  - Operation group `AccountsOperations` added method `begin_update`
   - Added operation group `OperationStatusOperations`
   - Added operation group `PrivateEndpointConnectionsOperations`
   - Added operation group `PrivateLinkResourcesOperations`
 
 ### Breaking Changes
 
+  - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
   - Deleted or renamed client operation group `AzureMapsManagementClient.creators`
   - Model `AccountSasParameters` changed type of property `regions` from `list[str]` to `Optional[list[str]]`
   - Model `CorsRules` changed type of property `cors_rules` from `list[CorsRule]` to `Optional[list[CorsRule]]`
@@ -81,12 +76,7 @@
   - Model `MapsAccountProperties` changed type of property `provisioning_state` from `str` to `Optional[Union[str, ResourceProvisioningState]]`
   - Model `MapsAccountProperties` changed type of property `unique_id` from `str` to `Optional[str]`
   - Model `MapsAccountSasToken` changed type of property `account_sas_token` from `str` to `Optional[str]`
-  - Model `MapsAccountUpdateParameters` deleted or renamed its instance variable `cors`
-  - Model `MapsAccountUpdateParameters` deleted or renamed its instance variable `disable_local_auth`
-  - Model `MapsAccountUpdateParameters` deleted or renamed its instance variable `encryption`
-  - Model `MapsAccountUpdateParameters` deleted or renamed its instance variable `linked_resources`
-  - Model `MapsAccountUpdateParameters` deleted or renamed its instance variable `provisioning_state`
-  - Model `MapsAccountUpdateParameters` deleted or renamed its instance variable `unique_id`
+  - Model `MapsAccountUpdateParameters` moved instance variable `cors`, `disable_local_auth`, `encryption`, `linked_resources`, `provisioning_state` and `unique_id` under property `properties` whose type is `MapsAccountUpdateProperties`
   - Model `MapsAccountUpdateParameters` changed type of property `identity` from `ManagedServiceIdentity` to `Optional[ManagedServiceIdentity]`
   - Model `MapsAccountUpdateParameters` changed type of property `kind` from `Union[str, Kind]` to `Optional[Union[str, Kind]]`
   - Model `MapsAccountUpdateParameters` changed type of property `sku` from `Sku` to `Optional[SkuUpdate]`
@@ -111,22 +101,22 @@
   - Model `UserAssignedIdentity` changed type of property `client_id` from `str` to `Optional[str]`
   - Model `UserAssignedIdentity` changed type of property `principal_id` from `str` to `Optional[str]`
   - Deleted or renamed model `Creator`
-  - Deleted or renamed model `CreatorList`
   - Deleted or renamed model `CreatorProperties`
   - Deleted or renamed model `CreatorUpdateParameters`
   - Deleted or renamed model `Dimension`
-  - Deleted or renamed model `MapsAccounts`
-  - Deleted or renamed model `MapsOperations`
   - Deleted or renamed model `MetricSpecification`
-  - Deleted or renamed model `OperationDetail`
+  - Renamed model `OperationDetail` to `Operation`
   - Deleted or renamed model `ServiceSpecification`
-  - Deleted or renamed method `AccountsOperations.create_or_update`
-  - Deleted or renamed method `AccountsOperations.delete`
-  - Deleted or renamed method `AccountsOperations.update`
+  - Renamed method `AccountsOperations.create_or_update` to `begin_create_or_update`
+  - Renamed method `AccountsOperations.delete` to `begin_delete`
+  - Renamed method `AccountsOperations.update` to `begin_update`
   - Deleted or renamed method `MapsOperations.list_subscription_operations`
   - Deleted or renamed operation group `CreatorsOperations`
-  - Method `MapsOperations.list_operations` changed return type from `AsyncIterable[OperationDetail]` to `AsyncItemPaged[Operation]`
   - Method `MapsOperations.list_operations` changed return type from `Iterable[OperationDetail]` to `ItemPaged[Operation]`
+
+### Other Changes
+
+  - Deleted model `CreatorList`/`MapsAccounts`/`MapsOperations` which actually were not used by SDK users
 
 ## 3.0.0b1 (2026-04-03)
 
