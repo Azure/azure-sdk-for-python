@@ -5,7 +5,7 @@
 ### Features Added
 
 * Skills are generally available through `.skills`.
-* Added `.agents.get_authorization()`, `.agents.grant_authorization()`, and `.agents.revoke_authorization()` for managing the calling user's authorization of an OAuth2 project connection that an agent uses, with `ConnectionAuthorization` and `ConnectionAuthorizationStatus`.
+* Added preview `.agents.get_authorization()`, `.agents.grant_authorization()`, and `.agents.revoke_authorization()` for managing the calling user's authorization of an OAuth2 project connection that an agent uses, with `ConnectionAuthorization` and `ConnectionAuthorizationStatus`. These methods send the required `Foundry-Features: ConnectionAuthorizations=V1Preview` header, and the service accepts only a user token issued for the agent's Blueprint.
 * Added `.agents.unpublish_from_microsoft365()` for unpublishing an agent from Microsoft 365 and Microsoft Teams.
 * Added preview egress credential rules for hosted agents through optional `HostedAgentDefinition.egress_policy` and `EgressPolicy`, with `EntraCredentialRule`, `EntraWildcardCredentialRule`, and `ConnectionCredentialRule`, and the supporting `CredentialDestination`, `CredentialHeader`, `CredentialMatch`, `CredentialHeaderType`, `CredentialRuleIdentity`, `CredentialRuleMode`, and `CredentialRuleType` models.
 * Added the `AccessBoundaryAuthorizationScheme` agent endpoint authorization scheme and `AgentEndpointAuthorizationSchemeType.ACCESS_BOUNDARY`, with `ReadAccessPolicy` and `ReadAccessResponder`, for authorizing inbound Activity Protocol messages to an Autopilot.
