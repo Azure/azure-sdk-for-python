@@ -620,7 +620,10 @@
       ]
     },
     {
-      "filename": "sdk/ai/azure-ai-projects/azure/ai/projects/models/_models.py",
+      "filename": [
+        "sdk/ai/azure-ai-projects/api.md",
+        "sdk/ai/azure-ai-projects/azure/ai/projects/models/_models.py"
+      ],
       "words": [
         "destello",
         "luciernaga"
