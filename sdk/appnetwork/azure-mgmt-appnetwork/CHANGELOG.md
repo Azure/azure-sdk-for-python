@@ -1,5 +1,12 @@
 # Release History
 
+## 1.0.0 (2026-12-08)
+
+### Features Added
+
+  - Package API versions: Microsoft.AppLink: `2026-11-01`.
+  - Model `ConnectivityProfile` added property `control_plane_fqdn`
+
 ## 1.0.0b2 (2026-09-22)
 
 ### Features Added

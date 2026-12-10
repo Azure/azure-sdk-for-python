@@ -122,6 +122,45 @@ def _scrub_for_log(value: str) -> str:
     return "".join(ch for ch in value if ch == " " or (ch.isprintable() and ch not in "\r\n\t"))
 
 
+def _valid_session_id(value: Any) -> Optional[str]:
+    """Return *value* if it is a valid platform session identifier, else ``None``.
+
+    :param value: Candidate session identifier.
+    :type value: Any
+    :return: The validated session identifier, or ``None`` if invalid.
+    :rtype: str or None
+    """
+    if isinstance(value, str) and value and len(value) <= MAX_ID_LENGTH and _VALID_ID_RE.match(value):
+        return value
+    return None
+
+
+def _telemetry_session_id_from_baggage() -> Optional[str]:
+    """Return the validated session ID from ambient OTel baggage, never raising.
+
+    :return: The validated session identifier from baggage, or ``None``.
+    :rtype: str or None
+    """
+    try:
+        return _valid_session_id(_otel_baggage.get_baggage(BaggageKeys.SESSION_ID))
+    except Exception:  # pylint: disable=broad-exception-caught
+        return None
+
+
+def _resolve_telemetry_session_id(request: Request) -> Optional[str]:
+    """Resolve the platform telemetry session ID: raw header -> ambient baggage.
+
+    :param request: The incoming HTTP request.
+    :type request: ~starlette.requests.Request
+    :return: The validated platform telemetry session identifier, or ``None``.
+    :rtype: str or None
+    """
+    header_value = _valid_session_id(request.headers.get(ActivityConstants.SESSION_ID_HEADER))
+    if header_value is not None:
+        return header_value
+    return _telemetry_session_id_from_baggage()
+
+
 def _enrich_record(record: logging.LogRecord) -> None:
     """Populate activity scope fields on a log record from the request context.
 
@@ -130,7 +169,11 @@ def _enrich_record(record: logging.LogRecord) -> None:
     """
     ctx = get_request_context()
     if not hasattr(record, LogRecordFields.SESSION_ID):
-        setattr(record, LogRecordFields.SESSION_ID, ctx.session_id or "")
+        setattr(
+            record,
+            LogRecordFields.SESSION_ID,
+            _telemetry_session_id_from_baggage() or ctx.session_id or "",
+        )
     if not hasattr(record, LogRecordFields.USER_ID):
         setattr(record, LogRecordFields.USER_ID, ctx.user_id or "")
     if not hasattr(record, LogRecordFields.CALL_ID):
@@ -605,7 +648,14 @@ class ActivityAgentServerHost(AgentServerHost):
     def _add_required_response_headers(self, response: Response, session_id: str) -> None:
         response.headers[ActivityConstants.SESSION_ID_HEADER] = session_id
 
-    def _build_bad_request(self, message: str, session_id: str, reason: str) -> Response:
+    def _build_bad_request(
+        self,
+        message: str,
+        session_id: str,
+        reason: str,
+        *,
+        telemetry_session_id: Optional[str] = None,
+    ) -> Response:
         """Build a 400 invalid_request response and stamp the session header.
 
         :param message: The human-readable error message for the response body.
@@ -614,10 +664,16 @@ class ActivityAgentServerHost(AgentServerHost):
         :type session_id: str
         :param reason: A short machine-readable reason code for the rejection log.
         :type reason: str
+        :keyword telemetry_session_id: Telemetry session ID for diagnostic logs.
+        :paramtype telemetry_session_id: Optional[str]
         :return: A 400 invalid_request response with the session header set.
         :rtype: ~starlette.responses.Response
         """
-        logger.warning("Activity request rejected | reason=%s | session_id=%s", reason, session_id)
+        logger.warning(
+            "Activity request rejected | reason=%s | session_id=%s",
+            reason,
+            telemetry_session_id or session_id,
+        )
         response = create_error_response(
             ErrorCode.INVALID_REQUEST,
             message,
@@ -720,7 +776,15 @@ class ActivityAgentServerHost(AgentServerHost):
             attrs[SpanAttributes.SESSION_ID] = session_id
         return attrs
 
-    async def _run_handler(self, request: Request, activity_id: str, conversation_id: str, session_id: str) -> Response:
+    async def _run_handler(
+        self,
+        request: Request,
+        activity_id: str,
+        conversation_id: str,
+        session_id: str,
+        *,
+        telemetry_session_id: Optional[str] = None,
+    ) -> Response:
         """Invoke the registered handler and classify any failure into a 500.
 
         :param request: The inbound request.
@@ -731,13 +795,16 @@ class ActivityAgentServerHost(AgentServerHost):
         :type conversation_id: str
         :param session_id: The resolved session ID.
         :type session_id: str
+        :keyword telemetry_session_id: Telemetry session ID for spans and logs.
+        :paramtype telemetry_session_id: Optional[str]
         :return: The handler's response, or a classified 500 error response.
         :rtype: Response
         """
+        log_session_id = telemetry_session_id or session_id
         tracer = _otel_trace.get_tracer("azure.ai.agentserver.activity")
         span = tracer.start_span(
             SpanAttributes.SPAN_NAME,
-            attributes=self._build_invoke_span_attrs(activity_id, conversation_id, session_id),
+            attributes=self._build_invoke_span_attrs(activity_id, conversation_id, log_session_id),
         )
         span_token = set_current_span(span)
         error: Optional[BaseException] = None
@@ -763,7 +830,7 @@ class ActivityAgentServerHost(AgentServerHost):
                 status_code,
                 activity_id,
                 conversation_id,
-                session_id,
+                log_session_id,
             )
             return response
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -774,7 +841,7 @@ class ActivityAgentServerHost(AgentServerHost):
                 "session_id=%s | error_source=%s | error=%s",
                 activity_id,
                 conversation_id,
-                session_id,
+                log_session_id,
                 error_source,
                 exc,
                 exc_info=True,
@@ -808,65 +875,90 @@ class ActivityAgentServerHost(AgentServerHost):
         inbound_user_id = request.headers.get(USER_ID, "")
         inbound_call_id = request.headers.get(FOUNDRY_CALL_ID, "")
         session_id = _sanitize_id(self._resolve_session_id(request), str(uuid.uuid4()))
+        telemetry_session_id = _resolve_telemetry_session_id(request) or session_id
 
-        try:
-            original_subject = FoundryOriginalSubject.from_headers(request.headers)
-        except ValueError:
-            response = self._build_bad_request(
-                "Invalid original-subject platform header.", session_id, "invalid_original_subject"
-            )
-            response.headers[ERROR_SOURCE] = ErrorSource.PLATFORM
-            response.headers[ERROR_DETAIL] = "invalid_original_subject"
-            return response
-
-        # Bind platform context so handler/tool code can forward the per-request
-        # call ID and user ID, and so log records carry the correlation fields.
-        ctx_token = set_request_context(
-            FoundryAgentRequestContext(
-                call_id=inbound_call_id or None,
-                user_id=inbound_user_id or None,
-                session_id=session_id,
-                original_subject=original_subject,
+        session_baggage_token = _otel_context.attach(
+            _otel_baggage.set_baggage(
+                BaggageKeys.SESSION_ID,
+                telemetry_session_id,
+                context=_otel_context.get_current(),
             )
         )
-        baggage_token: Optional[Token[Context]] = None
         try:
             try:
-                payload = await request.json()
-            except Exception:  # pylint: disable=broad-exception-caught
-                return self._build_bad_request("Request body must be valid JSON", session_id, "invalid_json")
-            if not isinstance(payload, dict):
-                return self._build_bad_request(
-                    "Activity payload must be a JSON object", session_id, "non_object_payload"
+                original_subject = FoundryOriginalSubject.from_headers(request.headers)
+            except ValueError:
+                response = self._build_bad_request(
+                    "Invalid original-subject platform header.",
+                    session_id,
+                    "invalid_original_subject",
+                    telemetry_session_id=telemetry_session_id,
+                )
+                response.headers[ERROR_SOURCE] = ErrorSource.PLATFORM
+                response.headers[ERROR_DETAIL] = "invalid_original_subject"
+                return response
+
+            # Bind platform context so handler/tool code can forward the per-request
+            # call ID and user ID, and so log records carry the correlation fields.
+            ctx_token = set_request_context(
+                FoundryAgentRequestContext(
+                    call_id=inbound_call_id or None,
+                    user_id=inbound_user_id or None,
+                    session_id=session_id,
+                    original_subject=original_subject,
+                )
+            )
+            baggage_token: Optional[Token[Context]] = None
+            try:
+                try:
+                    payload = await request.json()
+                except Exception:  # pylint: disable=broad-exception-caught
+                    return self._build_bad_request(
+                        "Request body must be valid JSON",
+                        session_id,
+                        "invalid_json",
+                        telemetry_session_id=telemetry_session_id,
+                    )
+                if not isinstance(payload, dict):
+                    return self._build_bad_request(
+                        "Activity payload must be a JSON object",
+                        session_id,
+                        "non_object_payload",
+                        telemetry_session_id=telemetry_session_id,
+                    )
+
+                meta = self._extract_request_meta(request, payload)
+                activity_id = meta.activity_id
+                conversation_id = meta.conversation_id
+
+                request.state.activity = payload
+                baggage_token = self._set_correlation_baggage(telemetry_session_id, conversation_id)
+                logger.info(
+                    "Activity request received | type=%s | activity_id=%s | conversation_id=%s | "
+                    "session_id=%s | from=%s | recipient=%s | channelId=%s | serviceUrl=%s | "
+                    "locale=%s | x_request_id=%s",
+                    _scrub_for_log(meta.type),
+                    activity_id,
+                    _scrub_for_log(conversation_id),
+                    telemetry_session_id,
+                    _scrub_for_log(meta.from_id),
+                    _scrub_for_log(meta.recipient_id),
+                    _scrub_for_log(meta.channel_id),
+                    _scrub_for_log(meta.service_url),
+                    _scrub_for_log(meta.locale),
+                    _scrub_for_log(meta.x_request_id),
                 )
 
-            meta = self._extract_request_meta(request, payload)
-            activity_id = meta.activity_id
-            conversation_id = meta.conversation_id
-
-            request.state.activity = payload
-            logger.info(
-                "Activity request received | type=%s | activity_id=%s | conversation_id=%s | "
-                "session_id=%s | from=%s | recipient=%s | channelId=%s | serviceUrl=%s | "
-                "locale=%s | x_request_id=%s",
-                _scrub_for_log(meta.type),
-                activity_id,
-                _scrub_for_log(conversation_id),
-                session_id,
-                _scrub_for_log(meta.from_id),
-                _scrub_for_log(meta.recipient_id),
-                _scrub_for_log(meta.channel_id),
-                _scrub_for_log(meta.service_url),
-                _scrub_for_log(meta.locale),
-                _scrub_for_log(meta.x_request_id),
-            )
-
-            baggage_token = self._set_correlation_baggage(session_id, conversation_id)
-            return await self._run_handler(request, activity_id, conversation_id, session_id)
-        finally:
-            reset_request_context(ctx_token)
-            if baggage_token is not None:
-                try:
+                return await self._run_handler(
+                    request,
+                    activity_id,
+                    conversation_id,
+                    session_id,
+                    telemetry_session_id=telemetry_session_id,
+                )
+            finally:
+                if baggage_token is not None:
                     _otel_context.detach(baggage_token)
-                except ValueError:
-                    pass
+                reset_request_context(ctx_token)
+        finally:
+            _otel_context.detach(session_baggage_token)

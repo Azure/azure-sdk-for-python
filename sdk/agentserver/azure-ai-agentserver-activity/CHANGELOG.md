@@ -1,5 +1,16 @@
 # Release History
 
+## 1.0.1 (Unreleased)
+
+### Bugs Fixed
+
+- Prefer the platform's public session name (`x-agent-session-id` header, then
+  incoming `azure.ai.agentserver.session_id` baggage) for Activity span,
+  baggage, and structured log (`SessionId`) telemetry, including early request
+  rejections. Core's request-boundary logs require a Core release containing
+  the `TraceContextMiddleware` session-baggage update. Handler-visible session
+  IDs, response headers, and durable keys are unchanged.
+
 ## 1.0.0 (2026-11-16)
 
 ### Features Added
