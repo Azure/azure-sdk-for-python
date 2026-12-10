@@ -53,8 +53,8 @@ class ApplicationGateway(TypedDict, total=False):
 
     :ivar resource: The Application Gateway ARM resource Id.
     :vartype resource: str
-    :ivar backend_address_pools: List of Application Gateway Backend Address Pools.
-    :vartype backend_address_pools: list["ApplicationGatewayBackendAddressPool"]
+    :ivar backendAddressPools: List of Application Gateway Backend Address Pools.
+    :vartype backendAddressPools: list["ApplicationGatewayBackendAddressPool"]
     """
 
     resource: str
@@ -85,9 +85,9 @@ class ArmResource(TypedDict, total=False):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     """
 
     id: str
@@ -105,22 +105,22 @@ class ArmResource(TypedDict, total=False):
 class AzureFileVolume(TypedDict, total=False):
     """The properties of the Azure File volume. Azure File shares are mounted as volumes.
 
-    :ivar share_name: The name of the Azure File share to be mounted as a volume. Required.
-    :vartype share_name: str
-    :ivar read_only: The flag indicating whether the Azure File shared mounted as a volume is
+    :ivar shareName: The name of the Azure File share to be mounted as a volume. Required.
+    :vartype shareName: str
+    :ivar readOnly: The flag indicating whether the Azure File shared mounted as a volume is
      read-only.
-    :vartype read_only: bool
-    :ivar storage_account_name: The name of the storage account that contains the Azure File share.
+    :vartype readOnly: bool
+    :ivar storageAccountName: The name of the storage account that contains the Azure File share.
      Required.
-    :vartype storage_account_name: str
-    :ivar storage_account_key: The storage account access key used to access the Azure File share.
-    :vartype storage_account_key: str
-    :ivar storage_account_key_reference: The reference to the storage account access key used to
+    :vartype storageAccountName: str
+    :ivar storageAccountKey: The storage account access key used to access the Azure File share.
+    :vartype storageAccountKey: str
+    :ivar storageAccountKeyReference: The reference to the storage account access key used to
      access the Azure File share.
-    :vartype storage_account_key_reference: str
-    :ivar user_assigned_identity_client_id: The client id of the user-assigned managed identity
-     that has access to the Azure File share.
-    :vartype user_assigned_identity_client_id: str
+    :vartype storageAccountKeyReference: str
+    :ivar userManagedIdentityClientId: The client id of the user-assigned managed identity that has
+     access to the Azure File share.
+    :vartype userManagedIdentityClientId: str
     """
 
     shareName: Required[str]
@@ -133,15 +133,15 @@ class AzureFileVolume(TypedDict, total=False):
     """The storage account access key used to access the Azure File share."""
     storageAccountKeyReference: str
     """The reference to the storage account access key used to access the Azure File share."""
-    userAssignedIdentityClientId: str
+    userManagedIdentityClientId: str
     """The client id of the user-assigned managed identity that has access to the Azure File share."""
 
 
 class ConfidentialComputeProperties(TypedDict, total=False):
     """The properties for confidential container group.
 
-    :ivar cce_policy: The base64 encoded confidential compute enforcement policy.
-    :vartype cce_policy: str
+    :ivar ccePolicy: The base64 encoded confidential compute enforcement policy.
+    :vartype ccePolicy: str
     """
 
     ccePolicy: str
@@ -151,8 +151,8 @@ class ConfidentialComputeProperties(TypedDict, total=False):
 class ConfigMap(TypedDict, total=False):
     """The container config map.
 
-    :ivar key_value_pairs: The key value pairs dictionary in the config map.
-    :vartype key_value_pairs: dict[str, str]
+    :ivar keyValuePairs: The key value pairs dictionary in the config map.
+    :vartype keyValuePairs: dict[str, str]
     """
 
     keyValuePairs: dict[str, str]
@@ -190,8 +190,8 @@ class ContainerExecRequest(TypedDict, total=False):
 
     :ivar command: The command to be executed.
     :vartype command: str
-    :ivar terminal_size: The size of the terminal.
-    :vartype terminal_size: "ContainerExecRequestTerminalSize"
+    :ivar terminalSize: The size of the terminal.
+    :vartype terminalSize: "ContainerExecRequestTerminalSize"
     """
 
     command: str
@@ -226,9 +226,9 @@ class ProxyResource(ArmResource):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     """
 
 
@@ -243,9 +243,9 @@ class ContainerGroup(ProxyResource):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     :ivar location: The resource location of the container group.
     :vartype location: str
     :ivar tags: The resource tags.
@@ -273,8 +273,8 @@ class ContainerGroup(ProxyResource):
 class ContainerGroupDiagnostics(TypedDict, total=False):
     """Container group diagnostic information.
 
-    :ivar log_analytics: Container group log analytics information.
-    :vartype log_analytics: "LogAnalytics"
+    :ivar logAnalytics: Container group log analytics information.
+    :vartype logAnalytics: "LogAnalytics"
     """
 
     logAnalytics: "LogAnalytics"
@@ -284,20 +284,19 @@ class ContainerGroupDiagnostics(TypedDict, total=False):
 class ContainerGroupIdentity(TypedDict, total=False):
     """Identity for the container group.
 
-    :ivar principal_id: The principal id of the container group identity. This property will only
-     be provided for a system assigned identity.
-    :vartype principal_id: str
-    :ivar tenant_id: The tenant id associated with the container group. This property will only be
+    :ivar principalId: The principal id of the container group identity. This property will only be
      provided for a system assigned identity.
-    :vartype tenant_id: str
+    :vartype principalId: str
+    :ivar tenantId: The tenant id associated with the container group. This property will only be
+     provided for a system assigned identity.
+    :vartype tenantId: str
     :ivar type: The type of identity used for the container group. The type 'SystemAssigned,
      UserAssigned' includes both an implicitly created identity and a set of user assigned
      identities. The type 'None' will remove any identities from the container group. Known values
      are: "SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned", and "None".
     :vartype type: Union[str, "ResourceIdentityType"]
-    :ivar user_assigned_identities: The list of user identities associated with the container
-     group.
-    :vartype user_assigned_identities: dict[str, "UserAssignedIdentities"]
+    :ivar userAssignedIdentities: The list of user identities associated with the container group.
+    :vartype userAssignedIdentities: dict[str, "UserAssignedIdentities"]
     """
 
     principalId: str
@@ -326,9 +325,9 @@ class ContainerGroupProfile(ProxyResource):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     :ivar properties: The container group profile properties.
     :vartype properties: "ContainerGroupProfileProperties"
     :ivar tags: Resource tags.
@@ -366,49 +365,49 @@ class ContainerGroupProfileProperties(TypedDict, total=False):
     :ivar sku: The SKU for a container group. Known values are: "NotSpecified", "Standard",
      "Dedicated", and "Confidential".
     :vartype sku: Union[str, "ContainerGroupSku"]
-    :ivar encryption_properties: The encryption properties for a container group.
-    :vartype encryption_properties: "EncryptionProperties"
+    :ivar encryptionProperties: The encryption properties for a container group.
+    :vartype encryptionProperties: "EncryptionProperties"
     :ivar containers: The containers within the container group. Required.
     :vartype containers: list["Container"]
-    :ivar init_containers: The init containers for a container group.
-    :vartype init_containers: list["InitContainerDefinition"]
+    :ivar initContainers: The init containers for a container group.
+    :vartype initContainers: list["InitContainerDefinition"]
     :ivar extensions: extensions used by virtual kubelet.
     :vartype extensions: list["DeploymentExtensionSpec"]
-    :ivar image_registry_credentials: The image registry credentials by which the container group
-     is created from.
-    :vartype image_registry_credentials: list["ImageRegistryCredential"]
-    :ivar restart_policy: Restart policy for all containers within the container group.
+    :ivar imageRegistryCredentials: The image registry credentials by which the container group is
+     created from.
+    :vartype imageRegistryCredentials: list["ImageRegistryCredential"]
+    :ivar restartPolicy: Restart policy for all containers within the container group.
 
      * `Always` Always restart
      * `OnFailure` Restart on failure
      * `Never` Never restart. Known values are: "Always", "OnFailure", and "Never".
-    :vartype restart_policy: Union[str, "ContainerGroupRestartPolicy"]
-    :ivar shutdown_grace_period: Shutdown grace period for containers in a container group.
-    :vartype shutdown_grace_period: str
-    :ivar ip_address: The IP address type of the container group.
-    :vartype ip_address: "IpAddress"
-    :ivar time_to_live: Post completion time to live for containers of a CG.
-    :vartype time_to_live: str
-    :ivar os_type: The operating system type required by the containers in the container group.
+    :vartype restartPolicy: Union[str, "ContainerGroupRestartPolicy"]
+    :ivar shutdownGracePeriod: Shutdown grace period for containers in a container group.
+    :vartype shutdownGracePeriod: str
+    :ivar ipAddress: The IP address type of the container group.
+    :vartype ipAddress: "IpAddress"
+    :ivar timeToLive: Post completion time to live for containers of a CG.
+    :vartype timeToLive: str
+    :ivar osType: The operating system type required by the containers in the container group.
      Required. Known values are: "Windows" and "Linux".
-    :vartype os_type: Union[str, "OperatingSystemTypes"]
+    :vartype osType: Union[str, "OperatingSystemTypes"]
     :ivar volumes: The list of volumes that can be mounted by containers in this container group.
     :vartype volumes: list["Volume"]
     :ivar diagnostics: The diagnostic information for a container group.
     :vartype diagnostics: "ContainerGroupDiagnostics"
     :ivar priority: The priority of the container group. Known values are: "Regular" and "Spot".
     :vartype priority: Union[str, "ContainerGroupPriority"]
-    :ivar confidential_compute_properties: The properties for confidential container group.
-    :vartype confidential_compute_properties: "ConfidentialComputeProperties"
-    :ivar security_context: The container security properties.
-    :vartype security_context: "SecurityContextDefinition"
+    :ivar confidentialComputeProperties: The properties for confidential container group.
+    :vartype confidentialComputeProperties: "ConfidentialComputeProperties"
+    :ivar securityContext: The container security properties.
+    :vartype securityContext: "SecurityContextDefinition"
     :ivar revision: Container group profile current revision number.
     :vartype revision: int
-    :ivar registered_revisions: Registered revisions are calculated at request time based off the
+    :ivar registeredRevisions: Registered revisions are calculated at request time based off the
      records in the table logs.
-    :vartype registered_revisions: list[int]
-    :ivar use_krypton: Gets or sets Krypton use property.
-    :vartype use_krypton: bool
+    :vartype registeredRevisions: list[int]
+    :ivar useKrypton: Gets or sets Krypton use property.
+    :vartype useKrypton: bool
     """
 
     sku: Union[str, "ContainerGroupSku"]
@@ -483,14 +482,14 @@ class ContainerGroupProfileStub(TypedDict, total=False):
     :ivar revision: The revision of the CG profile is an optional property. If customer does not to
      provide a revision then NGroups will pickup the latest revision of CGProfile.
     :vartype revision: int
-    :ivar network_profile: A network profile for network settings of a ContainerGroupProfile.
-    :vartype network_profile: "NetworkProfile"
-    :ivar storage_profile: Storage profile for storage related settings of a container group
+    :ivar networkProfile: A network profile for network settings of a ContainerGroupProfile.
+    :vartype networkProfile: "NetworkProfile"
+    :ivar storageProfile: Storage profile for storage related settings of a container group
      profile.
-    :vartype storage_profile: "StorageProfile"
-    :ivar container_group_properties: Container Group properties which can be set while creating or
+    :vartype storageProfile: "StorageProfile"
+    :ivar containerGroupProperties: Container Group properties which can be set while creating or
      updating the NGroups.
-    :vartype container_group_properties: "NGroupContainerGroupProperties"
+    :vartype containerGroupProperties: "NGroupContainerGroupProperties"
     """
 
     resource: "ApiEntityReference"
@@ -509,60 +508,60 @@ class ContainerGroupProfileStub(TypedDict, total=False):
 class ContainerGroupProperties(TypedDict, total=False):
     """The container group properties.
 
-    :ivar provisioning_state: The provisioning state of the container group. This only appears in
+    :ivar provisioningState: The provisioning state of the container group. This only appears in
      the response.
-    :vartype provisioning_state: str
-    :ivar secret_references: The secret references that will be referenced within the container
+    :vartype provisioningState: str
+    :ivar secretReferences: The secret references that will be referenced within the container
      group.
-    :vartype secret_references: list["SecretReference"]
+    :vartype secretReferences: list["SecretReference"]
     :ivar containers: The containers within the container group. Required.
     :vartype containers: list["Container"]
-    :ivar image_registry_credentials: The image registry credentials by which the container group
-     is created from.
-    :vartype image_registry_credentials: list["ImageRegistryCredential"]
-    :ivar restart_policy: Restart policy for all containers within the container group.
+    :ivar imageRegistryCredentials: The image registry credentials by which the container group is
+     created from.
+    :vartype imageRegistryCredentials: list["ImageRegistryCredential"]
+    :ivar restartPolicy: Restart policy for all containers within the container group.
 
      * `Always` Always restart
      * `OnFailure` Restart on failure
      * `Never` Never restart. Known values are: "Always", "OnFailure", and "Never".
-    :vartype restart_policy: Union[str, "ContainerGroupRestartPolicy"]
-    :ivar ip_address: The IP address type of the container group.
-    :vartype ip_address: "IpAddress"
-    :ivar os_type: The operating system type required by the containers in the container group.
+    :vartype restartPolicy: Union[str, "ContainerGroupRestartPolicy"]
+    :ivar ipAddress: The IP address type of the container group.
+    :vartype ipAddress: "IpAddress"
+    :ivar osType: The operating system type required by the containers in the container group.
      Known values are: "Windows" and "Linux".
-    :vartype os_type: Union[str, "OperatingSystemTypes"]
+    :vartype osType: Union[str, "OperatingSystemTypes"]
     :ivar volumes: The list of volumes that can be mounted by containers in this container group.
     :vartype volumes: list["Volume"]
-    :ivar instance_view: The instance view of the container group. Only valid in response.
-    :vartype instance_view: "ContainerGroupPropertiesInstanceView"
+    :ivar instanceView: The instance view of the container group. Only valid in response.
+    :vartype instanceView: "ContainerGroupPropertiesInstanceView"
     :ivar diagnostics: The diagnostic information for a container group.
     :vartype diagnostics: "ContainerGroupDiagnostics"
-    :ivar subnet_ids: The subnet resource IDs for a container group.
-    :vartype subnet_ids: list["ContainerGroupSubnetId"]
-    :ivar dns_config: The DNS config information for a container group.
-    :vartype dns_config: "DnsConfiguration"
+    :ivar subnetIds: The subnet resource IDs for a container group.
+    :vartype subnetIds: list["ContainerGroupSubnetId"]
+    :ivar dnsConfig: The DNS config information for a container group.
+    :vartype dnsConfig: "DnsConfiguration"
     :ivar sku: The SKU for a container group. Known values are: "NotSpecified", "Standard",
      "Dedicated", and "Confidential".
     :vartype sku: Union[str, "ContainerGroupSku"]
-    :ivar encryption_properties: The encryption properties for a container group.
-    :vartype encryption_properties: "EncryptionProperties"
-    :ivar init_containers: The init containers for a container group.
-    :vartype init_containers: list["InitContainerDefinition"]
+    :ivar encryptionProperties: The encryption properties for a container group.
+    :vartype encryptionProperties: "EncryptionProperties"
+    :ivar initContainers: The init containers for a container group.
+    :vartype initContainers: list["InitContainerDefinition"]
     :ivar extensions: extensions used by virtual kubelet.
     :vartype extensions: list["DeploymentExtensionSpec"]
-    :ivar confidential_compute_properties: The properties for confidential container group.
-    :vartype confidential_compute_properties: "ConfidentialComputeProperties"
+    :ivar confidentialComputeProperties: The properties for confidential container group.
+    :vartype confidentialComputeProperties: "ConfidentialComputeProperties"
     :ivar priority: The priority of the container group. Known values are: "Regular" and "Spot".
     :vartype priority: Union[str, "ContainerGroupPriority"]
-    :ivar identity_acls: The access control levels of the identities.
-    :vartype identity_acls: "IdentityAcls"
-    :ivar container_group_profile: The reference container group profile properties.
-    :vartype container_group_profile: "ContainerGroupProfileReferenceDefinition"
-    :ivar standby_pool_profile: The reference standby pool profile properties.
-    :vartype standby_pool_profile: "StandbyPoolProfileDefinition"
-    :ivar is_created_from_standby_pool: The flag to determine whether the container group is
-     created from standby pool.
-    :vartype is_created_from_standby_pool: bool
+    :ivar identityAcls: The access control levels of the identities.
+    :vartype identityAcls: "IdentityAcls"
+    :ivar containerGroupProfile: The reference container group profile properties.
+    :vartype containerGroupProfile: "ContainerGroupProfileReferenceDefinition"
+    :ivar standbyPoolProfile: The reference standby pool profile properties.
+    :vartype standbyPoolProfile: "StandbyPoolProfileDefinition"
+    :ivar isCreatedFromStandbyPool: The flag to determine whether the container group is created
+     from standby pool.
+    :vartype isCreatedFromStandbyPool: bool
     """
 
     provisioningState: str
@@ -656,8 +655,8 @@ class ContainerHttpGet(TypedDict, total=False):
     :vartype port: int
     :ivar scheme: The scheme. Known values are: "http" and "https".
     :vartype scheme: Union[str, "Scheme"]
-    :ivar http_headers: The HTTP headers.
-    :vartype http_headers: list["HttpHeader"]
+    :ivar httpHeaders: The HTTP headers.
+    :vartype httpHeaders: list["HttpHeader"]
     """
 
     path: str
@@ -688,20 +687,20 @@ class ContainerPort(TypedDict, total=False):
 class ContainerProbe(TypedDict, total=False):
     """The container probe, for liveness or readiness.
 
-    :ivar exec_property: The execution command to probe.
-    :vartype exec_property: "ContainerExec"
-    :ivar http_get: The Http Get settings to probe.
-    :vartype http_get: "ContainerHttpGet"
-    :ivar initial_delay_seconds: The initial delay seconds.
-    :vartype initial_delay_seconds: int
-    :ivar period_seconds: The period seconds.
-    :vartype period_seconds: int
-    :ivar failure_threshold: The failure threshold.
-    :vartype failure_threshold: int
-    :ivar success_threshold: The success threshold.
-    :vartype success_threshold: int
-    :ivar timeout_seconds: The timeout seconds.
-    :vartype timeout_seconds: int
+    :ivar exec: The execution command to probe.
+    :vartype exec: "ContainerExec"
+    :ivar httpGet: The Http Get settings to probe.
+    :vartype httpGet: "ContainerHttpGet"
+    :ivar initialDelaySeconds: The initial delay seconds.
+    :vartype initialDelaySeconds: int
+    :ivar periodSeconds: The period seconds.
+    :vartype periodSeconds: int
+    :ivar failureThreshold: The failure threshold.
+    :vartype failureThreshold: int
+    :ivar successThreshold: The success threshold.
+    :vartype successThreshold: int
+    :ivar timeoutSeconds: The timeout seconds.
+    :vartype timeoutSeconds: int
     """
 
     exec: "ContainerExec"
@@ -729,22 +728,22 @@ class ContainerProperties(TypedDict, total=False):
     :vartype command: list[str]
     :ivar ports: The exposed ports on the container instance.
     :vartype ports: list["ContainerPort"]
-    :ivar environment_variables: The environment variables to set in the container instance.
-    :vartype environment_variables: list["EnvironmentVariable"]
-    :ivar instance_view: The instance view of the container instance. Only valid in response.
-    :vartype instance_view: "ContainerPropertiesInstanceView"
+    :ivar environmentVariables: The environment variables to set in the container instance.
+    :vartype environmentVariables: list["EnvironmentVariable"]
+    :ivar instanceView: The instance view of the container instance. Only valid in response.
+    :vartype instanceView: "ContainerPropertiesInstanceView"
     :ivar resources: The resource requirements of the container instance.
     :vartype resources: "ResourceRequirements"
-    :ivar volume_mounts: The volume mounts available to the container instance.
-    :vartype volume_mounts: list["VolumeMount"]
-    :ivar liveness_probe: The liveness probe.
-    :vartype liveness_probe: "ContainerProbe"
-    :ivar readiness_probe: The readiness probe.
-    :vartype readiness_probe: "ContainerProbe"
-    :ivar security_context: The container security properties.
-    :vartype security_context: "SecurityContextDefinition"
-    :ivar config_map: The config map.
-    :vartype config_map: "ConfigMap"
+    :ivar volumeMounts: The volume mounts available to the container instance.
+    :vartype volumeMounts: list["VolumeMount"]
+    :ivar livenessProbe: The liveness probe.
+    :vartype livenessProbe: "ContainerProbe"
+    :ivar readinessProbe: The readiness probe.
+    :vartype readinessProbe: "ContainerProbe"
+    :ivar securityContext: The container security properties.
+    :vartype securityContext: "SecurityContextDefinition"
+    :ivar configMap: The config map.
+    :vartype configMap: "ConfigMap"
     """
 
     image: str
@@ -774,12 +773,12 @@ class ContainerProperties(TypedDict, total=False):
 class ContainerPropertiesInstanceView(TypedDict, total=False):
     """The instance view of the container instance. Only valid in response.
 
-    :ivar restart_count: The number of times that the container instance has been restarted.
-    :vartype restart_count: int
-    :ivar current_state: Current container instance state.
-    :vartype current_state: "ContainerState"
-    :ivar previous_state: Previous container instance state.
-    :vartype previous_state: "ContainerState"
+    :ivar restartCount: The number of times that the container instance has been restarted.
+    :vartype restartCount: int
+    :ivar currentState: Current container instance state.
+    :vartype currentState: "ContainerState"
+    :ivar previousState: Previous container instance state.
+    :vartype previousState: "ContainerState"
     :ivar events: The events of the container instance.
     :vartype events: list["Event"]
     """
@@ -799,15 +798,15 @@ class ContainerState(TypedDict, total=False):
 
     :ivar state: The state of the container instance.
     :vartype state: str
-    :ivar start_time: The date-time when the container instance state started.
-    :vartype start_time: str
-    :ivar exit_code: The container instance exit codes correspond to those from the ``docker run``
+    :ivar startTime: The date-time when the container instance state started.
+    :vartype startTime: str
+    :ivar exitCode: The container instance exit codes correspond to those from the ``docker run``
      command.
-    :vartype exit_code: int
-    :ivar finish_time: The date-time when the container instance state finished.
-    :vartype finish_time: str
-    :ivar detail_status: The human-readable status of the container instance state.
-    :vartype detail_status: str
+    :vartype exitCode: int
+    :ivar finishTime: The date-time when the container instance state finished.
+    :vartype finishTime: str
+    :ivar detailStatus: The human-readable status of the container instance state.
+    :vartype detailStatus: str
     """
 
     state: str
@@ -840,14 +839,14 @@ class DeploymentExtensionSpec(TypedDict, total=False):
 class DeploymentExtensionSpecProperties(TypedDict, total=False):
     """Extension specific properties.
 
-    :ivar extension_type: Type of extension to be added. Required.
-    :vartype extension_type: str
+    :ivar extensionType: Type of extension to be added. Required.
+    :vartype extensionType: str
     :ivar version: Version of the extension being used. Required.
     :vartype version: str
     :ivar settings: Settings for the extension.
     :vartype settings: Any
-    :ivar protected_settings: Protected settings for the extension.
-    :vartype protected_settings: Any
+    :ivar protectedSettings: Protected settings for the extension.
+    :vartype protectedSettings: Any
     """
 
     extensionType: Required[str]
@@ -863,10 +862,10 @@ class DeploymentExtensionSpecProperties(TypedDict, total=False):
 class DnsConfiguration(TypedDict, total=False):
     """DNS configuration for the container group.
 
-    :ivar name_servers: The DNS servers for the container group. Required.
-    :vartype name_servers: list[str]
-    :ivar search_domains: The DNS search domains for hostname lookup in the container group.
-    :vartype search_domains: str
+    :ivar nameServers: The DNS servers for the container group. Required.
+    :vartype nameServers: list[str]
+    :ivar searchDomains: The DNS search domains for hostname lookup in the container group.
+    :vartype searchDomains: str
     :ivar options: The DNS options for the container group.
     :vartype options: str
     """
@@ -882,16 +881,16 @@ class DnsConfiguration(TypedDict, total=False):
 class ElasticProfile(TypedDict, total=False):
     """Describes the elastic profile of the NGroup.
 
-    :ivar desired_count:
-    :vartype desired_count: int
-    :ivar maintain_desired_count: Flag that indicates whether desiredCount should be maintained
-     when customer deletes SPECIFIC container groups (CGs) from the NGroups. In this case, new CGs
-     will be created by NGroup to compensate for the specific deleted ones.
-    :vartype maintain_desired_count: bool
-    :ivar container_group_naming_policy: Container Groups are named on a generic guid based naming
+    :ivar desiredCount:
+    :vartype desiredCount: int
+    :ivar maintainDesiredCount: Flag that indicates whether desiredCount should be maintained when
+     customer deletes SPECIFIC container groups (CGs) from the NGroups. In this case, new CGs will
+     be created by NGroup to compensate for the specific deleted ones.
+    :vartype maintainDesiredCount: bool
+    :ivar containerGroupNamingPolicy: Container Groups are named on a generic guid based naming
      scheme/policy. Customer can modify naming policy to add prefix to CG names during scale out
      operation.
-    :vartype container_group_naming_policy: "ElasticProfileContainerGroupNamingPolicy"
+    :vartype containerGroupNamingPolicy: "ElasticProfileContainerGroupNamingPolicy"
     """
 
     desiredCount: int
@@ -908,8 +907,8 @@ class ElasticProfileContainerGroupNamingPolicy(TypedDict, total=False):
     """Container Groups are named on a generic guid based naming scheme/policy. Customer can modify
     naming policy to add prefix to CG names during scale out operation.
 
-    :ivar guid_naming_policy:
-    :vartype guid_naming_policy: "ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy"
+    :ivar guidNamingPolicy:
+    :vartype guidNamingPolicy: "ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy"
     """
 
     guidNamingPolicy: "ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy"
@@ -933,12 +932,12 @@ class ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy(TypedDict, total=
 class EncryptionProperties(TypedDict, total=False):
     """The container group encryption properties.
 
-    :ivar vault_base_url: The keyvault base url. Required.
-    :vartype vault_base_url: str
-    :ivar key_name: The encryption key name. Required.
-    :vartype key_name: str
-    :ivar key_version: The encryption key version. Required.
-    :vartype key_version: str
+    :ivar vaultBaseUrl: The keyvault base url. Required.
+    :vartype vaultBaseUrl: str
+    :ivar keyName: The encryption key name. Required.
+    :vartype keyName: str
+    :ivar keyVersion: The encryption key version. Required.
+    :vartype keyVersion: str
     :ivar identity: The keyvault managed identity.
     :vartype identity: str
     """
@@ -960,10 +959,10 @@ class EnvironmentVariable(TypedDict, total=False):
     :vartype name: str
     :ivar value: The value of the environment variable.
     :vartype value: str
-    :ivar secure_value: The value of the secure environment variable.
-    :vartype secure_value: str
-    :ivar secure_value_reference: The reference of the secure environment variable.
-    :vartype secure_value_reference: str
+    :ivar secureValue: The value of the secure environment variable.
+    :vartype secureValue: str
+    :ivar secureValueReference: The reference of the secure environment variable.
+    :vartype secureValueReference: str
     """
 
     name: Required[str]
@@ -981,10 +980,10 @@ class Event(TypedDict, total=False):
 
     :ivar count: The count of the event.
     :vartype count: int
-    :ivar first_timestamp: The date-time of the earliest logged event.
-    :vartype first_timestamp: str
-    :ivar last_timestamp: The date-time of the latest logged event.
-    :vartype last_timestamp: str
+    :ivar firstTimestamp: The date-time of the earliest logged event.
+    :vartype firstTimestamp: str
+    :ivar lastTimestamp: The date-time of the latest logged event.
+    :vartype lastTimestamp: str
     :ivar name: The event name.
     :vartype name: str
     :ivar message: The event message.
@@ -1012,10 +1011,10 @@ class FileShare(TypedDict, total=False):
 
     :ivar name:
     :vartype name: str
-    :ivar resource_group_name:
-    :vartype resource_group_name: str
-    :ivar storage_account_name:
-    :vartype storage_account_name: str
+    :ivar resourceGroupName:
+    :vartype resourceGroupName: str
+    :ivar storageAccountName:
+    :vartype storageAccountName: str
     :ivar properties:
     :vartype properties: "FileShareProperties"
     """
@@ -1029,17 +1028,17 @@ class FileShare(TypedDict, total=False):
 class FileShareProperties(TypedDict, total=False):
     """FileShareProperties.
 
-    :ivar share_access_type: Specifies how Container Groups can access the Azure file share i.e.
-     all CG will share same Azure file share or going to have exclusive file share. Known values
-     are: "Shared" and "Exclusive".
-    :vartype share_access_type: Union[str, "AzureFileShareAccessType"]
-    :ivar share_access_tier: Access tier for specific share. GpV2 account can choose between
+    :ivar shareAccessType: Specifies how Container Groups can access the Azure file share i.e. all
+     CG will share same Azure file share or going to have exclusive file share. Known values are:
+     "Shared" and "Exclusive".
+    :vartype shareAccessType: Union[str, "AzureFileShareAccessType"]
+    :ivar shareAccessTier: Access tier for specific share. GpV2 account can choose between
      TransactionOptimized (default), Hot, and Cool. FileStorage account can choose Premium. Learn
      more at:
      `https://learn.microsoft.com/en-us/rest/api/storagerp/file-shares/create?tabs=HTTP#shareaccesstier
      <https://learn.microsoft.com/en-us/rest/api/storagerp/file-shares/create?tabs=HTTP#shareaccesstier>`_.
      Known values are: "Cool", "Hot", "Premium", and "TransactionOptimized".
-    :vartype share_access_tier: Union[str, "AzureFileShareAccessTier"]
+    :vartype shareAccessTier: Union[str, "AzureFileShareAccessTier"]
     """
 
     shareAccessType: Union[str, "AzureFileShareAccessType"]
@@ -1125,8 +1124,8 @@ class IdentityAccessControl(TypedDict, total=False):
 class IdentityAcls(TypedDict, total=False):
     """The access control levels of the identities.
 
-    :ivar default_access: The default access level. Known values are: "All", "System", and "User".
-    :vartype default_access: Union[str, "IdentityAccessLevel"]
+    :ivar defaultAccess: The default access level. Known values are: "All", "System", and "User".
+    :vartype defaultAccess: Union[str, "IdentityAccessLevel"]
     :ivar acls: The access control levels for each identity.
     :vartype acls: list["IdentityAccessControl"]
     """
@@ -1147,12 +1146,12 @@ class ImageRegistryCredential(TypedDict, total=False):
     :vartype username: str
     :ivar password: The password for the private registry.
     :vartype password: str
-    :ivar password_reference: The reference for the private registry password.
-    :vartype password_reference: str
+    :ivar passwordReference: The reference for the private registry password.
+    :vartype passwordReference: str
     :ivar identity: The identity for the private registry.
     :vartype identity: str
-    :ivar identity_url: The identity URL for the private registry.
-    :vartype identity_url: str
+    :ivar identityUrl: The identity URL for the private registry.
+    :vartype identityUrl: str
     """
 
     server: Required[str]
@@ -1191,14 +1190,14 @@ class InitContainerPropertiesDefinition(TypedDict, total=False):
     :vartype image: str
     :ivar command: The command to execute within the init container in exec form.
     :vartype command: list[str]
-    :ivar environment_variables: The environment variables to set in the init container.
-    :vartype environment_variables: list["EnvironmentVariable"]
-    :ivar instance_view: The instance view of the init container. Only valid in response.
-    :vartype instance_view: "InitContainerPropertiesDefinitionInstanceView"
-    :ivar volume_mounts: The volume mounts available to the init container.
-    :vartype volume_mounts: list["VolumeMount"]
-    :ivar security_context: The container security properties.
-    :vartype security_context: "SecurityContextDefinition"
+    :ivar environmentVariables: The environment variables to set in the init container.
+    :vartype environmentVariables: list["EnvironmentVariable"]
+    :ivar instanceView: The instance view of the init container. Only valid in response.
+    :vartype instanceView: "InitContainerPropertiesDefinitionInstanceView"
+    :ivar volumeMounts: The volume mounts available to the init container.
+    :vartype volumeMounts: list["VolumeMount"]
+    :ivar securityContext: The container security properties.
+    :vartype securityContext: "SecurityContextDefinition"
     """
 
     image: str
@@ -1218,12 +1217,12 @@ class InitContainerPropertiesDefinition(TypedDict, total=False):
 class InitContainerPropertiesDefinitionInstanceView(TypedDict, total=False):  # pylint: disable=name-too-long
     """The instance view of the init container. Only valid in response.
 
-    :ivar restart_count: The number of times that the init container has been restarted.
-    :vartype restart_count: int
-    :ivar current_state: The current state of the init container.
-    :vartype current_state: "ContainerState"
-    :ivar previous_state: The previous state of the init container.
-    :vartype previous_state: "ContainerState"
+    :ivar restartCount: The number of times that the init container has been restarted.
+    :vartype restartCount: int
+    :ivar currentState: The current state of the init container.
+    :vartype currentState: "ContainerState"
+    :ivar previousState: The previous state of the init container.
+    :vartype previousState: "ContainerState"
     :ivar events: The events of the init container.
     :vartype events: list["Event"]
     """
@@ -1248,9 +1247,9 @@ class IpAddress(TypedDict, total=False):
     :vartype type: Union[str, "ContainerGroupIpAddressType"]
     :ivar ip: The IP exposed to the public internet.
     :vartype ip: str
-    :ivar dns_name_label: The Dns name label for the IP.
-    :vartype dns_name_label: str
-    :ivar auto_generated_domain_name_label_scope: The value representing the security enum. The
+    :ivar dnsNameLabel: The Dns name label for the IP.
+    :vartype dnsNameLabel: str
+    :ivar autoGeneratedDomainNameLabelScope: The value representing the security enum. The
      'Unsecure' value is the default value if not selected and means the object's domain name label
      is not secured against subdomain takeover. The 'TenantReuse' value is the default value if
      selected and means the object's domain name label can be reused within the same tenant. The
@@ -1259,7 +1258,7 @@ class IpAddress(TypedDict, total=False):
      within the same resource group. The 'NoReuse' value means the object's domain name label cannot
      be reused within the same resource group, subscription, or tenant. Known values are:
      "Unsecure", "TenantReuse", "SubscriptionReuse", "ResourceGroupReuse", and "Noreuse".
-    :vartype auto_generated_domain_name_label_scope: Union[str, "DnsNameLabelReusePolicy"]
+    :vartype autoGeneratedDomainNameLabelScope: Union[str, "DnsNameLabelReusePolicy"]
     :ivar fqdn: The FQDN for the IP.
     :vartype fqdn: str
     """
@@ -1290,8 +1289,8 @@ class IpAddress(TypedDict, total=False):
 class LoadBalancer(TypedDict, total=False):
     """LoadBalancer the CG profile will use to interact with CGs in a backend pool.
 
-    :ivar backend_address_pools: List of Load Balancer Backend Address Pools.
-    :vartype backend_address_pools: list["LoadBalancerBackendAddressPool"]
+    :ivar backendAddressPools: List of Load Balancer Backend Address Pools.
+    :vartype backendAddressPools: list["LoadBalancerBackendAddressPool"]
     """
 
     backendAddressPools: list["LoadBalancerBackendAddressPool"]
@@ -1312,17 +1311,17 @@ class LoadBalancerBackendAddressPool(TypedDict, total=False):
 class LogAnalytics(TypedDict, total=False):
     """Container group log analytics information.
 
-    :ivar workspace_id: The workspace id for log analytics. Required.
-    :vartype workspace_id: str
-    :ivar workspace_key: The workspace key for log analytics. Required.
-    :vartype workspace_key: str
-    :ivar log_type: The log type to be used. Known values are: "ContainerInsights" and
+    :ivar workspaceId: The workspace id for log analytics. Required.
+    :vartype workspaceId: str
+    :ivar workspaceKey: The workspace key for log analytics. Required.
+    :vartype workspaceKey: str
+    :ivar logType: The log type to be used. Known values are: "ContainerInsights" and
      "ContainerInstanceLogs".
-    :vartype log_type: Union[str, "LogAnalyticsLogType"]
+    :vartype logType: Union[str, "LogAnalyticsLogType"]
     :ivar metadata: Metadata for log analytics.
     :vartype metadata: dict[str, str]
-    :ivar workspace_resource_id: The workspace resource id for log analytics.
-    :vartype workspace_resource_id: str
+    :ivar workspaceResourceId: The workspace resource id for log analytics.
+    :vartype workspaceResourceId: str
     """
 
     workspaceId: Required[str]
@@ -1340,17 +1339,17 @@ class LogAnalytics(TypedDict, total=False):
 class ManagedServiceIdentity(TypedDict, total=False):
     """Managed service identity (system assigned and/or user assigned identities).
 
-    :ivar principal_id: The service principal ID of the system assigned identity. This property
-     will only be provided for a system assigned identity.
-    :vartype principal_id: str
-    :ivar tenant_id: The tenant ID of the system assigned identity. This property will only be
+    :ivar principalId: The service principal ID of the system assigned identity. This property will
+     only be provided for a system assigned identity.
+    :vartype principalId: str
+    :ivar tenantId: The tenant ID of the system assigned identity. This property will only be
      provided for a system assigned identity.
-    :vartype tenant_id: str
+    :vartype tenantId: str
     :ivar type: The type of managed identity assigned to this resource. Required. Known values are:
      "None", "SystemAssigned", "UserAssigned", and "SystemAssigned,UserAssigned".
     :vartype type: Union[str, "ManagedServiceIdentityType"]
-    :ivar user_assigned_identities: The identities assigned to this resource by the user.
-    :vartype user_assigned_identities: dict[str, "UserAssignedIdentity"]
+    :ivar userAssignedIdentities: The identities assigned to this resource by the user.
+    :vartype userAssignedIdentities: dict[str, "UserAssignedIdentity"]
     """
 
     principalId: str
@@ -1371,12 +1370,12 @@ class NetworkProfile(TypedDict, total=False):
     and application gateway backend pools, specifically updating the IP addresses of CGs within the
     backend pool.
 
-    :ivar load_balancer: LoadBalancer the CG profile will use to interact with CGs in a backend
+    :ivar loadBalancer: LoadBalancer the CG profile will use to interact with CGs in a backend
      pool.
-    :vartype load_balancer: "LoadBalancer"
-    :ivar application_gateway: Application Gateway the CG profile will use to interact with CGs in
-     a backend pool.
-    :vartype application_gateway: "ApplicationGateway"
+    :vartype loadBalancer: "LoadBalancer"
+    :ivar applicationGateway: Application Gateway the CG profile will use to interact with CGs in a
+     backend pool.
+    :vartype applicationGateway: "ApplicationGateway"
     """
 
     loadBalancer: "LoadBalancer"
@@ -1396,9 +1395,9 @@ class NGroup(ProxyResource):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     :ivar properties: Describes the properties of the NGroups resource.
     :vartype properties: "NGroupProperties"
     :ivar tags: Resource tags.
@@ -1441,8 +1440,8 @@ class NGroupCGPropertyContainer(TypedDict, total=False):
 class NGroupCGPropertyContainerProperties(TypedDict, total=False):
     """container properties.
 
-    :ivar volume_mounts:
-    :vartype volume_mounts: list["VolumeMount"]
+    :ivar volumeMounts:
+    :vartype volumeMounts: list["VolumeMount"]
     """
 
     volumeMounts: list["VolumeMount"]
@@ -1454,8 +1453,8 @@ class NGroupCGPropertyVolume(TypedDict, total=False):
 
     :ivar name: The name of the volume. Required.
     :vartype name: str
-    :ivar azure_file: The Azure File volume.
-    :vartype azure_file: "AzureFileVolume"
+    :ivar azureFile: The Azure File volume.
+    :vartype azureFile: "AzureFileVolume"
     """
 
     name: Required[str]
@@ -1467,8 +1466,8 @@ class NGroupCGPropertyVolume(TypedDict, total=False):
 class NGroupContainerGroupProperties(TypedDict, total=False):
     """Container Group properties which can be set while creating or updating the NGroups.
 
-    :ivar subnet_ids: Contains information about Virtual Network Subnet ARM Resource.
-    :vartype subnet_ids: list["ContainerGroupSubnetId"]
+    :ivar subnetIds: Contains information about Virtual Network Subnet ARM Resource.
+    :vartype subnetIds: list["ContainerGroupSubnetId"]
     :ivar volumes: Contains information about the volumes that can be mounted by Containers in the
      Container Groups.
     :vartype volumes: list["NGroupCGPropertyVolume"]
@@ -1489,19 +1488,19 @@ class NGroupContainerGroupProperties(TypedDict, total=False):
 class NGroupIdentity(TypedDict, total=False):
     """Identity for the NGroup.
 
-    :ivar principal_id: The principal id of the NGroup identity. This property will only be
-     provided for a system assigned identity.
-    :vartype principal_id: str
-    :ivar tenant_id: The tenant id associated with the NGroup. This property will only be provided
+    :ivar principalId: The principal id of the NGroup identity. This property will only be provided
      for a system assigned identity.
-    :vartype tenant_id: str
+    :vartype principalId: str
+    :ivar tenantId: The tenant id associated with the NGroup. This property will only be provided
+     for a system assigned identity.
+    :vartype tenantId: str
     :ivar type: The type of identity used for the NGroup. The type 'SystemAssigned, UserAssigned'
      includes both an implicitly created identity and a set of user assigned identities. The type
      'None' will remove any identities from the NGroup. Known values are: "SystemAssigned",
      "UserAssigned", "SystemAssigned, UserAssigned", and "None".
     :vartype type: Union[str, "ResourceIdentityType"]
-    :ivar user_assigned_identities: The list of user identities associated with the NGroup.
-    :vartype user_assigned_identities: dict[str, "UserAssignedIdentities"]
+    :ivar userAssignedIdentities: The list of user identities associated with the NGroup.
+    :vartype userAssignedIdentities: dict[str, "UserAssignedIdentities"]
     """
 
     principalId: str
@@ -1522,8 +1521,8 @@ class NGroupIdentity(TypedDict, total=False):
 class NGroupPatch(TypedDict, total=False):
     """Describes the NGroups resource.
 
-    :ivar system_data: Metadata pertaining to creation and last modification of the resource.
-    :vartype system_data: "SystemData"
+    :ivar systemData: Metadata pertaining to creation and last modification of the resource.
+    :vartype systemData: "SystemData"
     :ivar properties: Describes the properties of the NGroups resource.
     :vartype properties: "NGroupProperties"
     :ivar identity: The identity of the NGroup, if configured.
@@ -1549,23 +1548,23 @@ class NGroupPatch(TypedDict, total=False):
 class NGroupProperties(TypedDict, total=False):
     """Describes the properties of the NGroups resource.
 
-    :ivar elastic_profile: The elastic profile.
-    :vartype elastic_profile: "ElasticProfile"
-    :ivar placement_profile: Provides options w.r.t allocation and management w.r.t certain
+    :ivar elasticProfile: The elastic profile.
+    :vartype elasticProfile: "ElasticProfile"
+    :ivar placementProfile: Provides options w.r.t allocation and management w.r.t certain
      placement policies. These utilize capabilities provided by the underlying Azure infrastructure.
      They are typically used for high availability scenarios. E.g., distributing CGs across fault
      domains.
-    :vartype placement_profile: "PlacementProfile"
-    :ivar container_group_profiles: The Container Group Profiles that could be used in the NGroups
+    :vartype placementProfile: "PlacementProfile"
+    :ivar containerGroupProfiles: The Container Group Profiles that could be used in the NGroups
      resource.
-    :vartype container_group_profiles: list["ContainerGroupProfileStub"]
-    :ivar provisioning_state: The provisioning state, which only appears in the response. Known
+    :vartype containerGroupProfiles: list["ContainerGroupProfileStub"]
+    :ivar provisioningState: The provisioning state, which only appears in the response. Known
      values are: "Creating", "Updating", "Failed", "Succeeded", "Canceled", "Deleting", and
      "Migrating".
-    :vartype provisioning_state: Union[str, "NGroupProvisioningState"]
-    :ivar update_profile: Used by the customer to specify the way to update the Container Groups in
+    :vartype provisioningState: Union[str, "NGroupProvisioningState"]
+    :ivar updateProfile: Used by the customer to specify the way to update the Container Groups in
      NGroup.
-    :vartype update_profile: "UpdateProfile"
+    :vartype updateProfile: "UpdateProfile"
     """
 
     elasticProfile: "ElasticProfile"
@@ -1588,9 +1587,9 @@ class PlacementProfile(TypedDict, total=False):
     utilize capabilities provided by the underlying Azure infrastructure. They are typically used
     for high availability scenarios. E.g., distributing CGs across fault domains.
 
-    :ivar fault_domain_count: The number of fault domains to be used to spread CGs in the NGroups
+    :ivar faultDomainCount: The number of fault domains to be used to spread CGs in the NGroups
      resource. This can only be specified during NGroup creation and is immutable after that.
-    :vartype fault_domain_count: int
+    :vartype faultDomainCount: int
     """
 
     faultDomainCount: int
@@ -1647,8 +1646,8 @@ class Resource(TypedDict, total=False):
 class ResourceLimits(TypedDict, total=False):
     """The resource limits.
 
-    :ivar memory_in_gb: The memory limit in GB of this container instance.
-    :vartype memory_in_gb: float
+    :ivar memoryInGB: The memory limit in GB of this container instance.
+    :vartype memoryInGB: float
     :ivar cpu: The CPU limit of this container instance.
     :vartype cpu: float
     :ivar gpu: The GPU limit of this container instance.
@@ -1666,8 +1665,8 @@ class ResourceLimits(TypedDict, total=False):
 class ResourceRequests(TypedDict, total=False):
     """The resource requests.
 
-    :ivar memory_in_gb: The memory request in GB of this container instance. Required.
-    :vartype memory_in_gb: float
+    :ivar memoryInGB: The memory request in GB of this container instance. Required.
+    :vartype memoryInGB: float
     :ivar cpu: The CPU request of this container instance. Required.
     :vartype cpu: float
     :ivar gpu: The GPU request of this container instance.
@@ -1708,9 +1707,9 @@ class TrackedResource(ArmResource):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     :ivar tags: Resource tags.
     :vartype tags: dict[str, str]
     :ivar location: The geo-location where the resource lives. Required.
@@ -1734,9 +1733,9 @@ class SandboxGroup(TrackedResource):
     :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
      "Microsoft.Storage/storageAccounts".
     :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
-    :vartype system_data: "SystemData"
+    :vartype systemData: "SystemData"
     :ivar tags: Resource tags.
     :vartype tags: dict[str, str]
     :ivar location: The geo-location where the resource lives. Required.
@@ -1767,14 +1766,14 @@ class SandboxGroupNetworkProfile(TypedDict, total=False):
 class SandboxGroupProperties(TypedDict, total=False):
     """Properties of a SandboxGroup.
 
-    :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
+    :ivar provisioningState: The status of the last operation. Known values are: "Succeeded",
      "Failed", "Canceled", "Updating", "Deleting", and "Accepted".
-    :vartype provisioning_state: Union[str, "SandboxGroupProvisioningState"]
-    :ivar network_profile: The network profile of the SandboxGroup.
-    :vartype network_profile: "SandboxGroupNetworkProfile"
-    :ivar management_resource_group_id: The ARM resource ID of the management resource group
+    :vartype provisioningState: Union[str, "SandboxGroupProvisioningState"]
+    :ivar networkProfile: The network profile of the SandboxGroup.
+    :vartype networkProfile: "SandboxGroupNetworkProfile"
+    :ivar managementResourceGroupId: The ARM resource ID of the management resource group
      associated with this SandboxGroup.
-    :vartype management_resource_group_id: str
+    :vartype managementResourceGroupId: str
     """
 
     provisioningState: Union[str, "SandboxGroupProvisioningState"]
@@ -1809,8 +1808,8 @@ class SecretReference(TypedDict, total=False):
     :ivar identity: The ARM resource id of the managed identity that has access to the secret in
      the key vault. Required.
     :vartype identity: str
-    :ivar secret_reference_uri: The URI to the secret in key vault. Required.
-    :vartype secret_reference_uri: str
+    :ivar secretReferenceUri: The URI to the secret in key vault. Required.
+    :vartype secretReferenceUri: str
     """
 
     name: Required[str]
@@ -1842,18 +1841,18 @@ class SecurityContextDefinition(TypedDict, total=False):
 
     :ivar privileged: The flag to determine if the container permissions is elevated to Privileged.
     :vartype privileged: bool
-    :ivar allow_privilege_escalation: A boolean value indicating whether the init process can
-     elevate its privileges.
-    :vartype allow_privilege_escalation: bool
+    :ivar allowPrivilegeEscalation: A boolean value indicating whether the init process can elevate
+     its privileges.
+    :vartype allowPrivilegeEscalation: bool
     :ivar capabilities: The capabilities to add or drop from a container.
     :vartype capabilities: "SecurityContextCapabilitiesDefinition"
-    :ivar run_as_group: Sets the User GID for the container.
-    :vartype run_as_group: int
-    :ivar run_as_user: Sets the User UID for the container.
-    :vartype run_as_user: int
-    :ivar seccomp_profile: a base64 encoded string containing the contents of the JSON in the
+    :ivar runAsGroup: Sets the User GID for the container.
+    :vartype runAsGroup: int
+    :ivar runAsUser: Sets the User UID for the container.
+    :vartype runAsUser: int
+    :ivar seccompProfile: a base64 encoded string containing the contents of the JSON in the
      seccomp profile.
-    :vartype seccomp_profile: str
+    :vartype seccompProfile: str
     """
 
     privileged: bool
@@ -1876,9 +1875,9 @@ class StandbyPoolProfileDefinition(TypedDict, total=False):
     :ivar id: The standby pool profile reference id.This will be an ARM resource id in the form:
      '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StandbyPool/standbyContainerGroupPools/{standbyPoolName}'.
     :vartype id: str
-    :ivar fail_container_group_create_on_reuse_failure: The flag to determine whether ACI should
-     fail the create request if the container group can not be obtained from standby pool.
-    :vartype fail_container_group_create_on_reuse_failure: bool
+    :ivar failContainerGroupCreateOnReuseFailure: The flag to determine whether ACI should fail the
+     create request if the container group can not be obtained from standby pool.
+    :vartype failContainerGroupCreateOnReuseFailure: bool
     """
 
     id: str
@@ -1892,8 +1891,8 @@ class StandbyPoolProfileDefinition(TypedDict, total=False):
 class StorageProfile(TypedDict, total=False):
     """Storage profile for storage related settings of a container group profile.
 
-    :ivar file_shares:
-    :vartype file_shares: list["FileShare"]
+    :ivar fileShares:
+    :vartype fileShares: list["FileShare"]
     """
 
     fileShares: list["FileShare"]
@@ -1917,20 +1916,20 @@ class SubnetReference(TypedDict, total=False):
 class SystemData(TypedDict, total=False):
     """Metadata pertaining to creation and last modification of the resource.
 
-    :ivar created_by: The identity that created the resource.
-    :vartype created_by: str
-    :ivar created_by_type: The type of identity that created the resource. Known values are:
-     "User", "Application", "ManagedIdentity", and "Key".
-    :vartype created_by_type: Union[str, "CreatedByType"]
-    :ivar created_at: The timestamp of resource creation (UTC).
-    :vartype created_at: str
-    :ivar last_modified_by: The identity that last modified the resource.
-    :vartype last_modified_by: str
-    :ivar last_modified_by_type: The type of identity that last modified the resource. Known values
+    :ivar createdBy: The identity that created the resource.
+    :vartype createdBy: str
+    :ivar createdByType: The type of identity that created the resource. Known values are: "User",
+     "Application", "ManagedIdentity", and "Key".
+    :vartype createdByType: Union[str, "CreatedByType"]
+    :ivar createdAt: The timestamp of resource creation (UTC).
+    :vartype createdAt: str
+    :ivar lastModifiedBy: The identity that last modified the resource.
+    :vartype lastModifiedBy: str
+    :ivar lastModifiedByType: The type of identity that last modified the resource. Known values
      are: "User", "Application", "ManagedIdentity", and "Key".
-    :vartype last_modified_by_type: Union[str, "CreatedByType"]
-    :ivar last_modified_at: The timestamp of resource last modification (UTC).
-    :vartype last_modified_at: str
+    :vartype lastModifiedByType: Union[str, "CreatedByType"]
+    :ivar lastModifiedAt: The timestamp of resource last modification (UTC).
+    :vartype lastModifiedAt: str
     """
 
     createdBy: str
@@ -1952,11 +1951,10 @@ class SystemData(TypedDict, total=False):
 class UpdateProfile(TypedDict, total=False):
     """Used by the customer to specify the way to update the Container Groups in NGroup.
 
-    :ivar update_mode: Known values are: "Manual" and "Rolling".
-    :vartype update_mode: Union[str, "NGroupUpdateMode"]
-    :ivar rolling_update_profile: This profile allows the customers to customize the rolling
-     update.
-    :vartype rolling_update_profile: "UpdateProfileRollingUpdateProfile"
+    :ivar updateMode: Known values are: "Manual" and "Rolling".
+    :vartype updateMode: Union[str, "NGroupUpdateMode"]
+    :ivar rollingUpdateProfile: This profile allows the customers to customize the rolling update.
+    :vartype rollingUpdateProfile: "UpdateProfileRollingUpdateProfile"
     """
 
     updateMode: Union[str, "NGroupUpdateMode"]
@@ -1968,19 +1966,19 @@ class UpdateProfile(TypedDict, total=False):
 class UpdateProfileRollingUpdateProfile(TypedDict, total=False):
     """This profile allows the customers to customize the rolling update.
 
-    :ivar max_batch_percent: Maximum percentage of total Container Groups which can be updated
+    :ivar maxBatchPercent: Maximum percentage of total Container Groups which can be updated
      simultaneously by rolling update in one batch.
-    :vartype max_batch_percent: int
-    :ivar max_unhealthy_percent: Maximum percentage of the updated Container Groups which can be in
+    :vartype maxBatchPercent: int
+    :ivar maxUnhealthyPercent: Maximum percentage of the updated Container Groups which can be in
      unhealthy state after each batch is updated.
-    :vartype max_unhealthy_percent: int
-    :ivar pause_time_between_batches: The wait time between batches after completing the one batch
-     of the rolling update and starting the next batch. The time duration should be specified in ISO
+    :vartype maxUnhealthyPercent: int
+    :ivar pauseTimeBetweenBatches: The wait time between batches after completing the one batch of
+     the rolling update and starting the next batch. The time duration should be specified in ISO
      8601 format for duration.
-    :vartype pause_time_between_batches: str
-    :ivar in_place_update: Default is false. If set to true, the CGs will be updated in-place
-     instead of creating new CG and deleting old ones.
-    :vartype in_place_update: bool
+    :vartype pauseTimeBetweenBatches: str
+    :ivar inPlaceUpdate: Default is false. If set to true, the CGs will be updated in-place instead
+     of creating new CG and deleting old ones.
+    :vartype inPlaceUpdate: bool
     """
 
     maxBatchPercent: int
@@ -2002,10 +2000,10 @@ class UserAssignedIdentities(TypedDict, total=False):
     key references will be ARM resource ids in the form:
     '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.
 
-    :ivar principal_id: The principal id of user assigned identity.
-    :vartype principal_id: str
-    :ivar client_id: The client id of user assigned identity.
-    :vartype client_id: str
+    :ivar principalId: The principal id of user assigned identity.
+    :vartype principalId: str
+    :ivar clientId: The client id of user assigned identity.
+    :vartype clientId: str
     """
 
     principalId: str
@@ -2017,10 +2015,10 @@ class UserAssignedIdentities(TypedDict, total=False):
 class UserAssignedIdentity(TypedDict, total=False):
     """User assigned identity properties.
 
-    :ivar principal_id: The principal ID of the assigned identity.
-    :vartype principal_id: str
-    :ivar client_id: The client ID of the assigned identity.
-    :vartype client_id: str
+    :ivar principalId: The principal ID of the assigned identity.
+    :vartype principalId: str
+    :ivar clientId: The client ID of the assigned identity.
+    :vartype clientId: str
     """
 
     principalId: str
@@ -2034,16 +2032,20 @@ class Volume(TypedDict, total=False):
 
     :ivar name: The name of the volume. Required.
     :vartype name: str
-    :ivar azure_file: The Azure File volume.
-    :vartype azure_file: "AzureFileVolume"
-    :ivar empty_dir: The empty directory volume.
-    :vartype empty_dir: Any
-    :ivar secret: The secret volume.
+    :ivar azureFile: The Azure File volume.
+    :vartype azureFile: "AzureFileVolume"
+    :ivar emptyDir: The empty directory volume.
+    :vartype emptyDir: Any
+    :ivar secret: Defines files for a secret volume. Dictionary keys are file names and values are
+     Base64-encoded secret data used as file contents. The values are sensitive, and the service
+     does not return the contents of this property in GET responses.
     :vartype secret: dict[str, str]
-    :ivar secret_reference: The secret reference volume.
-    :vartype secret_reference: dict[str, str]
-    :ivar git_repo: The git repo volume.
-    :vartype git_repo: "GitRepoVolume"
+    :ivar secretReference: Defines files for a secret reference volume. Dictionary keys are file
+     names and values identify entries in the container group's secretReferences collection. This
+     property contains reference names rather than secret values.
+    :vartype secretReference: dict[str, str]
+    :ivar gitRepo: The git repo volume.
+    :vartype gitRepo: "GitRepoVolume"
     """
 
     name: Required[str]
@@ -2053,9 +2055,13 @@ class Volume(TypedDict, total=False):
     emptyDir: Any
     """The empty directory volume."""
     secret: dict[str, str]
-    """The secret volume."""
+    """Defines files for a secret volume. Dictionary keys are file names and values are Base64-encoded
+     secret data used as file contents. The values are sensitive, and the service does not return
+     the contents of this property in GET responses."""
     secretReference: dict[str, str]
-    """The secret reference volume."""
+    """Defines files for a secret reference volume. Dictionary keys are file names and values identify
+     entries in the container group's secretReferences collection. This property contains reference
+     names rather than secret values."""
     gitRepo: "GitRepoVolume"
     """The git repo volume."""
 
@@ -2065,11 +2071,11 @@ class VolumeMount(TypedDict, total=False):
 
     :ivar name: The name of the volume mount. Required.
     :vartype name: str
-    :ivar mount_path: The path within the container where the volume should be mounted. Must not
+    :ivar mountPath: The path within the container where the volume should be mounted. Must not
      contain colon (:). Required.
-    :vartype mount_path: str
-    :ivar read_only: The flag indicating whether the volume mount is read-only.
-    :vartype read_only: bool
+    :vartype mountPath: str
+    :ivar readOnly: The flag indicating whether the volume mount is read-only.
+    :vartype readOnly: bool
     """
 
     name: Required[str]
