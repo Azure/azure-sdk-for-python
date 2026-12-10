@@ -51,7 +51,7 @@ class ApplicationInsightsSampler(Sampler):
             decision = Decision.RECORD_AND_SAMPLE
         else:
             # Determine if should sample from ratio and traceId
-            sample_score = _get_DJB2_sample_score(format_trace_id(trace_id).lower())
+            sample_score = _get_DJB2_sample_score(format_trace_id(trace_id))
             if sample_score < self._ratio:
                 decision = Decision.RECORD_AND_SAMPLE
             else:

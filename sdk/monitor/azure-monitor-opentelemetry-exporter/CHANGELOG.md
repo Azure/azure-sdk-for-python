@@ -19,6 +19,8 @@
   destination when the request fails or provides no valid destination.
   ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
 
+- Removed redundant lowercasing of OpenTelemetry-formatted trace IDs in fixed-rate and rate-limited sampling. Sampling decisions are unchanged because `format_trace_id` already returns lowercase hexadecimal.
+
 ## 1.0.0b60 (2026-12-01)
 
 ### Features Added
