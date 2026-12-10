@@ -1,11 +1,15 @@
 {
-  "apiVersion": "2026-11-01",
+  "apiVersion": "2027-02-01-preview",
   "apiVersions": {
-    "Microsoft.ContainerRegistry": "2026-11-01"
+    "Microsoft.ContainerRegistry": "2027-02-01-preview"
   },
-  "commit": "6482a1641d3d8568a0314ece4244119aee68ab27",
+  "commit": "6962feb4eac7ca5508fb70014961a4719d495153",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/containerregistry/resource-manager/Microsoft.ContainerRegistry/Registry",
   "emitterVersion": "0.63.12",
-  "httpClientPythonVersion": "0.40.1"
+  "httpClientPythonVersion": "0.40.1",
+  "generationOverrides": {
+    "api-version": "2027-02-01-preview",
+    "package-version": "16.1.0b1"
+  }
 }
