@@ -44,9 +44,6 @@ parameters:
 - name: ServiceDirectory
   type: string
   default: ''
-- name: SkipEnvironmentSetup
-  type: boolean
-  default: false
 - name: PackageVersions
   type: string
   default: '.*'
@@ -151,7 +148,6 @@ jobs:
   - template: /eng/common/TestResources/deploy-test-resources.yml
     parameters:
       ServiceDirectory: ${{ parameters.ServiceDirectory }}
-      SkipEnvironmentSetup: ${{ parameters.SkipEnvironmentSetup }}
       Location: westus
       ResourceType: perf
       ServiceConnection: azure-sdk-tests-public
