@@ -301,6 +301,12 @@ class ItemOperationClient:
         request options. Any request this makes uses the time left in the read's
         time limit and skips the read's excluded regions. If item operations have
         not started yet, or the time is up, nothing is done.
+
+        :param str container_link: Link to the container that was read.
+        :param str rid: Resource ID from the read response.
+        :param dict options: Request options from the container read.
+        :return: True if the cached container was refreshed.
+        :rtype: bool
         """
         args = self._refresh_args(container_link, rid, options)
         if args is None:
@@ -308,7 +314,14 @@ class ItemOperationClient:
         return self._binding.refresh_container_if_recreated(*args)
 
     async def refresh_recreated_container_async(self, container_link, rid, options):
-        """Async form of ``refresh_recreated_container``."""
+        """Refresh a cached container after a read detects that it was recreated.
+
+        :param str container_link: Link to the container that was read.
+        :param str rid: Resource ID from the read response.
+        :param dict options: Request options from the container read.
+        :return: True if the cached container was refreshed.
+        :rtype: bool
+        """
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
@@ -391,9 +404,11 @@ class ItemOperationClient:
             if token:
                 settings = replace(settings, session_token=token)
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
-        return self._send(connection, prepared, hook, deadline, session, diagnostics_log, path)
+        return self._send(
+            connection, prepared, hook, deadline, session=session, diagnostics_log=diagnostics_log, path=path
+        )
 
-    def _send(self, connection, prepared, hook, deadline, session, diagnostics_log, path):
+    def _send(self, connection, prepared, hook, deadline, *, session, diagnostics_log, path):
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
         with _map_errors(binding, deadline, diagnostics_log, session, path):
@@ -415,9 +430,11 @@ class ItemOperationClient:
             if token:
                 settings = replace(settings, session_token=token)
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
-        return await self._send_async(connection, prepared, hook, deadline, session, diagnostics_log, path)
+        return await self._send_async(
+            connection, prepared, hook, deadline, session=session, diagnostics_log=diagnostics_log, path=path
+        )
 
-    async def _send_async(self, connection, prepared, hook, deadline, session, diagnostics_log, path):
+    async def _send_async(self, connection, prepared, hook, deadline, *, session, diagnostics_log, path):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
         with _map_errors(binding, deadline, diagnostics_log, session, path):
@@ -460,7 +477,9 @@ class ItemOperationClient:
             token = session.get_session_token(*args)
             if token:
                 prepared = replace(prepared, settings=replace(prepared.settings, session_token=token))
-        return self._send(connection, prepared, hook, deadline, session, diagnostics_log, path)
+        return self._send(
+            connection, prepared, hook, deadline, session=session, diagnostics_log=diagnostics_log, path=path
+        )
 
     async def write_async(self, container, op, hook, **kwargs):
         connection, prepared, deadline, session, diagnostics_log, path, args = self._prepare_write(
@@ -469,4 +488,6 @@ class ItemOperationClient:
             token = await session.get_session_token_async(*args)
             if token:
                 prepared = replace(prepared, settings=replace(prepared.settings, session_token=token))
-        return await self._send_async(connection, prepared, hook, deadline, session, diagnostics_log, path)
+        return await self._send_async(
+            connection, prepared, hook, deadline, session=session, diagnostics_log=diagnostics_log, path=path
+        )
