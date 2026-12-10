@@ -14,9 +14,9 @@ from .documents import ConnectionPolicy
 
 
 _CLIENT_KEYWORDS = frozenset({
-    "availability_strategy", "connection_mode", "connection_policy", "enable_compact_utf8_item_writes",
-    "enable_diagnostics_logging", "excluded_locations", "headers", "logger", "logging_enable",
-    "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
+    "_fault_injection_rules", "availability_strategy", "connection_mode", "connection_policy",
+    "enable_compact_utf8_item_writes", "enable_diagnostics_logging", "excluded_locations", "headers", "logger",
+    "logging_enable", "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
     "throttle_retry_wait_threshold_seconds", "throughput_bucket", "timeout", "tracing_attributes",
     "user_agent_suffix", "utf8_decoding_mode",
 })

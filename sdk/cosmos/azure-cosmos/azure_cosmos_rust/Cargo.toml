@@ -26,6 +26,8 @@ default = [
     "extension-module",
 ]
 extension-module = ["pyo3/extension-module"]
+# Live routing tests only; never enabled for customer wheels.
+test-probes = ["azure_data_cosmos_driver/fault_injection"]
 
 [dependencies]
 # PyO3 lets Python call Rust functions.

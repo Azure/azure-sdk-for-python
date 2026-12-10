@@ -1,0 +1,34 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+
+parameters:
+  - name: Condition
+    type: string
+    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'), eq(variables['PythonVersion'], '3.13'))
+
+steps:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
+      $suite = '$(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos/tests/toxiproxy'
+      $tools = '$(Agent.TempDirectory)/cosmos-toxiproxy'
+      $server = "$tools/toxiproxy-server.exe"
+      $results = '$(Build.ArtifactStagingDirectory)/cosmos-toxiproxy-$(System.JobAttempt)'
+      python -m venv "$tools/venv"
+      $python = "$tools/venv/Scripts/python.exe"
+      & $python -m pip install pytest pytest-timeout
+      & $python "$suite/_toxiproxy_config.py" --install $server
+      & $python "$suite/run_toxiproxy.py" --server $server --output $results
+      exit $LASTEXITCODE
+    displayName: Test standalone Toxiproxy socket faults
+    timeoutInMinutes: 10
+    condition: ${{ parameters.Condition }}
+  - task: PublishTestResults@2
+    displayName: Publish standalone Toxiproxy results
+    condition: ${{ parameters.Condition }}
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: $(Build.ArtifactStagingDirectory)/cosmos-toxiproxy-$(System.JobAttempt)/pytest.xml
+      testRunTitle: Cosmos standalone Toxiproxy socket tests
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true

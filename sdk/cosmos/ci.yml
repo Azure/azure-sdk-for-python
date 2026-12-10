@@ -44,6 +44,7 @@ extends:
       parameters:
         StartParameters: '/noexplorer /noui /enablepreview /EnableSqlComputeEndpoint /SqlComputePort=9999 /disableratelimiting /partitioncount=50 /consistency=Session'
     AfterTestSteps:
+    - template: /sdk/cosmos/templates/toxiproxy-tests.yml
     - ${{ if eq(parameters.RunPublicRustBuild, true) }}:
       - template: /sdk/cosmos/templates/public-rust-build.yml
     MatrixConfigs:
