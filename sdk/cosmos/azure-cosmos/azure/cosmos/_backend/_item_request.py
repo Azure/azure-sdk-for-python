@@ -148,6 +148,12 @@ def check_conditions(operation, conditions):
 
     Reads accept only If-None-Match. Writes other than create accept only
     If-Match, and the value must not be blank. Every value must be the same.
+
+    :param str operation: Name of the item operation.
+    :param conditions: Header names and values supplied for this request.
+    :type conditions: list[tuple[str, str]]
+    :return: The agreed header value, or None if no condition was supplied.
+    :rtype: str or None
     """
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
@@ -272,6 +278,12 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         # including a feed_options that request_options hides.
         condition = conditions[0][1] if conditions else None
 
+    settings = _build_item_settings(options, headers, default_headers, operation, is_read, condition)
+    timeout = settings.timeout_seconds
+    return headers, settings, started + timeout if timeout is not None else None
+
+
+def _build_item_settings(options, headers, default_headers, operation, is_read, condition):
     def named(option, header):
         value = options.get(option)
         if value:
@@ -282,7 +294,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     priority = named("priorityLevel", "x-ms-cosmos-priority-level")
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
-    if operation != "read_item" and type(priority) is str:
+    # Leave str subclasses unchanged so RequestSettings can reject them.
+    if operation != "read_item" and type(priority) is str:  # pylint: disable=unidiomatic-typecheck
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket_header = "x-ms-cosmos-throughput-bucket"
     bucket = options.get("throughputBucket")
@@ -308,7 +321,7 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
             raise ValueError(f"{operation} timeout must be finite, not negative and less than 2**64.")
         # A timeout below one second, including zero, is raised to one second.
         timeout = max(timeout, 1)
-    settings = RequestSettings(
+    return RequestSettings(
         priority=priority,
         throughput_bucket=bucket,
         activity_id=headers.pop("x-ms-activity-id", None),
@@ -325,4 +338,3 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         ),
         resource=ResourceSettings(content_type=named("contentType", "content-type")),
     )
-    return headers, settings, started + timeout if timeout is not None else None
