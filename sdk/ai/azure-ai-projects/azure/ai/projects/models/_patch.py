@@ -84,6 +84,11 @@ _BETA_OPERATION_FEATURE_HEADERS: Final[dict] = {
 _DATA_GENERATION_JOBS_FEATURE_HEADER: Final[str] = _FoundryFeaturesOptInKeys.DATA_GENERATION_JOBS_V1_PREVIEW.value
 """Foundry-Features header value sent by the data generation job methods on the `.datasets` sub-client."""
 
+_CONNECTION_AUTHORIZATIONS_FEATURE_HEADER: Final[str] = (
+    _FoundryFeaturesOptInKeys.CONNECTION_AUTHORIZATIONS_V1_PREVIEW.value
+)
+"""Foundry-Features header value sent by the connection authorization methods on the `.agents` sub-client."""
+
 
 def _merge_foundry_features_header(headers: Any, foundry_features_value: str) -> MutableMapping[str, Any]:
     """Return a copy of *headers* whose Foundry-Features header includes *foundry_features_value*.
