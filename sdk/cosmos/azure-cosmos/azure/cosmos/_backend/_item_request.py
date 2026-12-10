@@ -34,7 +34,7 @@ class PreparedRead:
     headers: dict[str, str]
 
 
-def _scalar(value):
+def normalize_key_component(value):
     if isinstance(value, dict) and not value:
         return UNDEFINED_PARTITION_KEY
     if isinstance(value, str):
@@ -60,10 +60,10 @@ def binding_partition_key(value):
         if not value:
             return BindingPartitionKey("empty_sequence")
         return BindingPartitionKey("components", tuple(
-            None if isinstance(component, (_Undefined, _Empty)) else _scalar(component)
+            None if isinstance(component, (_Undefined, _Empty)) else normalize_key_component(component)
             for component in value
         ))
-    return BindingPartitionKey("components", (_scalar(value),))
+    return BindingPartitionKey("components", (normalize_key_component(value),))
 
 
 def normalized_key(value):

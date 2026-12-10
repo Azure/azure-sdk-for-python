@@ -360,11 +360,15 @@ class ItemOperationClient:
         if cached.get("_rid"):
             headers.pop("x-ms-cosmos-intended-collection-rid", None)
             settings = replace(settings, resource=replace(settings.resource, container_rid=cached["_rid"]))
+        session = self._read_session(connection, settings)
+        return connection, headers, settings, deadline, item_id, link, session
+
+    def _read_session(self, connection, settings):
         strategy = settings.read_consistency_strategy or self._strategy
         session = connection.session if strategy in (None, "Session", "Default") else None
         if strategy == "Session" and session is None:
             session = connection._item_session
-        return connection, headers, settings, deadline, item_id, link, session
+        return session
 
     @staticmethod
     def _session_args(connection, path, pk, settings, deadline):
@@ -378,6 +382,13 @@ class ItemOperationClient:
         if deadline is not None:
             options["timeout"] = _remaining(deadline)
         return (path, pk, connection._container_properties_cache, connection._routing_map_provider, None, options)
+
+    @staticmethod
+    def _read_many_session_args(request):
+        # A read-many plan can span ranges, so use the container's compound token.
+        connection = request.connection
+        return (request.prepared.container_link, None, connection._container_properties_cache,
+                connection._routing_map_provider, None, {})
 
     @staticmethod
     def _needs_container_properties(container, connection, session):
@@ -462,24 +473,30 @@ class ItemOperationClient:
             return await operation
 
     @staticmethod
-    def _consume_read_page(request, diagnostics_log, result):
+    def _consume_read_page(request, diagnostics_log, result, session):
         cursor, paths, raw = result
         if raw is not None:
             response = _Response(raw)
             diagnostics_log.log(response)
-            request.consume(response, paths)
+            request.consume(response, paths, session)
         return cursor
 
     def read_many(self, container, items, **kwargs):
         diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs, "read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
+        session = self._read_session(request.connection, request.prepared.settings)
+        if request.identities and session is not None and request.prepared.settings.session_token is None:
+            if self._needs_container_properties(container, request.connection, session):
+                container._get_properties(
+                    **({} if request.deadline is None else {"timeout": _remaining(request.deadline)}))
+            request.set_session_token(session.get_session_token(*self._read_many_session_args(request)))
         cursor = None
         while request.identities:
             result = self._send_raw(
-                request.connection, request.prepared, request.deadline, None, diagnostics_log, container.container_link,
-                cursor=cursor,
+                request.connection, request.prepared, request.deadline, session, diagnostics_log,
+                container.container_link, cursor=cursor,
             )
-            cursor = self._consume_read_page(request, diagnostics_log, result)
+            cursor = self._consume_read_page(request, diagnostics_log, result, session)
             if cursor is None:
                 break
         return request.finish(_remaining)
@@ -487,13 +504,19 @@ class ItemOperationClient:
     async def read_many_async(self, container, items, **kwargs):
         diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs, "read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
+        session = self._read_session(request.connection, request.prepared.settings)
+        if request.identities and session is not None and request.prepared.settings.session_token is None:
+            if self._needs_container_properties(container, request.connection, session):
+                await container._get_properties(
+                    **({} if request.deadline is None else {"timeout": _remaining(request.deadline)}))
+            request.set_session_token(await session.get_session_token_async(*self._read_many_session_args(request)))
         cursor = None
         while request.identities:
             result = await self._send_raw_async(
-                request.connection, request.prepared, request.deadline, None, diagnostics_log, container.container_link,
-                cursor=cursor,
+                request.connection, request.prepared, request.deadline, session, diagnostics_log,
+                container.container_link, cursor=cursor,
             )
-            cursor = self._consume_read_page(request, diagnostics_log, result)
+            cursor = self._consume_read_page(request, diagnostics_log, result, session)
             if cursor is None:
                 break
         return request.finish(_remaining)
