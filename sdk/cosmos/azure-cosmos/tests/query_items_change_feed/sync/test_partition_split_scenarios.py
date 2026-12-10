@@ -16,7 +16,7 @@ import azure.cosmos.cosmos_client as cosmos_client
 import test_config
 from azure.cosmos import DatabaseProxy, PartitionKey
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
-from azure.cosmos._session_token_helpers import is_compound_session_token, parse_session_token
+from azure.cosmos._session_token_helpers import parse_session_token
 from azure.cosmos.http_constants import HttpHeaders
 
 

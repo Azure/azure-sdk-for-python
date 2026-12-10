@@ -8,15 +8,11 @@
 import json
 import logging
 import os.path
-import time
 import unittest
 import uuid
 
 import pytest
-import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceRequestError
-from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 from typing import Any, Dict, Optional
 
 import azure.cosmos._base as base
@@ -24,20 +20,8 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from _priority_contract import assert_priority_contract
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
-
-# Tests that exercise Cosmos endpoints unsupported under AAD/RBAC
-# (server-side scripts: sprocs/triggers/UDFs; users; permissions) are skipped
-# automatically when the data-plane lane is configured for AAD.
-# Stored procedure EXECUTE is currently also skipped under AAD in this class.
-# TODO: re-enable these under AAD once the service exposes RBAC actions for these APIs.
-_skip_under_aad = pytest.mark.skipif(
-    test_config.TestConfig.data_auth_mode == 'aad',
-    reason="server-side scripts CRUD / users / permissions are not authorized via AAD/RBAC "
-           "data plane today (403). See https://aka.ms/cosmos-native-rbac.",
-)
 
 
 class CosmosResponseHeaderEnvelope:
@@ -46,24 +30,6 @@ class CosmosResponseHeaderEnvelope:
     
     def capture_response_headers(self, headers: Dict[str, Any], response: Dict[str, Any]):
         self.headers = headers
-
-class TimeoutTransport(RequestsTransport):
-
-    def __init__(self, response):
-        self._response = response
-        super(TimeoutTransport, self).__init__()
-
-    def send(self, *args, **kwargs):
-        if kwargs.pop("passthrough", False):
-            return super(TimeoutTransport, self).send(*args, **kwargs)
-
-        time.sleep(5)
-        if isinstance(self._response, Exception):
-            raise self._response
-        output = requests.Response()
-        output.status_code = self._response
-        response = RequestsTransportResponse(None, output)
-        return response
 
 
 @pytest.mark.cosmosLong

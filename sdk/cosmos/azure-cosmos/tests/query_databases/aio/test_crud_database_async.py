@@ -4,46 +4,13 @@
 
 """End-to-end test.
 """
-import json
-import logging
-import os.path
-import time
 import unittest
-import urllib.parse as urllib
 
 import pytest
-import requests
-from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, ServiceResponseError
-from azure.core.pipeline.transport import AsyncioRequestsTransport, AsyncioRequestsTransportResponse
 
-import azure.cosmos._base as base
-import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
-from azure.cosmos.http_constants import StatusCodes
-from azure.cosmos.partition_key import PartitionKey
-
-
-class TimeoutTransport(AsyncioRequestsTransport):
-
-    def __init__(self, response):
-        self._response = response
-        super(TimeoutTransport, self).__init__()
-
-    async def send(self, *args, **kwargs):
-        if kwargs.pop("passthrough", False):
-            return super(TimeoutTransport, self).send(*args, **kwargs)
-
-        time.sleep(5)
-        if isinstance(self._response, Exception):
-            raise self._response
-        current_response = await self._response
-        output = requests.Response()
-        output.status_code = current_response
-        response = AsyncioRequestsTransportResponse(None, output)
-        return response
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 
 
 @pytest.mark.cosmosLong

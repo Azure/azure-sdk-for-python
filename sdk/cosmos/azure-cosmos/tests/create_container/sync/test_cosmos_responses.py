@@ -8,7 +8,6 @@ import pytest
 
 import test_config
 from azure.cosmos import CosmosClient, PartitionKey, ContainerProxy, DatabaseProxy
-from azure.cosmos.http_constants import HttpHeaders
 
 
 # TODO: add more tests in this file once we have response headers in control plane operations

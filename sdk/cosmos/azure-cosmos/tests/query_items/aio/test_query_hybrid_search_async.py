@@ -1,9 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import os
-import time
 import unittest
 import uuid
+from unittest.mock import patch
 
 import pytest
 
@@ -114,6 +114,58 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
                                  "Please ensure you are using a limit smaller than the max, or change the max.")
         finally:
             os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
+
+    async def test_hybrid_search_default_limit_async(self):
+        item = await self.test_container.read_item("50", "1")
+        item_vector = item["vector"]
+        missing_limit = (
+            "Executing a hybrid search query without TOP or LIMIT can consume many"
+            " RUs very fast and have long runtimes. Please ensure you are using one"
+            " of the two filters with your hybrid search query."
+        )
+        oversized_limit = (
+            "Executing a hybrid search query with more items than the max is not allowed. "
+            "Please ensure you are using a limit smaller than the max, or change the max."
+        )
+        with patch.dict(os.environ):
+            os.environ.pop("AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS", None)
+            os.environ.pop("AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH", None)
+            for ranking in (
+                "FullTextScore(c.text, 'United States')",
+                f"RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {item_vector}))",
+            ):
+                for top, window, expected_count, expected_error in (
+                    ("TOP 1001 ", "", None, oversized_limit),
+                    ("", "", None, missing_limit),
+                    ("", " OFFSET 500 LIMIT 600", 0, None),
+                    ("TOP 5 ", "", 5, None),
+                    (
+                        "TOP 1000 ",
+                        "",
+                        len(hybrid_search_data.get_hybrid_search_items()["items"]),
+                        None,
+                    ),
+                ):
+                    with self.subTest(ranking=ranking, top=top, window=window):
+                        query = f"SELECT {top}c.index, c.title FROM c ORDER BY RANK {ranking}{window}"
+                        results = self.test_container.query_items(query)
+                        if expected_error is not None:
+                            with pytest.raises(ValueError) as error:
+                                [row async for row in results]
+                            assert error.value.args == (expected_error,)
+                        else:
+                            assert len([row async for row in results]) == expected_count
+
+            os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1200"
+            os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
+            query = (
+                "SELECT TOP 1001 c.index, c.title FROM c "
+                "ORDER BY RANK FullTextScore(c.text, 'United States')"
+            )
+            results = [row async for row in self.test_container.query_items(query)]
+            assert len(results) == len(
+                hybrid_search_data.get_hybrid_search_items()["items"]
+            )
 
     async def test_hybrid_search_queries_async(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}

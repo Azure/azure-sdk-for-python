@@ -2,13 +2,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-import uuid
 
 import pytest
 
 import test_config
-from azure.cosmos import CosmosClient, PartitionKey, ContainerProxy, DatabaseProxy
-from azure.cosmos.http_constants import HttpHeaders
+from azure.cosmos import CosmosClient, DatabaseProxy
 
 
 # TODO: add more tests in this file once we have response headers in control plane operations

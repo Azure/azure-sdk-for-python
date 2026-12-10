@@ -13,7 +13,7 @@ import pytest
 
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
 
 

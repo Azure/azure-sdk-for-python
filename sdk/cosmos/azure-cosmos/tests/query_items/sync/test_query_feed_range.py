@@ -10,7 +10,7 @@ import test_config
 import unittest
 import uuid
 
-from azure.cosmos import CosmosClient, exceptions
+from azure.cosmos import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
 from typing import List, Mapping, Set
 

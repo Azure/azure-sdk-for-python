@@ -117,6 +117,11 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             partition_key="test",
             expected_count=2)
 
+        # Test 3 Negative: Test Str length that isn't there
+        queried_items = list(
+            created_collection.query_items(query='Select * from c Where c.cp_str_len = 3', partition_key="test"))
+        self.assertEqual(len(queried_items), 0)
+
     def _assert_query_count_eventually(self, container_client, query, partition_key, expected_count):
         # Container replace can take a few seconds before computed-property queries become visible.
         last_count = -1
@@ -127,12 +132,6 @@ class TestComputedPropertiesQuery(unittest.TestCase):
                 return
             time.sleep(1)
         self.assertEqual(last_count, expected_count)
-
-        # Test 3 Negative: Test Str length that isn't there
-        queried_items = list(
-            created_collection.query_items(query='Select * from c Where c.cp_str_len = 3', partition_key="test"))
-        self.assertEqual(len(queried_items), 0)
-
 
     def test_replace_with_incorrect_computed_properties(self):
         created_collection_ref = self.key_db.create_container(

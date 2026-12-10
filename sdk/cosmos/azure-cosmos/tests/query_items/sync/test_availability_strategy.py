@@ -240,10 +240,6 @@ def _validate_response_uris(expected_location_uris, excluded_location_uris, oper
     assert set(req_urls) == set(expected_location_uris), "No matching request URLs found in mock handler messages"
     assert all(location not in excluded_location_uris for location in req_urls), "Found request being routed to excluded regions unexpected"
 
-def _validate_error_uri(exc_info, expected_uri):
-    """Validate that error response came from expected region"""
-    request = exc_info.value.response.get_response_headers()["_request"]
-    assert request.url.startswith(expected_uri)
 
 def _get_operation_type(test_operation_type: str) -> str:
     if test_operation_type == READ:

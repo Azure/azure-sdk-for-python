@@ -15,9 +15,7 @@ from azure.cosmos import _rust
 from azure.cosmos import http_constants, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
 
-client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
-client_priority = "Low"
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong

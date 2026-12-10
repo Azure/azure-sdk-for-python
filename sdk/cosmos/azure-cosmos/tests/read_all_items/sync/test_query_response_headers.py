@@ -1,13 +1,8 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import gc
-import threading
-import tracemalloc
 import unittest
 import uuid
-from collections.abc import Mapping
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pytest
 from azure.core.utils import CaseInsensitiveDict
@@ -15,7 +10,6 @@ from azure.core.utils import CaseInsensitiveDict
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
 from azure.cosmos import DatabaseProxy
-from azure.cosmos._cosmos_responses import CosmosItemPaged
 from azure.cosmos.partition_key import PartitionKey
 
 

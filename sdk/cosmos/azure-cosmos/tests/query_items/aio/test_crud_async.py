@@ -5,16 +5,10 @@
 """End-to-end test.
 """
 import asyncio
-import time
 import unittest
 import uuid
-from asyncio import sleep
-from unittest import mock
 import pytest
-from aiohttp import web
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceResponseError
-from azure.core.pipeline.transport import AioHttpTransport, AioHttpTransportResponse
 
 import azure.cosmos.exceptions as exceptions
 import test_config
@@ -23,45 +17,6 @@ from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
-
-# Server-side scripts CRUD (sproc/trigger/UDF create/list/get/replace/delete),
-# users, and permissions are not in the AAD/RBAC data-plane action set today.
-# Empirically these operations return 403 under AAD in data-plane tests.
-# Stored procedure EXECUTE is currently also skipped under AAD in this class.
-# TODO: re-enable these under AAD once the service exposes RBAC actions for these APIs.
-_skip_under_aad = pytest.mark.skipif(
-    test_config.TestConfig.data_auth_mode == 'aad',
-    reason="server-side scripts CRUD / users / permissions are not authorized via AAD/RBAC "
-           "data plane today (403).",
-)
-
-_READ_TIMEOUT_SKIP = ("Point reads do not use read_timeout, so this test cannot make a point read time out "
-                      "with it or override it for one request.")
-
-
-class TimeoutTransport(AioHttpTransport):
-
-    def __init__(self, response, passthrough=False):
-        self._response = response
-        self.passthrough = passthrough
-        super().__init__()
-
-    async def send(self, request, **kwargs):
-        if self.passthrough:
-            return await super().send(request, **kwargs)
-
-        await asyncio.sleep(5)
-        if isinstance(self._response, Exception):
-            # The SDK's retry logic wraps the original error in a ServiceRequestError.
-            # We raise it this way to properly simulate a transport-level timeout.
-            raise self._response
-
-        # This part of the mock is for simulating successful responses, not used in this specific timeout test.
-        raw_response = web.Response(status=self._response, reason="mock")
-        raw_response.read = mock.AsyncMock(return_value=b"")
-        response = AioHttpTransportResponse(request, raw_response)
-        await response.load_body()
-        return response
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong

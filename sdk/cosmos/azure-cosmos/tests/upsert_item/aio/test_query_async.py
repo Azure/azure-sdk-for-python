@@ -1,6 +1,5 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import asyncio
 import unittest
 import uuid
 from asyncio import gather
@@ -10,7 +9,6 @@ import pytest
 import azure.cosmos.exceptions as exceptions
 import azure.cosmos.cosmos_client as sync_cosmos_client
 import test_config
-from azure.cosmos import http_constants
 from azure.cosmos._retry_options import RetryOptions
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
 from azure.cosmos.partition_key import PartitionKey

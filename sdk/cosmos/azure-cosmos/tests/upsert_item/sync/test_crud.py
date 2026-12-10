@@ -5,57 +5,22 @@
 """End-to-end test.
 """
 from concurrent.futures import ThreadPoolExecutor
-import time
 import unittest
 import uuid
 
 import pytest
-import requests
 from azure.core import MatchConditions
 from azure.core.exceptions import ServiceResponseError
-from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 import test_config
-from _priority_contract import assert_priority_contract
-from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
-
-# Server-side scripts CRUD (sproc/trigger/UDF create/list/get/replace/delete),
-# users, and permissions are not in the AAD/RBAC data-plane action set today.
-# Empirically these operations return 403 under AAD in data-plane tests.
-# Stored procedure EXECUTE is currently also skipped under AAD in this class.
-# TODO: re-enable these under AAD once the service exposes RBAC actions for these APIs.
-_skip_under_aad = pytest.mark.skipif(
-    test_config.TestConfig.data_auth_mode == 'aad',
-    reason="server-side scripts CRUD / users / permissions are not authorized via AAD/RBAC "
-           "data plane today (403).",
-)
 
 _READ_TIMEOUT_SKIP = ("Point reads do not use read_timeout, so this test cannot make a point read time out "
                       "with it or override it for one request.")
 
-
-class TimeoutTransport(RequestsTransport):
-
-    def __init__(self, response, passthrough=False):
-        self._response = response
-        self.passthrough = passthrough
-        super(TimeoutTransport, self).__init__()
-
-    def send(self, *args, **kwargs):
-        if self.passthrough:
-            return super(TimeoutTransport, self).send(*args, **kwargs)
-
-        time.sleep(5)
-        if isinstance(self._response, Exception):
-            raise self._response
-        output = requests.Response()
-        output.status_code = self._response
-        response = RequestsTransportResponse(None, output)
-        return response
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
@@ -285,24 +250,6 @@ class TestCRUDOperations(unittest.TestCase):
             len(documents),
             before_create_documents_count,
             'number of documents should remain same')
-
-
-    @pytest.mark.skip(reason="Needs a way to slow down or throttle requests from the test. Custom transports are "
-                             "no longer accepted and the replacement is not available yet.")
-    def test_timeout_on_throttling_error(self):
-        # Throttling(429): Keeps retrying -> Eventually times out -> CosmosClientTimeoutError
-        status_response = 429  # Uses Cosmos custom retry
-        timeout_transport = TimeoutTransport(status_response, passthrough=True)
-        client = cosmos_client.CosmosClient(
-            self.host, self.masterKey, read_consistency_strategy="Session", transport=timeout_transport)
-
-        timeout_transport.passthrough = False
-        with self.assertRaises(exceptions.CosmosClientTimeoutError):
-            client.create_database_if_not_exists("test", timeout=30)
-
-        databases = client.list_databases(timeout=29)
-        with self.assertRaises(exceptions.CosmosClientTimeoutError):
-            list(databases)
 
 
     def test_request_level_timeout_overrides_client_read_timeout(self):

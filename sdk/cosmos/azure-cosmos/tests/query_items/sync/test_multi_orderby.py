@@ -4,7 +4,6 @@
 import random
 import unittest
 import uuid
-import os
 
 import pytest
 

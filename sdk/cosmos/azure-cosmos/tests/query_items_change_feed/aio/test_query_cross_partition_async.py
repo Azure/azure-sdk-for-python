@@ -6,10 +6,8 @@ import uuid
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
-from azure.cosmos import http_constants
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 

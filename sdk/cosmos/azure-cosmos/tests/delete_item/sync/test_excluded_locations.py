@@ -1,29 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import logging
-import re
 import unittest
 import uuid
 import test_config
-from _item_routing import check_item_regions
+from _item_routing import account_regions, assert_regions, expected_write_region, needs_account_regions, record_item_regions
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 import pytest
 import time
 
-from azure.cosmos.documents import _OperationType as OperationType
-from azure.cosmos.http_constants import ResourceType
-
-
-class MockHandler(logging.Handler):
-    def __init__(self):
-        super(MockHandler, self).__init__()
-        self.messages = []
-
-    def reset(self):
-        self.messages = []
-
-    def emit(self, record):
-        self.messages.append(record.msg)
 
 # Test configurations
 class TestDataType:
@@ -33,16 +18,12 @@ class TestDataType:
 
 TEST_DATA_TYPE = TestDataType.ALL_TESTS
 
-MOCK_HANDLER = MockHandler()
 CONFIG = test_config.TestConfig()
-HOST = CONFIG.host
-KEY = CONFIG.masterKey
 DATABASE_ID = CONFIG.TEST_DATABASE_ID
 CONTAINER_ID = CONFIG.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID
 PARTITION_KEY = CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY
 ITEM_ID = 'doc1'
 PARTITION_KEY_VALUES = [f'value{i+1}' for i in range(len(PARTITION_KEY))]
-PREFIX_PARTITION_KEY = [PARTITION_KEY_VALUES[0]]
 PARTITION_KEY_ITEMS = dict(zip(PARTITION_KEY, PARTITION_KEY_VALUES))
 TEST_ITEM = {'id': ITEM_ID}
 TEST_ITEM.update(PARTITION_KEY_ITEMS)
@@ -84,9 +65,6 @@ CLIENT_AND_REQUEST_TEST_DATA = [
     [[L1, L2], [L1, L2], []],
 ]
 
-def set_test_data_type(test_data_type):
-    global TEST_DATA_TYPE
-    TEST_DATA_TYPE = test_data_type
 
 def get_test_data_with_expected_output(_client_only_output_data, _client_and_request_output_data):
     if TEST_DATA_TYPE == TestDataType.CLIENT_ONLY_TESTS:
@@ -102,25 +80,6 @@ def get_test_data_with_expected_output(_client_only_output_data, _client_and_req
     all_test_data = [input_data + [output_data] for input_data, output_data in
                      zip(all_input_test_data, all_output_data)]
     return all_test_data
-
-def read_item_test_data():
-    client_only_output_data = [
-        [L1],  # 0
-        [L2],  # 1
-        [L1],  # 2
-        [L1],  # 3
-    ]
-    client_and_request_output_data = [
-        [L2],  # 0
-        [L2],  # 1
-        [L2],  # 2
-        [L1],  # 3
-        [L1],  # 4
-        [L1],  # 5
-        [L1],  # 6
-        [L1],  # 7
-    ]
-    return get_test_data_with_expected_output(client_only_output_data, client_and_request_output_data)
 
 
 def write_item_test_data():
@@ -142,20 +101,6 @@ def write_item_test_data():
     ]
     return get_test_data_with_expected_output(client_only_output_data, client_and_request_output_data)
 
-def read_and_write_item_test_data():
-    read_item = read_item_test_data()
-    write_item = write_item_test_data()
-
-    # Combine the expected_locations of read and write item
-    for i in range(len(read_item)):
-        read_item[i][-1] += write_item[i][-1]
-    return read_item
-
-def create_item_with_excluded_locations(container, body, excluded_locations):
-    if excluded_locations is None:
-        container.create_item(body=body)
-    else:
-        container.create_item(body=body, excluded_locations=excluded_locations)
 
 def init_container(preferred_locations, client_excluded_locations):
     client = test_config.TestConfig.create_data_client(
@@ -164,56 +109,13 @@ def init_container(preferred_locations, client_excluded_locations):
     )
     db = client.get_database_client(DATABASE_ID)
     container = db.get_container_client(CONTAINER_ID)
-    MOCK_HANDLER.reset()
 
     return client, db, container
 
-def verify_endpoint(messages, client, expected_locations, multiple_write_locations=True,
-                    operation_type=None, resource_type=None):
-    if not multiple_write_locations:
-        expected_locations[-1] = L1
-
-    # get mapping for locations
-    location_mapping = (client.client_connection._global_endpoint_manager.
-                        location_cache.account_locations_by_write_endpoints)
-    default_endpoint = (client.client_connection._global_endpoint_manager.
-                        location_cache.default_regional_routing_context.get_primary())
-
-    # get Request URL
-    req_urls = [url.replace("Request URL: '", "") for url in messages if 'Request URL:' in url]
-
-    # get location
-    actual_locations = set()
-    for req_url in req_urls:
-        # Requests that require session tokens to be set can now potentially have a request made to fetch partition key ranges beforehand.
-        # We only care about the request that is made to the actual item endpoint.
-        req_resource_type = re.search(r"'x-ms-thinclient-proxy-resource-type':\s*'([^']+)'", req_url)
-        resource_value = req_resource_type.group(1)
-        # ignore health check requests
-        if resource_value == ResourceType.DatabaseAccount:
-            continue
-        if operation_type and resource_type:
-            req_operation_type = re.search(r"'x-ms-thinclient-proxy-operation-type':\s*'([^']+)'", req_url)
-            operation_value = req_operation_type.group(1)
-            if resource_type != resource_value or operation_type != operation_value:
-                continue
-        if req_url.startswith(default_endpoint):
-            actual_locations.add(L0)
-        else:
-            for endpoint in location_mapping:
-                if req_url.startswith(endpoint):
-                    location = location_mapping[endpoint]
-                    actual_locations.add(location)
-                    break
-
-    assert actual_locations == set(expected_locations)
 
 @pytest.fixture(scope="class", autouse=True)
 def setup_and_teardown():
     print("Setup: This runs before any tests")
-    logger = logging.getLogger("azure")
-    logger.addHandler(MOCK_HANDLER)
-    logger.setLevel(logging.DEBUG)
 
     container = test_config.TestConfig.create_data_client().get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
     container.upsert_item(body=TEST_ITEM)
@@ -223,42 +125,33 @@ def setup_and_teardown():
     # Code to run after tests
     print("Teardown: This runs after all tests")
 
-# Item reads, item writes and batches don't appear in the SDK's HTTP log, which these tests use to find the region.
-_NOT_IN_HTTP_LOG = pytest.mark.skip(reason="This test finds the region in the SDK's HTTP log, and this operation doesn't appear in that log.")
-
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
-
-
-    @_NOT_IN_HTTP_LOG
+    @needs_account_regions
     @pytest.mark.parametrize('test_data', write_item_test_data())
     def test_delete_item(self, test_data):
-        # Init test variables
+        self._delete_item(test_data, check_region=True)
+
+    @pytest.mark.parametrize('test_data', write_item_test_data())
+    def test_delete_item_result_with_excluded_locations(self, test_data):
+        self._delete_item(test_data, check_region=False)
+
+    def _delete_item(self, test_data, check_region):
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+        client, _, container = init_container(preferred_locations, client_excluded_locations)
+        options = {} if request_excluded_locations is None else {'excluded_locations': request_excluded_locations}
+        with client:
+            item_id = f'doc2-{uuid.uuid4()}'
+            container.create_item(body={'id': item_id, **PARTITION_KEY_ITEMS}, **options)
+            with record_item_regions("delete_item") as regions:
+                container.delete_item(item_id, PARTITION_KEY_VALUES, **options)
+            if check_region:
+                assert_regions(regions, [expected_write_region(account_regions(client), expected_locations[-1])])
+            with pytest.raises(CosmosResourceNotFoundError):
+                container.read_item(item_id, PARTITION_KEY_VALUES)
 
-        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
-        # Client setup
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
-
-        # create before delete
-        item_id = f'doc2-{str(uuid.uuid4())}'
-        body = {'id': item_id}
-        body.update(PARTITION_KEY_ITEMS)
-        create_item_with_excluded_locations(container, body, request_excluded_locations)
-        MOCK_HANDLER.reset()
-
-        # API call: delete_item
-        container.upsert_item(body)
-        if request_excluded_locations is None:
-            container.delete_item(item_id, PARTITION_KEY_VALUES)
-        else:
-            container.delete_item(item_id, PARTITION_KEY_VALUES, excluded_locations=request_excluded_locations)
-
-        # Verify endpoint locations
-        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations,
-                        operation_type=OperationType.Delete, resource_type=ResourceType.Document)
 
 if __name__ == "__main__":
     unittest.main()

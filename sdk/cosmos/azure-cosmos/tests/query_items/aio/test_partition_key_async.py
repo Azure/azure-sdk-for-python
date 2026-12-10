@@ -19,7 +19,6 @@ from query_items.sync.test_partition_key import ItemDict, _assert_pk, VERSIONS, 
 
 COLLECTION = "created_collection"
 DATABASE = "created_db"
-CLIENT = "client"
 AAD_PK_DELETE_SKIP_REASON = "DeleteAllItemsByPartitionKey account capability isn't enabled in AAD live lane."
 
 

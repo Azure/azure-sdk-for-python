@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from azure.cosmos import _rust
+
 
 def needs_python_transport(*case):
     return pytest.param(*case, marks=pytest.mark.skip(
@@ -22,11 +24,45 @@ def regional_endpoint(endpoint, region):
     return url._replace(netloc=url.netloc.lower().replace(account, f"{account}-{suffix}", 1)).geturl()
 
 
-@contextmanager
-def check_item_regions(method, expected):
-    """Check which regions the item requests went to."""
-    from azure.cosmos import _rust
+needs_account_regions = pytest.mark.skipif(
+    not hasattr(_rust, "_debug_cached_account_regions"),
+    reason="Finding the account's write regions needs a test-probes build of the Rust extension.",
+)
 
+
+def _normalize(region):
+    return region.replace(" ", "").lower()
+
+
+def account_regions(client):
+    """Return the account's (write regions, read regions) as seen by the client.
+
+    Call this after the client has sent at least one request.
+    """
+    handle = client.client_connection.item_client._handle
+    assert handle is not None, "The client has not sent a request yet"
+    return _rust._debug_cached_account_regions(handle)
+
+
+def expected_write_region(regions, expected):
+    """Return the region a write should go to.
+
+    An account with one write region sends every write there. On an account with more
+    than one write region, "Default" means the first write region.
+    """
+    writes, _ = regions
+    assert writes, "The account has no write regions"
+    return writes[0] if len(writes) == 1 or expected == "Default" else expected
+
+
+def assert_regions(regions, expected):
+    """Check that the recorded regions are exactly the expected ones."""
+    assert regions == {_normalize(name) for name in expected}, (regions, expected)
+
+
+@contextmanager
+def record_item_regions(method):
+    """Record the regions that the item requests went to, in the set this yields."""
     send = getattr(_rust, method)
     regions = set()
 
@@ -41,7 +77,7 @@ def check_item_regions(method, expected):
             assert diagnostics["request_count"] == len(attempts), "Missing driver attempts"
             for attempt in attempts:
                 assert attempt["region"], "Missing region on a driver attempt"
-                regions.add(attempt["region"].replace(" ", "").lower())
+                regions.add(_normalize(attempt["region"]))
         return result if include_attempts else response
 
     def sync_send(*args, include_attempts=False, **kwargs):
@@ -51,5 +87,12 @@ def check_item_regions(method, expected):
         return record(await send(*args, include_attempts=True, **kwargs), include_attempts)
 
     with patch.object(_rust, method, async_send if method.endswith("_async") else sync_send):
+        yield regions
+
+
+@contextmanager
+def check_item_regions(method, expected):
+    """Check which regions the item requests went to."""
+    with record_item_regions(method) as regions:
         yield
-    assert regions == {name.replace(" ", "").lower() for name in expected}
+    assert_regions(regions, expected)

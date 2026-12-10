@@ -18,7 +18,6 @@ METADATA = 'metadata'
 OPERATION_TYPE = 'operationType'
 CREATE = 'create'
 DELETE = 'delete'
-E_TAG = 'etag'
 
 @pytest.fixture(scope="class")
 def setup():

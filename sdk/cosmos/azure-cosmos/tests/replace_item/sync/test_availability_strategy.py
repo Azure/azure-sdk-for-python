@@ -5,17 +5,14 @@ import logging
 import re
 import unittest
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Any, Union
 
 import pytest
-from azure.core.exceptions import ServiceResponseError
 
 import test_config
 from _account_discovery import read_account
-from _item_routing import check_item_regions, needs_python_transport, regional_endpoint
+from _item_routing import regional_endpoint
 from _fault_injection_transport import FaultInjectionTransport
-from azure.cosmos._availability_strategy_config import _validate_request_hedging_strategy
 from azure.cosmos.documents import _OperationType as OperationType
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.http_constants import ResourceType
@@ -54,19 +51,6 @@ QUERY_PK = "query_pk"
 READ_ALL = "read_all"
 CHANGE_FEED = "change_feed"
 
-STEADY_STATE_HEDGING_THRESHOLD_MS = 5000
-FAULT_INJECTION_DELAY_MS = 5000
-
-# Non-transient status codes
-NON_TRANSIENT_STATUS_CODES = [
-    (400, None),
-    (409, None),
-    (405, None),
-    (412, None),
-    (413, None),
-    (401, None),
-    (404, 0)
-]
 
 def _create_doc():
     return {
@@ -75,66 +59,6 @@ def _create_doc():
         'name': 'sample document',
         'key': 'value'
     }
-
-def _perform_read_operation(
-        operation,
-        container,
-        created_doc,
-        expected_uris,
-        excluded_uris,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
-        excluded_locations: Optional[list[str]] = None,
-        **kwargs):
-    _read(operation, container, created_doc, availability_strategy, excluded_locations, **kwargs)
-    _validate_response_uris(
-        expected_uris, excluded_uris, operation_type=_get_operation_type(operation), resource_type=ResourceType.Document)
-
-
-def _read(operation, container, created_doc, availability_strategy, excluded_locations=None, **kwargs):
-    """Execute the read and check the returned item where applicable."""
-    excluded_locations = [] if excluded_locations is None else excluded_locations
-
-    if availability_strategy is not None:
-        kwargs['availability_strategy'] = availability_strategy
-    if operation == READ:
-        container.read_item(
-            item=created_doc['id'],
-            partition_key=created_doc['pk'],
-            excluded_locations=excluded_locations,
-            **kwargs)
-    elif operation == QUERY:
-        response = list(container.query_items(
-            query="SELECT * FROM c WHERE c.id=@id",
-            parameters=[{"name": "@id", "value": created_doc['id']}],
-            enable_cross_partition_query=True,
-            excluded_locations=excluded_locations,
-            **kwargs
-        ))
-        assert response[0]['id'] == created_doc['id']
-    elif operation == QUERY_PK:
-        response = list(container.query_items(
-            query="SELECT * FROM c WHERE c.id=@id AND c.pk=@pk",
-            parameters=[{"name": "@id", "value": created_doc['id']}, {"name": "@pk", "value": created_doc['pk']}],
-            partition_key=created_doc['pk'],
-            excluded_locations=excluded_locations,
-            **kwargs
-        ))
-        assert response[0]['id'] == created_doc['id']
-    elif operation == READ_ALL:
-        response = list(
-            container.read_all_items(
-                excluded_locations=excluded_locations,
-                **kwargs))
-        assert any(item['id'] == created_doc['id'] for item in response)
-
-    elif operation == CHANGE_FEED:
-        response = list(
-            container.query_items_change_feed(
-                start_time="Beginning",
-                partition_key=created_doc['pk'],
-                excluded_locations=excluded_locations,
-                **kwargs))
-        assert any(item['id'] == created_doc['id'] for item in response)
 
 
 def _perform_write_operation(
@@ -240,10 +164,6 @@ def _validate_response_uris(expected_location_uris, excluded_location_uris, oper
     assert set(req_urls) == set(expected_location_uris), "No matching request URLs found in mock handler messages"
     assert all(location not in excluded_location_uris for location in req_urls), "Found request being routed to excluded regions unexpected"
 
-def _validate_error_uri(exc_info, expected_uri):
-    """Validate that error response came from expected region"""
-    request = exc_info.value.response.get_response_headers()["_request"]
-    assert request.url.startswith(expected_uri)
 
 def _get_operation_type(test_operation_type: str) -> str:
     if test_operation_type == READ:
@@ -272,11 +192,6 @@ def _get_operation_type(test_operation_type: str) -> str:
     raise ValueError("invalid operationType")
 
 
-_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
-                        "make one region fail for a read.")
-_SKIPPED_READ = pytest.param(READ, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
-_SKIPPED_QUERY_PK = needs_python_transport(QUERY_PK)
-_SKIPPED_FEEDS = [needs_python_transport(QUERY), _SKIPPED_QUERY_PK, needs_python_transport(READ_ALL)]
 _ITEM_WRITE_SKIP = ("Item writes do not accept the retry_write or availability_strategy options or a custom "
                     "transport, so this test cannot check how a single-item write is routed.")
 _SKIPPED_WRITES = [pytest.param(op, marks=pytest.mark.skip(reason=_ITEM_WRITE_SKIP))
@@ -284,7 +199,6 @@ _SKIPPED_WRITES = [pytest.param(op, marks=pytest.mark.skip(reason=_ITEM_WRITE_SK
 _BATCH_SKIP = ("Batches do not accept the retry_write or availability_strategy options or a custom "
                "transport, so this test cannot check how a batch is routed.")
 _SKIPPED_BATCH = pytest.param(BATCH, marks=pytest.mark.skip(reason=_BATCH_SKIP))
-_FAULT_OPERATIONS = [_SKIPPED_READ, *_SKIPPED_FEEDS, CHANGE_FEED, *_SKIPPED_WRITES, _SKIPPED_BATCH]
 _CLIENT_TRANSPORT_SKIP = ("Needs a way to make one region fail from the test. Custom transports are no longer "
                           "accepted and the replacement is not available yet.")
 

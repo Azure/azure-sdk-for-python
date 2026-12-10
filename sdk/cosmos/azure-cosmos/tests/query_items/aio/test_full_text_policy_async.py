@@ -1,13 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import re
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos import CosmosClient as CosmosSyncClient
 from azure.cosmos import PartitionKey

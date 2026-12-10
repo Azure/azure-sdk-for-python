@@ -4,14 +4,11 @@
 
 """End-to-end test.
 """
-import time
 import unittest
 import uuid
 from typing import Mapping
 
 import pytest
-import requests
-from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
@@ -20,25 +17,6 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.diagnostics import RecordDiagnostics
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
-
-
-class TimeoutTransport(RequestsTransport):
-
-    def __init__(self, response):
-        self._response = response
-        super(TimeoutTransport, self).__init__()
-
-    async def send(self, *args, **kwargs):
-        if kwargs.pop("passthrough", False):
-            return super(TimeoutTransport, self).send(*args, **kwargs)
-
-        time.sleep(5)
-        if isinstance(self._response, Exception):
-            raise self._response
-        output = requests.Response()
-        output.status_code = self._response
-        response = RequestsTransportResponse(None, output)
-        return response
 
 
 @pytest.mark.cosmosLong
@@ -741,7 +719,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
     #     self.assertDictEqual(pk2_item, items[0])
     #
     #     await created_db.delete_container(created_collection)
-
 
 
 if __name__ == '__main__':

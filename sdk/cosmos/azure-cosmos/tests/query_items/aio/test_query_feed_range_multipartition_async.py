@@ -867,6 +867,10 @@ class TestFeedRangeMultiPartitionAsync:
                     )
                 ]
                 assert count_results == [30]
+                prefix_rows = created_container.query_items(
+                    query="SELECT c.id FROM c", partition_key=["CA"], enable_cross_partition_query=False,
+                )
+                assert sorted([row["id"] async for row in prefix_rows]) == [f"ca-doc-async-{i:03d}" for i in range(30)]
             finally:
                 try:
                     await db.delete_container(created_container.id)

@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import unittest
-import uuid
 
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.partition_key as partition_key
 import test_config
 
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk

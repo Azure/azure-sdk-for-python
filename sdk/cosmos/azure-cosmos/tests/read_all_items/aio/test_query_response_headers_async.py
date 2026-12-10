@@ -1,18 +1,13 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import asyncio
-import gc
-import tracemalloc
 import unittest
 import uuid
-from collections.abc import Mapping
 
 import pytest
 from azure.core.utils import CaseInsensitiveDict
 
 import test_config
-from azure.cosmos._cosmos_responses import CosmosAsyncItemPaged
 from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
 

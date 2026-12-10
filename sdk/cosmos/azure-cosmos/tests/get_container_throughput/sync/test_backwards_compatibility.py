@@ -2,13 +2,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-import uuid
 
 import pytest
 
 import test_config
-from azure.core import MatchConditions
-from azure.cosmos import Offer, CosmosClient, DatabaseProxy, ContainerProxy, PartitionKey
+from azure.cosmos import Offer, CosmosClient, DatabaseProxy, ContainerProxy
 
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibility(unittest.TestCase):

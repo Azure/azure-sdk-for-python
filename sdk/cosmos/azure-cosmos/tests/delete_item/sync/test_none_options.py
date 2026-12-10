@@ -7,7 +7,6 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
-from _partition_delete import assert_remaining_items, partition_delete_enabled
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 

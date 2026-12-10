@@ -9,21 +9,15 @@ import uuid
 
 
 import test_config
-from _write_settings_assertions import expect_write_settings
-import azure.cosmos.exceptions as exceptions
 from azure.cosmos import _rust
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient, DatabaseProxy
-from azure.cosmos.partition_key import PartitionKey
 
-client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
-client_priority = "Low"
 
 
 class ClientIDVerificationError(Exception):
     """Custom exception for client ID verification errors."""
-    pass
 
 
 @pytest.mark.cosmosEmulator

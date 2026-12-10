@@ -2,15 +2,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-import uuid
 
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import http_constants, DatabaseProxy
-from azure.cosmos.partition_key import PartitionKey
+from azure.cosmos import DatabaseProxy
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosQuery

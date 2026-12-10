@@ -7,7 +7,6 @@ import uuid
 import pytest
 
 import test_config
-from azure.core import MatchConditions
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient, DatabaseProxy
 

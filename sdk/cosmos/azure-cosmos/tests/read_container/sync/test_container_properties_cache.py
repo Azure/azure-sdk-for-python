@@ -4,7 +4,6 @@
 
 """End-to-end test.
 """
-import copy
 import unittest
 import uuid
 

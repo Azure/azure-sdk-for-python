@@ -8,7 +8,7 @@ import pytest
 
 import test_config
 from azure.core import MatchConditions
-from azure.cosmos import Offer, CosmosClient, DatabaseProxy, ContainerProxy, PartitionKey
+from azure.cosmos import CosmosClient, DatabaseProxy, ContainerProxy, PartitionKey
 
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibility(unittest.TestCase):

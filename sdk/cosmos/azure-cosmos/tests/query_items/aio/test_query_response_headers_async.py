@@ -6,7 +6,6 @@ import gc
 import tracemalloc
 import unittest
 import uuid
-from collections.abc import Mapping
 
 import pytest
 from azure.core.utils import CaseInsensitiveDict

@@ -5,13 +5,10 @@
 """End-to-end test.
 """
 
-import time
 import unittest
 import uuid
 
 import pytest
-import requests
-from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
@@ -20,23 +17,6 @@ import test_config
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
-
-class TimeoutTransport(RequestsTransport):
-    def __init__(self, response):
-        self._response = response
-        super(TimeoutTransport, self).__init__()
-
-    def send(self, *args, **kwargs):
-        if kwargs.pop("passthrough", False):
-            return super(TimeoutTransport, self).send(*args, **kwargs)
-
-        time.sleep(5)
-        if isinstance(self._response, Exception):
-            raise self._response
-        output = requests.Response()
-        output.status_code = self._response
-        response = RequestsTransportResponse(None, output)
-        return response
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong

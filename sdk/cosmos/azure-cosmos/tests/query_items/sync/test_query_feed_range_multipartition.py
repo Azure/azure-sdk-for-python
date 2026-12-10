@@ -429,6 +429,10 @@ class TestFeedRangeMultiPartition:
                 partition_key=['CA'],
             ))
             assert count_results == [30]
+            prefix_rows = created_container.query_items(
+                query="SELECT c.id FROM c", partition_key=["CA"], enable_cross_partition_query=False,
+            )
+            assert sorted(row["id"] for row in prefix_rows) == [f"ca-doc-{i:03d}" for i in range(30)]
         finally:
             db.delete_container(created_container.id)
 

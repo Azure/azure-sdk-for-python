@@ -10,7 +10,6 @@ import pytest
 
 import test_config
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
 @pytest.mark.cosmosEmulator

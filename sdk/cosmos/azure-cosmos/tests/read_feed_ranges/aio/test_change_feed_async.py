@@ -3,14 +3,10 @@
 
 import unittest
 import uuid
-from asyncio import sleep
-from datetime import datetime, timedelta, timezone
 
 import pytest
 import pytest_asyncio
-from _pytest.outcomes import fail
 
-import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
@@ -42,9 +38,6 @@ async def setup():
     await data_client.close()
     await key_client.close()
 
-def round_time():
-    utc_now = datetime.now(timezone.utc)
-    return utc_now - timedelta(microseconds=utc_now.microsecond)
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosQuery

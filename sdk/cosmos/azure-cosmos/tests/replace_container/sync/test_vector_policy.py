@@ -1,9 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import copy
-import json
-import os
 import unittest
 import uuid
 
@@ -12,75 +9,7 @@ import pytest
 import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos import CosmosClient, PartitionKey
-from _resource_fixture import CONTAINER, ResourceCase
 
-EGS_SKIP_REASON = "Set COSMOS_ENABLE_EGS_TESTS=1 to run; requires server-side EGS preview."
-
-
-VectorPolicyTestData = {
-    "valid_vector_indexing_policy" : {
-        "indexing_policy": {
-            "vectorIndexes": [
-                {"path": "/vector1", "type": "flat"},
-                {"path": "/vector2", "type": "quantizedFlat", "quantizerType": "product", "quantizationByteSize": 8},
-                {"path": "/vector3", "type": "diskANN", "quantizerType": "product", "quantizationByteSize": 8,
-                 "vectorIndexShardKey": ["/city"], "indexingSearchListSize": 50},
-                {"path": "/vector4", "type": "diskANN", "quantizerType": "spherical", "indexingSearchListSize": 50},
-            ]
-        },
-        "vector_embedding_policy": {
-            "vectorEmbeddings": [
-                {
-                    "path": "/vector1",
-                    "dataType": "float32",
-                    "dimensions": 256,
-                    "distanceFunction": "euclidean"
-                },
-                {
-                    "path": "/vector2",
-                    "dataType": "int8",
-                    "dimensions": 200,
-                    "distanceFunction": "dotproduct"
-                },
-                {
-                    "path": "/vector3",
-                    "dataType": "uint8",
-                    "dimensions": 400,
-                    "distanceFunction": "cosine"
-                },
-                {
-                    "path": "/vector4",
-                    "dataType": "uint8",
-                    "dimensions": 400,
-                    "distanceFunction": "euclidean"
-                },
-            ]
-        }
-    },
-    "valid_vector_embedding_policy_with_source": {
-        "vectorEmbeddings": [
-            {
-                "path": "/embedding",
-                "dataType": "float32",
-                "dimensions": 1536,
-                "distanceFunction": "cosine",
-                "embeddingSource": {
-                    "sourcePaths": [
-                        "/journal_title",
-                        "/title",
-                        "/toc_abstract",
-                        "/abstract",
-                        "/full_text",
-                    ],
-                    "deploymentName": "text-embedding-3-small",
-                    "modelName": "text-embedding-3-small",
-                    "endpoint": "https://example.com",
-                    "authType": "ApiKey",
-                },
-            }
-        ]
-    },
-}
 
 @pytest.mark.cosmosSearchQuery
 class TestVectorPolicy(unittest.TestCase):

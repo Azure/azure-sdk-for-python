@@ -9,18 +9,9 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
-from _fault_injection_transport import FaultInjectionTransport
-from azure.core.rest import HttpRequest
 from _write_settings_assertions import expect_write_settings
 from azure.cosmos import DatabaseProxy, PartitionKey
 from azure.cosmos.http_constants import HttpHeaders
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
-from azure.cosmos._routing.routing_range import Range
-from typing import Callable
-
-AAD_MWR_SKIP_REASON = (
-    "MWR topology fault-injection test uses localhost secondary endpoint and is emulator-only."
-)
 
 
 @pytest.mark.cosmosEmulator

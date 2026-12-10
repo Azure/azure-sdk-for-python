@@ -1,21 +1,16 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import time
 import unittest
 import uuid
 
 import pytest
 
 from _split_test_utils import (
-    assert_no_stage_failures,
     create_item,
-    split_stage,
-    wait_for_split_ranges_async,
 )
 import test_config
 from azure.cosmos import PartitionKey
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
-from azure.cosmos._session_token_helpers import is_compound_session_token, parse_session_token
 from azure.cosmos.aio import DatabaseProxy
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import HttpHeaders

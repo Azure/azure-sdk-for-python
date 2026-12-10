@@ -15,7 +15,7 @@ from _split_test_utils import (
 import test_config
 from azure.cosmos import PartitionKey
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
-from azure.cosmos._session_token_helpers import is_compound_session_token, parse_session_token
+from azure.cosmos._session_token_helpers import parse_session_token
 from azure.cosmos.aio import DatabaseProxy
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import HttpHeaders

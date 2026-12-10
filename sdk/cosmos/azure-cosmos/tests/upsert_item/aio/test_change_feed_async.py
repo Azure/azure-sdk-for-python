@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import pytest_asyncio
-from _pytest.outcomes import fail
 
 import azure.cosmos.exceptions as exceptions
 import test_config

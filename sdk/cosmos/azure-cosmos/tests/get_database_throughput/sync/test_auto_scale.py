@@ -2,14 +2,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-import uuid
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos import CosmosClient, cosmos_client
-from azure.cosmos import ThroughputProperties, PartitionKey
+from azure.cosmos import ThroughputProperties
 
 @pytest.mark.cosmosLong
 class TestAutoScale(unittest.TestCase):

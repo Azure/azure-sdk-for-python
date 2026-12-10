@@ -19,7 +19,6 @@ METADATA = 'metadata'
 OPERATION_TYPE = 'operationType'
 CREATE = 'create'
 DELETE = 'delete'
-E_TAG = 'etag'
 
 @pytest_asyncio.fixture()
 async def setup():

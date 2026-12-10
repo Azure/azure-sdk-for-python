@@ -6,7 +6,6 @@ import threading
 import tracemalloc
 import unittest
 import uuid
-from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pytest

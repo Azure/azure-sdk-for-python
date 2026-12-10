@@ -4,7 +4,7 @@
 import asyncio
 import unittest
 import uuid
-import asyncio
+
 import pytest
 
 import test_config
@@ -122,6 +122,11 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             partition_key="test",
             expected_count=2)
 
+        # Test 3 Negative: Test Str length that isn't there
+        queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
+                                                                         partition_key="test")]
+        assert len(queried_items) == 0
+
     async def _assert_query_count_eventually(self, container_client, query, partition_key, expected_count):
         # Container replace can take a few seconds before computed-property queries become visible.
         last_count = -1
@@ -132,12 +137,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
                 return
             await asyncio.sleep(1)
         self.assertEqual(last_count, expected_count)
-
-        # Test 3 Negative: Test Str length that isn't there
-        queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
-                                                                         partition_key="test")]
-        assert len(queried_items) == 0
-
 
     async def test_computed_properties_query_async(self):
         # create_container is control-plane and uses key_db (key-auth).

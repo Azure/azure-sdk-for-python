@@ -2,14 +2,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import unittest
 import uuid
-from datetime import datetime, timedelta, timezone
-from time import sleep
 
 import pytest
-from _pytest.outcomes import fail
 
 import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos.partition_key import PartitionKey
 
@@ -31,9 +27,6 @@ def setup():
         "is_emulator": config.is_emulator
     }
 
-def round_time():
-    utc_now = datetime.now(timezone.utc)
-    return utc_now - timedelta(microseconds=utc_now.microsecond)
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosQuery
