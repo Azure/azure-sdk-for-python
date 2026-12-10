@@ -145,16 +145,10 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
                 if elapsed >= timeout:
                     raise exceptions.CosmosClientTimeoutError(error=last_error)
 
-            if not client.last_response_headers:
-                client.last_response_headers = {}
-
-            # setting the throttle related response headers before returning the result
-            client.last_response_headers[
-                HttpHeaders.ThrottleRetryCount
-            ] = resourceThrottle_retry_policy.current_retry_attempt_count
-            client.last_response_headers[
-                HttpHeaders.ThrottleRetryWaitTimeInMs
-            ] = resourceThrottle_retry_policy.cumulative_wait_time_in_milliseconds
+            # Request calls return (body, headers). Query/change-feed callbacks
+            # return items; their inner request calls already captured retry stats.
+            if args:
+                _set_throttle_response_headers(result[1], resourceThrottle_retry_policy)
             # TODO: It is better to raise Exceptions manually in the method related to the request,
             #  a rework of retry would be needed to be able to retry exceptions raised that way.
             #  for now raising a manual exception here should allow it to be retried.
@@ -260,16 +254,14 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
             # throttle related response headers and re-throw the exception back arg[0]
             # is the request. It needs to be modified for write forbidden exception
             if not retry_policy.ShouldRetry(e):
-                if not client.last_response_headers:
-                    client.last_response_headers = {}
-                client.last_response_headers[
-                    HttpHeaders.ThrottleRetryCount
-                ] = resourceThrottle_retry_policy.current_retry_attempt_count
-                client.last_response_headers[
-                    HttpHeaders.ThrottleRetryWaitTimeInMs
-                ] = resourceThrottle_retry_policy.cumulative_wait_time_in_milliseconds
+                if args:
+                    # Never mutate a previously published response: another
+                    # thread may be iterating it or retaining it for a page.
+                    e.headers = e.headers.copy()
+                    _set_throttle_response_headers(e.headers, resourceThrottle_retry_policy)
+                    client.last_response_headers = e.headers
                 if args and args[0].should_clear_session_token_on_session_read_failure:
-                    client.session.clear_session_token(client.last_response_headers)
+                    client.session.clear_session_token(e.headers)
                 raise
 
             # Now check timeout before retrying
@@ -297,6 +289,11 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
                 if args:
                     _record_failure_if_request_not_cancelled(args[0], global_endpoint_manager, pk_range_wrapper)
                 _handle_service_response_retries(request, client, service_response_retry_policy, e, *args)
+
+def _set_throttle_response_headers(headers, retry_policy):
+    headers[HttpHeaders.ThrottleRetryCount] = retry_policy.current_retry_attempt_count
+    headers[HttpHeaders.ThrottleRetryWaitTimeInMs] = retry_policy.cumulative_wait_time_in_milliseconds
+
 
 def _record_success_if_request_not_cancelled(
         request_params: RequestObject,
