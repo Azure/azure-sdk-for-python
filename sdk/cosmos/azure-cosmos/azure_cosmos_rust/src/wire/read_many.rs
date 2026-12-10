@@ -461,6 +461,65 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "After a container is recreated, the read can succeed but return the old partition-key path. Re-enable when the path matches the container that served the read."]
+    async fn recovered_page_uses_the_partition_key_paths_that_produced_its_rows() {
+        let (reader, _, emulator) = seeded_driver(Vec::new()).await;
+        emulator
+            .store()
+            .create_container("db", "c", PartitionKeyDefinition::from("/new_key"));
+        let writer = emulator
+            .runtime_builder()
+            .build()
+            .await
+            .unwrap()
+            .create_driver(DriverOptions::builder(reader.account().clone()).build())
+            .await
+            .unwrap();
+        let current = writer
+            .resolve_container("db", "c", Default::default())
+            .await
+            .unwrap();
+        let item = ItemReference::from_name(&current, PartitionKey::from("P"), "new");
+        writer
+            .execute_singleton_operation(
+                CosmosOperation::create_item(item)
+                    .with_body(br#"{"id":"new","new_key":"P"}"#.to_vec()),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+
+        let request = Request::First(
+            "db".into(),
+            "c".into(),
+            vec![
+                (PartitionKey::from("P"), "new".into()),
+                (PartitionKey::from("P"), "absent".into()),
+            ],
+            RequestHeadersAndOptions::for_tests(),
+        );
+        let page = match request.page(&reader, None).await.unwrap() {
+            Page::More(page) => page,
+            Page::Failed(error) | Page::LookupFailed(error) => panic!("read failed: {error}"),
+            Page::Done => panic!("expected a recovered page"),
+        };
+        Python::with_gil(|py| {
+            let tuple = finish(py, Ok((Page::More(page), reader, py.None()))).unwrap();
+            let paths: Vec<String> = tuple.get_item(1).unwrap().extract().unwrap();
+            let body: Vec<u8> = tuple
+                .get_item(2)
+                .unwrap()
+                .get_item(3)
+                .unwrap()
+                .extract()
+                .unwrap();
+            let envelope: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(envelope["Documents"][0]["new_key"], "P");
+            assert_eq!(paths, ["/new_key"]);
+        });
+    }
+
+    #[tokio::test]
     async fn read_many_reuses_one_plan_and_sends_cache_age_on_each_data_request() {
         let (driver, observed, _) = seeded_driver(Vec::new()).await;
         for (ids, method, found) in [
@@ -541,6 +600,7 @@ mod tests {
         for (status, sub_status) in [(429_u16, 0), (410, 1002)] {
             let response = CustomResponseBuilder::new(azure_core::http::StatusCode::from(status))
                 .with_sub_status(sub_status)
+                .with_header("x-ms-request-charge", "2")
                 .with_header("x-ms-retry-after-ms", "1")
                 .build();
             let rule = Arc::new(
@@ -560,6 +620,10 @@ mod tests {
                 .build(),
             );
             let (driver, _, _) = seeded_driver(vec![rule.clone()]).await;
+            let mut settings = RequestHeadersAndOptions::for_tests();
+            settings
+                .custom_headers
+                .insert(HeaderName::from_static("x-ms-max-item-count"), "1".into());
             let mut request = Request::First(
                 "db".into(),
                 "c".into(),
@@ -567,17 +631,29 @@ mod tests {
                     .iter()
                     .map(|id| (PartitionKey::from("P"), id.to_string()))
                     .collect(),
-                RequestHeadersAndOptions::for_tests(),
+                settings,
             );
             let mut rows = vec![];
             loop {
                 match request.page(&driver, None).await.unwrap() {
                     Page::More(page) => {
                         let (progress, response) = *page;
-                        let items = response
-                            .into_body()
-                            .into_items::<serde_json::Value>()
-                            .unwrap();
+                        let terminal = f64::from(response.headers().request_charge.unwrap());
+                        let expected = terminal + if rows.is_empty() { 2.0 } else { 0.0 };
+                        let items = Python::with_gil(|py| {
+                            let tuple = read_many_page(py, Ok(response)).unwrap();
+                            let charge: String = tuple
+                                .get_item(2)
+                                .unwrap()
+                                .get_item("x-ms-request-charge")
+                                .unwrap()
+                                .extract()
+                                .unwrap();
+                            assert_eq!(charge.parse::<f64>().unwrap(), expected);
+                            let body: Vec<u8> = tuple.get_item(3).unwrap().extract().unwrap();
+                            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                            body["Documents"].as_array().unwrap().clone()
+                        });
                         rows.extend(
                             items
                                 .into_iter()

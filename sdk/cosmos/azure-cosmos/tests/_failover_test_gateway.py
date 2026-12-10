@@ -15,12 +15,14 @@ _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0,
 
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
-                     container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None):
+                     container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
+                     partition_ranges=None, data_reply=None):
     """Serve local regions; inject faults only on point reads and item writes.
 
     A None fault closes the connection after receiving the request, without a reply.
     read_headers and write_headers, when given, collect the headers of each item read and item write.
     container_reads, when given, gets one entry for each request that reads the container.
+    data_reply can supply a body and response headers for item reads and queries.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
     settings once per process, so a variable set by one test would be ignored or would leak into others.
@@ -90,8 +92,13 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     self.send_response(304)
                     self.end_headers()
                     return
-                body = {"PartitionKeyRanges": [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}], "_count": 1}
+                ranges = partition_ranges or [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}]
+                body = {"PartitionKeyRanges": ranges, "_count": len(ranges)}
             elif path.endswith("/docs/item"):
+                if data_reply:
+                    body, headers = data_reply("read", self.headers)
+                    self._reply(200, body, headers=headers)
+                    return
                 if read_headers is not None:
                     read_headers.append(self.headers)
                 status = error_code if always_fail or not attempts else 200
@@ -108,6 +115,10 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             path = self.path.rstrip("/")
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if path.endswith("/colls/coll/docs"):
+                if data_reply and self.headers.get("x-ms-documentdb-isquery"):
+                    body, headers = data_reply("query", self.headers)
+                    self._reply(200, body, headers=headers)
+                    return
                 if write_headers is not None:
                     write_headers.append(self.headers)
                 success_status = 200 if isinstance(sent, list) else 201
@@ -124,11 +135,13 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                 status, body = 404, {"message": "unexpected resource"}
             self._reply(status, body)
 
-        def _reply(self, status, body, etag=False):
+        def _reply(self, status, body, etag=False, headers=None):
             payload = json.dumps(body).encode()
             self.send_response(status)
             if etag:
                 self.send_header("ETag", '"1"')
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()

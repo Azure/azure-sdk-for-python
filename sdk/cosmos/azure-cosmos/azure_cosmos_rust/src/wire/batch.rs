@@ -233,6 +233,10 @@ mod tests {
     use super::*;
     use azure_core::http::Url;
     use azure_data_cosmos_driver::{
+        fault_injection::{
+            FaultInjectionConditionBuilder, FaultInjectionErrorType, FaultInjectionResultBuilder,
+            FaultInjectionRule, FaultInjectionRuleBuilder, FaultOperationType,
+        },
         in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
         models::{AccountReference, ItemReference, PartitionKeyValue, PartitionKeyVersion},
         options::DriverOptions,
@@ -418,7 +422,7 @@ mod tests {
         emulator: Arc<InMemoryEmulatorHttpClient>,
         url: Url,
         driver: Arc<CosmosDriver>,
-        container_reads: Arc<azure_data_cosmos_driver::fault_injection::FaultInjectionRule>,
+        container_reads: Arc<FaultInjectionRule>,
     }
 
     async fn new_driver(
@@ -444,10 +448,10 @@ mod tests {
     impl Account {
         /// Creates the container and a client that has already looked it up.
         async fn new(paths: usize) -> Self {
-            use azure_data_cosmos_driver::fault_injection::{
-                FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
-                FaultInjectionRuleBuilder, FaultOperationType,
-            };
+            Self::with_rules(paths, Vec::new()).await
+        }
+
+        async fn with_rules(paths: usize, mut rules: Vec<Arc<FaultInjectionRule>>) -> Self {
             pyo3::prepare_freethreaded_python();
             let url = Url::parse("https://recreate.emulator.local").unwrap();
             let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
@@ -474,8 +478,9 @@ mod tests {
                 )
                 .build(),
             );
+            rules.push(container_reads.clone());
             let driver = emulator
-                .runtime_builder_with_fault_rules(vec![container_reads.clone()])
+                .runtime_builder_with_fault_rules(rules)
                 .build()
                 .await
                 .unwrap()
@@ -663,6 +668,36 @@ mod tests {
             account.order(2).await.unwrap_err().status().status_code(),
             StatusCode::NotFound,
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "driver-gap: the Rust driver can replay a committed write batch if its response is lost; re-enable when the pinned driver prevents that replay"]
+    async fn batch_is_not_replayed_when_the_commit_response_is_lost() {
+        let lost_response = Arc::new(
+            FaultInjectionRuleBuilder::new(
+                "lose-committed-batch-response",
+                FaultInjectionResultBuilder::new()
+                    .with_error(FaultInjectionErrorType::ResponseTimeoutAfterService)
+                    .with_probability(1.0)
+                    .build(),
+            )
+            .with_condition(
+                FaultInjectionConditionBuilder::new()
+                    .with_operation_type(FaultOperationType::BatchItem)
+                    .build(),
+            )
+            .build(),
+        );
+        let account = Account::with_rules(2, vec![lost_response.clone()]).await;
+        // Every replay of this upsert can commit again, changing the item's ETag.
+        let body = format!(r#"[{{"operationType":"Upsert","resourceBody":{ORDER}}}]"#);
+        let result = account.send(2, body).await;
+        assert!(
+            account.order(2).await.is_ok(),
+            "the first batch must commit"
+        );
+        assert_eq!(lost_response.hit_count(), 1, "committed batch was replayed");
+        assert!(matches!(result, BatchResult::Executed(Err(_))));
     }
 
     #[tokio::test]

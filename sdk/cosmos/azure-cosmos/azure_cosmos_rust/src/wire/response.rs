@@ -168,6 +168,12 @@ fn backend_response_tuple_from_success<'py>(
     // the raw HTTP headers. Python also uses them for last_response_headers.
     let driver_headers = response.headers();
     let response_headers = response_headers_dict(py, driver_headers)?;
+    if item_feed {
+        let charge = response.diagnostics_ref().total_request_charge();
+        if driver_headers.request_charge.is_some() || f64::from(charge) > 0.0 {
+            response_headers.set_item("x-ms-request-charge", charge.to_string())?;
+        }
+    }
 
     match response.into_body() {
         ResponseBody::NoPayload => backend_response_tuple(

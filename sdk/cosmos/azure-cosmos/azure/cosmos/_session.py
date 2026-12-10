@@ -265,10 +265,13 @@ class SessionContainer(object):
                     collection_rid, collection_name = _base.GetItemContainerInfo(self_link, alt_content_path,
                                                                                 response_result_id)
                 else:
-                    # Delete responses, and write responses that do not return the item, have no _self link.
-                    # Find the container ID from the response headers or the container cache instead.
+                    # With no item to identify the container, trust the response before the cache.
+                    # A container recreated under the same name has a different ID.
                     collection_name = alt_content_path
-                    collection_rid = response_headers.get("x-ms-owner-id")
+                    collection_rid = (
+                        response_headers.get(http_constants.HttpHeaders.ContentPath)
+                        or response_headers.get("x-ms-owner-id")
+                    )
                     if not collection_rid and client_connection:
                         cached = getattr(client_connection, "_container_properties_cache", {}).get(collection_name, {})
                         collection_rid = cached.get("_rid")

@@ -3,6 +3,7 @@
 """Offline tests for read_items: how results from several pages are combined, and which inputs are rejected."""
 import asyncio
 from concurrent.futures import Future
+from enum import IntEnum
 import json
 import time
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.cosmos._backend.item_client import ItemOperationClient
+from azure.cosmos._session import Session
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
@@ -19,8 +21,8 @@ from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyVa
 pytestmark = pytest.mark.cosmosEmulator
 
 
-def page(rows, charge=None, paths=("/pk",), cursor=None, status=200):
-    headers = {"activity": "page"}
+def page(rows, charge=None, paths=("/pk",), cursor=None, status=200, headers=None):
+    headers = {"activity": "page", **(headers or {})}
     if charge is not None:
         headers["X-MS-REQUEST-CHARGE"] = str(charge)
     return cursor, paths, (status, 0, headers, json.dumps({"Documents": rows}).encode(), None)
@@ -28,7 +30,7 @@ def page(rows, charge=None, paths=("/pk",), cursor=None, status=200):
 
 def reader(asynchronous, **options):
     client = ItemOperationClient(options)
-    connection = SimpleNamespace(item_client=client, default_headers={})
+    connection = SimpleNamespace(item_client=client, default_headers={}, session=None, _item_session=None)
     proxy = (AsyncContainerProxy if asynchronous else ContainerProxy)(connection, "dbs/db", "orders")
     send = AsyncMock() if asynchronous else Mock()
     binding = SimpleNamespace(read_items_async=send, read_items=send,
@@ -39,8 +41,8 @@ def reader(asynchronous, **options):
     return proxy, send
 
 
-@pytest.fixture(params=[False, True], ids=["sync", "async"])
-def read_with_proxy(request):
+@pytest.fixture(name="read_with_proxy", params=[False, True], ids=["sync", "async"])
+def fixture_read_with_proxy(request):
     asynchronous = request.param
     proxy, send = reader(asynchronous)
 
@@ -51,8 +53,8 @@ def read_with_proxy(request):
     return call, send, proxy
 
 
-@pytest.fixture
-def read(read_with_proxy):
+@pytest.fixture(name="read")
+def fixture_read(read_with_proxy):
     call, send, _ = read_with_proxy
     return call, send
 
@@ -92,6 +94,128 @@ def test_missing_or_empty_selection(read):
     send.return_value = page([])
     assert call([("missing", "p")], response_hook=hook) == []
     hook.assert_called_once_with({}, [])
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("strategy,overrides,expected", [
+    (None, {}, "0:-1#5,1:-1#7"),
+    ("Session", {}, "0:-1#5,1:-1#7"),
+    ("Session", {"initial_headers": {"X-MS-SESSION-TOKEN": "0:-1#3"}}, "0:-1#3"),
+    ("Eventual", {}, None),
+])
+def test_point_read_and_read_items_share_session(asynchronous, strategy, overrides, expected):
+    """read_items sends the session token saved by an earlier item read and saves each successful page's token,
+    even if a later page fails.
+    """
+    proxy, send = reader(asynchronous)
+    connection = proxy.client_connection
+    connection._item_session = Session("https://unused.invalid")
+    connection.session = None if strategy == "Session" else connection._item_session
+    connection._container_properties_cache = {
+        proxy.container_link: {"_rid": "rid", "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2}},
+    }
+    double = AsyncMock if asynchronous else Mock
+    connection._routing_map_provider = SimpleNamespace(
+        _collection_routing_map_by_item={}, get_overlapping_ranges=double(return_value=[{"id": "0"}]),
+    )
+    binding, _ = connection.item_client._acquire.return_value
+    point = double(return_value=(200, 0, {
+        "x-ms-alt-content-path": proxy.container_link, "x-ms-owner-id": "rid", "x-ms-session-token": "0:-1#5",
+    }, b'{"id":"a","pk":"p"}', None))
+    setattr(binding, "read_item_async" if asynchronous else "read_item", point)
+
+    def run(result):
+        return asyncio.run(result) if asynchronous else result
+
+    run(proxy.read_item("a", "p", read_consistency_strategy="Session"))
+    connection._routing_map_provider.get_overlapping_ranges.return_value = [{"id": "1"}]
+    point.return_value[2]["x-ms-session-token"] = "1:-1#7"
+    run(proxy.read_item("b", "q", read_consistency_strategy="Session"))
+    send.side_effect = [
+        page([], headers={"x-ms-session-token": "0:-1#8"}, cursor=object()),
+        page([], headers={"x-ms-session-token": "1:-1#12"}, cursor=object()),
+        page([], status=400, headers={"x-ms-session-token": "0:-1#99"}),
+    ]
+    with pytest.raises(CosmosHttpResponseError):
+        run(proxy.read_items([("a", "p"), ("b", "q")], read_consistency_strategy=strategy, **overrides))
+    assert send.call_args_list[0].args[1].settings.session_token == expected
+
+    connection._routing_map_provider.get_overlapping_ranges.return_value = [{"id": "0"}]
+    run(proxy.read_item("a", "p", read_consistency_strategy="Session"))
+    assert point.call_args.args[1].settings.session_token == ("0:-1#5" if strategy == "Eventual" else "0:-1#8")
+    connection._routing_map_provider.get_overlapping_ranges.return_value = [{"id": "1"}]
+    run(proxy.read_item("b", "q", read_consistency_strategy="Session"))
+    assert point.call_args.args[1].settings.session_token == ("1:-1#7" if strategy == "Eventual" else "1:-1#12")
+
+
+@pytest.mark.parametrize("stale", [False, True], ids=["empty-cache", "recreated-container"])
+def test_empty_page_saves_session_under_the_returned_container_id(read_with_proxy, stale):
+    call, send, proxy = read_with_proxy
+    connection = proxy.client_connection
+    link = proxy.container_link
+    session = connection.session = Session("https://unused.invalid")
+    connection._container_properties_cache = {link: {"_rid": "old"}} if stale else {}
+    connection._routing_map_provider = SimpleNamespace(_collection_routing_map_by_item={})
+    if stale:
+        session.update_session(connection, {}, {
+            "x-ms-alt-content-path": link, "x-ms-owner-id": "old", "x-ms-session-token": "0:-1#99",
+        })
+    send.return_value = page([], headers={"x-ms-content-path": "new", "x-ms-session-token": "0:-1#8"})
+
+    assert call([("missing", "p")]) == []
+    cache = session.session_container
+    assert cache.collection_name_to_rid[link] == "new"
+    assert cache.rid_to_session_token["new"]["0"].convert_to_string() == "-1#8"
+    assert not cache.rid_to_session_token.get("old")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_query_and_read_items_share_session_on_classic_gateway(asynchronous):
+    """Observe query → native point GETs → query at the HTTP boundary, across two physical ranges."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    ranges = [{"id": "0", "minInclusive": "", "maxExclusive": "20"},
+              {"id": "1", "minInclusive": "20", "maxExclusive": "FF"}]
+    range_ids = {"p": "0", "pk": "1"}
+    observed = {"query": [], "read": []}
+
+    def reply(operation, headers):
+        key, = json.loads(headers["x-ms-documentdb-partitionkey"])
+        observed[operation].append((key, headers.get("x-ms-session-token")))
+        item = {"id": "item", "pk": key}
+        body = {"Documents": [item], "_count": 1} if operation == "query" else item
+        token = f"{range_ids[key]}:-1#{5 if operation == 'query' else 8}"
+        return body, {"x-ms-session-token": token, "x-ms-alt-content-path": "dbs/db/colls/coll",
+                      "x-ms-owner-id": "k6ZZALiESzY="}
+
+    pairs = [("item", key) for key in range_ids]
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        if asynchronous:
+            async def run():
+                async with AsyncClient(**options) as client:
+                    proxy = client.get_database_client("db").get_container_client("coll")
+                    for step in ("query", "read", "query"):
+                        if step == "read":
+                            assert len(await proxy.read_items(pairs)) == 2
+                        else:
+                            for key in range_ids:
+                                assert [row async for row in proxy.query_items("SELECT * FROM c", partition_key=key)]
+
+            asyncio.run(run())
+        else:
+            with CosmosClient(**options) as client:
+                proxy = client.get_database_client("db").get_container_client("coll")
+                for step in ("query", "read", "query"):
+                    if step == "read":
+                        assert len(proxy.read_items(pairs)) == 2
+                    else:
+                        for key in range_ids:
+                            assert list(proxy.query_items("SELECT * FROM c", partition_key=key))
+
+    assert sorted(observed["read"]) == [(key, "0:-1#5,1:-1#5") for key in sorted(range_ids)]
+    assert observed["query"] == [("p", None), ("pk", None), ("p", "0:-1#8"), ("pk", "1:-1#8")]
 
 
 def test_large_selection_is_planned_by_the_driver(read):
@@ -318,6 +442,30 @@ def test_single_path_key_values_match_their_documents(read, key, sent, doc):
     send.return_value = page([{"id": "a", **doc}])
     assert call([("a", key)]) == [{"id": "a", **doc}]
     assert send.call_args.args[1].read_many_items[0].partition_key.values == sent
+
+
+def test_scalar_subclasses_match_their_stored_values(read):
+    class Store(IntEnum):
+        NORTH = 1
+
+        def __int__(self):
+            return 99
+
+    class Region(str):
+        def __str__(self):
+            return "wrong"
+
+    class Price(float):
+        def __float__(self):
+            return 99.0
+
+    call, send = read
+    rows = [{"id": "a", "pk": value} for value in (1, "north", 1.5)]
+    send.return_value = page(rows[::-1])
+    assert call([("a", Store.NORTH), ("a", Region("north")), ("a", Price(1.5))]) == rows
+    assert [item.partition_key.values for item in send.call_args.args[1].read_many_items] == [
+        (1,), ("north",), (1.5,),
+    ]
 
 
 @pytest.mark.parametrize("key,other", [(False, 0), (0, False)])

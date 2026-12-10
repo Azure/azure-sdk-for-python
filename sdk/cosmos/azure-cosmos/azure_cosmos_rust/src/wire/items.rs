@@ -211,7 +211,7 @@ fn execute_item_on_driver(
 ) -> impl Future<Output = ItemResult> + Send {
     // Box the future so it stays small. The large_futures lint rejects large futures.
     Box::pin(async move {
-        let resolution_options = build_operation_options(
+        let mut resolution_options = build_operation_options(
             None,
             modifiers.excluded_regions_value.clone(),
             driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone()),
@@ -336,6 +336,11 @@ fn execute_item_on_driver(
         if !is_partition_key_mismatch(&result) {
             return Ok(result);
         }
+        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Ok(result);
+        }
+        resolution_options.end_to_end_latency_policy =
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
         let Ok(Some(replacement)) = driver
             .refresh_container_if_recreated(&container, resolution_options)
             .await
