@@ -168,8 +168,9 @@ def test_driver_library_is_pinned_with_expected_features():
     azure_data_cosmos_driver library, and Cargo.lock records that same commit.
     Customer builds turn on only the expected features. The test-only features
     (fault injection and an in-memory test service) are used only when running
-    the Rust tests. A test build with the test-probes feature also turns on
-    fault injection, so the Python tests can inject failures.
+    the compiled module's own tests (cargo test). A test build with the
+    test-probes feature also turns them on, so the Python tests can inject
+    failures and run against the in-memory test service.
     """
     workspace = _read_toml(PACKAGE_ROOT / "Cargo.toml")
     binding = _read_toml(PACKAGE_ROOT / "azure_cosmos_rust" / "Cargo.toml")
@@ -188,7 +189,9 @@ def test_driver_library_is_pinned_with_expected_features():
     assert binding["features"] == {
         "default": ["extension-module"],
         "extension-module": ["pyo3/extension-module"],
-        "test-probes": ["azure_data_cosmos_driver/fault_injection"],
+        "test-probes": [
+            "azure_data_cosmos_driver/fault_injection", "azure_data_cosmos_driver/__internal_in_memory_emulator"
+        ],
     }
     assert set(binding["dependencies"]["pyo3"]["features"]) == {
         "abi3-py310", "generate-import-lib"
@@ -294,8 +297,12 @@ def test_type_stub_matches_extension_exports():
     exported |= {name for name in ("__python_commit__", "__driver_commit__") if hasattr(extension, name)}
     assert {"__python_commit__", "__driver_commit__"} <= exported
     probes = {
+        "_create_in_memory_emulator_runtime",
+        "_debug_attempt_count",
         "_debug_cached_account_regions",
         "_debug_fault_injection_rule_hit_count",
+        "_debug_operation_count",
+        "_debug_retry_count",
         "_debug_set_fault_injection_rule_enabled",
     }
     assert not declared.intersection(probes), "Test-only exports must not be in the customer stub"

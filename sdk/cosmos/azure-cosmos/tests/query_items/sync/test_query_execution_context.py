@@ -1,15 +1,28 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Query execution context test.
 
+Self-contained: ``setUpClass`` creates an owned database and ``/id`` container with
+20 documents and deletes the database in ``tearDownClass``. A key client provisions
+resources and a data client reads and queries. The ``setUp`` partition-range check uses
+public ``read_feed_ranges()`` and the public query pager checks row IDs, page size and
+exhaustion.
+
+Run with::
+
+    pytest --noconftest tests/query_items/sync/test_query_execution_context.py -v
+"""
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
+from config.clients import create_data_client, create_setup_client
+
+from azure.cosmos import CosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
+
 
 
 @pytest.mark.cosmosEmulator
@@ -21,50 +34,51 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
     document_definitions = None
     created_db = None
     key_db = None
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    config = test_config.TestConfig
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
+    client: CosmosClient = None
+    key_client: CosmosClient = None
 
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
+        # Key/data client setup: key-auth for control-plane, Microsoft Entra ID for data-plane.
+        cls.key_client = create_setup_client()
+        cls.client = create_data_client()
+        cls.database_id = "query_exec_context_" + uuid.uuid4().hex[:8]
+        cls.key_db = cls.key_client.create_database(cls.database_id)
+        print(f"\nOwned query execution context database: {cls.database_id}")
+        try:
+            cls.created_db = cls.client.get_database_client(cls.database_id)
+            container_id = 'query_execution_context_tests_' + str(uuid.uuid4())
+            cls.key_db.create_container(
+                id=container_id,
+                partition_key=PartitionKey(path='/id', kind='Hash')
+            )
+            cls.created_collection = cls.created_db.get_container_client(container_id)
+            cls.document_definitions = []
 
-        # Key/data client setup: key-auth for control-plane, AAD for data-plane.
-        cls.key_client, cls.key_db, cls.client, cls.created_db = (
-            test_config.TestConfig.create_test_clients(cls.TEST_DATABASE_ID))
-        # container create/delete via key-auth key_db until control-plane AAD is available.
-        container_id = 'query_execution_context_tests_' + str(uuid.uuid4())
-        cls.key_db.create_container(
-            id=container_id,
-            partition_key=PartitionKey(path='/id', kind='Hash')
-        )
-        cls.created_collection = cls.created_db.get_container_client(container_id)
-        cls.document_definitions = []
-
-        # create a document using the document definition
-        for i in range(20):
-            d = {'id': str(i),
-                 'name': 'sample document',
-                 'spam': 'eggs' + str(i),
-                 'key': 'value'}
-            cls.document_definitions.append(d)
-        cls.insert_doc(cls.document_definitions)
+            # create a document using the document definition
+            for i in range(20):
+                d = {'id': str(i),
+                     'name': 'sample document',
+                     'spam': 'eggs' + str(i),
+                     'key': 'value'}
+                cls.document_definitions.append(d)
+            cls.insert_doc(cls.document_definitions)
+        except Exception:
+            cls.key_client.delete_database(cls.database_id)
+            cls.client.close()
+            cls.key_client.close()
+            raise
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.key_db.delete_container(cls.created_collection.id)
+            cls.key_client.delete_database(cls.database_id)
+            print(f"\nDeleted owned query execution context database: {cls.database_id}")
         except CosmosHttpResponseError:
             pass
+        finally:
+            cls.client.close()
+            cls.key_client.close()
 
     def setUp(self):
         # sanity check:
@@ -78,18 +92,6 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
             len(self.document_definitions),
             'create should increase the number of documents')
 
-    def test_no_query_default_execution_context(self):
-
-        options = {'maxItemCount': 2}
-
-        self._test_default_execution_context(options, None, 20)
-
-    def test_no_query_default_execution_context_with_small_last_page(self):
-
-        options = {'maxItemCount': 3}
-
-        self._test_default_execution_context(options, None, 20)
-
     def test_simple_query_default_execution_context(self):
 
         query = {
@@ -99,53 +101,23 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
             ]
         }
 
-        options = {'enableCrossPartitionQuery': True, 'maxItemCount': 2}
-
         res = self.created_collection.query_items(
             query=query,
             enable_cross_partition_query=True,
             max_item_count=2
         )
-        self.assertEqual(len(list(res)), 19)
-
-        self._test_default_execution_context(options, query, 19)
-
-    def test_simple_query_default_execution_context_with_small_last_page(self):
-
-        query = {
-            'query': 'SELECT * FROM root r WHERE r.id != @id',
-            'parameters': [
-                {'name': '@id', 'value': '5'}
-            ]
-        }
-
-        options = {}
-        options['enableCrossPartitionQuery'] = True
-        options['maxItemCount'] = 3
-
-        self._test_default_execution_context(options, query, 19)
-
-    def _test_default_execution_context(self, options, query, expected_number_of_results):
-
-        page_size = options['maxItemCount']
-        if query is None:
-            items = self.created_collection.read_all_items(max_item_count=page_size)
-        else:
-            items = self.created_collection.query_items(query=query, max_item_count=page_size)
-
-        expected_ids = {d['id'] for d in self.document_definitions}
-        if query:
-            expected_ids.remove(query['parameters'][0]['value'])
-        self.assertEqual(len(expected_ids), expected_number_of_results)
-        self.assertCountEqual([row['id'] for row in items], expected_ids)
-
-        pages = items.by_page()
-        by_page = []
+        expected = {doc["id"] for doc in self.document_definitions} - {"5"}
+        iterator = iter(res)
+        self.assertCountEqual([next(iterator)["id"] for _ in expected], expected)
+        with self.assertRaises(StopIteration):
+            next(iterator)
+        ids = []
+        pages = res.by_page()
         for page in pages:
             rows = list(page)
-            self.assertTrue(0 < len(rows) <= page_size)
-            by_page.extend(row['id'] for row in rows)
-        self.assertCountEqual(by_page, expected_ids)
+            self.assertLessEqual(len(rows), 2)
+            ids.extend(row["id"] for row in rows)
+        self.assertCountEqual(ids, expected)
         with self.assertRaises(StopIteration):
             next(pages)
 

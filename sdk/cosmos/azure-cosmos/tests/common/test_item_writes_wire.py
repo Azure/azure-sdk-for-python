@@ -22,6 +22,7 @@ UPSERT = "upsert مرحبا 日本 🚀"  # cspell:disable-line
 REPLACE = "replace नमस्ते 日本 🌍"  # cspell:disable-line
 PATCH = "patch שלום 日本 🎊"  # cspell:disable-line
 PREDICATE = "FROM c WHERE c.pk = '日本'"
+# cspell:ignore AQAAAAEAAAA
 
 
 @pytest.fixture

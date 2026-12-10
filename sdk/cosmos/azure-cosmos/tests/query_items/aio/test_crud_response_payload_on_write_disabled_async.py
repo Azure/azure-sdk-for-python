@@ -1,23 +1,25 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Async document CRUD tests with write responses disabled that call ``query_items``.
 
-"""End-to-end test.
+The client uses ``no_response_on_write=True``. Each test owns a uniquely named database.
+The multi-partition container matches the shared ``TEST_MULTI_PARTITION_CONTAINER_ID``
+container (``/pk``, 30000 RU/s). Known SDK gaps are skipped at the failing step.
 """
-import logging
+
 import unittest
 import uuid
+from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
 import pytest
 from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
-import test_config
-from _priority_contract import assert_priority_contract_async
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import StatusCodes
+from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client_async, create_setup_client_async
 
 
 class CosmosResponseHeaderEnvelope:
@@ -31,79 +33,45 @@ class CosmosResponseHeaderEnvelope:
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsyncioTestCase):
-    """Python CRUD Tests.
-    """
-    client: CosmosClient = None
-    key_client: CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    database_for_test: DatabaseProxy = None
-    key_database_for_test: DatabaseProxy = None
 
     async def __assert_http_failure_with_status(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
         try:
             await func(*args, **kwargs)
             self.fail('function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             assert inst.status_code == status_code
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
     async def asyncSetUp(self):
-        # Key-auth client for control-plane operations. `no_response_on_write=True` is
-        # preserved on both clients so the SDK feature under test is validated on each
-        # auth path.
-        self.key_client = CosmosClient(self.host, self.masterKey, no_response_on_write=True)
+        # Both clients keep no_response_on_write=True;
+        # the key client provisions, the data client (Microsoft Entra ID in the cosmosAAD* runs)
+        # backs database_for_test.
+        self.key_client = create_setup_client_async(no_response_on_write=True)
         await self.key_client.__aenter__()
-        self.key_database_for_test = self.key_client.get_database_client(
-            self.configs.TEST_DATABASE_ID)
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_database_for_test.create_container
-
-        async def _tracked_create_container(*args, **kwargs):
-            container = await self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_database_for_test.create_container = _tracked_create_container
-        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
-        self.client = test_config.TestConfig.create_data_client_async(no_response_on_write=True)
+        self.addAsyncCleanup(self.key_client.close)
+        self.client = create_data_client_async(no_response_on_write=True)
         await self.client.__aenter__()
-        self.database_for_test = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.logger = logging.getLogger("TestCRUDOperationsAsyncResponsePayloadOnWriteDisabledLogger")
-        self.logger.setLevel(logging.DEBUG)
+        self.addAsyncCleanup(self.client.close)
+        self._db_id = "qi_noresponse_async_" + uuid.uuid4().hex
+        self.key_database_for_test = await self.key_client.create_database(self._db_id)
+        self.addAsyncCleanup(self._delete_database)
+        self.database_for_test = self.client.get_database_client(self._db_id)
+        self.multi_partition_container_id = "multi_partition_" + uuid.uuid4().hex[:8]
+        await self.key_database_for_test.create_container(
+            id=self.multi_partition_container_id,
+            partition_key=PartitionKey(path="/pk", kind="Hash"),
+            offer_throughput=30000,
+        )
+        self.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID=self.multi_partition_container_id)
 
-    async def asyncTearDown(self):
-        self.key_database_for_test.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                await self.key_database_for_test.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
-
-        await self.client.close()
-        await self.key_client.close()
-
+    async def _delete_database(self):
+        try:
+            await self.key_client.delete_database(self._db_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     async def test_partitioned_collection_document_crud_and_query_async(self):
-        created_collection = await self.key_database_for_test.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
+        owned = await self.key_database_for_test.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
+        created_collection = self.database_for_test.get_container_client(owned.id)
 
         document_definition = {'id': 'document',
                                'key': 'value'}
@@ -191,7 +159,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
         assert len(document_list) == 1
         await self.key_database_for_test.delete_container(created_collection.id)
-
 
     async def test_document_crud_async(self):
 
@@ -373,7 +340,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                                                      replaced_document['id'],
                                                      replaced_document['id'])
 
-
     async def test_geospatial_index_async(self):
         db = self.key_database_for_test
         # partial policy specified
@@ -420,41 +386,8 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert len(results) == 1
         assert 'loc1' == results[0]['id']
 
-
-    async def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        assert 1 == len(indexing_policy['excludedPaths'])
-        # included paths should be 1: '/'.
-        assert 1 == len(indexing_policy['includedPaths'])
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        assert root_included_path.get('indexes') is None
-
-
-    def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        assert offer.properties.get('id') is not None
-        assert offer.properties.get('_rid') is not None
-        assert offer.properties.get('_self') is not None
-        assert offer.properties.get('resource') is not None
-        assert offer.properties['_self'].find(offer.properties['id']) != -1
-        assert expected_coll_link.strip('/') == offer.properties['resource'].strip('/')
-        if expected_offer_type:
-            assert expected_offer_type == offer.properties.get('offerType')
-
-
     async def test_priority_level_async(self):
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )
         await assert_priority_contract_async(container)
-
-if __name__ == '__main__':
-    unittest.main()

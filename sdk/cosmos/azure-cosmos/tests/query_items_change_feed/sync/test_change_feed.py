@@ -1,31 +1,36 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import unittest
+"""Change feed reads scoped by partition key, partition key range ID and feed range, with SDK continuation tokens."""
+
 import uuid
 
 import pytest
-
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client, create_setup_client
+from config.settings import TestSettings
+from config.resources import wait_for_container_aad
+
 
 @pytest.fixture(scope="class")
 def setup():
-    config = test_config.TestConfig()
-    if (config.masterKey == '[YOUR_KEY_HERE]' or
-            config.host == '[YOUR_ENDPOINT_HERE]'):
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
-    key_client = cosmos_client.CosmosClient(config.host, config.masterKey)
-    data_client = test_config.TestConfig.create_data_client()
-    key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
-    return {
-        "key_db": key_db,
-        "data_db": data_client.get_database_client(config.TEST_DATABASE_ID),
-        "is_emulator": config.is_emulator
-    }
+    # Build two clients: a key-auth client for create/delete container (control plane)
+    # and a data-plane client (Microsoft Entra ID or key) for the change feed reads.
+    # The per-test containers go in the session database.
+    # The client chooses write regions from the account and rejects the
+    # multiple_write_locations argument (even False), so it is not passed.
+    database_id = TestSettings.TEST_DATABASE_ID
+    key_client = create_setup_client()
+    data_client = create_data_client()
+    try:
+        yield {
+            "key_db": key_client.get_database_client(database_id),
+            "data_db": data_client.get_database_client(database_id),
+            "is_emulator": TestSettings.is_emulator
+        }
+    finally:
+        data_client.close()
+        key_client.close()
+
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -34,15 +39,17 @@ def setup():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
-
     @pytest.mark.parametrize("change_feed_filter_param", ["partitionKey", "partitionKeyRangeId", "feedRange"])
     def test_query_change_feed_with_different_filter(self, change_feed_filter_param, setup):
+        # Core test: read the change feed scoped by each filter type (partition key /
+        # range id / feed range), from current, from beginning, and from a continuation
+        # token, and check new items show up and paging works. Without it, any of these
+        # paths could silently return wrong or missing changes.
         created_collection_ref = setup["key_db"].create_container(
             f"change_feed_test_{change_feed_filter_param}_{str(uuid.uuid4())}",
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        wait_for_container_aad(setup["data_db"].id, created_collection_ref.id, change_feed=True)
         # Read change feed without passing any options
         query_iterable = created_collection.query_items_change_feed()
         iter_list = list(query_iterable)
@@ -67,29 +74,31 @@ class TestChangeFeed:
         assert created_collection.client_connection.last_response_headers['etag'] !=''
 
         # Read change feed from beginning should return an empty list
-        pages = created_collection.query_items_change_feed(
+        query_iterable = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        ).by_page()
+        )
+        pages = query_iterable.by_page()
         iter_list = [item for page in pages for item in page]
         assert len(iter_list) == 0
         assert 'etag' in created_collection.client_connection.last_response_headers
         continuation1 = pages.continuation_token
-        assert continuation1 != ''
+        assert continuation1
 
         # Create a document. Read change feed should return be able to read that document
         document_definition = {'pk': 'pk', 'id': 'doc1'}
         created_collection.create_item(body=document_definition)
-        pages = created_collection.query_items_change_feed(
+        query_iterable = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        ).by_page()
+        )
+        pages = query_iterable.by_page()
         iter_list = [item for page in pages for item in page]
         assert len(iter_list) == 1
         assert iter_list[0]['id'] == 'doc1'
         assert 'etag' in created_collection.client_connection.last_response_headers
         continuation2 = pages.continuation_token
-        assert continuation2 != ''
+        assert continuation2
         assert continuation2 != continuation1
 
         # Create two new documents. Verify that change feed contains the 2 new documents
@@ -139,20 +148,22 @@ class TestChangeFeed:
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
-        pages = created_collection.query_items_change_feed(
+        query_iterable = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        ).by_page()
+        )
         expected_ids = 'doc1.doc2.doc3.'
         if "partition_key" in filter_param:
             expected_ids = 'doc1.doc2.'
+        pages = query_iterable.by_page()
+        it = (item for page in pages for item in page)
         actual_ids = ''
-        for page in pages:
-            for item in page:
-                actual_ids += item['id'] + '.'
+        for item in it:
+            actual_ids += item['id'] + '.'
         assert actual_ids == expected_ids
         assert 'etag' in created_collection.client_connection.last_response_headers
         continuation3 = pages.continuation_token
+        assert continuation3
 
         # verify reading empty change feed
         query_iterable = created_collection.query_items_change_feed(
@@ -163,39 +174,3 @@ class TestChangeFeed:
         iter_list = list(query_iterable)
         assert len(iter_list) == 0
         setup["key_db"].delete_container(created_collection.id)
-
-
-    # TODO: migrate to AAD once service-side RBAC activation window (403/5302) fix ships.
-    @pytest.mark.skipif(
-        test_config.TestConfig.data_auth_mode == 'aad',
-        reason="post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
-    )
-    def test_query_change_feed_with_multi_partition(self, setup):
-        created_collection = setup["key_db"].create_container("change_feed_test_" + str(uuid.uuid4()),
-                                                               PartitionKey(path="/pk"),
-                                                               offer_throughput=11000)
-        try:
-            # create one doc and make sure change feed query can return the document
-            new_documents = [
-                {'pk': 'pk', 'id': 'doc1'},
-                {'pk': 'pk2', 'id': 'doc2'},
-                {'pk': 'pk3', 'id': 'doc3'},
-                {'pk': 'pk4', 'id': 'doc4'}]
-            expected_ids = ['doc1', 'doc2', 'doc3', 'doc4']
-
-            for document in new_documents:
-                created_collection.create_item(body=document)
-
-            # A container with several partitions is read one feed range at a time.
-            actual_ids = []
-            for feed_range in created_collection.read_feed_ranges():
-                query_iterable = created_collection.query_items_change_feed(
-                    feed_range=feed_range, start_time="Beginning")
-                actual_ids.extend(item['id'] for item in query_iterable)
-
-            assert sorted(actual_ids) == expected_ids
-        finally:
-            setup["key_db"].delete_container(created_collection.id)
-
-if __name__ == "__main__":
-    unittest.main()

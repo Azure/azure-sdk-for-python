@@ -1,5 +1,9 @@
 # cspell configuration for this service. Words are case-insensitive and
 # kept sorted alphabetically. The import of the central config is required.
+# File paths under overrides are relative to this folder (globRoot).
+globRoot: .
+ignorePaths:
+  - cspell.yaml
 import:
   - ../../.vscode/cspell.json
 words:
@@ -13,7 +17,11 @@ words:
   - appidacr
   - AQAAAA
   - AQAAAJ
+  - archs
   - cdfg
+  - cdylib
+  - cfgs
+  - clippy
   - colls
   - DBA's
   - dedup
@@ -22,14 +30,25 @@ words:
   - deduping
   - dedups
   - Docoptype
+  - EDEADLK
+  - falsey
+  - finalizer
+  - finalizers
   - formattableorderbyquery
   - globaldb
+  - GLSN
   - hdrh
   - hdrhistogram
   - iscanary
   - iscontinuationexpected
   - isquery
   - llsn
+  - mpsc
+  - msrust
+  - msrustup
+  - msvc
+  - MSYS
+  - musllinux
   - mycoll
   - mycontainer
   - mydb
@@ -37,15 +56,25 @@ words:
   - mypk
   - mytext
   - myval
+  - NBLCK
+  - nocapture
   - noconftest
+  - offerenableruperminutethroughput
   - opqrs
   - paas
   - perfdb
   - perfresults
   - pkrange
   - pkranges
+  - powi
+  - PPAF
   - ppcb
   - prange
+  - puccinialin
+  - pyclass
+  - pyfn
+  - pyfunction
+  - pymodule
   - qlist
   - RDFE
   - referer
@@ -53,6 +82,10 @@ words:
   - rerank
   - reranker
   - responsecontinuationtokenlimitinkb
+  - rntbd
+  - rustc
+  - sdists
+  - serde
   - sessionlsn
   - sproc
   - sprocs
@@ -61,10 +94,144 @@ words:
   - testdb
   - toctou
   - Tohost
+  - toxiproxy
   - ufffd
   - unconfigure
   - undoc
+  - uninlined
+  - UNLCK
+  - unraisable
+  - unraisablehook
   - unreachability
+  - unstarted
   - Upserts
   - vals
   - xjwm
+overrides:
+  - filename:
+      - azure-cosmos/**/*.sh
+    words:
+      - esac
+  - filename:
+      - azure-cosmos/azure_cosmos_rust/src/**/*.rs
+    words:
+      - reencodes
+      - reencoding
+      - reextract
+  - filename:
+      - azure-cosmos/tests/**
+    words:
+      - arities
+      - asname
+      - athrow
+      - capfd
+      - capsys
+      - corepy
+      - dedups
+      - elts
+      - hdrs
+      - inprocess
+      - kwonlyargs
+      - localns
+      - makepyfile
+      - mypkg
+      - Mult
+      - noresponse
+      - pkrange
+      - pycollect
+      - pytrace
+      - pytester
+      - redef
+      - reprs
+      - resumability
+      - uncoalesced
+      - Uncopyable
+      - undecoded
+      - unencodable
+      - unjudgeable
+      - unmaterialized
+      - untriaged
+      - vnext
+      - xfailed
+      - xfails
+      - xpassed
+      - XPASS
+  - filename:
+      - azure-cosmos/scripts/run_ci_tests.py
+    words:
+      - xfails
+      - xpass
+  - filename:
+      - azure-cosmos/tests/**/*.py
+      - azure-cosmos/azure_cosmos_rust/src/**/*.rs
+    ignoreRegExpList:
+      - '/\\u[0-9a-fA-F]{4}/g'
+      - '/\\u\{[0-9a-fA-F]+\}/g'
+      - '/\bAQAAAIABAAA=/g'
+      - '/\bAQAAAIABAAABAAAAAAAAAA==/g'
+  - filename:
+      - azure-cosmos/tests/workloads/**
+    words:
+      - bcell
+      - cidx
+      - concs
+      - crepro
+      - crss
+      - dikshi
+      - dmean
+      - etime
+      - filt
+      - FUNCS
+      - hdrh
+      - mmm
+      - nlwp
+      - noprofile
+      - norc
+      - nprocs
+      - nseen
+      - pcpu
+      - perfdb
+      - perfresults
+      - pctile
+      - phasec
+      - pidx
+      - PPID
+      - procs
+      - rrss
+      - rudw
+      - rups
+      - smaps
+      - syscpu
+      - theil
+      - thrs
+      - topn
+      - uncollectable
+      - unlaunched
+      - unpaced
+      - unparseable
+      - wids
+      - wsec
+  - filename:
+      - azure-cosmos/tests/workloads/test_profiling_native_experiments_unit.py
+      - azure-cosmos/tests/workloads/profiling_native_experiments.py
+      - azure-cosmos/tests/workloads/native_experiments/**
+    words:
+      - libmimalloc
+      - mimalloc
+      - psapi
+  - filename:
+      - azure-cosmos/docs/api-review.md
+    ignoreWords:
+      - containerproxyis
+  - filename:
+      - azure-cosmos/docs/build_and_release.md
+    ignoreWords:
+      - CELA
+      - CIBW
+      - cyclonedx
+      - devdiv
+      - jqlang
+      - rustls
+      - sboms
+      - setuppy
+      - zerovec

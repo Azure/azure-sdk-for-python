@@ -14,8 +14,7 @@ from azure.cosmos.partition_key import PartitionKey
 
 @pytest.mark.cosmosEmulator
 class TestTimeToLive(unittest.TestCase):
-    """TTL Unit Tests.
-    """
+    """Check that the service rejects time-to-live values it does not support, on containers and items."""
 
     client = None
     created_db = None
@@ -45,13 +44,12 @@ class TestTimeToLive(unittest.TestCase):
                 "You must specify your Azure Cosmos account values for "
                 "'masterKey' and 'host' at the top of this class to run the "
                 "tests.")
-        # key-auth client for container lifecycle (control-plane)
+        # Creating and deleting containers needs the account key.
         cls.key_client, cls.key_db, cls.client, cls.created_db = (
             test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
 
     def test_collection_and_document_ttl_values(self):
         ttl = 10
-        # container create/delete is control-plane
         created_collection_ref = self.key_db.create_container(
             id='test_ttl_values1' + str(uuid.uuid4()),
             partition_key=PartitionKey(path='/id'),
@@ -59,7 +57,7 @@ class TestTimeToLive(unittest.TestCase):
         created_collection_properties = created_collection_ref.read()
         self.assertEqual(created_collection_properties['defaultTtl'], ttl)
 
-        # Data-plane proxy for create_item error tests
+        # Item operations use the client chosen by the test settings.
         created_collection = self.created_db.get_container_client(created_collection_ref.id)
 
         collection_id = 'test_ttl_values4' + str(uuid.uuid4())
@@ -68,11 +66,10 @@ class TestTimeToLive(unittest.TestCase):
         # -10 is an unsupported value for defaultTtl.
         self.__AssertHTTPFailureWithStatus(
             StatusCodes.BAD_REQUEST,
-            self.key_db.create_container,  # control-plane
+            self.key_db.create_container,
             collection_id,
             PartitionKey(path='/id'),
-            None,
-            ttl)
+            default_ttl=ttl)
 
         document_definition = {
             'id': 'doc1' + str(uuid.uuid4()),
@@ -103,7 +100,7 @@ class TestTimeToLive(unittest.TestCase):
             created_collection.create_item,
             document_definition)
 
-        self.key_db.delete_container(container=created_collection_ref)  # control-plane
+        self.key_db.delete_container(container=created_collection_ref)
 
 
 if __name__ == '__main__':

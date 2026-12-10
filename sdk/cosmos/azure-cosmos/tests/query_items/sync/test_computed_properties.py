@@ -1,16 +1,25 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Computed-properties query test.
 
+The class owns a fresh database created through a key-auth setup client; containers are
+created, replaced and deleted through that key client, while item writes and every
+``query_items`` call go through the data client. The owned database is deleted in class
+cleanup.
+"""
+
+import time
 import unittest
 import uuid
-import time
+
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
-import test_config
+import azure.cosmos.exceptions as exceptions
 from azure.cosmos import DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
-import azure.cosmos.exceptions as exceptions
+from config.clients import create_data_client, create_setup_client
+
 
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADLong
@@ -20,26 +29,19 @@ class TestComputedPropertiesQuery(unittest.TestCase):
     created_db: DatabaseProxy = None
     key_db: DatabaseProxy = None
     client: cosmos_client.CosmosClient = None
-    config = test_config.TestConfig
-    host = config.host
-    masterKey = config.masterKey
-    connectionPolicy = config.connectionPolicy
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
 
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.key_client.create_database_if_not_exists(cls.TEST_DATABASE_ID)
-        cls.key_db = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
+        # Key client provisions, data client (Microsoft Entra ID in
+        # the cosmosAAD* runs) runs the tested item and query operations.
+        cls.key_client = create_setup_client()
+        cls.addClassCleanup(cls.key_client.close)
+        cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
+        cls.database_id = "query_items_computed_properties_" + uuid.uuid4().hex
+        cls.key_db = cls.key_client.create_database(cls.database_id)
+        cls.addClassCleanup(cls._delete_owned_database)
+        cls.created_db = cls.client.get_database_client(cls.database_id)
         cls.items = [
             {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5, 'stringProperty': 'prefixOne', 'db_group': 'GroUp1'},
             {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5, 'stringProperty': 'prefixTwo', 'db_group': 'GrOUp1'},
@@ -56,25 +58,12 @@ class TestComputedPropertiesQuery(unittest.TestCase):
                                    {'name': "cp_power", 'query': "SELECT VALUE POWER(c.val, 2) FROM c"},
                                    {'name': "cp_str_len", 'query': "SELECT VALUE LENGTH(c.stringProperty) FROM c"}]
 
-    def setUp(self):
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_db.create_container
-
-        def _tracked_create_container(*args, **kwargs):
-            container = self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_db.create_container = _tracked_create_container
-
-    def tearDown(self):
-        self.key_db.create_container = self._original_create_container
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                self.key_db.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != 404:
-                    raise
+    @classmethod
+    def _delete_owned_database(cls):
+        try:
+            cls.key_client.delete_database(cls.database_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def computedPropertiesTestCases(self, created_collection):
         # Check that computed properties were properly sent
@@ -117,7 +106,6 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             partition_key="test",
             expected_count=2)
 
-        # Test 3 Negative: Test Str length that isn't there
         queried_items = list(
             created_collection.query_items(query='Select * from c Where c.cp_str_len = 3', partition_key="test"))
         self.assertEqual(len(queried_items), 0)
@@ -147,6 +135,7 @@ class TestComputedPropertiesQuery(unittest.TestCase):
 
         self.computedPropertiesTestCases(created_collection)
         self.key_db.delete_container(created_collection.id)
+
 
     def test_replace_with_same_computed_properties(self):
         created_collection_ref = self.key_db.create_container(
@@ -245,6 +234,5 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             expected_count=0)
         self.key_db.delete_container(created_collection.id)
 
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

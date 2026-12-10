@@ -1,7 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # cspell:ignore rerank reranker reranking
-"""Unit tests for semantic reranker inference service timeout policy."""
+"""Semantic reranker inference-service unit tests.
+
+These tests pass a mocked client connection to the inference service.
+"""
 import asyncio
 import json
 import os
@@ -93,14 +96,14 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_sync_inference_timeout_value_from_connection_policy(self):
-        """Test that sync inference service reads timeout from connection policy."""
+        """Test that sync inference service reads timeout from client settings."""
         mock_connection = self._create_mock_connection(inference_request_timeout=10)
         service = _SyncInferenceService(mock_connection)
 
         self.assertEqual(service._inference_request_timeout, 10)
 
     def test_async_inference_timeout_value_from_connection_policy(self):
-        """Test that async inference service reads timeout from connection policy."""
+        """Test that async inference service reads timeout from client settings."""
         mock_connection = self._create_mock_connection(inference_request_timeout=15)
         service = _AsyncInferenceService(mock_connection)
 
@@ -488,7 +491,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
     # ── _get_inference_service() direct call tests ──
 
     def test_sync_get_inference_service_returns_service_with_aad_and_env_var(self):
-        """Test that _get_inference_service() returns an _InferenceService when AAD
+        """Test that _get_inference_service() returns an _InferenceService when Microsoft Entra ID
         credentials are present and the env var is set."""
         mock_conn = self._create_mock_connection()
         mock_conn._inference_service = None
@@ -498,7 +501,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNotNone(result)
 
     def test_async_get_inference_service_returns_service_with_aad_and_env_var(self):
-        """Test that async _get_inference_service() returns an _InferenceService when AAD
+        """Test that async _get_inference_service() returns an _InferenceService when Microsoft Entra ID
         credentials are present and the env var is set."""
         mock_conn = self._create_mock_connection()
         mock_conn._inference_service = None
@@ -532,7 +535,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIn("Failed to initialize inference service", str(ctx.exception))
 
     def test_sync_get_inference_service_returns_none_without_aad(self):
-        """Test that _get_inference_service() returns None when no AAD credentials
+        """Test that _get_inference_service() returns None when no Microsoft Entra ID credentials
         are present (master key auth)."""
         mock_conn = self._create_mock_connection()
         mock_conn.aad_credentials = None
@@ -543,7 +546,7 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_async_get_inference_service_returns_none_without_aad(self):
-        """Test that async _get_inference_service() returns None when no AAD credentials
+        """Test that async _get_inference_service() returns None when no Microsoft Entra ID credentials
         are present (master key auth)."""
         mock_conn = self._create_mock_connection()
         mock_conn.aad_credentials = None

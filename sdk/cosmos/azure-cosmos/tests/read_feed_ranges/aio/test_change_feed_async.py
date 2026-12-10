@@ -1,42 +1,31 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async checks that ``read_feed_ranges`` reports one feed range for a small container.
 
-import unittest
-import uuid
+The fixture provisions a container with a key and discovers its ranges
+with the configured data credential.
 
+Run with::
+
+    pytest --noconftest tests/read_feed_ranges/aio/test_change_feed_async.py -v
+"""
 import pytest
 import pytest_asyncio
 
-import test_config
-from azure.cosmos.aio import CosmosClient
-from azure.cosmos.partition_key import PartitionKey
+from azure.cosmos import PartitionKey
+from config.clients import create_data_client_async, create_setup_client_async
+from config.settings import unique_database_id
 
 
-@pytest_asyncio.fixture()
+@pytest_asyncio.fixture
 async def setup():
-    config = test_config.TestConfig()
-    if config.masterKey == '[YOUR_KEY_HERE]' or config.host == '[YOUR_ENDPOINT_HERE]':
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
-    # Key-auth client for control-plane operations (create/delete containers)
-    key_client = CosmosClient(config.host, config.masterKey)
-    await key_client.__aenter__()
-    key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
-
-    # Data-plane client (AAD when configured, else key auth)
-    data_client = test_config.TestConfig.create_data_client_async()
-    await data_client.__aenter__()
-    data_db = data_client.get_database_client(config.TEST_DATABASE_ID)
-
-    yield {
-        "key_db": key_db,
-        "data_db": data_db,
-        "is_emulator": config.is_emulator
-    }
-    await data_client.close()
-    await key_client.close()
+    async with create_setup_client_async() as admin, create_data_client_async() as reader:
+        db = await admin.create_database(unique_database_id("read-feed-ranges-async"))
+        try:
+            container = await db.create_container(id="orders", partition_key=PartitionKey("/pk"))
+            yield reader.get_database_client(db.id).get_container_client(container.id)
+        finally:
+            await admin.delete_database(db.id)
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -45,19 +34,18 @@ async def setup():
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup")
 class TestChangeFeedAsync:
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
-
     async def test_get_feed_ranges(self, setup):
-        created_collection_ref = await setup["key_db"].create_container("get_feed_ranges_" + str(uuid.uuid4()),
-                                                              PartitionKey(path="/pk"))
-        created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
-        try:
-            result = [feed_range async for feed_range in created_collection.read_feed_ranges()]
-            assert len(result) == 1
-        finally:
-            await setup["key_db"].delete_container(created_collection_ref.id)
+        """A container on a single physical partition reports exactly one feed range.
 
+        Feed ranges are how a caller splits a change feed or a query across
+        workers, so the count has to reflect the container's real layout.
 
-if __name__ == '__main__':
-    unittest.main()
+        One is the correct answer for a small container. Returning none would
+        leave a caller with nothing to iterate, and returning more than one
+        would have workers processing ranges that do not exist.
+
+        Note the method name carries no ``_async`` suffix even though this is
+        the async copy; it keeps the same name as the sync test.
+        """
+        result = [feed_range async for feed_range in setup.read_feed_ranges()]
+        assert len(result) == 1

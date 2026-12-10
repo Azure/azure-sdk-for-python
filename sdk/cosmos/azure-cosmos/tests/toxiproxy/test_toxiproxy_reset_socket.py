@@ -12,13 +12,14 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from ._tcp_observer import (
+from _fault_evidence import emit
+from toxiproxy._tcp_observer import (
     assert_cutoff_connection,
     assert_persistent_cutoffs,
     assert_reset_connection,
 )
-from ._toxiproxy import CUTOFF_BYTES, OwnedProxy
-from ._connect_tunnel import ConnectTunnel
+from toxiproxy._toxiproxy import CUTOFF_BYTES, OwnedProxy
+from toxiproxy._connect_tunnel import ConnectTunnel
 
 pytestmark = [pytest.mark.skipif(
     not os.environ.get("TOXIPROXY_SERVER"),
@@ -73,6 +74,8 @@ def test_connect_tunnel_requires_real_proxy_and_recovers(tmp_path):
                     assert receive_exact(connection.sock, 14) == b"complete-order"
             finally:
                 connection.close()
+        emit("proxy_connect_route_verified", account_response_modified=False,
+             statuses=[entry["connect_status"] for entry in tunnel.snapshot().values()])
         assert [entry["connect_status"] for entry in tunnel.snapshot().values()] == [200, 502, 200]
 
 
@@ -122,9 +125,16 @@ def test_proxy_resets_established_socket(tmp_path):
                         upstream.sendall(b"reply")
                         with pytest.raises(ConnectionResetError):
                             client.recv(5)
+                        finished = time.perf_counter()
                     after = proxy.observer.snapshot()
                     # The upstream-leg reset may be recorded just after the client observes its reset.
-                    assert_reset_connection(before, after, "1", started, time.perf_counter())
+                    evidence = assert_reset_connection(before, after, "1", started, time.perf_counter())
+                    emit(
+                        "proxy_socket_reset_verified",
+                        name=proxy.name,
+                        client_reset_at=finished,
+                        exchange=evidence,
+                    )
             with socket.create_connection(("127.0.0.1", urlsplit(proxy.endpoint).port), timeout=3) as recovered:
                 upstream, _ = server.accept()
                 with upstream:
@@ -164,13 +174,14 @@ def test_proxy_cuts_established_socket(tmp_path, persistent):
                     assert receive_exact(client, len(payload)) == payload
                     before = snapshot_after_exchange(proxy.sdk_observer, "1", 2, len(payload))
                     fault = proxy.persistent_cutoff() if persistent else proxy.single_cutoff("1")
-                    with fault:
+                    with fault as state:
                         started = time.perf_counter()
                         client.sendall(b"read")
                         assert receive_exact(upstream, 4) == b"read"
                         upstream.sendall(payload)
                         assert receive_exact(client, CUTOFF_BYTES) == payload[:CUTOFF_BYTES]
                         assert client.recv(1) == b"", "Expected EOF after the exact cutoff"
+                        eof_at = time.perf_counter()
                         if persistent:
                             for _ in range(2):
                                 with socket.create_connection(
@@ -202,7 +213,7 @@ def test_proxy_cuts_established_socket(tmp_path, persistent):
                                 len(payload),
                             )
                             assert len(repeated["replacement_cutoffs"]) == 2
-                    assert_cutoff_connection(
+                    evidence = assert_cutoff_connection(
                         before,
                         proxy.sdk_observer.snapshot(),
                         "1",
@@ -219,6 +230,15 @@ def test_proxy_cuts_established_socket(tmp_path, persistent):
                     assert receive_exact(upstream, 5) == b"again"
                     upstream.sendall(payload)
                     assert receive_exact(recovered, len(payload)) == payload
+            emit(
+                ("proxy_socket_persistent_cutoff_verified" if persistent else "proxy_socket_cutoff_verified"),
+                name=proxy.name,
+                client_eof_at=eof_at,
+                exchange=evidence,
+                cutoff_state=state,
+                repeated_cutoffs=repeated if persistent else None,
+                recovered_bytes=len(payload),
+            )
         finally:
             proxy.close()
 
@@ -279,6 +299,14 @@ def test_owned_routes_isolate_faults_and_clean_up_after_failure(tmp_path, monkey
                     exchange(unaffected, len(payload))
                     assert len(affected.request("/proxies/" + affected.name + "/toxics")) == 1
                     assert unaffected.request("/proxies/" + unaffected.name + "/toxics") == []
+                    emit(
+                        "proxy_isolation_observed",
+                        failure=failure,
+                        affected=affected.name,
+                        unaffected=unaffected.name,
+                        cutoff_bytes=CUTOFF_BYTES,
+                        unaffected_bytes=len(payload),
+                    )
                     raise RuntimeError("deliberate body failure")
         if failure == "removal":
             assert isinstance(raised.value.__context__, RuntimeError)
@@ -288,3 +316,10 @@ def test_owned_routes_isolate_faults_and_clean_up_after_failure(tmp_path, monkey
             with socket.socket() as probe:
                 probe.settimeout(1)
                 assert probe.connect_ex(("127.0.0.1", urlsplit(proxy.sdk_endpoint).port)) != 0
+        emit(
+            "proxy_failure_cleanup_verified",
+            failure=failure,
+            owned_pids=[proxy.process.pid for proxy in proxies],
+            original_error_visible=True,
+            removal_error_visible=failure == "removal",
+        )

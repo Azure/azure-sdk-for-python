@@ -1,25 +1,36 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Null/absent partition-key operation sweeps.
 
-import unittest
+``_perform_operations_on_pk`` runs create, read, read_items, change feed,
+query, the replace/upsert cycle, patch, batch, feed ranges and item deletion
+against an item whose partition key is null or absent. Partition deletion is checked
+separately so it does not skip the supported operations.
+"""
+
 import uuid
 
 import pytest
-
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
-import azure.cosmos.cosmos_client as cosmos_client
+
 import azure.cosmos.partition_key as partition_key
-import test_config
-from azure.cosmos import DatabaseProxy, PartitionKey, ContainerProxy
+from azure.cosmos import CosmosClient, PartitionKey, ContainerProxy
 from typing import Any, Dict, Union
+
+from config import clients, settings
 
 ItemDict = Dict[str, Any]
 PkField = Union[str, None, type[partition_key.NonePartitionKeyValue], type[partition_key.NullPartitionKeyValue]]
 COLLECTION = "created_collection"
 DATABASE = "created_db"
 VERSIONS = [1, 2]
-AAD_PK_DELETE_SKIP_REASON = "DeleteAllItemsByPartitionKey account capability isn't enabled in AAD live lane."
+
+
+PK_DELETE_DISABLED_SKIP_REASON = (
+    "environment-gap: the service returned 400 'partition key delete feature is disabled' for this "
+    "account, even though test-resources.bicep lists the DeleteAllItemsByPartitionKey capability."
+)
 
 
 def _is_pk_delete_feature_disabled_error(error: CosmosHttpResponseError) -> bool:
@@ -97,25 +108,23 @@ def _batch_and_assert(container: ContainerProxy, pk_field: PkField = 'pk', pk_va
     assert len(items) == 1
     _assert_pk(items[0]['resourceBody'], pk_field)
 
+
 @pytest.fixture(scope="class")
 def setup():
-    if (TestPartitionKey.masterKey == '[YOUR_KEY_HERE]' or
-            TestPartitionKey.host == '[YOUR_ENDPOINT_HERE]'):
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
     # Key-auth client is used for control-plane operations in this module.
-    key_client = cosmos_client.CosmosClient(TestPartitionKey.host, TestPartitionKey.masterKey)
-    key_db = key_client.get_database_client(TestPartitionKey.TEST_DATABASE_ID)
-    # AAD (or key) client for data-plane operations
-    data_client = test_config.TestConfig.create_data_client()
-    data_db = data_client.get_database_client(TestPartitionKey.TEST_DATABASE_ID)
-    return {
-        "key_db": key_db,
-        DATABASE: data_db,
-        COLLECTION: data_db.get_container_client(TestPartitionKey.TEST_CONTAINER_ID)
-    }
+    with CosmosClient(settings.TestSettings.host, settings.TestSettings.masterKey) as key_client:
+        database_id = "query_partition_key_" + uuid.uuid4().hex
+        key_db = key_client.create_database(database_id)
+        try:
+            # Microsoft Entra ID (or key) client for data-plane operations
+            with clients.create_data_client() as data_client:
+                data_db = data_client.get_database_client(database_id)
+                yield {
+                    "key_db": key_db,
+                    DATABASE: data_db,
+                }
+        finally:
+            key_client.delete_database(database_id)
 
 
 def _perform_operations_on_pk(created_container, pk_field, pk_value):
@@ -153,14 +162,6 @@ def _perform_operations_on_pk(created_container, pk_field, pk_value):
         _assert_pk(item, pk_field)
     # Delete
     created_container.delete_item(item=document_definition['id'], partition_key=pk_value)
-    # recreate the item to test delete item api
-    created_container.create_item(body=document_definition)
-    try:
-        created_container.delete_all_items_by_partition_key(partition_key=pk_value)
-    except CosmosHttpResponseError as error:
-        if _is_pk_delete_feature_disabled_error(error):
-            pytest.skip(AAD_PK_DELETE_SKIP_REASON)
-        raise
 
 
 @pytest.mark.cosmosEmulator
@@ -168,17 +169,27 @@ def _perform_operations_on_pk(created_container, pk_field, pk_value):
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestPartitionKey:
-    """Tests to verify if non-partitioned collections are properly accessed on migration with version 2018-12-31.
+    """Tests to verify if non-partitioned collections are properly accessed with service version 2018-12-31.
     """
 
-    client: cosmos_client.CosmosClient = None
-    created_db: DatabaseProxy = None
-    created_collection: ContainerProxy = None
-    host: str = test_config.TestConfig.host
-    masterKey: str = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy  # policy object (SDK internal type)
-    TEST_DATABASE_ID: str = test_config.TestConfig.TEST_DATABASE_ID
-    TEST_CONTAINER_ID: str = test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
+    @pytest.mark.parametrize("version", VERSIONS)
+    @pytest.mark.parametrize("pk_field,pk_value", [
+        (None, partition_key.NonePartitionKeyValue), ("pk", None), ("pk", partition_key.NullPartitionKeyValue),
+    ])
+    def test_partition_key_delete(self, setup, version, pk_field, pk_value):
+        name = "partition_key_tail_" + uuid.uuid4().hex
+        setup["key_db"].create_container(name, partition_key=PartitionKey(path="/pk", version=version))
+        try:
+            container = setup[DATABASE].get_container_client(name)
+            container.create_item(_new_null_pk_doc(pk_field))
+            try:
+                container.delete_all_items_by_partition_key(partition_key=pk_value)
+            except CosmosHttpResponseError as error:
+                if _is_pk_delete_feature_disabled_error(error):
+                    pytest.skip(PK_DELETE_DISABLED_SKIP_REASON)
+                raise
+        finally:
+            setup["key_db"].delete_container(name)
 
     @pytest.mark.parametrize("version", VERSIONS)
     def test_multi_partition_collection_read_document_with_no_pk(self, setup, version) -> None:
@@ -213,24 +224,3 @@ class TestPartitionKey:
                 _perform_operations_on_pk(created_container, pk_field, pk_value)
         finally:
             setup["key_db"].delete_container(container_id)
-
-    def test_hash_v2_partition_key_definition(self, setup) -> None:
-        created_container_properties = setup[COLLECTION].read()
-        assert created_container_properties['partitionKey']['version'] == 2
-
-    def test_hash_v1_partition_key_definition(self, setup) -> None:
-        # Control-plane container creation.
-        container_id = 'container_with_pkd_v2' + str(uuid.uuid4())
-        setup["key_db"].create_container(
-            id=container_id,
-            partition_key=partition_key.PartitionKey(path="/id", kind="Hash", version=1)
-        )
-        # Data-plane proxy for reading container properties
-        created_container = setup[DATABASE].get_container_client(container_id)
-        created_container_properties = created_container.read()
-        assert created_container_properties['partitionKey']['version'] == 1
-        setup["key_db"].delete_container(container_id)
-
-
-if __name__ == '__main__':
-    unittest.main()

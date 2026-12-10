@@ -1,63 +1,82 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Check what the client's create_container_if_not_exists returns with ``return_properties=True``.
 
+It returns a pair: the ``ContainerProxy`` and the container's properties, whose
+response headers show how many request units the call used. The first test
+creates a new container. The second calls twice with the same id, so the second
+call finds the container already there and reads it. Both must return non-empty
+headers.
+
+Each test creates and deletes its own database.
+
+Run with::
+
+    pytest tests/create_container_if_not_exists/sync/test_cosmos_responses.py -v
+"""
+import os
 import unittest
 import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient, PartitionKey, DatabaseProxy
+from azure.cosmos import CosmosClient
+from azure.cosmos.partition_key import PartitionKey
 
 
-# TODO: add more tests in this file once we have response headers in control plane operations
-# TODO: add query tests once those changes are available
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestCosmosResponses(unittest.TestCase):
-    """Python Cosmos Responses Tests.
-    """
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    client: CosmosClient = None
-    data_client: CosmosClient = None
-    test_database: DatabaseProxy = None
-    data_test_database: DatabaseProxy = None
-    TEST_DATABASE_ID = configs.TEST_DATABASE_ID
+    def setUp(self) -> None:
+        self.client = CosmosClient(HOST, KEY)
+        self._database_id = "cc_if_not_exists_responses_" + str(uuid.uuid4())
+        self.test_database = self.client.create_database(self._database_id)
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client setup (partial migration â€” most tests in this file are
-        # control-plane response-shape tests that fundamentally exercise
-        # `client.create_database` / `create_container` / `replace_throughput`,
-        # which cannot run under an AAD data-plane token).
-        cls.client = CosmosClient(cls.host, cls.masterKey)
-        cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
-        cls.data_client = test_config.TestConfig.create_data_client()
-        cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
-
+    def tearDown(self) -> None:
+        try:
+            self.client.delete_database(self._database_id)
+        except Exception:  # pylint: disable=broad-except
+            pass
+        self.client.close()
 
     def test_create_container_if_not_exists_headers(self):
-        first_response = self.test_database.create_container_if_not_exists(id="responses_test" + str(uuid.uuid4()),
-                                                        partition_key=PartitionKey(path="/company"), return_properties=True)
+        """First call creates the container and returns populated headers.
+
+        This is the create branch: nothing exists yet, so the call really does
+        create. The headers carry the request unit charge.
+        """
+        first_response = self.test_database.create_container_if_not_exists(
+            id="responses_test" + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/company"), return_properties=True)
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_container_if_not_exists_headers_negative(self):
-        first_response = self.test_database.create_container_if_not_exists(id="responses_test",
-                                                        partition_key=PartitionKey(path="/company"), return_properties=True)
-        second_response = self.test_database.create_container_if_not_exists(id="responses_test",
-                                                        partition_key=PartitionKey(path="/company"), return_properties=True)
+        """Second call finds the container already there and still returns headers.
+
+        Despite the name, nothing fails here. "Negative" means the create was
+        skipped: the same id is requested twice, so the second call takes the
+        already-exists branch and reads the container instead of creating it.
+
+        That call reads the container instead of creating it, so its headers
+        come from a different response. A customer reading the request unit
+        charge must get a value either way.
+        """
+        self.test_database.create_container_if_not_exists(
+            id="responses_test",
+            partition_key=PartitionKey(path="/company"), return_properties=True)
+        second_response = self.test_database.create_container_if_not_exists(
+            id="responses_test",
+            partition_key=PartitionKey(path="/company"), return_properties=True)
         assert len(second_response[1].get_response_headers()) > 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

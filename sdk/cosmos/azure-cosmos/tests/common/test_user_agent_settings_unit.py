@@ -17,6 +17,8 @@ import azure.cosmos.cosmos_client as sync_client
 import azure.cosmos.aio._cosmos_client as async_client
 from azure.cosmos._connection_policy import reject_unsupported_client_arguments
 
+from common._stand_in_extension import FailingExtension, call_operation
+
 
 UNSUPPORTED_SETTINGS = [
     ("user_agent", "alpha-orders"),
@@ -76,6 +78,24 @@ def test_user_agent_rejection_depends_on_presence(name, value, location):
     assert options == {name: value}
     if location != "keyword":
         assert kwargs[location] is options
+
+
+
+@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("name", ["user_agent", "user_agent_overwrite", "user_agent_use_env"])
+@pytest.mark.parametrize("operation,args", [("read_item", ("order-42",)), ("read_all_items", ())])
+def test_public_operations_reject_user_agent_before_work(async_mode, name, operation, args):
+    """read_item and read_all_items reject the User-Agent options before any work.
+
+    No request is sent.
+    """
+    kwargs = {name: None}
+    if operation == "read_item":
+        kwargs["partition_key"] = "customer-17"
+    extension = FailingExtension()
+    with pytest.raises(TypeError, match=name):
+        call_operation(async_mode, "container", operation, args, kwargs, extension)
+    assert extension.calls == []
 
 
 def _construct(client_module, from_connection_string, **kwargs):

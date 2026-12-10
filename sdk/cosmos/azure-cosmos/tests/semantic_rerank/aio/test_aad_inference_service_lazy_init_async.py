@@ -2,10 +2,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 # cspell:ignore reranker
-"""Async regression test for lazy initialization of _InferenceService with AAD credentials.
+"""Async Microsoft Entra ID lazy-init regression tests.
 
-Verifies that constructing an async CosmosClient with AAD credentials does not crash
-when AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT is not set.
+Constructing a async CosmosClient with Microsoft Entra ID credentials must not fail when
+AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT is not set. Settings come from ``config.settings``.
 """
 import base64
 import json
@@ -17,8 +17,9 @@ from io import StringIO
 import pytest
 from azure.core.credentials import AccessToken
 
-import test_config
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
+from config import clients
+from config.settings import TestSettings
 
 
 def _remove_padding(encoded_string):
@@ -37,7 +38,7 @@ def get_test_item(num):
 
 
 class CosmosEmulatorCredential(object):
-    """Fake async AAD credential for the Cosmos emulator."""
+    """Fake async Microsoft Entra ID credential for the Cosmos emulator."""
     async def get_token(self, *scopes, **kwargs):
         aad_header_cosmos_emulator = "{\"typ\":\"JWT\",\"alg\":\"RS256\",\"x5t\":\"" \
                                      "CosmosEmulatorPrimaryMaster\",\"kid\":\"CosmosEmulatorPrimaryMaster\"}"
@@ -55,7 +56,7 @@ class CosmosEmulatorCredential(object):
                        "5549bb62-c77b-4305-bda9-9ec66b85d9e4",
                        "c44fd685-5c58-452c-aaf7-13ce75184f65",
                        "be895215-eab5-43b7-9536-9ef8fe130330"]}
-        emulator_key = test_config.TestConfig.masterKey
+        emulator_key = TestSettings.masterKey
         first = _remove_padding(str(base64.urlsafe_b64encode(aad_header_cosmos_emulator.encode("utf-8")), "utf-8"))
         str_io_obj = StringIO()
         json.dump(aad_claim_cosmos_emulator_format, str_io_obj)
@@ -68,31 +69,42 @@ class CosmosEmulatorCredential(object):
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestAADInferenceServiceLazyInitAsync(unittest.IsolatedAsyncioTestCase):
-    """Verify async AAD client construction succeeds without the semantic reranker env var.
+    """Verify async Microsoft Entra ID client construction succeeds without the semantic reranker env var.
 
     Before the fix, _InferenceService was eagerly initialized during CosmosClient
-    construction whenever AAD credentials were used, causing a ValueError if
+    construction whenever Microsoft Entra ID credentials were used, causing a ValueError if
     AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT was missing.
     """
 
     client: CosmosClient = None
     database: DatabaseProxy = None
     container: ContainerProxy = None
-    configs = test_config.TestConfig
+    configs = TestSettings
     host = configs.host
     masterKey = configs.masterKey
-    credential = CosmosEmulatorCredential() if configs.is_emulator else configs.credential_async
 
     def setUp(self):
         """Save the env var state before each test."""
         self._saved_endpoint = os.environ.get("AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT")
+        self.credential = (
+            CosmosEmulatorCredential() if self.configs.is_emulator else clients._aad_credential(True)
+        )
+        if not self.configs.is_emulator:
+            from azure.core.exceptions import ClientAuthenticationError
+            try:
+                clients._aad_credential(False).get_token("https://cosmos.azure.com/.default")
+            except ClientAuthenticationError:
+                pytest.skip(
+                    "environment-gap: no Azure sign-in is available on this machine, so the Microsoft Entra ID "
+                    "credential cannot get a token for the live account."
+                )
 
     def tearDown(self):
         """Ensure the env var is always unset after each test to prevent leakage."""
         os.environ.pop("AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT", None)
 
     async def test_aad_client_construction_without_inference_endpoint(self):
-        """Constructing an async CosmosClient with AAD creds must not raise when
+        """Constructing an async CosmosClient with Microsoft Entra ID credentials must not raise when
         AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT is unset."""
         os.environ.pop("AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT", None)
 
@@ -118,7 +130,7 @@ class TestAADInferenceServiceLazyInitAsync(unittest.IsolatedAsyncioTestCase):
         await client.close()
 
     async def test_aad_client_construction_with_inference_endpoint(self):
-        """Constructing an async CosmosClient with AAD creds must also work when
+        """Constructing an async CosmosClient with Microsoft Entra ID credentials must also work when
         AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT IS set."""
         os.environ["AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT"] = "https://placeholder.example.com"
 

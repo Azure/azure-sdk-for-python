@@ -1,152 +1,59 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Async SQL database queries with write responses disabled."""
 
-"""End-to-end test.
-"""
-import logging
 import unittest
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
-from azure.cosmos.http_constants import StatusCodes
+from azure.cosmos.aio import CosmosClient
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
+from config import settings
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsyncioTestCase):
-    """Python CRUD Tests.
-    """
-    client: CosmosClient = None
-    key_client: CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    database_for_test: DatabaseProxy = None
-    key_database_for_test: DatabaseProxy = None
-
-    async def __assert_http_failure_with_status(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            await func(*args, **kwargs)
-            self.fail('function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            assert inst.status_code == status_code
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
     async def asyncSetUp(self):
-        # Key-auth client for control-plane operations. `no_response_on_write=True` is
-        # preserved on both clients so the SDK feature under test is validated on each
-        # auth path.
-        self.key_client = CosmosClient(self.host, self.masterKey, no_response_on_write=True)
+        self.key_client = CosmosClient(
+            settings.TestSettings.host,
+            settings.TestSettings.masterKey,
+            no_response_on_write=True,
+        )
+        self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.key_database_for_test = self.key_client.get_database_client(
-            self.configs.TEST_DATABASE_ID)
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_database_for_test.create_container
 
-        async def _tracked_create_container(*args, **kwargs):
-            container = await self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_database_for_test.create_container = _tracked_create_container
-        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
-        self.client = test_config.TestConfig.create_data_client_async(no_response_on_write=True)
-        await self.client.__aenter__()
-        self.database_for_test = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.logger = logging.getLogger("TestCRUDOperationsAsyncResponsePayloadOnWriteDisabledLogger")
-        self.logger.setLevel(logging.DEBUG)
-
-    async def asyncTearDown(self):
-        self.key_database_for_test.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                await self.key_database_for_test.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
-
-        await self.client.close()
-        await self.key_client.close()
-
+    async def _delete_database(self, database_id):
+        try:
+            await self.key_client.delete_database(database_id)
+        except CosmosResourceNotFoundError:
+            pass
 
     async def test_sql_query_crud_async(self):
-        # create two databases.
-        db1 = await self.key_client.create_database(test_config.unique_database_id("db1"))
-        db2 = await self.key_client.create_database(test_config.unique_database_id("db2"))
+        db1 = await self.key_client.create_database(settings.unique_database_id("db1"))
+        self.addAsyncCleanup(self._delete_database, db1.id)
+        db2 = await self.key_client.create_database(settings.unique_database_id("db2"))
+        self.addAsyncCleanup(self._delete_database, db2.id)
 
-        # query with parameters.
-        databases = [database async for database in self.key_client.query_databases(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': db1.id}
-            ]
-        )]
+        databases = [
+            database
+            async for database in self.key_client.query_databases(
+                query="SELECT * FROM root r WHERE r.id=@id", parameters=[{"name": "@id", "value": db1.id}]
+            )
+        ]
         assert 1 == len(databases)
 
-        # query without parameters.
-        databases = [database async for database in self.key_client.query_databases(
-            query='SELECT * FROM root r WHERE r.id="database non-existing"'
-        )]
+        databases = [
+            database
+            async for database in self.key_client.query_databases(
+                query='SELECT * FROM root r WHERE r.id="database non-existing"'
+            )
+        ]
         assert 0 == len(databases)
 
-        # query with a string.
         query_string = 'SELECT * FROM root r WHERE r.id="' + db2.id + '"'
-        databases = [database async for database in
-                     self.key_client.query_databases(query=query_string)]
+        databases = [database async for database in self.key_client.query_databases(query=query_string)]
         assert 1 == len(databases)
 
         await self.key_client.delete_database(db1.id)
         await self.key_client.delete_database(db2.id)
-
-
-    async def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        assert 1 == len(indexing_policy['excludedPaths'])
-        # included paths should be 1: '/'.
-        assert 1 == len(indexing_policy['includedPaths'])
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        assert root_included_path.get('indexes') is None
-
-
-    def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        assert offer.properties.get('id') is not None
-        assert offer.properties.get('_rid') is not None
-        assert offer.properties.get('_self') is not None
-        assert offer.properties.get('resource') is not None
-        assert offer.properties['_self'].find(offer.properties['id']) != -1
-        assert expected_coll_link.strip('/') == offer.properties['resource'].strip('/')
-        if expected_offer_type:
-            assert expected_offer_type == offer.properties.get('offerType')
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -1,14 +1,15 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
+"""Async batch tests with key-based setup and configured data authentication."""
+
 import unittest
 import uuid
 
 import pytest
 
-import test_config
+from config import clients, settings
 from azure.cosmos import exceptions, PartitionKey
-from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 
 
@@ -26,7 +27,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
     """Python Transactional Batch Tests.
     """
 
-    configs = test_config.TestConfig
+    configs = settings.TestSettings
     host = configs.host
     masterKey = configs.masterKey
     TEST_DATABASE_ID = configs.TEST_DATABASE_ID
@@ -42,29 +43,33 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         # Key-auth client for control-plane (container create/delete)
-        self.key_client = CosmosClient(self.host, self.masterKey)
+        self.TEST_DATABASE_ID = settings.unique_database_id("batch-async")
+        self.key_client = clients.create_setup_client_async()
+        self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.key_database = self.key_client.get_database_client(self.TEST_DATABASE_ID)
+        self.key_database = await self.key_client.create_database(self.TEST_DATABASE_ID)
+        self.addAsyncCleanup(self.key_client.delete_database, self.TEST_DATABASE_ID)
 
-        # AAD data client for data-plane operations (batch execute, create_item, read, etc.)
-        self.client = self.configs.create_data_client_async()
+        self.client = clients.create_data_client_async()
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.test_database = self.client.get_database_client(self.TEST_DATABASE_ID)
-
-    async def asyncTearDown(self):
-        await self.client.close()
-        await self.key_client.close()
+        self._owned_containers = set()
 
     async def _create_container_for_test(self, container_id, partition_key):
-        """Create container via key-auth, return AAD data-plane proxy."""
+        """Create container via key-auth, return Microsoft Entra ID data-plane proxy."""
         # container creation is control-plane; uses key-auth key_database.
         await self.key_database.create_container(id=container_id, partition_key=partition_key)
+        self._owned_containers.add(container_id)
+        self.addAsyncCleanup(self._delete_container_for_test, container_id)
         return self.test_database.get_container_client(container_id)
 
     async def _delete_container_for_test(self, container_id):
         """Delete container via key-auth."""
         # container deletion is control-plane; uses key-auth key_database.
-        await self.key_database.delete_container(container_id)
+        if container_id in self._owned_containers:
+            await self.key_database.delete_container(container_id)
+            self._owned_containers.remove(container_id)
 
     async def test_invalid_batch_sizes_async(self):
         cid = "invalid_batch_size_async" + str(uuid.uuid4())
@@ -221,7 +226,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
         batch = [("upsert", ({"id": item_id, "company": "Microsoft"},)),
                  ("replace", (item_id, {"id": item_id, "company": "Microsoft", "message": "item was replaced"}),
                   {"if_match_etag": "some-tag"}),
-                 ("read", (item_id,))]
+                 ("replace", (item_id, {"id": item_id, "company": "Microsoft", "message": "item was replaced again"}))]
 
         try:
             await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft")

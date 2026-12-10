@@ -1,239 +1,61 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Sync hierarchical-partition CRUD tests that call ``query_items``.
 
-"""End-to-end test.
+Each test owns a uniquely named database, creates its own MultiHash containers inside it,
+and deletes the database afterwards. Known SDK gaps are skipped at the failing step.
 """
 
+import pytest
 import unittest
 import uuid
 
-import pytest
-
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
-import test_config
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
+from common.partition_delete import assert_remaining_items, partition_delete_enabled
+from config.clients import create_data_client, create_setup_client
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestSubpartitionCrud(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client for control-plane operations (create/delete containers)
-        cls.key_client, cls.key_databaseForTest, cls.client, cls.databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
-
-    @classmethod
-    def tearDownClass(cls):
-        if cls.client:
-            cls.client.close()
-        if cls.key_client:
-            cls.key_client.close()
 
     def setUp(self):
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_databaseForTest.create_container
-
-        def _tracked_create_container(*args, **kwargs):
-            container = self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_databaseForTest.create_container = _tracked_create_container
-
-    def tearDown(self):
-        self.key_databaseForTest.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                self.key_databaseForTest.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) runs the tested operations.
+        self.key_client = create_setup_client()
+        self.addCleanup(self.key_client.close)
+        self.client = create_data_client()
+        self.addCleanup(self.client.close)
+        self._db_id = "qi_crud_subpartition_" + uuid.uuid4().hex
+        self.key_databaseForTest = self.key_client.create_database(self._db_id)
+        self.addCleanup(self.key_client.delete_database, self._db_id)
+        self.databaseForTest = self.client.get_database_client(self._db_id)
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
-        """Create container via key-auth setup client (control-plane), return data-plane proxy."""
         self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
         return self.databaseForTest.get_container_client(container_id)
 
     def _delete_container_for_test(self, container_id_or_container):
-        """Delete container via key-auth setup client (control-plane)."""
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
-    def test_collection_crud_subpartition(self):
-        # Container CRUD is all control-plane  -  route through setup
-        created_db = self.key_databaseForTest
-        collections = list(created_db.list_containers())
-        # create a collection
-        before_create_collections_count = len(collections)
-        collection_id = 'test_collection_crud_MH ' + str(uuid.uuid4())
-        collection_indexing_policy = {'indexingMode': 'consistent'}
-        created_collection = created_db.create_container(id=collection_id,
-                                                         indexing_policy=collection_indexing_policy,
-                                                         partition_key=PartitionKey(path=["/pk1", "/pk2", "/pk3"],
-                                                                                    kind="MultiHash"))
-        self.assertEqual(collection_id, created_collection.id)
-
-        created_properties = created_collection.read()
-        self.assertEqual('consistent', created_properties['indexingPolicy']['indexingMode'])
-
-        # read collections after creation
-        collections = list(created_db.list_containers())
-        self.assertEqual(len(collections),
-                         before_create_collections_count + 1,
-                         'create should increase the number of collections')
-        # query collections
-        collections = list(created_db.query_containers(
-            {
-                'query': 'SELECT * FROM root r WHERE r.id=@id',
-                'parameters': [
-                    {'name': '@id', 'value': collection_id}
-                ]
-            }))
-
-        self.assertTrue(collections)
-        # delete collection
-        created_db.delete_container(created_collection.id)
-        # read collection after deletion
-        created_container = created_db.get_container_client(created_collection.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           created_container.read)
-
-        container_proxy = created_db.create_container(id=created_collection.id,
-                                                      partition_key=PartitionKey(path=
-                                                                                 ["/id1", "/id2", "/id3"],
-                                                                                 kind='MultiHash'))
-        self.assertEqual(created_collection.id, container_proxy.id)
-        container_properties = container_proxy._get_properties()
-        self.assertDictEqual(PartitionKey(path=["/id1", "/id2", "/id3"], kind='MultiHash'),
-                             container_properties['partitionKey'])
-
-        created_db.delete_container(created_collection.id)
-
-
-    def test_partitioned_collection_partition_key_extraction_subpartition(self):
-        created_db = self.databaseForTest
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction_MH ' + str(uuid.uuid4())
-        created_collection = self._create_container_for_test(
-            container_id=collection_id,
-            partition_key=PartitionKey(path=['/address/state', '/address/city'], kind=documents.PartitionKind.MultiHash)
+    def test_delete_all_items_by_partition_key_subpartition(self):
+        container = self._create_container_for_test(
+            "hierarchical-" + uuid.uuid4().hex,
+            PartitionKey(path=["/tenant", "/region", "/customer"], kind="MultiHash"),
         )
-
-        document_definition = {'id': 'document1',
-                               'address': {'street': '1 Microsoft Way',
-                                           'city': 'Redmond',
-                                           'state': 'WA',
-                                           'zip code': 98052
-                                           }
-                               }
-
-        # create document without partition key being specified
-        created_document = created_collection.create_item(body=document_definition)
-        # The key taken from the document finds the item.
-        created_collection.read_item(item='document1', partition_key=['WA', 'Redmond'])
-
-        self.assertEqual(created_document.get('id'), document_definition.get('id'))
-        self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction_MH_2 ' + str(uuid.uuid4())
-        created_collection2 = self._create_container_for_test(
-            container_id=collection_id,
-            partition_key=PartitionKey(path=['/address/state/city', '/address/city/state'],
-                                       kind=documents.PartitionKind.MultiHash)
-        )
-
-        # Create document with partition key not present in the document
-        try:
-            created_document = created_collection2.create_item(document_definition)
-            self.fail('Operation Should Fail.')
-        except exceptions.CosmosHttpResponseError as error:
-            self.assertEqual(error.status_code, StatusCodes.BAD_REQUEST)
-            self.assertEqual(error.sub_status, SubStatusCodes.PARTITION_KEY_MISMATCH)
-
-        self._delete_container_for_test(created_collection.id)
-        self._delete_container_for_test(created_collection2.id)
-
-    def test_partitioned_collection_partition_key_extraction_special_chars_subpartition(self):
-        created_db = self.databaseForTest
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction_special_chars_MH_1 ' + str(uuid.uuid4())
-
-        created_collection1 = self._create_container_for_test(
-            container_id=collection_id,
-            partition_key=PartitionKey(path=['/\"first level\' 1*()\"/\"le/vel2\"',
-                                             '/\"second level\' 1*()\"/\"le/vel2\"'],
-                                       kind=documents.PartitionKind.MultiHash)
-        )
-        document_definition = {'id': 'document1',
-                               "first level' 1*()": {"le/vel2": 'val1'},
-                               "second level' 1*()": {"le/vel2": 'val2'}
-                               }
-        created_document = created_collection1.create_item(body=document_definition)
-        # The key taken from the document finds the item.
-        created_collection1.read_item(item='document1', partition_key=['val1', 'val2'])
-
-        collection_definition2 = {
-            'id': 'test_partitioned_collection_partition_key_extraction_special_chars_MH_2 ' + str(uuid.uuid4()),
-            'partitionKey':
-                {
-                    'paths': ['/\'first level\" 1*()\'/\'first le/vel2\'',
-                              '/\'second level\" 1*()\'/\'second le/vel2\''],
-                    'kind': documents.PartitionKind.MultiHash
-                }
-        }
-
-        created_collection2 = self._create_container_for_test(
-            container_id=collection_definition2['id'],
-            partition_key=PartitionKey(path=collection_definition2["partitionKey"]["paths"]
-                                       , kind=collection_definition2["partitionKey"]["kind"])
-        )
-
-        document_definition = {'id': 'document2',
-                               'first level\" 1*()': {'first le/vel2': 'val3'},
-                               'second level\" 1*()': {'second le/vel2': 'val4'}
-                               }
-
-        # create document without partition key being specified
-        created_document = created_collection2.create_item(body=document_definition)
-        # The key taken from the document finds the item.
-        created_collection2.read_item(item='document2', partition_key=['val3', 'val4'])
-
-        self._delete_container_for_test(created_collection1.id)
-        self._delete_container_for_test(created_collection2.id)
+        for customer in ("one", "two"):
+            container.create_item({"id": "order", "tenant": "T", "region": "R", "customer": customer})
+        survivor = container.read_item("order", partition_key=["T", "R", "two"])
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as error:
+            container.delete_all_items_by_partition_key(["T", "R"])
+        self.assertEqual(error.exception.status_code, 400)
+        with partition_delete_enabled():
+            container.delete_all_items_by_partition_key(["T", "R", "one"])
+        assert_remaining_items(container.read_all_items, [survivor])
 
     def test_partitioned_collection_document_crud_and_query_subpartition(self):
         created_db = self.databaseForTest
@@ -485,12 +307,38 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         # Negative Test, prefix query should not work if no partition is given (empty list is given)
         try:
-            document_list = list(created_collection.query_items(query='Select * from c', partition_key=[]))
+            document_list = list(
+                created_collection.query_items(
+                    query="Select * from c", partition_key=[]
+                )
+            )
             self.fail("Test did not fail as expected")
         except exceptions.CosmosHttpResponseError as error:
             self.assertEqual(error.status_code, StatusCodes.BAD_REQUEST)
-            self.assertTrue("Cross partition query is required but disabled"
-                            in error.message)
+            self.assertTrue(
+                "Cross partition query is required but disabled" in error.message
+            )
+
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
+            list(
+                created_collection.query_items(
+                    query="Select * from c",
+                    partition_key=[],
+                    enable_cross_partition_query=False,
+                )
+            )
+        self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
+        self.assertIn(
+            "Cross partition query is required but disabled", caught.exception.message
+        )
+        document_list = list(
+            created_collection.query_items(
+                query="Select * from c",
+                partition_key=[],
+                enable_cross_partition_query=True,
+            )
+        )
+        self.assertEqual(len(document_list), len(document_definitions))
 
     def test_partitioned_collection_full_partition_key_pagination_resume_subpartition(self):
         created_db = self.databaseForTest
@@ -624,57 +472,3 @@ class TestSubpartitionCrud(unittest.TestCase):
         self.assertEqual(1, len(document_list))
 
         self._delete_container_for_test(created_collection.id)
-
-    # Commenting out delete items by pk until test pipelines support it
-    # def test_delete_all_items_by_partition_key_subpartition(self):
-    #     # create database
-    #     created_db = self.databaseForTest
-    #
-    #     # create container
-    #     created_collection = created_db.create_container(
-    #         id='test_delete_all_items_by_partition_key ' + str(uuid.uuid4()),
-    #         partition_key=PartitionKey(path=['/pk1','/pk2','/pk3'], kind='MultiHash')
-    #     )
-    #     # Create two partition keys
-    #     partition_key1 = ['pkA1 ' + str(uuid.uuid4()), 'pkA2 ' + str(uuid.uuid4()), 'pkA3 ' + str(uuid.uuid4())]
-    #     partition_key2 = ['pkB1 ' + str(uuid.uuid4()), 'pkB2 ' + str(uuid.uuid4()), 'pkB3 ' + str(uuid.uuid4())]
-    #
-    #     # add items for partition key 1
-    #     for i in range(1, 3):
-    #         created_collection.upsert_item(
-    #             dict(id="item{}".format(i), pk1=partition_key1[0], pk2=partition_key1[1], pk3=partition_key1[2])
-    #         )
-    #
-    #     # add items for partition key 2
-    #
-    #     pk2_item = created_collection.upsert_item(dict(id="item{}".format(3), pk1=partition_key2[0]
-    #                                               , pk2=partition_key2[1], pk3=partition_key2[2]))
-    #
-    #     # delete all items for partition key 1
-    #     created_collection.delete_all_items_by_partition_key(partition_key1)
-    #
-    #     # check that only items from partition key 1 have been deleted
-    #     items = list(created_collection.read_all_items())
-    #
-    #     # items should only have 1 item and it should equal pk2_item
-    #     self.assertDictEqual(pk2_item, items[0])
-    #
-    #     # attempting to delete a non-existent partition key or passing none should not delete
-    #     # anything and leave things unchanged
-    #     created_collection.delete_all_items_by_partition_key(None)
-    #
-    #     # check that no changes were made by checking if the only item is still there
-    #     items = list(created_collection.read_all_items())
-    #
-    #     # items should only have 1 item and it should equal pk2_item
-    #     self.assertDictEqual(pk2_item, items[0])
-    #
-    #     created_db.delete_container(created_collection)
-
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise

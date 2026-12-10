@@ -3,8 +3,9 @@
 """Tests that the `network_span_namer` option is refused with a `TypeError` when the
 client is created.
 
-The callback is never called. The option is refused whether it is passed as a
-keyword, in `request_options`, or in `feed_options`.
+Each public operation refuses it too, before sending anything. The callback is never
+called. The option is refused whether it is passed as a keyword, in `request_options`,
+or in `feed_options`.
 """
 
 from unittest.mock import Mock
@@ -14,6 +15,8 @@ import pytest
 import azure.cosmos.cosmos_client as sync_client
 import azure.cosmos.aio._cosmos_client as async_client
 from azure.cosmos._connection_policy import reject_unsupported_client_arguments
+
+from common._stand_in_extension import PUBLIC_OPERATIONS, FailingExtension, call_operation
 
 ERROR = "network_span_namer is not supported by this SDK"
 
@@ -73,3 +76,27 @@ def test_rejection_depends_on_keyword_presence_not_value(value, location):
     kwargs = options if location == "keyword" else {location: options}
     with pytest.raises(TypeError, match=ERROR):
         reject_unsupported_client_arguments(kwargs)
+
+
+@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("location", ["keyword", "request_options", "feed_options"])
+@pytest.mark.parametrize("owner,operation,args", PUBLIC_OPERATIONS)
+def test_public_operations_reject_namer_before_work(async_mode, location, owner, operation, args):
+    """Every public operation refuses `network_span_namer`, whether it is passed as a
+    keyword, in `request_options`, or in `feed_options`.
+
+    Nothing is sent, the callback is not called, and the caller's options are left
+    as they were.
+    """
+    callback = Mock(side_effect=AssertionError("Callback must not be probed"))
+    options = {"network_span_namer": callback}
+    kwargs = options if location == "keyword" else {location: options}
+    kwargs = dict(kwargs, tracing_options={"enabled": False})
+    if operation == "read_item":
+        kwargs["partition_key"] = "customer-17"
+    extension = FailingExtension()
+    with pytest.raises(TypeError, match="network_span_namer"):
+        call_operation(async_mode, owner, operation, args, kwargs, extension)
+    callback.assert_not_called()
+    assert extension.calls == []
+    assert options == {"network_span_namer": callback}

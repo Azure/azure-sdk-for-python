@@ -24,7 +24,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         # get_throughput is routed here for control-plane validation.
         self.key_container = key_database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
-        # AAD data client for data-plane operations
+        # Microsoft Entra ID data client for data-plane operations
         self.client = self.configs.create_data_client_async()
         await self.client.__aenter__()
         self.database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)

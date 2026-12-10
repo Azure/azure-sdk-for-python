@@ -3,6 +3,7 @@
 """Loopback-only Toxiproxy byte observation; never decrypt or retain payloads."""
 
 import copy
+from contextlib import contextmanager
 import select
 import socket
 import threading
@@ -23,7 +24,22 @@ class TcpObserver:
         self.errors = []
         self.new_connections = threading.Event()
         self.new_connections.set()
+        self._callback = None
+        self._callbacks_running = 0
 
+    @contextmanager
+    def forwarding_callback(self, callback):
+        """Unregister before waiting for callbacks already running outside the lock."""
+        with self.changed:
+            assert self._callback is None and self._callbacks_running == 0
+            self._callback = callback
+        try:
+            yield
+        finally:
+            with self.changed:
+                self._callback = None
+                if not self.changed.wait_for(lambda: self._callbacks_running == 0, timeout=5):
+                    raise TimeoutError("Observer forwarding callback did not stop")
 
     def start(self):
         self.listener = socket.socket()
@@ -93,6 +109,22 @@ class TcpObserver:
                         "bytes": len(payload),
                         "at": time.perf_counter(),
                     }
+                    with self.changed:
+                        callback = self._callback
+                        if callback is not None:
+                            self._callbacks_running += 1
+                    if callback is not None:
+                        try:
+                            callback(identity, direction)
+                        except Exception as error:
+                            with self.lock:
+                                self.errors.append(f"forwarding callback: {type(error).__name__}: {error}")
+                            reason = "forwarding_callback_error"
+                            return
+                        finally:
+                            with self.changed:
+                                self._callbacks_running -= 1
+                                self.changed.notify_all()
                     operation = "send"
                     with self.changed:
                         self.forwarding.add(identity)
@@ -160,6 +192,20 @@ def exchange_events(before, after, identity):
     return current["events"][count:]
 
 
+def warmed_connection(before, after):
+    active = [
+        identity
+        for identity, connection in after.items()
+        if len(connection["events"]) > len(before.get(identity, {}).get("events", []))
+    ]
+    assert len(active) == 1, "Warm read traffic was not isolated to one connection"
+    (identity,) = active
+    events = exchange_events(before, after, identity)
+    assert {event["direction"] for event in events} == {"upstream", "downstream"}
+    assert after[identity]["closed_at"] is None, "Warm read connection did not remain open"
+    return identity
+
+
 def assert_response_exchange(before, after, identity, started, finished):
     events = exchange_events(before, after, identity)
     assert events, "No traffic on the warmed order-read connection"
@@ -204,6 +250,20 @@ def assert_reset_connection(before, after, identity, started, finished):
         "request_bytes": sum(event["bytes"] for event in events if event["direction"] == "upstream"),
         "response_bytes": sum(event["bytes"] for event in events if event["direction"] == "downstream"),
     }
+
+
+def forwarding_progress(before, after, identity, started, finished):
+    result = assert_response_exchange(before, after, identity, started, finished)
+    events = exchange_events(before, after, identity)
+    times = [event["at"] for event in events if event["direction"] == "downstream"]
+    assert times == sorted(times), "Forwarding observations are out of order"
+    result.update(
+        response_events=len(times),
+        last_response_after_start=times[-1] - started,
+        forwarding_span=times[-1] - times[0],
+        largest_response_gap=max((right - left for left, right in zip(times, times[1:])), default=0),
+    )
+    return result
 
 
 def assert_cutoff_connection(before, after, identity, started, finished, cutoff_bytes, baseline_bytes):

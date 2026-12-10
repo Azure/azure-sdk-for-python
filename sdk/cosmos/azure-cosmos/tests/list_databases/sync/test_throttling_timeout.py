@@ -7,13 +7,14 @@ import unittest
 import pytest
 
 from azure.cosmos import _rust, exceptions
+from common._operation_checks import run_operation
+from config import clients
 from list_databases._throttling_timeout import (
     assert_throttled_timeout,
     delayed_throttling_rule,
     driver_handle,
     snapshot,
 )
-from test_config import TestConfig
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -23,12 +24,12 @@ class TestCRUDOperations(unittest.TestCase):
     @pytest.mark.timeout(90)
     def test_timeout_on_throttling_error(self):
         rule = delayed_throttling_rule()
-        with TestConfig.create_data_client(
+        with clients.create_data_client(
             read_consistency_strategy="Session",
             _fault_injection_rules=[rule],
         ) as client:
             # A first listing with the rule off connects the client and shows the account is reachable.
-            list(client.list_databases(timeout=10))
+            run_operation(client, lambda: list(client.list_databases(timeout=10)))
             handle = driver_handle(client)
             assert snapshot(handle, rule["id"])[1] == 0
             _rust._debug_set_fault_injection_rule_enabled(handle, rule["id"], True)
@@ -43,7 +44,7 @@ class TestCRUDOperations(unittest.TestCase):
 
             # With the rule off again, listing works and the rule is not hit.
             hits = snapshot(handle, rule["id"])[1]
-            list(client.list_databases(timeout=10))
+            run_operation(client, lambda: list(client.list_databases(timeout=10)))
             assert snapshot(handle, rule["id"])[1] == hits
 
 

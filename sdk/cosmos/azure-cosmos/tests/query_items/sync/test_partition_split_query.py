@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-
+"""Check queries and feed ranges before and after a partition split."""
 import random
 import time
 import unittest
@@ -9,9 +9,12 @@ import uuid
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
-import test_config
 from azure.cosmos import DatabaseProxy, PartitionKey, ContainerProxy
-from azure.cosmos.exceptions import CosmosHttpResponseError
+from config.clients import create_data_client
+from config.settings import TestSettings, unique_database_id
+
+SPLIT_TIMEOUT = 60*10  # timeout test at 10 minutes
+SLEEP_TIME = 30  # sleep for 30 seconds
 
 
 def run_queries(container, iterations):
@@ -30,50 +33,81 @@ def run_queries(container, iterations):
         print("validation succeeded for all query results")
 
 
+def trigger_split(container, throughput):
+    print("Triggering a split in session token helpers")
+    # Use a single control-plane attempt to avoid masking contention failures.
+    container.replace_throughput(throughput)
+    print(f"changed offer to {throughput}")
+    print("--------------------------------")
+    print("Waiting for split to complete")
+    start_time = time.time()
+
+    while True:
+        offer = container.get_throughput()
+        if offer.properties['content'].get('isOfferReplacePending', False):
+            if time.time() - start_time > SPLIT_TIMEOUT:  # timeout test at 10 minutes
+                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+            else:
+                print("Waiting for split to complete")
+                time.sleep(SLEEP_TIME)
+        else:
+            break
+    print("Split in session token helpers has completed")
+
+
+def get_test_item():
+    test_item = {
+        'id': 'Item_' + str(uuid.uuid4()),
+        'test_object': True,
+        'lastName': 'Smith',
+        'attr1': random.randint(0, 10)
+    }
+    return test_item
+
+
 @pytest.mark.cosmosSplit
 @pytest.mark.cosmosAADSplit
 class TestPartitionSplitQuery(unittest.TestCase):
-    # AAD client/database  -  data-plane (create_item, query_items, read_feed_ranges)
+    # Data client/database  -  data-plane (create_item, query_items)
     database: DatabaseProxy = None
     container: ContainerProxy = None
     client: cosmos_client.CosmosClient = None
-    # Key-auth client/database  -  control-plane (create_container, delete_container, replace_throughput,
-    # get_throughput)
+    # Key-auth client/database  -  control-plane (create/delete database and containers,
+    # replace_throughput, get_throughput)
     key_database: DatabaseProxy = None
     key_container: ContainerProxy = None
     key_client: cosmos_client.CosmosClient = None
-    configs = test_config.TestConfig
+    configs = TestSettings
     host = configs.host
     masterKey = configs.masterKey
     throughput = 400
-    TEST_DATABASE_ID = configs.TEST_DATABASE_ID
     TEST_CONTAINER_ID = "Single-partition-container-without-throughput"
     MAX_TIME = 60 * 10  # 10 minutes for the test to complete, should be enough for partition split to complete
 
     @classmethod
     def setUpClass(cls):
-        # Control-plane: key-auth (container lifecycle + replace_throughput/get_throughput)
+        cls.TEST_DATABASE_ID = unique_database_id("query-split")
         cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.key_database = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
+        cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
         cls.key_container = cls.key_database.create_container(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path="/id"),
             offer_throughput=cls.throughput)
-        # Data-plane: AAD
-        cls.client = test_config.TestConfig.create_data_client()
+        cls.client = create_data_client()
         cls.database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.container = cls.database.get_container_client(cls.TEST_CONTAINER_ID)
 
     @classmethod
     def tearDownClass(cls) -> None:
         try:
-            cls.key_database.delete_container(cls.TEST_CONTAINER_ID)
-        except CosmosHttpResponseError:
-            pass
+            cls.key_client.delete_database(cls.TEST_DATABASE_ID)
+        finally:
+            cls.client.close()
+            cls.key_client.close()
 
     def test_partition_split_query(self):
         for i in range(100):
-            body = test_config.get_test_item()
+            body = get_test_item()
             self.container.create_item(body=body)
 
         start_time = time.time()
@@ -91,7 +125,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
         offer = self.key_container.get_throughput()
         while True:
             if time.time() - start_time > self.MAX_TIME:  # timeout test at 10 minutes
-                self.skipTest("Partition split didn't complete in time")
+                self.skipTest("environment-gap: Partition split didn't complete in time")
             if offer.properties['content'].get('isOfferReplacePending', False):
                 time.sleep(30)  # wait for the offer to be replaced, check every 30 seconds
                 offer = self.key_container.get_throughput()
@@ -109,7 +143,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400  # Single physical partition
         )
-        # Data-plane: re-bind via AAD database
+        # Data-plane: re-bind via the data client's database
         container = self.database.get_container_client(container_id)
 
         try:
@@ -126,8 +160,9 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             run_queries(container, 1)
 
-            # Raise the throughput to split the partition. The test is skipped if the split takes too long.
-            test_config.TestConfig.trigger_split(key_container, 11000)
+            # Trigger split via the shared bounded helper (timeout + SkipTest)
+            # instead of an unbounded polling loop.
+            trigger_split(key_container, 11000)
 
             run_queries(container, 1)
 
@@ -147,7 +182,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=11000  # 2 physical partitions
         )
-        # Data-plane: re-bind via AAD database
+        # Data-plane: re-bind via the data client's database
         container = self.database.get_container_client(container_id)
 
         try:
@@ -164,8 +199,9 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             run_queries(container, 1)
 
-            # Raise the throughput to split the partition. The test is skipped if the split takes too long.
-            test_config.TestConfig.trigger_split(key_container, 25000)
+            # Trigger split via the shared bounded helper (timeout + SkipTest)
+            # instead of an unbounded polling loop.
+            trigger_split(key_container, 25000)
 
             run_queries(container, 1)
 
@@ -192,7 +228,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400
         )
-        # Data-plane: re-bind via AAD database
+        # Data-plane: re-bind via the data client's database
         container_a = self.database.get_container_client(container_a_id)
         container_b = self.database.get_container_client(container_b_id)
 
@@ -207,7 +243,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             before_b = list(container_b.read_feed_ranges(force_refresh=True))
             assert len(before_b) == 1
             assert len(list(container_a.read_feed_ranges(force_refresh=True))) == 1
-            test_config.TestConfig.trigger_split(key_container_a, 11000)
+            trigger_split(key_container_a, 11000)
             deadline = time.monotonic() + 300
             while len(list(container_a.read_feed_ranges(force_refresh=True))) != 2:
                 if time.monotonic() >= deadline:
@@ -217,6 +253,12 @@ class TestPartitionSplitQuery(unittest.TestCase):
         finally:
             self.key_database.delete_container(container_a_id)
             self.key_database.delete_container(container_b_id)
+
+
+
+
+
+
 
 
 if __name__ == "__main__":

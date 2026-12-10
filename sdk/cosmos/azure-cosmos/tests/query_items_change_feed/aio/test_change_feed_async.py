@@ -1,43 +1,40 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Change feed reads scoped by partition key, partition key range ID and feed range, with SDK continuation tokens."""
 
-import unittest
 import uuid
 
 import pytest
-import pytest_asyncio
-from _pytest.outcomes import fail
-
-import test_config
-from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
+import pytest_asyncio
+from azure.cosmos.aio import CosmosClient
+from config.clients import create_data_client_async
+from config.settings import TestSettings
+from config.resources import wait_for_container_aad_async
 
 
 @pytest_asyncio.fixture()
 async def setup():
-    config = test_config.TestConfig()
-    if config.masterKey == '[YOUR_KEY_HERE]' or config.host == '[YOUR_ENDPOINT_HERE]':
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
+    # The per-test containers go in the session database.
+    # The client chooses write regions from the account and rejects the
+    # multiple_write_locations argument (even False), so it is not passed.
+    database_id = TestSettings.TEST_DATABASE_ID
     # Key-auth client for control-plane operations (create/delete containers)
-    key_client = CosmosClient(config.host, config.masterKey)
+    key_client = CosmosClient(TestSettings.host, TestSettings.masterKey)
     await key_client.__aenter__()
-    key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
-
-    # Data-plane client (AAD when configured, else key auth)
-    data_client = test_config.TestConfig.create_data_client_async()
+    # Data-plane client (Microsoft Entra ID when configured, else key auth)
+    data_client = create_data_client_async()
     await data_client.__aenter__()
-    data_db = data_client.get_database_client(config.TEST_DATABASE_ID)
+    try:
+        yield {
+            "key_db": key_client.get_database_client(database_id),
+            "data_db": data_client.get_database_client(database_id),
+            "is_emulator": TestSettings.is_emulator
+        }
+    finally:
+        await data_client.close()
+        await key_client.close()
 
-    yield {
-        "key_db": key_db,
-        "data_db": data_db,
-        "is_emulator": config.is_emulator
-    }
-    await data_client.close()
-    await key_client.close()
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -46,16 +43,18 @@ async def setup():
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup")
 class TestChangeFeedAsync:
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
-
     @pytest.mark.parametrize("change_feed_filter_param", ["partitionKey", "partitionKeyRangeId", "feedRange"])
     async def test_query_change_feed_with_different_filter_async(self, change_feed_filter_param, setup):
+        # Core test: read the change feed scoped by each filter type (partition key /
+        # range id / feed range), from current, from beginning, and from a continuation
+        # token, and check new items show up and paging works. Without it, any of these
+        # paths could silently return wrong or missing changes.
 
         created_collection_ref = await setup["key_db"].create_container(
             "change_feed_test_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        await wait_for_container_aad_async(setup["data_db"].id, created_collection_ref.id, change_feed=True)
 
         if change_feed_filter_param == "partitionKey":
             filter_param = {"partition_key": "pk"}
@@ -82,30 +81,32 @@ class TestChangeFeedAsync:
         elif 'etag' in created_collection.client_connection.last_response_headers:
             assert created_collection.client_connection.last_response_headers['etag'] != ''
         else:
-            fail("No Etag or etag found in last response headers")
+            pytest.fail("No Etag or etag found in last response headers")
 
         # Read change feed from beginning should return an empty list
-        pages = created_collection.query_items_change_feed(
+        query_iterable = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        ).by_page()
+        )
+        pages = query_iterable.by_page()
         iter_list = [item async for page in pages async for item in page]
         assert len(iter_list) == 0
         continuation1 = pages.continuation_token
-        assert continuation1 != ''
+        assert continuation1
 
         # Create a document. Read change feed should return be able to read that document
         document_definition = {'pk': 'pk', 'id': 'doc1'}
         await created_collection.create_item(body=document_definition)
-        pages = created_collection.query_items_change_feed(
+        query_iterable = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        ).by_page()
+        )
+        pages = query_iterable.by_page()
         iter_list = [item async for page in pages async for item in page]
         assert len(iter_list) == 1
         assert iter_list[0]['id'] == 'doc1'
         continuation2 = pages.continuation_token
-        assert continuation2 != ''
+        assert continuation2
         assert continuation2 != continuation1
 
         # Create two new documents. Verify that change feed contains the 2 new documents
@@ -154,19 +155,21 @@ class TestChangeFeedAsync:
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
-        pages = created_collection.query_items_change_feed(
+        query_iterable = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        ).by_page()
+        )
+        pages = query_iterable.by_page()
+        it = (item async for page in pages async for item in page)
         expected_ids = 'doc1.doc2.doc3.'
         if "partition_key" in filter_param:
             expected_ids = 'doc1.doc2.'
         actual_ids = ''
-        async for page in pages:
-            async for item in page:
-                actual_ids += item['id'] + '.'
+        async for item in it:
+            actual_ids += item['id'] + '.'
         assert actual_ids == expected_ids
         continuation3 = pages.continuation_token
+        assert continuation3
 
         # verify reading empty change feed
         query_iterable = created_collection.query_items_change_feed(
@@ -178,43 +181,3 @@ class TestChangeFeedAsync:
         assert len(iter_list) == 0
 
         await setup["key_db"].delete_container(created_collection_ref.id)
-
-
-    # TODO: migrate to AAD once service-side RBAC activation window (403/5302) fix ships.
-    @pytest.mark.skipif(
-        test_config.TestConfig.data_auth_mode == 'aad',
-        reason="post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
-    )
-    async def test_query_change_feed_with_multi_partition_async(self, setup):
-        created_collection_ref = await setup["key_db"].create_container("change_feed_test_" + str(uuid.uuid4()),
-                                                               PartitionKey(path="/pk"),
-                                                               offer_throughput=11000)
-        created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
-
-        try:
-            # create one doc and make sure change feed query can return the document
-            new_documents = [
-                {'pk': 'pk', 'id': 'doc1'},
-                {'pk': 'pk2', 'id': 'doc2'},
-                {'pk': 'pk3', 'id': 'doc3'},
-                {'pk': 'pk4', 'id': 'doc4'}]
-            expected_ids = ['doc1', 'doc2', 'doc3', 'doc4']
-
-            for document in new_documents:
-                await created_collection.create_item(body=document)
-
-            # Regression note: under AAD, service-side RBAC propagation right after container create
-            # can intermittently reject readChangeFeed with 403/5302, so this runs in non-AAD mode only.
-            # A container with several partitions is read one feed range at a time.
-            actual_ids = []
-            async for feed_range in created_collection.read_feed_ranges():
-                query_iterable = created_collection.query_items_change_feed(
-                    feed_range=feed_range, start_time="Beginning")
-                actual_ids.extend([item['id'] async for item in query_iterable])
-
-            assert sorted(actual_ids) == expected_ids
-        finally:
-            await setup["key_db"].delete_container(created_collection_ref.id)
-
-if __name__ == '__main__':
-    unittest.main()

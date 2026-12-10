@@ -1,53 +1,60 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Sync ``query_items`` header tests.
 
+Builds its own database + container with a key client and runs the tested operations through
+the data client from ``config.clients``.
+
+The test checks the throughput bucket the SDK passes on for the request. It cannot
+inspect the outgoing HTTP request, so it does not establish that
+Gateway V2 sends the header.
+
+Run: ``pytest --noconftest tests/query_items/sync/test_headers.py -v``
+"""
 import unittest
+import uuid
 from unittest.mock import patch
 
 import pytest
-import uuid
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from azure.cosmos import _rust
-from azure.cosmos import http_constants, DatabaseProxy
+from azure.cosmos import PartitionKey, _rust
+from config.clients import create_data_client, create_setup_client
+
 
 request_throughput_bucket_number = 3
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestHeaders(unittest.TestCase):
-    database: DatabaseProxy = None
-    key_client: cosmos_client.CosmosClient = None
-    client: cosmos_client.CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-
-    dedicated_gateway_max_age_thousand = 1000
-    dedicated_gateway_max_age_million = 1000000
-    dedicated_gateway_max_age_negative = -1
 
     @classmethod
     def setUpClass(cls):
-        # Key-auth client is used for control-plane operations in this test class.
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.database = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.container = cls.database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) backs data_container.
+        cls.key_client = create_setup_client()
+        cls.client = create_data_client()
+        cls._db_id = "query_headers_" + uuid.uuid4().hex[:8]
+        cls._container_id = "c_" + uuid.uuid4().hex[:8]
+        cls.database = cls.key_client.create_database(cls._db_id)
+        cls.container = cls.database.create_container(
+            id=cls._container_id,
+            partition_key=PartitionKey(path="/pk"),
+        )
+        cls.data_database = cls.client.get_database_client(cls._db_id)
+        cls.data_container = cls.data_database.get_container_client(cls._container_id)
 
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.key_client.delete_database(cls._db_id)
+        except Exception:  # pylint: disable=broad-except
+            pass
+        cls.client.close()
+        cls.key_client.close()
 
     def test_correlated_activity_id(self):
         query = 'SELECT * from c ORDER BY c._ts'
-
-        # Every page of one query carries the same correlated activity ID.
         with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as fetch:
             list(self.data_container.query_items(query=query, partition_key="pk-1"))
         self.assertTrue(fetch.called)
@@ -55,40 +62,21 @@ class TestHeaders(unittest.TestCase):
         self.assertEqual(len(ids), 1)
         self.assertIsNotNone(uuid.UUID(ids.pop()))
 
-
     def test_container_query_items_throughput_bucket(self):
+        """Verify the operation prepares the requested throughput bucket."""
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.data_container.create_item(body=document_definition)
 
         query = 'SELECT * from c'
-        # Check the throughput bucket that each query page sends.
-        with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as fetch:
+        with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as operation:
             list(self.data_container.query_items(
                 query=query,
                 partition_key='pk',
                 throughput_bucket=request_throughput_bucket_number))
-        self.assertTrue(fetch.called)
-        for call in fetch.call_args_list:
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
             self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
-
-
-    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
-    """
-    def test_container_read_item_negative_throughput_bucket(self):
-        # Creates an item and then tries to read item with an invalid throughput bucket
-        created_document = self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        try:
-            self.container.read_item(
-                 item=created_document['id'],
-                 partition_key="mypk",
-                 throughput_bucket=256)
-            pytest.fail("Read Item should have failed invalid throughput bucket.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
-
-    """
 
 
 if __name__ == "__main__":

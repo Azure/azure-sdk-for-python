@@ -1,30 +1,31 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Document CRUD tests with write responses disabled that call ``query_items``.
 
-"""End-to-end test.
+The client uses ``no_response_on_write=True``. Each test owns a uniquely named database.
+The multi-partition container matches the shared ``TEST_MULTI_PARTITION_CONTAINER_ID``
+container (``/pk``, 30000 RU/s). Known SDK gaps are skipped at the failing step.
 """
 
-import logging
 import unittest
 import uuid
+from types import SimpleNamespace
+from typing import Any, Dict, Optional
 
 import pytest
 from azure.core import MatchConditions
-from typing import Any, Dict, Optional
 
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
-import test_config
-from _priority_contract import assert_priority_contract
 from azure.cosmos.http_constants import StatusCodes
+from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client, create_setup_client
 
 
 class CosmosResponseHeaderEnvelope:
     def __init__(self):
         self.headers: Optional[Dict[str, Any]] = None
-    
+
     def capture_response_headers(self, headers: Dict[str, Any], response: Dict[str, Any]):
         self.headers = headers
 
@@ -32,86 +33,45 @@ class CosmosResponseHeaderEnvelope:
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    # AAD migration notes (Batch 24):
-    #   `client` -> AAD data-plane client (constructed via TestConfig.create_data_client),
-    #              also carries `no_response_on_write=True` for behavioral parity with the
-    #              original test scope.
-    #   `key_client` -> key-auth client used for every control-plane operation
-    #              (database/container CRUD, throughput / offer ops, account metadata).
-    # Tests routed through both clients still exercise the SDK's no_response_on_write
-    # behavior on each path while gaining real AAD data-plane coverage.
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    key_databaseForTest = None
 
     def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
         try:
             func(*args, **kwargs)
             self.assertFalse(True, 'function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client for all control-plane operations (DB / container CRUD,
-        # throughput, account metadata). `no_response_on_write=True` is preserved on
-        # both clients so the SDK feature under test (response-payload suppression on
-        # write) is validated on both auth paths.
-        cls.key_client = cosmos_client.CosmosClient(
-            cls.host, cls.masterKey, no_response_on_write=True)
-        cls.key_databaseForTest = cls.key_client.get_database_client(
-            cls.configs.TEST_DATABASE_ID)
-        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
-        cls.client = test_config.TestConfig.create_data_client(no_response_on_write=True)
-        cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.logger = logging.getLogger("DisableResponseOnWriteTestLogger")
-        cls.logger.setLevel(logging.DEBUG)
-
     def setUp(self):
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_databaseForTest.create_container
+        # Both clients keep no_response_on_write=True;
+        # the key client provisions, the data client (Microsoft Entra ID in the cosmosAAD* runs)
+        # backs databaseForTest.
+        self.key_client = create_setup_client(no_response_on_write=True)
+        self.addCleanup(self.key_client.close)
+        self.client = create_data_client(no_response_on_write=True)
+        self.addCleanup(self.client.close)
+        self._db_id = "qi_noresponse_" + uuid.uuid4().hex
+        self.key_databaseForTest = self.key_client.create_database(self._db_id)
+        self.addCleanup(self._delete_database)
+        self.databaseForTest = self.client.get_database_client(self._db_id)
+        self.multi_partition_container_id = "multi_partition_" + uuid.uuid4().hex[:8]
+        self.key_databaseForTest.create_container(
+            id=self.multi_partition_container_id,
+            partition_key=PartitionKey(path="/pk", kind="Hash"),
+            offer_throughput=30000,
+        )
+        self.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID=self.multi_partition_container_id)
 
-        def _tracked_create_container(*args, **kwargs):
-            container = self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_databaseForTest.create_container = _tracked_create_container
-
-    def tearDown(self):
-        self.key_databaseForTest.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                self.key_databaseForTest.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
-
+    def _delete_database(self):
+        try:
+            self.key_client.delete_database(self._db_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def test_partitioned_collection_document_crud_and_query(self):
         created_db = self.key_databaseForTest
 
-        created_collection = created_db.create_container("crud-query-container", partition_key=PartitionKey("/pk"))
+        owned = created_db.create_container("crud-query-container", partition_key=PartitionKey("/pk"))
+        created_collection = self.databaseForTest.get_container_client(owned.id)
 
         document_definition = {'id': 'document',
                                'key': 'value',
@@ -212,7 +172,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         self.assertEqual(1, len(documentlist))
         created_db.delete_container(created_collection.id)
-
 
     def test_document_crud_response_payload_enabled_via_override(self):
         # create database
@@ -547,7 +506,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            to_be_replaced_document['id'],
                                            to_be_replaced_document['id'])
 
-
     def test_geospatial_index(self):
         db = self.key_databaseForTest
         # partial policy specified
@@ -598,46 +556,8 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         db.delete_container(container=collection)
 
-
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
-
-
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
-
-
     def test_priority_level(self):
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )
         assert_priority_contract(container)
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise

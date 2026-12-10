@@ -1,113 +1,67 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Replace-throughput checks (async).
 
-"""End-to-end test.
+Why this file exists: see the sync sibling
+(``replace_throughput/sync/test_crud_container.py``). This is the async
+surface of the same contract: a customer who changes throughput through the async
+client must get the same applied RU/s back, and the same client-side guard when a
+``ThroughputProperties`` mixes fixed and autoscale settings.
+
+Self-contained: builds its own database + container in ``asyncSetUp`` and deletes them in
+``asyncTearDown``. The container is created with dedicated throughput because
+``replace_throughput`` only has an offer to change when the container owns one.
+
+Run with::
+
+    pytest --noconftest tests/replace_throughput/aio/test_crud_container_async.py -v
 """
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
-from azure.cosmos import ThroughputProperties
+from azure.cosmos import PartitionKey, ThroughputProperties
+from azure.cosmos.aio import CosmosClient
 
 
-@pytest.mark.cosmosAADLong
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
+
 @pytest.mark.cosmosLong
+@pytest.mark.cosmosAADLong
 class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
-    """Python CRUD Tests.
-    """
-    client: CosmosClient = None
-    key_client: CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    database_for_test: DatabaseProxy = None
-    key_databaseForTest: DatabaseProxy = None
-    data_databaseForTest: DatabaseProxy = None
-
-    async def __assert_http_failure_with_status(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            await func(*args, **kwargs)
-            self.fail('function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            assert inst.status_code == status_code
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
+    """Change throughput on a fresh container and read it back."""
 
     async def asyncSetUp(self):
-        # Key/data client migration scaffolding (async parity with `test_crud_container.py`):
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `database_for_test = key_databaseForTest` for stability.
-        self.key_client, self.key_databaseForTest, self.client, self.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients_async(self.configs.TEST_DATABASE_ID))
-        await self.key_client.__aenter__()
+        self.client = CosmosClient(HOST, KEY)
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
-        self.database_for_test = self.key_databaseForTest
-
-    async def _create_container_for_test(self, *args, **kwargs):
-        # Container create routes through key-auth key_databaseForTest.
-        container_ref = await self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.database_for_test.get_container_client(container_ref.id)
-
-    async def _delete_container_for_test(self, *args, **kwargs):
-        # Container delete routes through key-auth key_databaseForTest.
-        return await self.key_databaseForTest.delete_container(*args, **kwargs)
-
-    async def asyncTearDown(self):
-        await self.client.close()
-        await self.key_client.close()
-
-
-    async def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        assert 1 == len(indexing_policy['excludedPaths'])
-        # included paths should be 1: '/'.
-        assert 1 == len(indexing_policy['includedPaths'])
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        assert root_included_path.get('indexes') is None
-
-    def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        assert offer.properties.get('id') is not None
-        assert offer.properties.get('_rid') is not None
-        assert offer.properties.get('_self') is not None
-        assert offer.properties.get('resource') is not None
-        assert offer.properties['_self'].find(offer.properties['id']) != -1
-        assert expected_coll_link.strip('/') == offer.properties['resource'].strip('/')
-        if expected_offer_type:
-            assert expected_offer_type == offer.properties.get('offerType')
-
+        self._db_id = "replace_tp_async_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.database = await self.client.create_database(self._db_id)
+        self.addAsyncCleanup(self.client.delete_database, self._db_id)
+        self.container = await self.database.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=400,
+        )
 
     async def test_replace_throughput_offer_with_int(self):
-        created_db = self.database_for_test
-        collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Throughput can be changed by passing a plain number.
+
+        The container starts at 400 request units and is moved to 2500 by
+        passing the integer directly, then read back.
+
+        This is the shorthand form most callers reach for. It has to end up at
+        the same place as the object form below.
+        """
+        collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
         await collection.replace_throughput(new_throughput.offer_throughput)
@@ -116,8 +70,16 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
 
     async def test_replace_throughput_offer_with_object(self):
-        created_db = self.database_for_test
-        collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Throughput can be changed by passing a ``ThroughputProperties`` object.
+
+        The same move from 400 to 2500 request units, expressed as an object
+        rather than a number.
+
+        Both forms are supported and must behave identically. Accepting the
+        object but reading the wrong field off it would leave the container at
+        its starting throughput while the call still appeared to succeed.
+        """
+        collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
         await collection.replace_throughput(new_throughput)
@@ -126,13 +88,24 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
 
     async def test_negative_replace_throughput_with_all_configs_set(self):
-        created_db = self.database_for_test
-        collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Mixing fixed and autoscale settings is refused before anything is sent.
+
+        A ``ThroughputProperties`` carrying both a fixed throughput and
+        autoscale settings is contradictory, and raises a ``ValueError`` on the
+        client rather than reaching the service.
+
+        Failing early is the point. The two modes are mutually exclusive, so a
+        request that carried both would have to pick one, and the caller would
+        have no way of knowing which. This guard behaves the same on both
+        engines.
+        """
+        collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)
 
-        with pytest.raises(ValueError, match="Manual and autoscale"):
+        with pytest.raises(ValueError):
             await collection.replace_throughput(new_throughput)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

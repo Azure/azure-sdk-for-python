@@ -1,60 +1,99 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+"""Sync ``test_container_query_items_none_options_partition`` test.
+
+Self-contained: builds its own database + container in ``setUp``
+and deletes them in ``tearDown``.
+
+Run with::
+
+    pytest --noconftest tests/query_items/sync/test_none_options.py -v
+"""
 import unittest
 import uuid
 
 import pytest
+from common.partition_delete import assert_remaining_items, partition_delete_enabled
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from _partition_delete import assert_remaining_items, partition_delete_enabled
+from azure.cosmos import PartitionKey
+from config.clients import create_data_client, create_setup_client
 
 
 @pytest.mark.cosmosEmulator
 class TestNoneOptions(unittest.TestCase):
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
 
     def setUp(self) -> None:
-        # Key-auth client for control-plane operations such as throughput
-        self.key_client = cosmos_client.CosmosClient(self.host, self.masterKey)
-        self.key_database = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.key_container = self.key_database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) backs self.container.
+        self.key_client = create_setup_client()
+        self.client = create_data_client()
+        self._db_id = "query_none_options_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.key_database = self.key_client.create_database(self._db_id)
+        self.key_container = self.key_database.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+        )
+        self.database = self.client.get_database_client(self._db_id)
+        self.container = self.database.get_container_client(self._container_id)
 
-        # AAD (or key, depending on env var) client for data-plane operations
-        self.client = test_config.TestConfig.create_data_client()
-        self.database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.container = self.database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-    def _create_sample_item(self):
-        item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
-        self.container.create_item(item, indexing_directive=None,
-                                   enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                   priority=None, no_response=None, throughput_bucket=None)
-        return item
-
+    def tearDown(self) -> None:
+        try:
+            self.key_client.delete_database(self._db_id)
+        except Exception:  # pylint: disable=broad-except
+            pass
+        self.client.close()
+        self.key_client.close()
 
     def test_container_query_items_none_options_partition(self):
-        self._create_sample_item()
-        pager = self.container.query_items("SELECT * FROM c", continuation_token_limit=None, enable_scan_in_query=None,
-                                           initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
-                                           parameters=None, partition_key=None, populate_index_metrics=None,
-                                           populate_query_advice=None,
-                                           populate_query_metrics=None, priority=None, response_hook=None, session_token=None,
-                                           throughput_bucket=None, enable_cross_partition_query=True)
+        """query_items accepts None for every optional argument.
+
+        None means "not supplied". Customers commonly build one call site that
+        passes every option through from their own config, leaving most of
+        them None, so each must behave as if it had been omitted: no header,
+        no error, and the query returns its results.
+
+        Fourteen options are covered here, including the ones that would
+        otherwise be easy to misread as a real value -- a None partition key
+        must mean "not scoped", not "the null partition".
+        """
+        item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
+        self.container.create_item(item)
+        pager = self.container.query_items(
+            "SELECT * FROM c",
+            continuation_token_limit=None,
+            enable_scan_in_query=None,
+            initial_headers=None,
+            max_integrated_cache_staleness_in_ms=None,
+            max_item_count=None,
+            parameters=None,
+            partition_key=None,
+            populate_index_metrics=None,
+            populate_query_advice=None,
+            populate_query_metrics=None,
+            priority=None,
+            response_hook=None,
+            session_token=None,
+            throughput_bucket=None,
+            enable_cross_partition_query=True,
+        )
         items = list(pager)
         assert len(items) >= 1
-
 
     def test_delete_all_items_by_partition_key_none_options(self):
         pk_value = "delete-pk"
         for _ in range(2):
             item = {"id": str(uuid.uuid4()), "pk": pk_value, "value": 1}
-            self.container.create_item(item, indexing_directive=None,
-                                       enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                       priority=None, no_response=None, throughput_bucket=None)
+            self.container.create_item(
+                item,
+                indexing_directive=None,
+                enable_automatic_id_generation=False,
+                session_token=None,
+                initial_headers=None,
+                priority=None,
+                no_response=None,
+                throughput_bucket=None,
+            )
         with partition_delete_enabled():
             self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
         assert_remaining_items(

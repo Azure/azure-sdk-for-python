@@ -37,13 +37,27 @@ extends:
   template: /eng/pipelines/templates/stages/archetype-sdk-client.yml
   parameters:
     ServiceDirectory: cosmos
-    # Run only emulator tests in Emulator CI
-    TestMarkArgument: cosmosEmulator
+    EnvVars:
+      # Preserve Unicode build errors when the Windows runner prints captured output.
+      PYTHONIOENCODING: utf-8
+    # The main test step checks only the customer wheel. emulator-probe-tests.yml runs the
+    # emulator tests against the test-probes wheel.
+    TestMarkArgument: cosmosCustomerWheel
+    # Each Standard test job also compiles and runs the Cargo tests.
+    TestTimeoutInMinutes: 240
     BeforeTestSteps:
+    # Most emulator tests count SDK operations or inject faults, which needs a wheel built with test probes.
+    - template: /sdk/cosmos/templates/prepare-test-probes.yml
+      parameters:
+        ToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/azure-sdk-for-rust-org-test/nuget/v3/index.json
+        UseDownloadedWheel: true
     - template: /eng/common/pipelines/templates/steps/cosmos-emulator.yml
       parameters:
         StartParameters: '/noexplorer /noui /enablepreview /EnableSqlComputeEndpoint /SqlComputePort=9999 /disableratelimiting /partitioncount=50 /consistency=Session'
     AfterTestSteps:
+    - template: /sdk/cosmos/templates/emulator-probe-tests.yml
+    - template: /sdk/cosmos/templates/native-tests.yml
+    - template: /sdk/cosmos/templates/unit-tests.yml
     - template: /sdk/cosmos/templates/toxiproxy-tests.yml
     - ${{ if eq(parameters.RunPublicRustBuild, true) }}:
       - template: /sdk/cosmos/templates/public-rust-build.yml

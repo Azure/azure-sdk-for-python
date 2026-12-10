@@ -1,98 +1,69 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async ``test_container_query_items_throughput_bucket_async``.
 
+Builds its own database + container with a key client and runs the tested operations through
+the data client from ``config.clients``.
+
+The test checks the throughput bucket the SDK passes on for the request. It cannot
+inspect the outgoing HTTP request, so it does not establish that
+Gateway V2 sends the header.
+
+Run: ``pytest --noconftest tests/query_items/aio/test_headers_async.py -v``
+"""
 import unittest
+import uuid
 from unittest.mock import patch
 
 import pytest
-import uuid
 
+from azure.cosmos import PartitionKey, _rust
+from config.clients import create_data_client_async, create_setup_client_async
 
-import test_config
-from azure.cosmos import _rust
-from azure.cosmos import http_constants
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
 
 request_throughput_bucket_number = 3
-
-
-class ClientIDVerificationError(Exception):
-    """Custom exception for client ID verification errors."""
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
-    key_client: CosmosClient = None
-    client: CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    database: DatabaseProxy = None
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
 
     async def asyncSetUp(self):
-        # Key-auth client is used for control-plane operations in this test class.
-        self.key_client = CosmosClient(self.host, self.masterKey)
-        self.database = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.container = self.database.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        self.client = test_config.TestConfig.create_data_client_async()
-        self.data_database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.data_container = self.data_database.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-    async def asyncTearDown(self):
-        if self.key_client:
-            await self.key_client.close()
-        if self.client:
-            await self.client.close()
-
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) backs data_container.
+        self.key_client = create_setup_client_async()
+        self.addAsyncCleanup(self.key_client.close)
+        await self.key_client.__aenter__()
+        self.client = create_data_client_async()
+        self.addAsyncCleanup(self.client.close)
+        await self.client.__aenter__()
+        self._db_id = "query_headers_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.database = await self.key_client.create_database(self._db_id)
+        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
+        self.container = await self.database.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+        )
+        self.data_database = self.client.get_database_client(self._db_id)
+        self.data_container = self.data_database.get_container_client(self._container_id)
 
     async def test_container_query_items_throughput_bucket_async(self):
+        """Verify the operation prepares the requested throughput bucket."""
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         await self.data_container.create_item(body=document_definition)
 
         query = 'SELECT * from c'
-        # Check the throughput bucket that each query page sends.
-        with patch.object(_rust, "fetch_page_with_cursor_async", wraps=_rust.fetch_page_with_cursor_async) as fetch:
-            _ = [item async for item in self.data_container.query_items(
+        with patch.object(_rust, "fetch_page_with_cursor_async",
+                          wraps=_rust.fetch_page_with_cursor_async) as operation:
+            query_results = [item async for item in self.data_container.query_items(
                 query=query,
                 partition_key='pk',
                 throughput_bucket=request_throughput_bucket_number)]
-        self.assertTrue(fetch.called)
-        for call in fetch.call_args_list:
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
             self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
-
-
-    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
-    """
-    async def test_container_read_item_negative_throughput_bucket_async(self):
-        # Creates an item and then tries to read item with an invalid throughput bucket
-        created_document = await self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        try:
-            await self.container.read_item(
-                 item=created_document['id'],
-                 partition_key="mypk",
-                 throughput_bucket=256)
-            pytest.fail("Read Item should have failed invalid throughput bucket.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
-    """
-
-    async def side_effect_client_id(self, *args, **kwargs):
-        # This is a side effect to verify that the client ID is sent in the request headers
-        assert args[2].get(http_constants.HttpHeaders.ClientId) is not None
-        raise ClientIDVerificationError("Client ID verification complete")
 
 
 if __name__ == "__main__":

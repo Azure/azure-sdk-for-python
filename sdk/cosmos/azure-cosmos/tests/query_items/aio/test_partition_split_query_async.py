@@ -1,16 +1,22 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Check queries and feed ranges before and after a partition split."""
 import asyncio
+import random
 import time
 import unittest
-import random
 import uuid
 
 import pytest
 
-import test_config
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
+from config.clients import create_data_client_async
+from config.settings import TestSettings, unique_database_id
+
+SPLIT_TIMEOUT = 60*10  # timeout test at 10 minutes
+SLEEP_TIME = 30  # sleep for 30 seconds
+
 
 async def run_queries(container, iterations):
     ret_list = []
@@ -28,61 +34,77 @@ async def run_queries(container, iterations):
         print("validation succeeded for all query results")
 
 
+async def trigger_split_async(container, throughput):
+    print("Triggering a split in session token helpers")
+    # Use a single control-plane attempt to avoid masking contention failures.
+    await container.replace_throughput(throughput)
+    print(f"changed offer to {throughput}")
+    print("--------------------------------")
+    print("Waiting for split to complete")
+    start_time = time.time()
+
+    while True:
+        offer = await container.get_throughput()
+        if offer.properties['content'].get('isOfferReplacePending', False):
+            if time.time() - start_time > SPLIT_TIMEOUT:  # timeout test at 10 minutes
+                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+            else:
+                print("Waiting for split to complete")
+                await asyncio.sleep(SLEEP_TIME)
+        else:
+            break
+    print("Split in session token helpers has completed")
+
+
+def get_test_item():
+    test_item = {
+        'id': 'Item_' + str(uuid.uuid4()),
+        'test_object': True,
+        'lastName': 'Smith',
+        'attr1': random.randint(0, 10)
+    }
+    return test_item
+
+
 @pytest.mark.cosmosSplit
 @pytest.mark.cosmosAADSplit
 class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
-    # AAD client/database  -  data-plane (create_item, query_items, read_feed_ranges)
+    # Data client/database  -  data-plane (create_item, query_items)
     database: DatabaseProxy = None
     container: ContainerProxy = None
     client: CosmosClient = None
-    # Key-auth client/database  -  control-plane (create_container, delete_container, replace_throughput,
-    # get_throughput)
+    # Key-auth client/database  -  control-plane (create/delete database and containers,
+    # replace_throughput, get_throughput)
     key_client: CosmosClient = None
     key_database: DatabaseProxy = None
     key_container: ContainerProxy = None
-    configs = test_config.TestConfig
+    configs = TestSettings
     host = configs.host
     masterKey = configs.masterKey
     throughput = 400
-    TEST_DATABASE_ID = configs.TEST_DATABASE_ID
     TEST_CONTAINER_ID = "Single-partition-container-without-throughput-async"
     MAX_TIME = 60 * 10  # 10 minutes for the test to complete, should be enough for partition split to complete
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
     async def asyncSetUp(self):
-        # Control-plane: key-auth (container lifecycle + replace_throughput/get_throughput)
+        self.TEST_DATABASE_ID = unique_database_id("query-split-async")
         self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
-        self.key_database = self.key_client.get_database_client(self.TEST_DATABASE_ID)
+        self.addAsyncCleanup(self.key_client.close)
+        self.key_database = await self.key_client.create_database(self.TEST_DATABASE_ID)
+        self.addAsyncCleanup(self.key_client.delete_database, self.TEST_DATABASE_ID)
         self.key_container = await self.key_database.create_container(
             id=self.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path="/id"),
             offer_throughput=self.throughput)
-        # Data-plane: AAD
-        self.client = test_config.TestConfig.create_data_client_async()
+        self.client = create_data_client_async()
         await self.client.__aenter__()
+        self.addAsyncCleanup(self.client.close)
         self.created_database = self.client.get_database_client(self.TEST_DATABASE_ID)
         self.container = self.created_database.get_container_client(self.TEST_CONTAINER_ID)
 
-    async def asyncTearDown(self):
-        try:
-            await self.key_database.delete_container(self.TEST_CONTAINER_ID)
-        except Exception:
-            pass  # Container might not exist if test failed early
-        await self.client.close()
-        await self.key_client.close()
-
     async def test_partition_split_query_async(self):
         for i in range(100):
-            body = test_config.get_test_item()
+            body = get_test_item()
             await self.container.create_item(body=body)
 
         start_time = time.time()
@@ -100,7 +122,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
         offer = await self.key_container.get_throughput()
         while True:
             if time.time() - start_time > self.MAX_TIME:  # timeout test at 10 minutes
-                self.skipTest("Partition split didn't complete in time.")
+                self.skipTest("environment-gap: Partition split didn't complete in time.")
             if offer.properties['content'].get('isOfferReplacePending', False):
                 # Keep the event loop responsive while waiting.
                 await asyncio.sleep(30)  # wait for the offer to be replaced, check every 30 seconds
@@ -125,8 +147,9 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
 
         await run_queries(self.container, 1)
 
-        # Raise the throughput to split the partition. The test is skipped if the split takes too long.
-        await test_config.TestConfig.trigger_split_async(self.key_container, 11000)
+        # Trigger split via the shared bounded helper (timeout + SkipTest)
+        # instead of an unbounded polling loop.
+        await trigger_split_async(self.key_container, 11000)
 
         await run_queries(self.container, 1)
 
@@ -144,7 +167,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=11000  # 2 physical partitions
         )
-        # Data-plane: re-bind via AAD database
+        # Data-plane: re-bind via the data client's database
         new_container = self.created_database.get_container_client(new_container_id)
         try:
             # Insert data
@@ -160,8 +183,9 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
 
             await run_queries(new_container, 1)
 
-            # Raise the throughput to split the partition. The test is skipped if the split takes too long.
-            await test_config.TestConfig.trigger_split_async(new_setup_container, 25000)
+            # Trigger split via the shared bounded helper (timeout + SkipTest)
+            # instead of an unbounded polling loop.
+            await trigger_split_async(new_setup_container, 25000)
 
             await run_queries(new_container, 1)
 
@@ -188,7 +212,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400
         )
-        # Data-plane: re-bind via AAD database
+        # Data-plane: re-bind via the data client's database
         container_a = self.created_database.get_container_client(container_a_id)
         container_b = self.created_database.get_container_client(container_b_id)
 
@@ -203,7 +227,7 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
             before_b = [r async for r in container_b.read_feed_ranges(force_refresh=True)]
             assert len(before_b) == 1
             assert len([r async for r in container_a.read_feed_ranges(force_refresh=True)]) == 1
-            await test_config.TestConfig.trigger_split_async(key_container_a, 11000)
+            await trigger_split_async(key_container_a, 11000)
             deadline = time.monotonic() + 300
             while len([r async for r in container_a.read_feed_ranges(force_refresh=True)]) != 2:
                 if time.monotonic() >= deadline:
@@ -213,6 +237,12 @@ class TestPartitionSplitQueryAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_a_id)
             await self.key_database.delete_container(container_b_id)
+
+
+
+
+
+
 
 
 if __name__ == "__main__":

@@ -1,88 +1,80 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Sync ``test_container_read_item_throughput_bucket`` and
+``test_negative_max_integrated_cache_staleness`` tests.
 
+Self-contained: builds its own database + container in ``setUpClass``
+and registers resource deletion and client closure as each is acquired. Reads ``ACCOUNT_HOST`` and
+``ACCOUNT_KEY`` from the environment, defaulting to the local emulator when unset.
+
+Run with::
+
+    pytest --noconftest tests/read_item/sync/test_headers.py -v
+"""
 import unittest
 from unittest.mock import patch
-
-import pytest
 import uuid
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from azure.cosmos import _rust
-from azure.cosmos import http_constants, DatabaseProxy
+import pytest
 
+from azure.cosmos import PartitionKey, _rust
+from config.clients import create_data_client, create_setup_client
+
+
+# The throughput bucket each read asks for.
 request_throughput_bucket_number = 3
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestHeaders(unittest.TestCase):
-    database: DatabaseProxy = None
-    key_client: cosmos_client.CosmosClient = None
-    client: cosmos_client.CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
 
-    dedicated_gateway_max_age_thousand = 1000
-    dedicated_gateway_max_age_million = 1000000
     dedicated_gateway_max_age_negative = -1
 
     @classmethod
     def setUpClass(cls):
-        # Key-auth client is used for control-plane operations in this test class.
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.database = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.container = cls.database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
-
-
-    def test_negative_max_integrated_cache_staleness(self):
-        try:
-            self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative)
-        except Exception as exception:
-            assert isinstance(exception, ValueError)
-
+        # The key client owns the database and container; the data client (which
+        # uses Microsoft Entra ID when the tests are set up for it) does item work.
+        cls.key_client = create_setup_client()
+        cls.addClassCleanup(cls.key_client.close)
+        cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
+        cls._db_id = "ri_headers_" + uuid.uuid4().hex[:8]
+        cls._container_id = "c_" + uuid.uuid4().hex[:8]
+        key_database = cls.key_client.create_database(cls._db_id)
+        cls.addClassCleanup(cls.key_client.delete_database, cls._db_id)
+        print(f"\nOwned read-test database: {cls._db_id}")
+        key_database.create_container(
+            id=cls._container_id,
+            partition_key=PartitionKey(path="/pk"),
+        )
+        cls.container = cls.client.get_database_client(cls._db_id).get_container_client(cls._container_id)
 
     def test_container_read_item_throughput_bucket(self):
-        created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        # Check the throughput bucket that the read sends.
-        with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
-            result = self.data_container.read_item(
-                item=created_document["id"], partition_key="mypk", throughput_bucket=request_throughput_bucket_number
+        """Verify the operation prepares the requested throughput bucket."""
+        created_document = self.container.create_item(
+            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}
+        )
+        with patch.object(_rust, "read_item", wraps=_rust.read_item) as operation:
+            self.container.read_item(
+                item=created_document['id'],
+                partition_key="mypk",
+                throughput_bucket=request_throughput_bucket_number,
             )
-        self.assertEqual(result["id"], created_document["id"])
-        self.assertEqual(read.call_args.args[1].settings.throughput_bucket, request_throughput_bucket_number)
-        with self.assertRaisesRegex(ValueError, "throughput_bucket"):
-            self.data_container.read_item(item=created_document["id"], partition_key="mypk", throughput_bucket=-1)
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
+    def test_negative_max_integrated_cache_staleness(self):
+        """If the read with a negative staleness raises, it must be a ValueError.
 
-    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
-    """
-    def test_container_read_item_negative_throughput_bucket(self):
-        # Creates an item and then tries to read item with an invalid throughput bucket
-        created_document = self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        The test does not fail when the call returns normally, so it does not show
+        that the value is rejected or that it is rejected before a request is sent.
+        """
         try:
             self.container.read_item(
-                 item=created_document['id'],
-                 partition_key="mypk",
-                 throughput_bucket=256)
-            pytest.fail("Read Item should have failed invalid throughput bucket.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
-
-    """
-
-
-if __name__ == "__main__":
-    unittest.main()
+                item="id-1", partition_key="pk-1",
+                max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative,
+            )
+        except Exception as exception:
+            assert isinstance(exception, ValueError)

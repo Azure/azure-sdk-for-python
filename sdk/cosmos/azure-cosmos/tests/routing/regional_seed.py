@@ -5,18 +5,18 @@
 import time
 
 from azure.cosmos.exceptions import CosmosHttpResponseError
-from test_config import TestConfig
+from config import clients
 
 
 def wait_for_regional_seed(database_id, container_id, item_id, key, *, regions, target):
-    with TestConfig.create_data_client(
+    with clients.create_data_client(
         preferred_locations=[target], excluded_locations=[region for region in regions if region != target],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(container_id)
         deadline = time.monotonic() + 60
         while True:
             try:
-                item = container.read_item(item_id, partition_key=key, timeout=max(deadline - time.monotonic(), 1))
+                item = container.read_item(item_id, partition_key=key, timeout=max(deadline - time.monotonic(), 0.001))
             except CosmosHttpResponseError as error:
                 # Only a missing seed or collection-not-yet-available response
                 # is replication evidence. Never retry a credential or RBAC failure.

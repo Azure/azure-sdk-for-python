@@ -15,8 +15,8 @@ from routing.partition_failover import exercise
     False,
     pytest.param(True, marks=pytest.mark.skip(
         reason="driver-gap: when the other region is excluded on the client, the SDK retries the failed write "
-               "in the same region. The 4.x SDK ignores excluded regions here, because the service decides "
-               "which region takes the writes.")),
+               "in the same region. It should retry in the other region, because the service decides which "
+               "region takes the writes and client excluded regions do not apply.")),
 ])
 async def test_next_write_uses_failover_region_async(monkeypatch, status, exclude_secondary):
     """After a write to one partition fails with 403 or 503, later writes to it go to the other region."""

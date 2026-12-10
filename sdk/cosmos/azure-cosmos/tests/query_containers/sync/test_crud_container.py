@@ -1,72 +1,64 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Container lifecycle checks: create, list, query, read and delete.
 
-"""End-to-end test.
+Each test owns its setup database and registers cleanup for it, but service
+failures can still prevent deletion.
+
+The listing check verifies that the count goes up after creation; the filtered
+query check verifies that results are not empty. Neither covers paging fully.
+Lazy results are read before assertions.
 """
-
+import os
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
-import test_config
+from azure.cosmos import CosmosClient
 from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
+from common._operation_checks import run_operation
+
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
 
 
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
+    def setUp(self) -> None:
+        self.key_client = CosmosClient(HOST, KEY)
+        self.addCleanup(self.key_client.close)
+        self._database_id = "query_containers_" + str(uuid.uuid4())
+        self.addCleanup(self._delete_owned_database)
+        self.databaseForTest = self.key_client.create_database(self._database_id)
+
+    def _delete_owned_database(self) -> None:
+        try:
+            self.key_client.delete_database(self._database_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
         try:
             func(*args, **kwargs)
             self.assertFalse(True, 'function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client migration scaffolding:
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `databaseForTest = key_databaseForTest` for stability.
-        cls.key_client, cls.key_databaseForTest, cls.client, cls.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
-        cls.databaseForTest = cls.key_databaseForTest
-
-    def _create_container_for_test(self, *args, **kwargs):
-        container_ref = self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.databaseForTest.get_container_client(container_ref.id)
-
-    def _delete_container_for_test(self, *args, **kwargs):
-        return self.key_databaseForTest.delete_container(*args, **kwargs)
-
     def test_collection_crud(self):
+        """Container creation updates listing counts and yields a nonempty id-filtered query.
+
+        This full lifecycle checks the listing count before and after
+        creation, reads the stored settings, queries by id, and verifies a 404
+        when reading after deletion.
+        """
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())
         # create a collection
@@ -104,39 +96,86 @@ class TestCRUDContainerOperations(unittest.TestCase):
         self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
                                            created_container.read)
 
+    @pytest.mark.cosmosAADLong
+    def test_collection_crud_with_write_payload_disabled(self):
+        """Disabling write response bodies must not suppress queried container properties."""
+        client = CosmosClient(HOST, KEY, no_response_on_write=True)
+        self.addCleanup(client.close)
+        created_db = client.get_database_client(self._database_id)
+        collections = list(created_db.list_containers())
+        before_create_collections_count = len(collections)
+        collection_id = 'test_collection_crud ' + str(uuid.uuid4())
+        partition_key = PartitionKey(path="/pk", kind="Hash")
+        created_collection = created_db.create_container(
+            id=collection_id,
+            indexing_policy={'indexingMode': 'consistent'},
+            partition_key=partition_key,
+        )
+        self.assertEqual(collection_id, created_collection.id)
 
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
+        created_properties = created_collection.read()
+        self.assertEqual('consistent', created_properties['indexingPolicy']['indexingMode'])
+        self.assertDictEqual(partition_key, created_properties['partitionKey'])
+        collections = list(created_db.list_containers())
+        self.assertEqual(len(collections),
+                         before_create_collections_count + 1,
+                         'create should increase the number of collections')
 
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
+        collections = run_operation(client, lambda: list(created_db.query_containers({
+            'query': 'SELECT * FROM root r WHERE r.id=@id',
+            'parameters': [{'name': '@id', 'value': collection_id}],
+        })))
+        self.assertTrue(collections)
+        self.assertEqual([collection['id'] for collection in collections], [collection_id])
+        self.assertDictEqual(partition_key, collections[0]['partitionKey'])
 
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
+        created_db.delete_container(created_collection.id)
+        created_container = created_db.get_container_client(created_collection.id)
+        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, created_container.read)
 
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
+    @pytest.mark.cosmosAADLong
+    def test_collection_crud_subpartition(self):
+        """A three-level partition key must survive querying and recreating the container."""
+        created_db = self.databaseForTest
+        collections = list(created_db.list_containers())
+        before_create_collections_count = len(collections)
+        collection_id = 'test_collection_crud_MH ' + str(uuid.uuid4())
+        partition_key = PartitionKey(path=["/pk1", "/pk2", "/pk3"], kind="MultiHash")
+        created_collection = created_db.create_container(
+            id=collection_id,
+            indexing_policy={'indexingMode': 'consistent'},
+            partition_key=partition_key,
+        )
+        self.assertEqual(collection_id, created_collection.id)
+
+        created_properties = created_collection.read()
+        self.assertEqual('consistent', created_properties['indexingPolicy']['indexingMode'])
+        collections = list(created_db.list_containers())
+        self.assertEqual(len(collections),
+                         before_create_collections_count + 1,
+                         'create should increase the number of collections')
+
+        collections = run_operation(self.key_client, lambda: list(created_db.query_containers({
+            'query': 'SELECT * FROM root r WHERE r.id=@id',
+            'parameters': [{'name': '@id', 'value': collection_id}],
+        })))
+        self.assertTrue(collections)
+        self.assertEqual([collection['id'] for collection in collections], [collection_id])
+        self.assertDictEqual(partition_key, collections[0]['partitionKey'])
+
+        created_db.delete_container(created_collection.id)
+        created_container = created_db.get_container_client(created_collection.id)
+        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, created_container.read)
+
+        recreated_partition_key = PartitionKey(path=["/id1", "/id2", "/id3"], kind="MultiHash")
+        container_proxy = created_db.create_container(
+            id=created_collection.id, partition_key=recreated_partition_key,
+        )
+        self.assertEqual(created_collection.id, container_proxy.id)
+        container_properties = container_proxy._get_properties()
+        self.assertDictEqual(recreated_partition_key, container_properties['partitionKey'])
+        created_db.delete_container(created_collection.id)
 
 
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise
+if __name__ == "__main__":
+    unittest.main()

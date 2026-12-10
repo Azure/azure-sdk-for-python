@@ -30,9 +30,9 @@ def validate_endpoint(endpoint):
         or parsed.query
         or parsed.fragment
     ):
-        raise ValueError("Only an HTTPS loopback upstream endpoint is permitted")
+        raise ValueError("Only an HTTPS loopback emulator endpoint is permitted")
     if parsed.port is not None and not 0 < parsed.port < 65536:
-        raise ValueError("Invalid upstream port")
+        raise ValueError("Invalid emulator port")
 
 
 def verify_server(path):

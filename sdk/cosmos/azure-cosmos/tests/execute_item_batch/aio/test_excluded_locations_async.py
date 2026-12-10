@@ -10,7 +10,32 @@ from _item_routing import account_regions, assert_regions, expected_write_region
 import pytest
 import pytest_asyncio
 
-from read_item.sync.test_excluded_locations import (TestDataType, set_test_data_type, write_item_test_data)
+L0 = "Default"
+L1 = test_config.TestConfig.WRITE_LOCATION
+L2 = test_config.TestConfig.READ_LOCATION
+L3 = "East US 2"
+
+
+def write_item_test_data():
+    """Return [preferred_locations, client_excluded_locations, request_excluded_locations, expected_regions] cases."""
+    inputs = [
+        # Client-level excluded locations only.
+        [[L1, L2], [], None],
+        [[L1, L2], [L1], None],
+        [[L1, L2], [L1, L2], None],
+        [[L1, L2], [L3], None],
+        # Client-level and request-level excluded locations.
+        [[L1, L2], [], [L1]],
+        [[L1, L2], [L1], [L1]],
+        [[L1, L2], [L1, L2], [L1]],
+        [[L1, L2], [L1], [L1, L2]],
+        [[L1, L2], [L1, L2], [L1, L2]],
+        [[L1, L2], [L1], [L2]],
+        [[L1, L2], [L1, L2], [L3]],
+        [[L1, L2], [L1, L2], []],
+    ]
+    outputs = [[L1], [L2], [L0], [L1], [L2], [L2], [L2], [L0], [L0], [L1], [L1], [L1]]
+    return [case + [expected] for case, expected in zip(inputs, outputs)]
 
 
 # Test configurations
@@ -24,7 +49,6 @@ PARTITION_KEY_ITEMS = dict(zip(PARTITION_KEY, PARTITION_KEY_VALUES))
 TEST_ITEM = {'id': ITEM_ID}
 TEST_ITEM.update(PARTITION_KEY_ITEMS)
 
-set_test_data_type(TestDataType.ALL_TESTS)
 
 
 async def init_container_async(client):

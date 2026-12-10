@@ -1,175 +1,61 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
+# -------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License. See License.txt in the project root for
+# license information.
+# -------------------------------------------------------------------------
+"""Check the rules for database ids on a client created with ``no_response_on_write=True``."""
 
-"""End-to-end test.
-"""
-
-import logging
 import unittest
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.http_constants import StatusCodes
+from config import clients
+from config.settings import unique_database_id
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    # AAD migration notes (Batch 24):
-    #   `client` -> AAD data-plane client (constructed via TestConfig.create_data_client),
-    #              also carries `no_response_on_write=True` for behavioral parity with the
-    #              original test scope.
-    #   `key_client` -> key-auth client used for every control-plane operation
-    #              (database/container CRUD, throughput / offer ops, account metadata).
-    # Tests routed through both clients still exercise the SDK's no_response_on_write
-    # behavior on each path while gaining real AAD data-plane coverage.
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    key_databaseForTest = None
-
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client for all control-plane operations (DB / container CRUD,
-        # throughput, account metadata). `no_response_on_write=True` is preserved on
-        # both clients so the SDK feature under test (response-payload suppression on
-        # write) is validated on both auth paths.
-        cls.key_client = cosmos_client.CosmosClient(
-            cls.host, cls.masterKey, no_response_on_write=True)
-        cls.key_databaseForTest = cls.key_client.get_database_client(
-            cls.configs.TEST_DATABASE_ID)
-        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
-        cls.client = test_config.TestConfig.create_data_client(no_response_on_write=True)
-        cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.logger = logging.getLogger("DisableResponseOnWriteTestLogger")
-        cls.logger.setLevel(logging.DEBUG)
-
     def setUp(self):
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_databaseForTest.create_container
-
-        def _tracked_create_container(*args, **kwargs):
-            container = self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_databaseForTest.create_container = _tracked_create_container
-
-    def tearDown(self):
-        self.key_databaseForTest.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                self.key_databaseForTest.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
-
-
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
-
-
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
-
+        self.key_client = clients.create_setup_client(no_response_on_write=True)
+        self.addCleanup(self.key_client.close)
 
     def test_id_validation(self):
-        # Id shouldn't end with space.
+        """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
+        with a ``ValueError``. An id that starts with a space is accepted.
+        ``no_response_on_write`` only affects item writes, so these checks must behave the same.
+        """
         try:
-            self.key_client.create_database(id='id_with_space ')
+            self.key_client.create_database(id="id_with_space ")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id ends with a space or newline.', e.args[0])
-        # Id shouldn't contain '/'.
+            self.assertEqual("Id ends with a space or newline.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal/_char')
+            self.key_client.create_database(id="id_with_illegal/_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
-        # Id shouldn't contain '\\'.
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal\\_char')
+            self.key_client.create_database(id="id_with_illegal\\_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
-        # Id shouldn't contain '?'.
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal?_char')
+            self.key_client.create_database(id="id_with_illegal?_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
-        # Id shouldn't contain '#'.
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal#_char')
+            self.key_client.create_database(id="id_with_illegal#_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         # Id can begin with space
-        db = self.key_client.create_database(id=' ' + test_config.unique_database_id("id-begin-space"))
-        self.addCleanup(self.configs.try_delete_database_with_id, self.key_client, db.id)
+        db = self.key_client.create_database(id=" " + unique_database_id("id-begin-space"))
+        self.addCleanup(self.key_client.delete_database, db.id)
         self.assertTrue(True)
-
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise

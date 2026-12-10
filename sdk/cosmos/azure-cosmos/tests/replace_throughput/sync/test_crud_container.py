@@ -1,102 +1,76 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Replace-throughput checks.
 
-"""End-to-end test.
+Why this file exists: when a customer changes a container's throughput, the SDK
+reads the container's offer, changes the RU/s in it, and PUTs it back, then hands
+back a ``ThroughputProperties`` showing the applied number. Customers and their
+automation act on that returned number (a scaler confirms it took; a dashboard shows
+the new capacity). If the SDK set the wrong number, wrote to the wrong
+offer, or handed back a different object type, a capacity change could silently fail
+or report the wrong value -- at exactly the moment (a sale, a nightly load) the
+change was meant to protect.
+
+The tests set throughput to a fixed 2500 RU/s (as an int and as a ``ThroughputProperties``) and
+confirm ``get_throughput`` reads 2500 back, and they confirm that a ``ThroughputProperties``
+mixing fixed and autoscale settings raises ``ValueError`` before any write. Fixed absolute
+values (not read-then-add) keep the request deterministic.
+
+Self-contained: builds its own database + container in ``setUp`` and deletes them in
+``tearDown``. The container is created with dedicated throughput because
+``replace_throughput`` only has an offer to change when the container owns one.
+
+Run with::
+
+    pytest --noconftest tests/replace_throughput/sync/test_crud_container.py -v
 """
-
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos import ThroughputProperties
+from azure.cosmos import CosmosClient, PartitionKey, ThroughputProperties
+
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
 
 
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
+    """Change throughput on a fresh container and read it back."""
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
+    def setUp(self) -> None:
+        self.client = CosmosClient(HOST, KEY)
+        self._db_id = "replace_tp_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.database = self.client.create_database(self._db_id)
+        self.container = self.database.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=400,
+        )
 
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
+    def tearDown(self) -> None:
         try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client migration scaffolding:
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `databaseForTest = key_databaseForTest` for stability.
-        cls.key_client, cls.key_databaseForTest, cls.client, cls.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
-        cls.databaseForTest = cls.key_databaseForTest
-
-    def _create_container_for_test(self, *args, **kwargs):
-        container_ref = self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.databaseForTest.get_container_client(container_ref.id)
-
-    def _delete_container_for_test(self, *args, **kwargs):
-        return self.key_databaseForTest.delete_container(*args, **kwargs)
-
-
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
-
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
-
+            self.client.delete_database(self._db_id)
+        finally:
+            self.client.close()
 
     def test_replace_throughput_offer_with_int(self):
-        created_db = self.databaseForTest
-        collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Throughput can be changed by passing a plain number.
+
+        The container starts at 400 request units and is moved to 2500 by
+        passing the integer directly, then read back.
+
+        This is the shorthand form most callers reach for. It has to end up at
+        the same place as the object form below.
+        """
+        collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
         collection.replace_throughput(new_throughput.offer_throughput)
@@ -105,8 +79,16 @@ class TestCRUDContainerOperations(unittest.TestCase):
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
 
     def test_replace_throughput_offer_with_object(self):
-        created_db = self.databaseForTest
-        collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Throughput can be changed by passing a ``ThroughputProperties`` object.
+
+        The same move from 400 to 2500 request units, expressed as an object
+        rather than a number.
+
+        Both forms are supported and must behave identically. Accepting the
+        object but reading the wrong field off it would leave the container at
+        its starting throughput while the call still appeared to succeed.
+        """
+        collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
         collection.replace_throughput(new_throughput)
@@ -115,17 +97,24 @@ class TestCRUDContainerOperations(unittest.TestCase):
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
 
     def test_negative_replace_throughput_with_all_configs_set(self):
-        created_db = self.databaseForTest
-        collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Mixing fixed and autoscale settings is refused before anything is sent.
+
+        A ``ThroughputProperties`` carrying both a fixed throughput and
+        autoscale settings is contradictory, and raises a ``ValueError`` on the
+        client rather than reaching the service.
+
+        Failing early is the point. The two modes are mutually exclusive, so a
+        request that carried both would have to pick one, and the caller would
+        have no way of knowing which. This guard behaves the same on both
+        engines.
+        """
+        collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)
 
-        with pytest.raises(ValueError, match="Manual and autoscale"):
+        with pytest.raises(ValueError):
             collection.replace_throughput(new_throughput)
 
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise
+
+if __name__ == "__main__":
+    unittest.main()

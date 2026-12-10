@@ -2,8 +2,9 @@
 # Licensed under the MIT License.
 """Unit tests for what the caller sees when a token credential fails.
 
-The client must raise the credential's own error unchanged, and must ask the credential
-for the right token scope. Each test credential fails on purpose, so no request reaches
+The client must raise the credential's own error unchanged, must not report a credential
+timeout as the operation running out of time, and must ask the credential for the right
+token scope. Each test credential fails on purpose, so no request reaches
 a Cosmos DB account.
 """
 
@@ -15,6 +16,9 @@ from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
 from azure.cosmos import CosmosClient
 from azure.cosmos._base import create_scope_from_url
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from azure.cosmos.exceptions import CosmosClientTimeoutError
+
+from common._stand_in_extension import FailingExtension, use_extension
 
 pytest.importorskip("azure.cosmos._rust", reason="The compiled Cosmos extension is not installed.")
 
@@ -98,6 +102,63 @@ def test_credential_error_reaches_caller_unchanged(client_kind, error_type):
     assert str(error) == "AADSTS7000215: offline authentication failure"
     assert error.args == original_args
     assert error.__cause__ is original_cause
+
+
+@pytest.mark.parametrize("async_mode", [False, True])
+@pytest.mark.parametrize("operation", ["single_request", "database_page", "item_page"])
+@pytest.mark.parametrize("has_time_limit", [False, True])
+@pytest.mark.parametrize("credential_error", [False, True])
+def test_credential_timeout_is_not_reported_as_operation_timeout(
+    async_mode, operation, has_time_limit, credential_error
+):
+    """A TimeoutError from the compiled extension becomes CosmosClientTimeoutError only
+    when the operation has a time limit and the error did not come from the
+    credential. Otherwise the original error is raised unchanged. Covers a single
+    request, a page of databases and a page of items, sync and async.
+    """
+    error = CustomTimeoutError("offline timeout")
+    if credential_error:
+        # Mark the error as coming from the credential, the same way the compiled
+        # extension does: write straight into the error's attributes, so the checks
+        # in CustomTimeoutError are not triggered.
+        BaseException.__dict__["__dict__"].__get__(error)["_cosmos_credential_error"] = True
+    extension = FailingExtension(error)
+    endpoint = "https://authentication-error.invalid"
+    options = {"timeout": 10} if has_time_limit else {}
+
+    def sync_steps(client):
+        database = client.get_database_client("db")
+        if operation == "single_request":
+            database.read(**options)
+        elif operation == "database_page":
+            list(client.list_databases(**options))
+        else:
+            list(database.get_container_client("container").read_all_items(**options))
+
+    async def async_steps():
+        async with AsyncCosmosClient(endpoint, "dGVzdC1rZXk=") as client:
+            use_extension(client, extension)
+            database = client.get_database_client("db")
+            if operation == "single_request":
+                await database.read(**options)
+            elif operation == "database_page":
+                [_ async for _ in client.list_databases(**options)]
+            else:
+                [_ async for _ in database.get_container_client("container").read_all_items(**options)]
+
+    becomes_client_timeout = has_time_limit and not credential_error
+    with pytest.raises(CosmosClientTimeoutError if becomes_client_timeout else CustomTimeoutError) as caught:
+        if async_mode:
+            asyncio.run(async_steps())
+        else:
+            with CosmosClient(endpoint, "dGVzdC1rZXk=") as client:
+                use_extension(client, extension)
+                sync_steps(client)
+    if becomes_client_timeout:
+        assert caught.value.__cause__ is error
+    else:
+        assert caught.value is error
+    assert len(extension.calls) == 1
 
 
 def _set_override(monkeypatch, override):

@@ -1,14 +1,15 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Check that the item is gone and the container's feed ranges are still available."""
 
-"""Async: check that item operations and change feed still work, and that the container's feed ranges are still available."""
-
+import os
 import unittest
 import uuid
 
 import pytest
 
-import test_config
+from config import settings
+from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
@@ -18,27 +19,24 @@ from azure.cosmos.exceptions import CosmosResourceNotFoundError
 class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
     """Async integration tests requiring the Cosmos emulator."""
 
-    host = test_config.TestConfig.host
-    master_key = test_config.TestConfig.masterKey
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
+    host = os.environ.get("ACCOUNT_HOST", settings.TestSettings.host)
+    master_key = os.environ.get("ACCOUNT_KEY", settings.TestSettings.masterKey)
 
     async def asyncSetUp(self):
         self.client1 = CosmosClient(self.host, self.master_key)
-        self.db = self.client1.get_database_client(self.TEST_DATABASE_ID)
-        self.container = self.db.get_container_client(self.TEST_CONTAINER_ID)
+        self.addAsyncCleanup(self.client1.close)
+        self.TEST_DATABASE_ID = "delete_shared_cache_async_" + uuid.uuid4().hex
+        self.db = await self.client1.create_database(self.TEST_DATABASE_ID)
+        self.addAsyncCleanup(self.client1.delete_database, self.TEST_DATABASE_ID)
+        self.container = await self.db.create_container(
+            id="MultiPartitionTestContainer-" + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=settings.TestSettings.THROUGHPUT_FOR_5_PARTITIONS,
+        )
         for i in range(20):
             await self.container.upsert_item(
                 {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
             )
-
-    async def asyncTearDown(self):
-        for i in range(20):
-            try:
-                await self.container.delete_item(f"async-cache-item-{i}", partition_key=f"pk-{i % 5}")
-            except Exception:  # pylint: disable=broad-except
-                pass
-        await self.client1.close()
 
     async def test_pkrange_survives_full_crud_lifecycle_async(self):
         crud_id = f"async-crud-{uuid.uuid4()}"
@@ -70,7 +68,3 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
             await self.container.read_item(crud_id, partition_key="crud-pk")
 
         self.assertTrue([r async for r in self.container.read_feed_ranges()])
-
-
-if __name__ == "__main__":
-    unittest.main()

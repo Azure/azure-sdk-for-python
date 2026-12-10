@@ -1,25 +1,36 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async null/absent partition-key operation sweeps.
 
-import unittest
+``_perform_operations_on_pk`` runs create, read, read_items, change feed,
+query, the replace/upsert cycle, patch, batch, feed ranges and item deletion
+against an item whose partition key is null or absent. Partition deletion is checked
+separately so it does not skip the supported operations.
+"""
+
 import uuid
 
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 import pytest_asyncio
 from azure.cosmos import PartitionKey
 
-from azure.cosmos.exceptions import CosmosHttpResponseError
 
 import azure.cosmos.partition_key as partition_key
-import test_config
-from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
-from typing import Any, Optional
+from azure.cosmos.aio import CosmosClient, ContainerProxy
+from typing import Any, Dict, Optional, Union
 
-from query_items.sync.test_partition_key import ItemDict, _assert_pk, VERSIONS, _new_null_pk_doc
+from config import clients, settings
 
-COLLECTION = "created_collection"
-DATABASE = "created_db"
-AAD_PK_DELETE_SKIP_REASON = "DeleteAllItemsByPartitionKey account capability isn't enabled in AAD live lane."
+ItemDict = Dict[str, Any]
+PkField = Union[str, None, type[partition_key.NonePartitionKeyValue], type[partition_key.NullPartitionKeyValue]]
+VERSIONS = [1, 2]
+
+
+PK_DELETE_DISABLED_SKIP_REASON = (
+    "environment-gap: the service returned 400 'partition key delete feature is disabled' for this "
+    "account, even though test-resources.bicep lists the DeleteAllItemsByPartitionKey capability."
+)
 
 
 def _is_pk_delete_feature_disabled_error(error: CosmosHttpResponseError) -> bool:
@@ -28,6 +39,24 @@ def _is_pk_delete_feature_disabled_error(error: CosmosHttpResponseError) -> bool
         if message
     ).lower()
     return error.status_code == 400 and "partition key delete feature is disabled" in error_text
+
+
+def _new_null_pk_doc(pk_field: PkField) -> ItemDict:
+    if pk_field is None:
+        return {'id': str(uuid.uuid4())}
+    return {'id': str(uuid.uuid4()), pk_field: None}
+
+
+def _assert_pk(item: ItemDict, pk_field: PkField = 'pk') -> None:
+    if pk_field:
+        assert item[pk_field] is None
+    else:
+        assert pk_field not in item
+
+
+COLLECTION = "created_collection"
+DATABASE = "created_db"
+CLIENT = "client"
 
 async def _read_and_assert(container: ContainerProxy, doc_id: str, pk_field: Optional[str] = 'pk', pk_value: Any = None) -> None:
     item = await container.read_item(item=doc_id, partition_key=pk_value)
@@ -76,25 +105,28 @@ async def _batch_and_assert(container: ContainerProxy, pk_field: Optional[str] =
 
 @pytest_asyncio.fixture()
 async def setup_async():
-    if (TestPartitionKeyAsync.masterKey == '[YOUR_KEY_HERE]' or
-            TestPartitionKeyAsync.host == '[YOUR_ENDPOINT_HERE]'):
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
     # Key-auth client is used for control-plane operations in this fixture.
-    key_client = CosmosClient(TestPartitionKeyAsync.host, TestPartitionKeyAsync.masterKey)
-    key_db = key_client.get_database_client(TestPartitionKeyAsync.TEST_DATABASE_ID)
-    # AAD (or key) client for data-plane operations
-    data_client = test_config.TestConfig.create_data_client_async()
-    data_db = data_client.get_database_client(TestPartitionKeyAsync.TEST_DATABASE_ID)
-    yield {
-        "key_db": key_db,
-        DATABASE: data_db,
-        COLLECTION: data_db.get_container_client(TestPartitionKeyAsync.TEST_CONTAINER_ID)
-    }
-    await key_client.close()
-    await data_client.close()
+    key_client = CosmosClient(settings.TestSettings.host, settings.TestSettings.masterKey)
+    await key_client.__aenter__()
+    database_id = "query_partition_key_async_" + uuid.uuid4().hex
+    try:
+        key_db = await key_client.create_database(database_id)
+        try:
+            # Microsoft Entra ID (or key) client for data-plane operations
+            data_client = clients.create_data_client_async()
+            await data_client.__aenter__()
+            try:
+                data_db = data_client.get_database_client(database_id)
+                yield {
+                    "key_db": key_db,
+                    DATABASE: data_db,
+                }
+            finally:
+                await data_client.close()
+        finally:
+            await key_client.delete_database(database_id)
+    finally:
+        await key_client.close()
 
 async def _perform_operations_on_pk(created_container, pk_field, pk_value):
     # Create initial null PK doc
@@ -130,31 +162,33 @@ async def _perform_operations_on_pk(created_container, pk_field, pk_value):
         _assert_pk(item, pk_field)
     # Delete
     await created_container.delete_item(item=document_definition['id'], partition_key=pk_value)
-    # recreate the item to test delete item api
-    await created_container.create_item(body=document_definition)
-    try:
-        await created_container.delete_all_items_by_partition_key(partition_key=pk_value)
-    except CosmosHttpResponseError as error:
-        if _is_pk_delete_feature_disabled_error(error):
-            pytest.skip(AAD_PK_DELETE_SKIP_REASON)
-        raise
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup_async")
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestPartitionKeyAsync:
-    """Tests to verify if non-partitioned collections are properly accessed on migration with version 2018-12-31.
+    """Tests to verify if non-partitioned collections are properly accessed with service version 2018-12-31.
     """
 
-    client: CosmosClient = None
-    created_db: DatabaseProxy = None
-    created_collection: ContainerProxy = None
-    host: str = test_config.TestConfig.host
-    masterKey: str = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
-    TEST_DATABASE_ID: str = test_config.TestConfig.TEST_DATABASE_ID
-    TEST_CONTAINER_ID: str = test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
+    @pytest.mark.parametrize("version", VERSIONS)
+    @pytest.mark.parametrize("pk_field,pk_value", [
+        (None, partition_key.NonePartitionKeyValue), ("pk", None), ("pk", partition_key.NullPartitionKeyValue),
+    ])
+    async def test_partition_key_delete_async(self, setup_async, version, pk_field, pk_value):
+        name = "partition_key_tail_" + uuid.uuid4().hex
+        await setup_async["key_db"].create_container(name, partition_key=PartitionKey(path="/pk", version=version))
+        try:
+            container = setup_async[DATABASE].get_container_client(name)
+            await container.create_item(_new_null_pk_doc(pk_field))
+            try:
+                await container.delete_all_items_by_partition_key(partition_key=pk_value)
+            except CosmosHttpResponseError as error:
+                if _is_pk_delete_feature_disabled_error(error):
+                    pytest.skip(PK_DELETE_DISABLED_SKIP_REASON)
+                raise
+        finally:
+            await setup_async["key_db"].delete_container(name)
 
     @pytest.mark.parametrize("version", VERSIONS)
     async def test_multi_partition_collection_read_document_with_no_pk_async(self, setup_async, version) -> None:
@@ -163,7 +197,7 @@ class TestPartitionKeyAsync:
         container_id = "container_with_no_pk" + str(uuid.uuid4())
         await setup_async["key_db"].create_container_if_not_exists(
             id=container_id,
-            partition_key=PartitionKey(path="/pk", kind='Hash'))
+            partition_key=PartitionKey(path="/pk", kind='Hash', version=version))
         # Data-plane proxy for data operations
         created_container = setup_async[DATABASE].get_container_client(container_id)
         try:
@@ -180,7 +214,7 @@ class TestPartitionKeyAsync:
         container_id = "container_with_nul_pk" + str(uuid.uuid4())
         await setup_async["key_db"].create_container_if_not_exists(
             id=container_id,
-            partition_key=PartitionKey(path="/pk", kind='Hash'))
+            partition_key=PartitionKey(path="/pk", kind='Hash', version=version))
         # Data-plane proxy for data operations
         created_container = setup_async[DATABASE].get_container_client(container_id)
         try:
@@ -188,23 +222,3 @@ class TestPartitionKeyAsync:
                 await _perform_operations_on_pk(created_container, pk_field, pk_value)
         finally:
             await setup_async["key_db"].delete_container(container_id)
-
-    async def test_hash_v2_partition_key_definition_async(self, setup_async) -> None:
-        created_container_properties = await setup_async[COLLECTION].read()
-        assert created_container_properties['partitionKey']['version'] == 2
-
-    async def test_hash_v1_partition_key_definition_async(self, setup_async) -> None:
-        # Control-plane container creation.
-        container_id = 'container_with_pkd_v2' + str(uuid.uuid4())
-        await setup_async["key_db"].create_container(
-            id=container_id,
-            partition_key=partition_key.PartitionKey(path="/id", kind="Hash", version=1))
-        # Data-plane proxy for reading container properties
-        created_container = setup_async[DATABASE].get_container_client(container_id)
-        created_container_properties = await created_container.read()
-        assert created_container_properties['partitionKey']['version'] == 1
-        await setup_async["key_db"].delete_container(container_id)
-
-
-if __name__ == '__main__':
-    unittest.main()

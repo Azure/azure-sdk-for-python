@@ -26,7 +26,7 @@ def regional_endpoint(endpoint, region):
 
 needs_account_regions = pytest.mark.skipif(
     not hasattr(_rust, "_debug_cached_account_regions"),
-    reason="Finding the account's write regions needs a test-probes build of the Rust extension.",
+    reason="Finding the account's write regions needs a package built with the test-probes feature.",
 )
 
 

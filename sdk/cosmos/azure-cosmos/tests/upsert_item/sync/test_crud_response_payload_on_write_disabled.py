@@ -1,33 +1,34 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Document CRUD tests with write responses disabled that upsert items.
 
-"""End-to-end test.
+The clients use ``no_response_on_write=True``. Each test
+owns a uniquely named database. The multi-partition container mirrors the shared
+``TEST_MULTI_PARTITION_CONTAINER_ID`` container (``/pk``, 30000 RU/s).
+
+The shared ``test_partitioned_collection_document_crud_and_query`` scenario
+is retained in ``tests/query_items/sync/test_crud_response_payload_on_write_disabled.py``.
 """
 
-import json
-import logging
-import os.path
 import unittest
 import uuid
-
-import pytest
-from azure.core import MatchConditions
+from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
-import azure.cosmos._base as base
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.documents as documents
+import pytest
+from common.partition_delete import assert_remaining_items
+from azure.core import MatchConditions
+
 import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes
+from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client, create_setup_client
 
 
 class CosmosResponseHeaderEnvelope:
     def __init__(self):
         self.headers: Optional[Dict[str, Any]] = None
-    
+
     def capture_response_headers(self, headers: Dict[str, Any], response: Dict[str, Any]):
         self.headers = headers
 
@@ -35,294 +36,43 @@ class CosmosResponseHeaderEnvelope:
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    # AAD migration notes (Batch 24):
-    #   `client` -> AAD data-plane client (constructed via TestConfig.create_data_client),
-    #              also carries `no_response_on_write=True` for behavioral parity with the
-    #              original test scope.
-    #   `key_client` -> key-auth client used for every control-plane operation
-    #              (database/container CRUD, throughput / offer ops, account metadata).
-    # Tests routed through both clients still exercise the SDK's no_response_on_write
-    # behavior on each path while gaining real AAD data-plane coverage.
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    key_databaseForTest = None
 
     def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
         try:
             func(*args, **kwargs)
             self.assertFalse(True, 'function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client for all control-plane operations (DB / container CRUD,
-        # throughput, account metadata). `no_response_on_write=True` is preserved on
-        # both clients so the SDK feature under test (response-payload suppression on
-        # write) is validated on both auth paths.
-        cls.key_client = cosmos_client.CosmosClient(
-            cls.host, cls.masterKey, no_response_on_write=True)
-        cls.key_databaseForTest = cls.key_client.get_database_client(
-            cls.configs.TEST_DATABASE_ID)
-        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
-        cls.client = test_config.TestConfig.create_data_client(no_response_on_write=True)
-        cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.logger = logging.getLogger("DisableResponseOnWriteTestLogger")
-        cls.logger.setLevel(logging.DEBUG)
-
     def setUp(self):
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_databaseForTest.create_container
-
-        def _tracked_create_container(*args, **kwargs):
-            container = self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_databaseForTest.create_container = _tracked_create_container
-
-    def tearDown(self):
-        self.key_databaseForTest.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                self.key_databaseForTest.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
-
-
-    def test_collection_crud(self):
-        created_db = self.key_databaseForTest
-        collections = list(created_db.list_containers())
-        # create a collection
-        before_create_collections_count = len(collections)
-        collection_id = 'test_collection_crud ' + str(uuid.uuid4())
-        collection_indexing_policy = {'indexingMode': 'consistent'}
-        created_collection = created_db.create_container(id=collection_id,
-                                                         indexing_policy=collection_indexing_policy,
-                                                         partition_key=PartitionKey(path="/pk", kind="Hash"))
-        self.assertEqual(collection_id, created_collection.id)
-
-        created_properties = created_collection.read()
-        self.assertEqual('consistent', created_properties['indexingPolicy']['indexingMode'])
-        self.assertDictEqual(PartitionKey(path='/pk', kind='Hash'), created_properties['partitionKey'])
-
-        # read collections after creation
-        collections = list(created_db.list_containers())
-        self.assertEqual(len(collections),
-                         before_create_collections_count + 1,
-                         'create should increase the number of collections')
-        # query collections
-        collections = list(created_db.query_containers(
-            {
-                'query': 'SELECT * FROM root r WHERE r.id=@id',
-                'parameters': [
-                    {'name': '@id', 'value': collection_id}
-                ]
-            }))
-
-        self.assertTrue(collections)
-        # delete collection
-        created_db.delete_container(created_collection.id)
-        # read collection after deletion
-        created_container = created_db.get_container_client(created_collection.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           created_container.read)
-
-
-    def test_partitioned_collection_partition_key_extraction(self):
-        created_db = self.key_databaseForTest
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction ' + str(uuid.uuid4())
-        created_collection = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/address/state', kind=documents.PartitionKind.Hash)
+        self.key_client = create_setup_client(no_response_on_write=True)
+        self.addCleanup(self.key_client.close)
+        self.client = create_data_client(no_response_on_write=True)
+        self.addCleanup(self.client.close)
+        self._db_id = "upsert_noresponse_" + uuid.uuid4().hex
+        self.key_databaseForTest = self.key_client.create_database(self._db_id)
+        self.addCleanup(self._delete_database)
+        self.databaseForTest = self.client.get_database_client(self._db_id)
+        self.multi_partition_container_id = "multi_partition_" + uuid.uuid4().hex[:8]
+        self.key_databaseForTest.create_container(
+            id=self.multi_partition_container_id,
+            partition_key=PartitionKey(path="/pk", kind="Hash"),
+            offer_throughput=30000,
         )
+        self.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID=self.multi_partition_container_id)
 
-        document_definition = {'id': 'document1',
-                               'address': {'street': '1 Microsoft Way',
-                                           'city': 'Redmond',
-                                           'state': 'WA',
-                                           'zip code': 98052
-                                           }
-                               }
-
-        # create document without partition key being specified
-        created_document = created_collection.create_item(body=document_definition, no_response=False)
-        created_collection.read_item(document_definition['id'], partition_key="WA")
-
-        self.assertEqual(created_document.get('id'), document_definition.get('id'))
-        self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction1 ' + str(uuid.uuid4())
-        created_collection1 = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/address', kind=documents.PartitionKind.Hash)
-        )
-
-        # Create document with partitionkey not present as a leaf level property but a dict
-        created_document = created_collection1.create_item(document_definition, no_response=False)
-        created_collection1.read_item(document_definition['id'], partition_key={})
-
-        # self.assertEqual(options['partitionKey'], documents.Undefined)
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction2 ' + str(uuid.uuid4())
-        created_collection2 = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/address/state/city', kind=documents.PartitionKind.Hash)
-        )
-
-        # Create document with partitionkey not present in the document
-        created_document = created_collection2.create_item(document_definition, no_response=False)
-        created_collection2.read_item(document_definition['id'], partition_key={})
-
-        # self.assertEqual(options['partitionKey'], documents.Undefined)
-
-        created_db.delete_container(created_collection.id)
-        created_db.delete_container(created_collection1.id)
-        created_db.delete_container(created_collection2.id)
-
-    def test_partitioned_collection_partition_key_extraction_special_chars(self):
-        created_db = self.key_databaseForTest
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction_special_chars1 ' + str(uuid.uuid4())
-
-        created_collection1 = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/\"level\' 1*()\"/\"le/vel2\"', kind=documents.PartitionKind.Hash)
-        )
-        document_definition = {'id': 'document1',
-                               "level' 1*()": {"le/vel2": 'val1'}
-                               }
-
-        created_document = created_collection1.create_item(body=document_definition)
-        created_collection1.read_item(document_definition['id'], partition_key="val1")
-
-        collection_definition2 = {
-            'id': 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4()),
-            'partitionKey':
-                {
-                    'paths': ['/\'level\" 1*()\'/\'le/vel2\''],
-                    'kind': documents.PartitionKind.Hash
-                }
-        }
-
-        collection_id = 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4())
-
-        created_collection2 = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/\'level\" 1*()\'/\'le/vel2\'', kind=documents.PartitionKind.Hash)
-        )
-
-        document_definition = {'id': 'document2',
-                               'level\" 1*()': {'le/vel2': 'val2'}
-                               }
-
-        # create document without partition key being specified
-        created_document = created_collection2.create_item(body=document_definition)
-        created_collection2.read_item(document_definition['id'], partition_key="val2")
-
-        created_db.delete_container(created_collection1.id)
-        created_db.delete_container(created_collection2.id)
-
-    def test_partitioned_collection_path_parser(self):
-        test_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-        with open(os.path.join(test_dir, "BaselineTest.PathParser.json")) as json_file:
-            entries = json.loads(json_file.read())
-        for entry in entries:
-            parts = base.ParsePaths([entry['path']])
-            self.assertEqual(parts, entry['parts'])
-
-        paths = ["/\"Ke \\ \\\" \\\' \\? \\a \\\b \\\f \\\n \\\r \\\t \\v y1\"/*"]
-        parts = ["Ke \\ \\\" \\\' \\? \\a \\\b \\\f \\\n \\\r \\\t \\v y1", "*"]
-        self.assertEqual(parts, base.ParsePaths(paths))
-
-        paths = ["/'Ke \\ \\\" \\\' \\? \\a \\\b \\\f \\\n \\\r \\\t \\v y1'/*"]
-        parts = ["Ke \\ \\\" \\\' \\? \\a \\\b \\\f \\\n \\\r \\\t \\v y1", "*"]
-        self.assertEqual(parts, base.ParsePaths(paths))
-
-
-    def test_partitioned_collection_partition_key_value_types(self):
-        created_db = self.key_databaseForTest
-
-        created_collection = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        document_definition = {'id': 'document1' + str(uuid.uuid4()),
-                               'pk': None,
-                               'spam': 'eggs'}
-
-        # create document with partitionKey set as None here
-        created_collection.create_item(body=document_definition)
-
-        document_definition = {'id': 'document1' + str(uuid.uuid4()),
-                               'spam': 'eggs'}
-
-        # create document with partitionKey set as Undefined here
-        created_collection.create_item(body=document_definition)
-
-        document_definition = {'id': 'document1' + str(uuid.uuid4()),
-                               'pk': True,
-                               'spam': 'eggs'}
-
-        # create document with bool partitionKey
-        created_collection.create_item(body=document_definition)
-
-        document_definition = {'id': 'document1' + str(uuid.uuid4()),
-                               'pk': 'value',
-                               'spam': 'eggs'}
-
-        # create document with string partitionKey
-        created_collection.create_item(body=document_definition)
-
-        document_definition = {'id': 'document1' + str(uuid.uuid4()),
-                               'pk': 100,
-                               'spam': 'eggs'}
-
-        # create document with int partitionKey
-        created_collection.create_item(body=document_definition)
-
-        document_definition = {'id': 'document1' + str(uuid.uuid4()),
-                               'pk': 10.50,
-                               'spam': 'eggs'}
-
-        # create document with float partitionKey
-        created_collection.create_item(body=document_definition)
-
-        document_definition = {'name': 'sample document',
-                               'spam': 'eggs',
-                               'pk': 'value'}
-
-        # An item without an id is rejected before it is sent, because automatic id generation is off.
-        with self.assertRaisesRegex(ValueError, "non-empty 'id'"):
-            created_collection.create_item(document_definition)
-
+    def _delete_database(self):
+        try:
+            self.key_client.delete_database(self._db_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     def test_document_upsert(self):
         # create database
         created_db = self.key_databaseForTest
 
         # create collection
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        created_collection = self.databaseForTest.get_container_client(self.multi_partition_container_id)
 
         # read documents and check count
         documents = list(created_collection.read_all_items())
@@ -432,316 +182,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             before_create_documents_count,
             'number of documents should remain same')
 
-
-    # CRUD test for User resource
-    def test_collection_indexing_policy(self):
-        # create database
-        db = self.key_databaseForTest
-        # create collection
-        collection = db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        collection_properties = collection.read()
-        self.assertEqual(collection_properties['indexingPolicy']['indexingMode'],
-                         documents.IndexingMode.Consistent,
-                         'default indexing mode should be consistent')
-
-        collection_with_indexing_policy = db.create_container(
-            id='CollectionWithIndexingPolicy ' + str(uuid.uuid4()),
-            indexing_policy={
-                'automatic': True,
-                'indexingMode': documents.IndexingMode.Consistent,
-                'includedPaths': [
-                    {
-                        'path': '/',
-                        'indexes': [
-                            {
-                                'kind': documents.IndexKind.Hash,
-                                'dataType': documents.DataType.Number,
-                                'precision': 2
-                            }
-                        ]
-                    }
-                ],
-                'excludedPaths': [
-                    {
-                        'path': '/"systemMetadata"/*'
-                    }
-                ]
-            },
-            partition_key=PartitionKey(path='/id', kind='Hash')
-        )
-
-        collection_with_indexing_policy_properties = collection_with_indexing_policy.read()
-        self.assertEqual(1,
-                         len(collection_with_indexing_policy_properties['indexingPolicy']['includedPaths']),
-                         'Unexpected includedPaths length')
-        self.assertEqual(2,
-                         len(collection_with_indexing_policy_properties['indexingPolicy']['excludedPaths']),
-                         'Unexpected excluded path count')
-        db.delete_container(collection_with_indexing_policy.id)
-
-    def test_create_default_indexing_policy(self):
-        # create database
-        db = self.key_databaseForTest
-
-        # no indexing policy specified
-        collection = db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        collection_properties = collection.read()
-        self._check_default_indexing_policy_paths(collection_properties['indexingPolicy'])
-
-        # partial policy specified
-        collection = db.create_container(
-            id='test_create_default_indexing_policy TestCreateDefaultPolicy01' + str(uuid.uuid4()),
-            indexing_policy={
-                'indexingMode': documents.IndexingMode.Consistent, 'automatic': True
-            },
-            partition_key=PartitionKey(path='/id', kind='Hash')
-        )
-        collection_properties = collection.read()
-        self._check_default_indexing_policy_paths(collection_properties['indexingPolicy'])
-        db.delete_container(container=collection)
-
-        # default policy
-        collection = db.create_container(
-            id='test_create_default_indexing_policy TestCreateDefaultPolicy03' + str(uuid.uuid4()),
-            indexing_policy={},
-            partition_key=PartitionKey(path='/id', kind='Hash')
-        )
-        collection_properties = collection.read()
-        self._check_default_indexing_policy_paths(collection_properties['indexingPolicy'])
-        db.delete_container(container=collection)
-
-        # missing indexes
-        collection = db.create_container(
-            id='test_create_default_indexing_policy TestCreateDefaultPolicy04' + str(uuid.uuid4()),
-            indexing_policy={
-                'includedPaths': [
-                    {
-                        'path': '/*'
-                    }
-                ]
-            },
-            partition_key=PartitionKey(path='/id', kind='Hash')
-        )
-        collection_properties = collection.read()
-        self._check_default_indexing_policy_paths(collection_properties['indexingPolicy'])
-        db.delete_container(container=collection)
-
-        # missing precision
-        collection = db.create_container(
-            id='test_create_default_indexing_policy TestCreateDefaultPolicy05' + str(uuid.uuid4()),
-            indexing_policy={
-                'includedPaths': [
-                    {
-                        'path': '/*',
-                        'indexes': [
-                            {
-                                'kind': documents.IndexKind.Hash,
-                                'dataType': documents.DataType.String
-                            },
-                            {
-                                'kind': documents.IndexKind.Range,
-                                'dataType': documents.DataType.Number
-                            }
-                        ]
-                    }
-                ]
-            },
-            partition_key=PartitionKey(path='/id', kind='Hash')
-        )
-        collection_properties = collection.read()
-        self._check_default_indexing_policy_paths(collection_properties['indexingPolicy'])
-        db.delete_container(container=collection)
-
-    def test_create_indexing_policy_with_composite_and_spatial_indexes(self):
-        # create database
-        db = self.key_databaseForTest
-
-        indexing_policy = {
-            "spatialIndexes": [
-                {
-                    "path": "/path0/*",
-                    "types": [
-                        "Point",
-                        "LineString",
-                        "Polygon",
-                        "MultiPolygon"
-                    ]
-                },
-                {
-                    "path": "/path1/*",
-                    "types": [
-                        "Point",
-                        "LineString",
-                        "Polygon",
-                        "MultiPolygon"
-                    ]
-                }
-            ],
-            "compositeIndexes": [
-                [
-                    {
-                        "path": "/path1",
-                        "order": "ascending"
-                    },
-                    {
-                        "path": "/path2",
-                        "order": "descending"
-                    },
-                    {
-                        "path": "/path3",
-                        "order": "ascending"
-                    }
-                ],
-                [
-                    {
-                        "path": "/path4",
-                        "order": "ascending"
-                    },
-                    {
-                        "path": "/path5",
-                        "order": "descending"
-                    },
-                    {
-                        "path": "/path6",
-                        "order": "ascending"
-                    }
-                ]
-            ]
-        }
-        # TODO: Custom Logger passed into create container
-        # custom_logger = logging.getLogger("CustomLogger") was used here and passed in the create_container method
-        created_container = db.create_container(
-            id='composite_index_spatial_index' + str(uuid.uuid4()),
-            indexing_policy=indexing_policy,
-            partition_key=PartitionKey(path='/id', kind='Hash'),
-            initial_headers={"Foo": "bar"},
-            logging_enable=True,
-        )
-        # TODO: check on why Custom_logger was passed into the read here before
-        created_properties = created_container.read()
-        read_indexing_policy = created_properties['indexingPolicy']
-
-        if 'localhost' in self.host or '127.0.0.1' in self.host:  # TODO: Differing result between live and emulator
-            self.assertListEqual(indexing_policy['spatialIndexes'], read_indexing_policy['spatialIndexes'])
-        else:
-            # All types are returned for spatial Indexes
-            self.assertListEqual(indexing_policy['spatialIndexes'], read_indexing_policy['spatialIndexes'])
-
-        self.assertListEqual(indexing_policy['compositeIndexes'], read_indexing_policy['compositeIndexes'])
-        db.delete_container(container=created_container)
-
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
-
-    def test_query_iterable_functionality(self):
-        collection = self.key_databaseForTest.create_container("query-iterable-container",
-                                                           partition_key=PartitionKey("/pk"))
-
-        doc1 = collection.create_item(body={'id': 'doc1', 'prop1': 'value1', 'pk': 'pk'}, no_response=False)
-        doc2 = collection.create_item(body={'id': 'doc2', 'prop1': 'value2', 'pk': 'pk'}, no_response=False)
-        doc3 = collection.create_item(body={'id': 'doc3', 'prop1': 'value3', 'pk': 'pk'}, no_response=False)
-        resources = {
-            'coll': collection,
-            'doc1': doc1,
-            'doc2': doc2,
-            'doc3': doc3
-        }
-
-        results = resources['coll'].read_all_items(max_item_count=2)
-        docs = list(iter(results))
-        self.assertEqual(3,
-                         len(docs),
-                         'QueryIterable should return all documents' +
-                         ' using continuation')
-        self.assertEqual(resources['doc1']['id'], docs[0]['id'])
-        self.assertEqual(resources['doc2']['id'], docs[1]['id'])
-        self.assertEqual(resources['doc3']['id'], docs[2]['id'])
-
-        # Validate QueryIterable iterator with 'for'.
-        results = resources['coll'].read_all_items(max_item_count=2)
-        counter = 0
-        # test QueryIterable with 'for'.
-        for doc in iter(results):
-            counter += 1
-            if counter == 1:
-                self.assertEqual(resources['doc1']['id'],
-                                 doc['id'],
-                                 'first document should be doc1')
-            elif counter == 2:
-                self.assertEqual(resources['doc2']['id'],
-                                 doc['id'],
-                                 'second document should be doc2')
-            elif counter == 3:
-                self.assertEqual(resources['doc3']['id'],
-                                 doc['id'],
-                                 'third document should be doc3')
-        self.assertEqual(counter, 3)
-
-        # Get query results page by page.
-        results = resources['coll'].read_all_items(max_item_count=2)
-
-        page_iter = results.by_page()
-        first_block = list(next(page_iter))
-        self.assertEqual(2, len(first_block), 'First block should have 2 entries.')
-        self.assertEqual(resources['doc1']['id'], first_block[0]['id'])
-        self.assertEqual(resources['doc2']['id'], first_block[1]['id'])
-        self.assertEqual(1, len(list(next(page_iter))), 'Second block should have 1 entry.')
-        with self.assertRaises(StopIteration):
-            next(page_iter)
-
-        self.key_databaseForTest.delete_container(collection.id)
-
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
-
-
-    def test_index_progress_headers(self):
-        created_db = self.key_databaseForTest
-        created_container = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        created_container.read(populate_quota_info=True)
-        self.assertFalse(HttpHeaders.LazyIndexingProgress in created_db.client_connection.last_response_headers)
-        self.assertTrue(HttpHeaders.IndexTransformationProgress in created_db.client_connection.last_response_headers)
-
-        none_coll = created_db.create_container(
-            id='test_index_progress_headers none_coll ' + str(uuid.uuid4()),
-            indexing_policy={
-                'indexingMode': documents.IndexingMode.NoIndex,
-                'automatic': False
-            },
-            partition_key=PartitionKey(path="/id", kind='Hash')
-        )
-        created_container = created_db.get_container_client(container=none_coll)
-        created_container.read(populate_quota_info=True)
-        self.assertFalse(HttpHeaders.LazyIndexingProgress in created_db.client_connection.last_response_headers)
-        self.assertTrue(HttpHeaders.IndexTransformationProgress in created_db.client_connection.last_response_headers)
-
-        created_db.delete_container(none_coll)
-
-
     def test_delete_all_items_by_partition_key(self):
         key_db = self.key_databaseForTest
         data_db = self.databaseForTest
@@ -776,14 +216,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
                 key_db.delete_container(created_collection.id)
-                pytest.skip("delete_all_items_by_partition_key is not enabled for this account")
+                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = list(data_collection.read_all_items())
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        assert_remaining_items(data_collection.read_all_items, [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -793,200 +229,16 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         items = list(data_collection.read_all_items())
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         key_db.delete_container(created_collection.id)
 
-    def test_patch_operations(self):
-        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        # Create item to patch
-        pkValue = "patch_item_pk" + str(uuid.uuid4())
-        item = {
-            "id": "patch_item",
-            "pk": pkValue,
-            "prop": "prop1",
-            "address": {
-                "city": "Redmond"
-            },
-            "company": "Microsoft",
-            "number": 3}
-        created_container.create_item(item)
-        # Define and run patch operations
-        operations = [
-            {"op": "add", "path": "/color", "value": "yellow"},
-            {"op": "remove", "path": "/prop"},
-            {"op": "replace", "path": "/company", "value": "CosmosDB"},
-            {"op": "set", "path": "/address/new_city", "value": "Atlanta"},
-            {"op": "incr", "path": "/number", "value": 7},
-            {"op": "move", "from": "/color", "path": "/favorite_color"}
-        ]
-        none_response = created_container.patch_item(item="patch_item", partition_key=pkValue,
-                                                    patch_operations=operations)
-        self.assertDictEqual(none_response, {})
-
-        patched_item = created_container.read_item(item="patch_item", partition_key=pkValue)
-
-        # Verify results from patch operations
-        self.assertTrue(patched_item.get("color") is None)
-        self.assertTrue(patched_item.get("prop") is None)
-        self.assertEqual(patched_item.get("company"), "CosmosDB")
-        self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
-        self.assertEqual(patched_item.get("number"), 10)
-        self.assertEqual(patched_item.get("favorite_color"), "yellow")
-
-        # Negative test - attempt to replace non-existent field
-        operations = [{"op": "replace", "path": "/wrong_field", "value": "wrong_value"}]
-        try:
-            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-
-        # Negative test - attempt to remove non-existent field
-        operations = [{"op": "remove", "path": "/wrong_field"}]
-        try:
-            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-
-        # Negative test - attempt to increment non-number field
-        operations = [{"op": "incr", "path": "/company", "value": 3}]
-        try:
-            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-
-        # Negative test - attempt to move from non-existent field
-        operations = [{"op": "move", "from": "/wrong_field", "path": "/other_field"}]
-        try:
-            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-
-    def test_conditional_patching(self):
-        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # Create item to patch
-        pkValue = "patch_item_pk" + str(uuid.uuid4())
-        item = {
-            "id": "conditional_patch_item",
-            "pk": pkValue,
-            "prop": "prop1",
-            "address": {
-                "city": "Redmond"
-            },
-            "company": "Microsoft",
-            "number": 3}
-        created_container.create_item(item)
-
-        # Define patch operations
-        operations = [
-            {"op": "add", "path": "/color", "value": "yellow"},
-            {"op": "remove", "path": "/prop"},
-            {"op": "replace", "path": "/company", "value": "CosmosDB"},
-            {"op": "set", "path": "/address/new_city", "value": "Atlanta"},
-            {"op": "incr", "path": "/number", "value": 7},
-            {"op": "move", "from": "/color", "path": "/favorite_color"}
-        ]
-
-        # Run patch operations with wrong filter
-        num_false = item.get("number") + 1
-        filter_predicate = "from root where root.number = " + str(num_false)
-        try:
-            created_container.patch_item(item="conditional_patch_item", partition_key=pkValue,
-                                         patch_operations=operations, filter_predicate=filter_predicate)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.PRECONDITION_FAILED)
-
-        # Run patch operations with correct filter
-        headerEnvelope=CosmosResponseHeaderEnvelope()
-        filter_predicate = "from root where root.number = " + str(item.get("number"))
-        none_Response = created_container.patch_item(item="conditional_patch_item",
-                                                    partition_key=pkValue,
-                                                    patch_operations=operations,
-                                                    filter_predicate=filter_predicate,
-                                                    response_hook=headerEnvelope.capture_response_headers)
-        self.assertDictEqual(none_Response, {})
-
-        patched_item = created_container.read_item(item="conditional_patch_item", partition_key=pkValue)
-        self.assertEqual(headerEnvelope.headers['etag'], patched_item['_etag'])
-
-        # Verify results from patch operations
-        self.assertTrue(patched_item.get("color") is None)
-        self.assertTrue(patched_item.get("prop") is None)
-        self.assertEqual(patched_item.get("company"), "CosmosDB")
-        self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
-        self.assertEqual(patched_item.get("number"), 10)
-        self.assertEqual(patched_item.get("favorite_color"), "yellow")
-
-    # Temporarily commenting analytical storage tests until emulator support comes.
-    # def test_create_container_with_analytical_store_off(self):
-    #     # don't run test, for the time being, if running against the emulator
-    #     if 'localhost' in self.host or '127.0.0.1' in self.host:
-    #         return
-
-    #     created_db = self.key_databaseForTest
-    #     collection_id = 'test_create_container_with_analytical_store_off_' + str(uuid.uuid4())
-    #     collection_indexing_policy = {'indexingMode': 'consistent'}
-    #     created_recorder = RecordDiagnostics()
-    #     created_collection = created_db.create_container(id=collection_id,
-    #                                                      indexing_policy=collection_indexing_policy,
-    #                                                      partition_key=PartitionKey(path="/pk", kind="Hash"), 
-    #                                                      response_hook=created_recorder)
-    #     properties = created_collection.read()
-    #     ttl_key = "analyticalStorageTtl"
-    #     self.assertTrue(ttl_key not in properties or properties[ttl_key] == None)
-
-    # def test_create_container_with_analytical_store_on(self):
-    #     # don't run test, for the time being, if running against the emulator
-    #     if 'localhost' in self.host or '127.0.0.1' in self.host:
-    #         return
-
-    #     created_db = self.key_databaseForTest
-    #     collection_id = 'test_create_container_with_analytical_store_on_' + str(uuid.uuid4())
-    #     collection_indexing_policy = {'indexingMode': 'consistent'}
-    #     created_recorder = RecordDiagnostics()
-    #     created_collection = created_db.create_container(id=collection_id,
-    #                                                      analytical_storage_ttl=-1,
-    #                                                      indexing_policy=collection_indexing_policy,
-    #                                                      partition_key=PartitionKey(path="/pk", kind="Hash"), 
-    #                                                      response_hook=created_recorder)
-    #     properties = created_collection.read()
-    #     ttl_key = "analyticalStorageTtl"
-    #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
-
-    # def test_create_container_if_not_exists_with_analytical_store_on(self):
-    #     # don't run test, for the time being, if running against the emulator
-    #     if 'localhost' in self.host or '127.0.0.1' in self.host:
-    #         return
-
-    #     # first, try when we know the container doesn't exist.
-    #     created_db = self.key_databaseForTest
-    #     collection_id = 'test_create_container_if_not_exists_with_analytical_store_on_' + str(uuid.uuid4())
-    #     collection_indexing_policy = {'indexingMode': 'consistent'}
-    #     created_recorder = RecordDiagnostics()
-    #     created_collection = created_db.create_container_if_not_exists(id=collection_id,
-    #                                                                    analytical_storage_ttl=-1,
-    #                                                                    indexing_policy=collection_indexing_policy,
-    #                                                                    partition_key=PartitionKey(path="/pk", kind="Hash"),
-    #                                                                    response_hook=created_recorder)
-    #     properties = created_collection.read()
-    #     ttl_key = "analyticalStorageTtl"
-    #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
-
-    #     # next, try when we know the container DOES exist. This way both code paths are tested.
-    #     created_collection = created_db.create_container_if_not_exists(id=collection_id,
-    #                                                                    analytical_storage_ttl=-1,
-    #                                                                    indexing_policy=collection_indexing_policy,
-    #                                                                    partition_key=PartitionKey(path="/pk", kind="Hash"),
-    #                                                                    response_hook=created_recorder)
-    #     properties = created_collection.read()
-    #     ttl_key = "analyticalStorageTtl"
-    #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
+    def test_priority_level(self):
+        container = self.databaseForTest.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        assert_priority_contract(container)
 
 
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise
+if __name__ == "__main__":
+    unittest.main()

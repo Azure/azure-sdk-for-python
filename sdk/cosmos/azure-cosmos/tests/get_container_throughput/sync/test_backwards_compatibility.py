@@ -1,38 +1,76 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""``test_offer_methods`` check.
 
+Why this file exists: ``get_throughput`` hands the customer an object whose
+type name changed over time. The class was renamed from ``Offer`` to
+``ThroughputProperties``, but the old ``Offer`` name was kept as an alias so
+customer code written years ago (``isinstance(result, Offer)``) still works.
+Old code depending on that alias must not break.
+
+It checks that ``get_throughput`` still returns an object that is BOTH named
+``ThroughputProperties`` AND an instance of ``Offer``. Without this test, a return-type
+regression (a customer unpacking the wrong object) would slip through.
+
+Self-contained: builds its own database + container in ``setUp`` and deletes them in
+``tearDown``. The database is created with shared throughput and the container with
+dedicated throughput, because ``get_throughput`` only returns an offer when the resource
+owns one.
+
+Run with::
+
+    pytest --noconftest tests/get_container_throughput/sync/test_backwards_compatibility.py -v
+"""
+import os
 import unittest
+import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import Offer, CosmosClient, DatabaseProxy, ContainerProxy
+from azure.cosmos import CosmosClient, Offer, PartitionKey
+
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
 
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibility(unittest.TestCase):
-    configs = test_config.TestConfig
-    databaseForTest: DatabaseProxy = None
-    client: CosmosClient = None
-    containerForTest: ContainerProxy = None
-    host = configs.host
-    masterKey = configs.masterKey
 
-    @classmethod
-    def setUpClass(cls):
-        if cls.masterKey == '[YOUR_KEY_HERE]' or cls.host == '[YOUR_ENDPOINT_HERE]':
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client is used for control-plane operations in this test.
-        cls.client = CosmosClient(cls.host, cls.masterKey)
-        cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.containerForTest = cls.databaseForTest.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        cls.data_client = test_config.TestConfig.create_data_client()
-        cls.data_database = cls.data_client.get_database_client(cls.configs.TEST_DATABASE_ID)
+    def setUp(self) -> None:
+        self.client = CosmosClient(HOST, KEY)
+        self._db_id = "get_throughput_bwc_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.databaseForTest = self.client.create_database(self._db_id, offer_throughput=400)
+        self.containerForTest = self.databaseForTest.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=400,
+        )
+
+    def tearDown(self) -> None:
+        try:
+            self.client.delete_database(self._db_id)
+        finally:
+            self.client.close()
 
     def test_offer_methods(self):
+        """``get_throughput`` returns an object that answers to both its old and new type names.
+
+        The class was renamed from ``Offer`` to ``ThroughputProperties``, and
+        the old name was kept as an alias so existing code does not break.
+
+        Checked for a database and a container: the result must report as
+        ``ThroughputProperties`` and still pass an ``isinstance`` check against
+        ``Offer``.
+
+        Customer code written years ago may still test for ``Offer``. Returning
+        a plain new type would compile and run, then silently take the wrong
+        branch in that code.
+        """
         database_offer = self.databaseForTest.get_throughput()
         container_offer = self.containerForTest.get_throughput()
 

@@ -1,24 +1,25 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Multi-language full-text query tests.
 
+The class owns a fresh database created through a key-auth client, which is used for
+container create/replace, item writes and the full-text ``query_items`` calls. The owned
+database is deleted in class teardown.
+"""
+
+import os
 import unittest
 import uuid
 
 import pytest
 
 import azure.cosmos.exceptions as exceptions
-import test_config
 from azure.cosmos import CosmosClient, PartitionKey
 
 
 @pytest.mark.cosmosSearchQuery
 class TestFullTextPolicy(unittest.TestCase):
     client: CosmosClient = None
-    key_client: CosmosClient = None
-    data_client: CosmosClient = None
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
 
     # Centralized dictionaries for all tests
     supported_languages = {
@@ -51,40 +52,22 @@ class TestFullTextPolicy(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
-        cls.client = CosmosClient(cls.host, cls.masterKey)
-        cls.key_client = cls.client  # alias  -  control-plane operations stay on key-auth (Batch 16 prep)
-        # AAD data client added for parity with the key/data client setup. Not exercised
-        # here because every runnable test in this file is control-plane (full-text policy
-        # validation via create_container / replace_container / read). The 4 data-plane
-        # tests in this file are all @pytest.mark.skip until the multi-language test
-        # pipeline is set up  -  when those are unblocked, route the create_item / query_items
-        # calls through cls.data_client.get_database_client(...).get_container_client(...).
-        cls.data_client = test_config.TestConfig.create_data_client()
-        cls.created_database = cls.client.get_database_client(test_config.TestConfig.TEST_DATABASE_ID)
-        cls.test_db = cls.client.create_database(test_config.unique_database_id("full-text"))
+        cls.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
+        cls.addClassCleanup(cls.client.close)
+        cls.test_db = cls.client.create_database("query_items_full_text_" + uuid.uuid4().hex)
+        cls.addClassCleanup(cls._delete_owned_database)
 
     @classmethod
-    def tearDownClass(cls):
-        # Guard against setUpClass failures that occur before cls.test_db is assigned;
-        # we don't want a teardown AttributeError to mask the real setUp exception.
-        test_db = getattr(cls, "test_db", None)
-        if test_db is None or cls.client is None:
-            return
+    def _delete_owned_database(cls):
         try:
-            cls.client.delete_database(test_db.id)
+            cls.client.delete_database(cls.test_db.id)
         except exceptions.CosmosResourceNotFoundError:
             pass
 
-
-    # Skipped until testing pipeline is set up for full text multi-language support
-    @pytest.mark.skip
+    # Skipped upstream until the testing pipeline supports full-text multi-language.
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search; pt-BR and pt-PT items tie under "
+                             "TOP 1 ORDER BY RANK.")
     def test_default_language_fallback(self):
         # Use centralized dictionaries
         full_text_policy = {
@@ -131,9 +114,8 @@ class TestFullTextPolicy(unittest.TestCase):
         finally:
             self.test_db.delete_container(container.id)
 
-
-    # Skipped until testing pipeline is set up for full text multi-language support
-    @pytest.mark.skip
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search.")
     def test_multi_path_multi_language_policy(self):
         # Create a container with a different language in each path
         full_text_paths_multi = []

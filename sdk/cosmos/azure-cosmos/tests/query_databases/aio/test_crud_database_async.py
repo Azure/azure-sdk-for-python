@@ -1,71 +1,33 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async tests that query databases by id."""
 
-"""End-to-end test.
-"""
 import unittest
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
+from config import settings
+from azure.cosmos.aio import CosmosClient
 
 
 @pytest.mark.cosmosLong
 class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
-    """Python CRUD Tests.
-    """
-    client: CosmosClient = None
-    key_client: CosmosClient = None
-    configs = test_config.TestConfig
+    configs = settings.TestSettings
     host = configs.host
     masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    last_headers = []
-    database_for_test: DatabaseProxy = None
-    data_database_for_test: DatabaseProxy = None
-
-    async def __assert_http_failure_with_status(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            await func(*args, **kwargs)
-            self.fail('function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            assert inst.status_code == status_code
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
 
     async def asyncSetUp(self):
-        # Control-plane (key-auth): used for all database CRUD / throughput / account
-        # operations in this file. AAD data-plane tokens cannot authorize control-plane.
-        self.key_client, self.database_for_test, self.client, self.data_database_for_test = (
-            test_config.TestConfig.create_test_clients_async(self.configs.TEST_DATABASE_ID))
+        self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
-        await self.client.__aenter__()
 
     async def asyncTearDown(self):
         await self.key_client.close()
-        await self.client.close()
-
 
     async def test_sql_query_crud_async(self):
+        """Query databases by id with a parameterized query, a no-match filter and a plain query string."""
         # create two databases.
-        db1 = await self.key_client.create_database(test_config.unique_database_id("db1"))
-        db2 = await self.key_client.create_database(test_config.unique_database_id("db2"))
+        db1 = await self.key_client.create_database(settings.unique_database_id("db1"))
+        db2 = await self.key_client.create_database(settings.unique_database_id("db2"))
 
         # query with parameters.
         databases = [database async for database in self.key_client.query_databases(
@@ -91,5 +53,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_client.delete_database(db1.id)
         await self.key_client.delete_database(db2.id)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

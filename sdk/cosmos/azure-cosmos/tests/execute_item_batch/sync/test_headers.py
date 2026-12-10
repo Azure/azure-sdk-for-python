@@ -9,7 +9,7 @@ import uuid
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
 from _write_settings_assertions import expect_write_settings
-from azure.cosmos import http_constants, DatabaseProxy
+from azure.cosmos import DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
 
 request_throughput_bucket_number = 3
@@ -24,9 +24,6 @@ class TestHeaders(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
 
-    dedicated_gateway_max_age_thousand = 1000
-    dedicated_gateway_max_age_million = 1000000
-    dedicated_gateway_max_age_negative = -1
 
     @classmethod
     def setUpClass(cls):
@@ -34,34 +31,10 @@ class TestHeaders(unittest.TestCase):
         cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
         cls.database = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.container = cls.database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
+        # Microsoft Entra ID (or key) client for data-plane operations
         cls.client = test_config.TestConfig.create_data_client()
         cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
-
-
-    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
-    """
-    def test_container_read_item_negative_throughput_bucket(self):
-        # Creates an item and then tries to read item with an invalid throughput bucket
-        created_document = self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        try:
-            self.container.read_item(
-                 item=created_document['id'],
-                 partition_key="mypk",
-                 throughput_bucket=256)
-            pytest.fail("Read Item should have failed invalid throughput bucket.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
-
-    """
-
 
     def test_container_execute_item_batch_throughput_bucket(self):
         # Control-plane container creation.

@@ -1,87 +1,65 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""``test_offer_read_and_query`` check.
 
-"""End-to-end test.
+Why this file exists: when a customer reads a container's throughput, the SDK
+returns an offer document, and one field on it -- ``resource`` -- is the link
+that ties the offer back to the container it belongs to. Tools and dashboards
+rely on that link (plus ``id`` / ``_rid`` / ``_self``) to know *which*
+container a throughput number is for. If the SDK returned an offer
+body with a wrong or missing ``resource`` link, a customer could attribute
+RU/s to the wrong container, and code reading those fields would break.
+
+It reads the offer, then checks the offer body has non-null ``id`` / ``_rid`` / ``_self`` /
+``resource``, that ``_self`` contains the offer ``id``, and that ``resource`` points back at
+this container's link. Without this test, an offer-body regression would
+slip through.
+
+Self-contained: builds its own database + container in ``setUp`` and deletes them in
+``tearDown``. The container is created with dedicated throughput because ``get_throughput``
+only returns an offer when the container owns one.
+
+Run with::
+
+    pytest --noconftest tests/get_container_throughput/sync/test_crud_container.py -v
 """
-
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
+from azure.cosmos import CosmosClient, PartitionKey
+
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
 
 
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
+    def setUp(self) -> None:
+        self.client = CosmosClient(HOST, KEY)
+        self._db_id = "get_throughput_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.database = self.client.create_database(self._db_id)
+        self.container = self.database.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=400,
+        )
 
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
+    def tearDown(self) -> None:
         try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client migration scaffolding:
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `databaseForTest = key_databaseForTest` for stability.
-        cls.key_client, cls.key_databaseForTest, cls.client, cls.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
-        cls.databaseForTest = cls.key_databaseForTest
-
-    def _create_container_for_test(self, *args, **kwargs):
-        container_ref = self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.databaseForTest.get_container_client(container_ref.id)
-
-    def _delete_container_for_test(self, *args, **kwargs):
-        return self.key_databaseForTest.delete_container(*args, **kwargs)
-
-
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
+            self.client.delete_database(self._db_id)
+        finally:
+            self.client.close()
 
     def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
         self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
         self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
         self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
@@ -93,37 +71,35 @@ class TestCRUDContainerOperations(unittest.TestCase):
             self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
 
     def test_offer_read_and_query(self):
-        # Create database.
-        db = self.databaseForTest
-        collection = db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        """Reading a container's offer returns a complete, correctly linked offer body.
+
+        Checks the offer has an id, a resource id, a self link and a resource
+        link, that the self link contains the id, and that the resource link
+        points back at this container.
+
+        The resource link is the field that matters most: it is what ties a
+        throughput number to the container it belongs to. An offer that came
+        back otherwise well formed but pointing at the wrong container would
+        make dashboards and tooling report throughput against the wrong thing.
+        """
+        collection = self.container
         # Read the offer.
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()
         self.__ValidateOfferResponseBody(expected_offer, collection_properties.get('_self'), None)
 
     def test_offer_replace(self):
-        # Create database.
-        db = self.databaseForTest
-        # Create collection.
-        collection = db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # Read Offer
+        collection = self.container
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()
         self.__ValidateOfferResponseBody(expected_offer, collection_properties.get('_self'), None)
-        # Replace the offer.
         replaced_offer = collection.replace_throughput(expected_offer.offer_throughput + 100)
         collection_properties = collection.read()
         self.__ValidateOfferResponseBody(replaced_offer, collection_properties.get('_self'), None)
-        # Check if the replaced offer is what we expect.
         self.assertEqual(expected_offer.properties.get('content').get('offerThroughput') + 100,
                          replaced_offer.properties.get('content').get('offerThroughput'))
-        self.assertEqual(expected_offer.offer_throughput + 100,
-                         replaced_offer.offer_throughput)
+        self.assertEqual(expected_offer.offer_throughput + 100, replaced_offer.offer_throughput)
 
 
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise
+if __name__ == "__main__":
+    unittest.main()

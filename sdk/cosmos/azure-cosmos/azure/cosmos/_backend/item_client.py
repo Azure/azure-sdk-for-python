@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from concurrent.futures import Future, TimeoutError as FutureTimeoutError
+from concurrent.futures import Future, TimeoutError as FutureTimeoutError, wait
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
@@ -79,6 +79,16 @@ def _remaining(deadline):
     if seconds <= 0:
         raise CosmosClientTimeoutError()
     return seconds
+
+
+def _wait_for_handle(future, deadline):
+    while not future.done():
+        remaining = None if deadline is None else deadline - time.monotonic()
+        if remaining is not None and remaining <= 0:
+            break
+        # Short waits let Python handle Ctrl+C on Windows as well as POSIX.
+        wait((future,), timeout=0.1 if remaining is None else min(remaining, 0.1))
+    return future.result(0)
 
 
 def _snapshot_fault_rules(rules):
@@ -431,7 +441,7 @@ class ItemOperationClient:
         binding, future = self._acquire(connection, None)
         with _map_errors(binding, deadline, telemetry):
             cursor = feed_state.ensure_cursor(binding) if feed_state is not None else None
-            handle = future.result(_remaining(deadline))
+            handle = _wait_for_handle(future, deadline)
             if cursor is not None:
                 return binding.fetch_page_with_cursor(
                     handle, prepared, cursor, **telemetry.request_options(_remaining(deadline))

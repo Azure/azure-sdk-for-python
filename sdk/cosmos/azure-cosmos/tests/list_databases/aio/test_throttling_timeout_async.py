@@ -7,13 +7,14 @@ import unittest
 import pytest
 
 from azure.cosmos import _rust, exceptions
+from common._operation_checks import run_operation_async
+from config import clients
 from list_databases._throttling_timeout import (
     assert_throttled_timeout,
     delayed_throttling_rule,
     driver_handle,
     snapshot,
 )
-from test_config import TestConfig
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -23,13 +24,13 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.timeout(90)
     async def test_timeout_on_throttling_error_async(self):
         rule = delayed_throttling_rule()
-        async with TestConfig.create_data_client_async(_fault_injection_rules=[rule]) as client:
+        async with clients.create_data_client_async(_fault_injection_rules=[rule]) as client:
 
             async def list_without_fault():
                 return [database async for database in client.list_databases(timeout=10)]
 
             # A first listing with the rule off connects the client and shows the account is reachable.
-            await list_without_fault()
+            await run_operation_async(client, list_without_fault)
             handle = driver_handle(client)
             assert snapshot(handle, rule["id"])[1] == 0
             _rust._debug_set_fault_injection_rule_enabled(handle, rule["id"], True)
@@ -44,7 +45,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
             # With the rule off again, listing works and the rule is not hit.
             hits = snapshot(handle, rule["id"])[1]
-            await list_without_fault()
+            await run_operation_async(client, list_without_fault)
             assert snapshot(handle, rule["id"])[1] == hits
 
 

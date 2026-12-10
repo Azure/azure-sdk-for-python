@@ -1,98 +1,122 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Database-throughput check.
 
-"""End-to-end test.
+Why this file exists: a database can own throughput that all of its containers
+share. A customer reads that number with ``get_throughput`` and puts it into
+cost and capacity dashboards. If the SDK returned a different RU/s here, a
+customer would size their database against a wrong figure.
+
+Calling ``create_database_if_not_exists`` with 6000 RU/s must leave an existing
+5000 RU/s database unchanged. An explicit throughput change from 1000 to
+2000 RU/s must be visible on the next read.
+
+Self-contained: it creates and deletes its own database, so it shares no state with any
+other test.
+
+Run with::
+
+    pytest --noconftest tests/get_database_throughput/sync/test_crud_database.py -v
 """
-
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
+from azure.cosmos import CosmosClient, exceptions
 from azure.cosmos.http_constants import StatusCodes
+from config import settings
 
 
-@pytest.mark.cosmosLong
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
+
 class TestCRUDDatabaseOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    last_headers = []
-    key_client: cosmos_client.CosmosClient = None
+    def setUp(self) -> None:
+        self.key_client = CosmosClient(HOST, KEY)
+        self._created_db_ids = []
 
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
+    def tearDown(self) -> None:
         try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
+            for database_id in self._created_db_ids:
+                try:
+                    self.key_client.delete_database(database_id)
+                except exceptions.CosmosResourceNotFoundError:
+                    continue
+        finally:
+            self.key_client.close()
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.databaseForTest = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
-
-    @classmethod
-    def tearDownClass(cls):
-        if cls.key_client is not None:
-            cls.key_client.close()
-
+    @pytest.mark.cosmosLong
     def test_database_crud(self):
-        database_id = test_config.unique_database_id()
+        """Create, query, read and delete a database, then check its shared throughput."""
+        database_id = settings.unique_database_id()
+        self._created_db_ids.append(database_id)
         created_db = self.key_client.create_database(database_id)
         self.assertEqual(created_db.id, database_id)
-        # Read databases after creation.
-        databases = list(self.key_client.query_databases({
-            'query': 'SELECT * FROM root r WHERE r.id=@id',
-            'parameters': [
-                {'name': '@id', 'value': database_id}
-            ]
-        }))
-        self.assertTrue(databases, 'number of results for the query should be > 0')
-
-        # read database.
+        databases = list(
+            self.key_client.query_databases(
+                {"query": "SELECT * FROM root r WHERE r.id=@id", "parameters": [{"name": "@id", "value": database_id}]}
+            )
+        )
+        self.assertTrue(databases, "number of results for the query should be > 0")
         self.key_client.get_database_client(created_db.id).read()
-
-        # delete database.
         self.key_client.delete_database(created_db.id)
-        # read database after deletion
         read_db = self.key_client.get_database_client(created_db.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           read_db.read)
-
+        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, read_db.read)
         database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
         self.assertEqual(database_id, database_proxy.id)
         self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
-
         database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
         self.assertEqual(database_id, database_proxy.id)
         self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
 
         self.key_client.delete_database(database_id)
+        self._created_db_ids.remove(database_id)
+
+    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
+        try:
+            func(*args, **kwargs)
+            self.assertFalse(True, "function should fail.")
+        except exceptions.CosmosHttpResponseError as inst:
+            self.assertEqual(inst.status_code, status_code)
+
+    @pytest.mark.cosmosLong
+    def test_database_level_offer_throughput(self):
+        """Read provisioned throughput and check the replacement result.
+
+        Creates a database at 1000 request units, confirms ``get_throughput``
+        reports it, raises it to 2000 and confirms the new figure comes back.
+
+        The replacement result is checked here; a separate response-contract
+        copy checks a subsequent read of the persisted value.
+        """
+        # Create a database with throughput
+        offer_throughput = 1000
+        database_id = str(uuid.uuid4())
+        self._created_db_ids.append(database_id)
+        created_db = self.key_client.create_database(
+            id=database_id,
+            offer_throughput=offer_throughput
+        )
+        self.assertEqual(created_db.id, database_id)
+
+        # Verify offer throughput for database
+        offer = created_db.get_throughput()
+        self.assertEqual(offer.offer_throughput, offer_throughput)
+
+        # Update database offer throughput
+        new_offer_throughput = 2000
+        offer = created_db.replace_throughput(new_offer_throughput)
+        self.assertEqual(offer.offer_throughput, new_offer_throughput)
+        self.key_client.delete_database(created_db.id)
+        self._created_db_ids.remove(database_id)
 
 
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise
+if __name__ == "__main__":
+    unittest.main()

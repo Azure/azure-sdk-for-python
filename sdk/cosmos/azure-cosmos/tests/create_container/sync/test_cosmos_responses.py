@@ -1,61 +1,64 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Check what create_container returns.
+
+By default it returns a ``ContainerProxy``, the object you use to read and
+write items. With ``return_properties=True`` it returns a pair: the
+``ContainerProxy`` and the container's properties, whose response headers show
+how many request units the create used. Code written for one shape breaks if
+it gets the other, so both are tested.
+
+Each test creates and deletes its own database.
+
+Run with::
+
+    pytest tests/create_container/sync/test_cosmos_responses.py -v
+"""
 
 import unittest
 import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient, PartitionKey, ContainerProxy, DatabaseProxy
+from azure.cosmos import ContainerProxy
+from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_setup_client
+from create_container._setup import SyncCreationCase
 
-
-# TODO: add more tests in this file once we have response headers in control plane operations
-# TODO: add query tests once those changes are available
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
-class TestCosmosResponses(unittest.TestCase):
-    """Python Cosmos Responses Tests.
-    """
+class TestCosmosResponses(SyncCreationCase):
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    client: CosmosClient = None
-    data_client: CosmosClient = None
-    test_database: DatabaseProxy = None
-    data_test_database: DatabaseProxy = None
-    TEST_DATABASE_ID = configs.TEST_DATABASE_ID
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client setup (partial migration â€” most tests in this file are
-        # control-plane response-shape tests that fundamentally exercise
-        # `client.create_database` / `create_container` / `replace_throughput`,
-        # which cannot run under an AAD data-plane token).
-        cls.client = CosmosClient(cls.host, cls.masterKey)
-        cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
-        cls.data_client = test_config.TestConfig.create_data_client()
-        cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
-
+    def _create_client(self):
+        return create_setup_client()
 
     def test_create_container_headers(self):
-        first_response = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
-                                                             partition_key=PartitionKey(path="/company"), return_properties=True)
+        """With ``return_properties=True``, the response headers come back populated.
+
+        The second half of the returned pair is what a customer reads the
+        request unit charge from, so it must not be empty.
+        """
+        first_response = self.test_database.create_container(
+            id="responses_test" + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/company"),
+            return_properties=True,
+        )
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_container_returns_container_proxy(self):
-        first_response = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
-                                                        partition_key=PartitionKey(path="/company"))
+        """Without ``return_properties``, the plain ``ContainerProxy`` comes back.
+
+        This is the default and by far the common case: callers chain straight
+        into reading and writing items. Returning the pair here instead would
+        break every existing caller.
+        """
+        first_response = self.test_database.create_container(
+            id="responses_test" + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/company"),
+        )
         assert isinstance(first_response, ContainerProxy)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

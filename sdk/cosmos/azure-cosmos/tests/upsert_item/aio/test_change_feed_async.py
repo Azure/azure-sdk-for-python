@@ -1,6 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async change-feed start-time test, which seeds items with upsert_item.
 
+The fixture uses the session database and provides key-auth (control-plane)
+and data-plane database proxies.
+"""
 import unittest
 import uuid
 from asyncio import sleep
@@ -10,38 +14,38 @@ import pytest
 import pytest_asyncio
 
 import azure.cosmos.exceptions as exceptions
-import test_config
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client_async
+from config.settings import TestSettings
+from config.resources import wait_for_container_aad_async
 
 
 @pytest_asyncio.fixture()
 async def setup():
-    config = test_config.TestConfig()
-    if config.masterKey == '[YOUR_KEY_HERE]' or config.host == '[YOUR_ENDPOINT_HERE]':
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
+    # The per-test container goes in the session database.
+    database_id = TestSettings.TEST_DATABASE_ID
+    # The SDK doesn't accept multiple_write_locations; the account's own setting decides
+    # whether writes can go to more than one region, so it is not passed.
     # Key-auth client for control-plane operations (create/delete containers)
-    key_client = CosmosClient(config.host, config.masterKey)
+    key_client = CosmosClient(TestSettings.host, TestSettings.masterKey)
     await key_client.__aenter__()
-    key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
-
-    # Data-plane client (AAD when configured, else key auth)
-    data_client = test_config.TestConfig.create_data_client_async()
+    # Data-plane client (Microsoft Entra ID when configured, else key auth)
+    data_client = create_data_client_async()
     await data_client.__aenter__()
-    data_db = data_client.get_database_client(config.TEST_DATABASE_ID)
-
-    yield {
-        "key_db": key_db,
-        "data_db": data_db,
-        "is_emulator": config.is_emulator
-    }
-    await data_client.close()
-    await key_client.close()
+    try:
+        yield {
+            "key_db": key_client.get_database_client(database_id),
+            "data_db": data_client.get_database_client(database_id),
+            "is_emulator": TestSettings.is_emulator
+        }
+    finally:
+        await data_client.close()
+        await key_client.close()
 
 def round_time():
+    # Round now down to whole seconds: change feed start_time is second-granular, so
+    # sub-second values would make the start_time checks flaky.
     utc_now = datetime.now(timezone.utc)
     return utc_now - timedelta(microseconds=utc_now.microsecond)
 
@@ -51,17 +55,18 @@ def round_time():
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup")
 class TestChangeFeedAsync:
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
-
     @pytest.mark.asyncio
     async def test_query_change_feed_with_start_time(self, setup):
+        # start_time must select only changes at or after that instant; a future time
+        # returns nothing; a non-UTC time is normalized to UTC. Without it, timezone or
+        # start-position bugs would slip through.
         container_id = "query_change_feed_start_time_test_" + str(uuid.uuid4())
         created_collection_ref = await setup["key_db"].create_container(
             container_id,
             PartitionKey(path="/pk")
         )
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        await wait_for_container_aad_async(setup["data_db"].id, created_collection_ref.id, change_feed=True)
         batchSize = 50
 
         async def create_random_items(container, batch_size):

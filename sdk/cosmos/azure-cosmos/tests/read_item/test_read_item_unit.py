@@ -27,7 +27,8 @@ from azure.core import MatchConditions
 
 from azure.cosmos import CosmosDict
 from azure.cosmos._backend import _item_request, item_client as item_client_module
-from azure.cosmos._backend._item_request import PreparedRead, binding_partition_key
+from azure.cosmos._backend._item_request import PreparedRead
+from azure.cosmos._backend._item_request import binding_partition_key as request_partition_key
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend.partition_key_input import UNDEFINED_PARTITION_KEY
 from azure.cosmos._backend.request_settings import RequestSettings
@@ -61,6 +62,12 @@ def point_read_fixture(request, monkeypatch):
     fake_time = SimpleNamespace(monotonic=lambda: clock.now)
     monkeypatch.setattr(item_client_module, "time", fake_time)
     monkeypatch.setattr(_item_request, "time", fake_time)
+
+    def fake_wait(_futures, timeout=None):
+        # Waiting for setup moves the fake clock forward instead of sleeping.
+        clock.now += timeout or 0
+
+    monkeypatch.setattr(item_client_module, "wait", fake_wait)
 
     context = SimpleNamespace(
         clock=clock, status=200, body={"id": "item", "nested": {"values": [1]}}, headers={"etag": '"current"'},
@@ -288,10 +295,10 @@ def test_supported_options_are_used_and_caller_dict_is_not_changed(point_read, s
         "availabilityStrategy": {"threshold_ms": 100}, "timeout": 5,
         "if-none-match": '"previous"', "x-ms-custom": "value",
     }
-    original = dict(options)
+    before = dict(options)
     hook = MagicMock()
     assert point_read.call("item", "pk", response_hook=hook, **{source: options})["id"] == "item"
-    assert options == original
+    assert options == before
     settings = point_read.prepared.settings
     assert (settings.priority, settings.throughput_bucket, settings.session_token) == ("Low", 7, "0:-1#1")
     assert settings.item.max_staleness_ms == 1000
@@ -389,10 +396,10 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
     reusing it for later reads does not carry a condition along.
     """
     options = kwargs.get("request_options", {"initialHeaders": {"x-customer": "kept"}})
-    original = json.loads(json.dumps(options))
+    before = json.loads(json.dumps(options))
     result = point_read.call("item", "pk", **{**kwargs, "request_options": options})
     assert result["id"] == "item"
-    assert options == original
+    assert options == before
     assert point_read.prepared.settings.item.if_none_match == value
     assert "if-match" not in point_read.prepared.headers
     assert "if-none-match" not in point_read.prepared.headers
@@ -716,7 +723,7 @@ def test_raw_consistency_header_is_rejected(point_read, source, name):
 
 
 def _prepared(item_id="item", self_link=None, **settings):
-    return PreparedRead(_CONTAINER_LINK, item_id, self_link, binding_partition_key("pk"),
+    return PreparedRead(_CONTAINER_LINK, item_id, self_link, request_partition_key("pk"),
                         RequestSettings(**settings), {})
 
 
@@ -776,8 +783,8 @@ def _refresh(client, use_async, rid, options):
 
 
 def _refresh_call(client, use_async):
-    binding = client._binding
-    return binding.refresh_container_if_recreated_async if use_async else binding.refresh_container_if_recreated
+    driver = client._binding
+    return driver.refresh_container_if_recreated_async if use_async else driver.refresh_container_if_recreated
 
 
 @pytest.mark.parametrize("use_async", [False, True])

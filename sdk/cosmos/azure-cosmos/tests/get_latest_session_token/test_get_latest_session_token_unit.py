@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Offline tests for get_latest_session_token, which combines saved session tokens locally."""
+"""Check local token merging without constructing clients or accessing an account."""
 
 import ast
 import asyncio
@@ -19,6 +19,7 @@ from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos._session_token_helpers import get_latest_session_token, parse_session_token
 from azure.cosmos.http_constants import HttpHeaders
+from get_latest_session_token._fixtures import create_split_ranges
 
 
 PACKAGE = Path(__file__).resolve().parents[2]
@@ -38,60 +39,6 @@ def _source_function(path, name, namespace=None):
     scope = {} if namespace is None else namespace
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), scope)
     return scope[name]
-
-
-def create_split_ranges():
-    """Each case is (saved ranges and tokens, target range, expected token).
-
-    In a token such as "1:1#55#3=52", 1 is the partition, 55 is the overall progress number,
-    and 3=52 is the progress for region 3.
-    """
-    return [
-        # A partition split into two children.
-        ([(("AA", "DD"), "0:1#51#3=52"), (("AA", "BB"), "1:1#55#3=52"), (("BB", "DD"), "2:1#54#3=52")],
-         ("AA", "DD"), "1:1#55#3=52,2:1#54#3=52"),
-        # The same range saved under two different partitions.
-        ([(("AA", "DD"), "1:1#51#3=52"), (("AA", "DD"), "0:1#55#3=52")],
-         ("AA", "DD"), "0:1#55#3=52"),
-        # A partition split, but only one child was saved.
-        ([(("AA", "DD"), "0:1#51#3=52"), (("AA", "BB"), "1:1#55#3=52")],
-         ("AA", "DD"), "0:1#51#3=52,1:1#55#3=52"),
-        # The children cover the whole range and one child has the highest progress, so it wins.
-        ([(("AA", "DD"), "0:1#42#3=52"), (("AA", "BB"), "1:1#51#3=52"),
-          (("BB", "CC"), "1:1#53#3=52"), (("CC", "DD"), "1:1#55#3=52")],
-         ("AA", "DD"), "1:1#55#3=52"),
-        # The parent has the highest progress, so it wins.
-        ([(("AA", "DD"), "0:1#60#3=52"), (("AA", "BB"), "1:1#51#3=52"),
-          (("BB", "CC"), "1:1#53#3=52"), (("CC", "DD"), "1:1#55#3=52")],
-         ("AA", "DD"), "0:1#60#3=52"),
-        # Neither the parent nor the children are clearly newer, so both are kept.
-        ([(("AA", "DD"), "0:1#60#3=52"), (("AA", "BB"), "1:1#51#3=52"),
-          (("BB", "CC"), "1:1#66#3=52"), (("CC", "DD"), "1:1#55#3=52")],
-         ("AA", "DD"), "0:1#60#3=52,1:1#66#3=52"),
-        # Two partitions merged, with one child saved.
-        ([(("AA", "DD"), "3:1#55#3=52"), (("AA", "BB"), "1:1#51#3=52")],
-         ("AA", "DD"), "3:1#55#3=52"),
-        # Two partitions merged, with both children saved.
-        ([(("AA", "DD"), "3:1#55#3=52"), (("AA", "BB"), "1:1#51#3=52"), (("BB", "DD"), "2:1#54#3=52")],
-         ("AA", "DD"), "3:1#55#3=52"),
-        # A token that holds more than one partition.
-        ([(("AA", "DD"), "2:1#54#3=52,1:1#55#3=52"), (("AA", "BB"), "0:1#51#3=52")],
-         ("AA", "BB"), "2:1#54#3=52,1:1#55#3=52,0:1#51#3=52"),
-        # Two multi-partition tokens for the same range.
-        ([(("AA", "DD"), "2:1#57#3=52,1:1#57#3=52"), (("AA", "DD"), "2:1#56#3=52,1:1#58#3=52")],
-         ("AA", "DD"), "2:1#57#3=52,1:1#58#3=52"),
-        # Ranges that overlap the target only in part.
-        ([(("AA", "CC"), "0:1#54#3=52"), (("BB", "FF"), "2:1#51#3=52")],
-         ("AA", "EE"), "0:1#54#3=52,2:1#51#3=52"),
-        # Tokens with different version numbers.
-        ([(("AA", "BB"), "0:1#54#3=52"), (("AA", "BB"), "0:2#57#3=53")],
-         ("AA", "BB"), "0:2#57#3=53"),
-        # A mix of the cases above.
-        ([(("AA", "DD"), "3:1#60#3=53"), (("AA", "BB"), "1:1#54#3=52"), (("AA", "BB"), "1:1#52#3=53"),
-          (("BB", "CC"), "1:1#53#3=52"), (("BB", "CC"), "6:1#70#3=55,4:1#90#3=52"),
-          (("CC", "DD"), "1:1#55#3=52")],
-         ("AA", "DD"), "3:1#60#3=53,6:1#70#3=55,4:1#90#3=52"),
-    ]
 
 
 CASES = create_split_ranges()
@@ -182,8 +129,7 @@ def test_invalid_pair_entries_fail_explicitly(async_client, entry):
 
 @pytest.mark.parametrize("async_client", [False, True])
 @pytest.mark.parametrize("target,error", [
-    ({}, ValueError), ({"Range": {}}, ValueError),
-    ({"Range": "not an object"}, TypeError), ({"Range": None}, TypeError),
+    ({}, ValueError), ({"Range": {}}, ValueError), ({"Range": "not an object"}, TypeError), ({"Range": None}, TypeError),
     ({"Range": {"min": 1, "max": "DD", "isMinInclusive": True, "isMaxInclusive": False}}, TypeError),
     ({"Range": {"min": "AA", "max": "DD", "isMinInclusive": "true", "isMaxInclusive": False}}, TypeError),
     ({"Range": {"min": "DD", "max": "AA", "isMinInclusive": True, "isMaxInclusive": False}}, ValueError),

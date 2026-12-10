@@ -1,22 +1,17 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Check replacement results and serving regions with client and request exclusions."""
 
-import unittest
-import test_config
-from _item_routing import account_regions, assert_regions, expected_write_region, needs_account_regions, record_item_regions
-import pytest
 import time
 
+import pytest
 
-# Test configurations
-class TestDataType:
-    CLIENT_ONLY_TESTS = 'clientOnlyTests'
-    CLIENT_AND_REQUEST_TESTS = 'clientAndRequestTests'
-    ALL_TESTS = 'allTests'
+from config import clients, settings
+from azure.cosmos import _rust
+from _fault_evidence import driver_handle
+from _item_routing import assert_regions, expected_write_region, record_item_regions
 
-TEST_DATA_TYPE = TestDataType.ALL_TESTS
-
-CONFIG = test_config.TestConfig()
+CONFIG = settings.TestSettings()
 DATABASE_ID = CONFIG.TEST_DATABASE_ID
 CONTAINER_ID = CONFIG.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID
 PARTITION_KEY = CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY
@@ -27,118 +22,108 @@ TEST_ITEM = {'id': ITEM_ID}
 TEST_ITEM.update(PARTITION_KEY_ITEMS)
 
 L0 = "Default"
-L1 = test_config.TestConfig.WRITE_LOCATION
-L2 = test_config.TestConfig.READ_LOCATION
+L1 = settings.TestSettings.WRITE_LOCATION
+L2 = settings.TestSettings.READ_LOCATION
+
+
+@pytest.fixture(scope="class", autouse=True)
+def _require_configured_regions():
+    # Account inspection is excluded from the client API; use configured test regions.
+    if not L1 or not L2:
+        pytest.skip("test setup for excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
+                    "regions.")
 L3 = "East US 2"
 
 CLIENT_ONLY_TEST_DATA = [
     # preferred_locations, client_excluded_locations, excluded_locations_request
-    # 0. No excluded location
     [[L1, L2], [], None],
-    # 1. Single excluded location
     [[L1, L2], [L1], None],
-    # 2. Exclude all locations
     [[L1, L2], [L1, L2], None],
-    # 3. Exclude a location not in preferred locations
     [[L1, L2], [L3], None],
 ]
 
 CLIENT_AND_REQUEST_TEST_DATA = [
     # preferred_locations, client_excluded_locations, excluded_locations_request
-    # 0. No client excluded locations + a request excluded location
     [[L1, L2], [], [L1]],
-    # 1. The same client and request excluded location
     [[L1, L2], [L1], [L1]],
-    # 2. Less request excluded locations
     [[L1, L2], [L1, L2], [L1]],
-    # 3. More request excluded locations
     [[L1, L2], [L1], [L1, L2]],
-    # 4. All locations were excluded
     [[L1, L2], [L1, L2], [L1, L2]],
-    # 5. No common excluded locations
     [[L1, L2], [L1], [L2]],
-    # 6. Request excluded location not in preferred locations
     [[L1, L2], [L1, L2], [L3]],
-    # 7. Empty excluded locations, remove all client level excluded locations
     [[L1, L2], [L1, L2], []],
 ]
 
 
 def get_test_data_with_expected_output(_client_only_output_data, _client_and_request_output_data):
-    if TEST_DATA_TYPE == TestDataType.CLIENT_ONLY_TESTS:
-        all_input_test_data = CLIENT_ONLY_TEST_DATA
-        all_output_data = _client_only_output_data
-    elif TEST_DATA_TYPE == TestDataType.CLIENT_AND_REQUEST_TESTS:
-        all_input_test_data = CLIENT_AND_REQUEST_TEST_DATA
-        all_output_data = _client_and_request_output_data
-    else:
-        all_input_test_data = CLIENT_ONLY_TEST_DATA + CLIENT_AND_REQUEST_TEST_DATA
-        all_output_data = _client_only_output_data + _client_and_request_output_data
-
-    all_test_data = [input_data + [output_data] for input_data, output_data in
-                     zip(all_input_test_data, all_output_data)]
-    return all_test_data
+    # Uses every client-only and client-and-request case.
+    all_input_test_data = CLIENT_ONLY_TEST_DATA + CLIENT_AND_REQUEST_TEST_DATA
+    all_output_data = _client_only_output_data + _client_and_request_output_data
+    return [input_data + [output_data] for input_data, output_data in
+            zip(all_input_test_data, all_output_data)]
 
 
-def write_item_test_data():
-    client_only_output_data = [
-        [L1],  # 0
-        [L2],  # 1
-        [L0],  # 2
-        [L1],  # 3
-    ]
-    client_and_request_output_data = [
-        [L2],  # 0
-        [L2],  # 1
-        [L2],  # 2
-        [L0],  # 3
-        [L0],  # 4
-        [L1],  # 5
-        [L1],  # 6
-        [L1],  # 7
-    ]
+def read_item_test_data():
+    client_only_output_data = [[L1], [L2], [L1], [L1]]
+    client_and_request_output_data = [[L2], [L2], [L2], [L1], [L1], [L1], [L1], [L1]]
     return get_test_data_with_expected_output(client_only_output_data, client_and_request_output_data)
 
 
+def write_item_test_data():
+    client_only_output_data = [[L1], [L2], [L0], [L1]]
+    client_and_request_output_data = [[L2], [L2], [L2], [L0], [L0], [L1], [L1], [L1]]
+    return get_test_data_with_expected_output(client_only_output_data, client_and_request_output_data)
+
+
+def read_and_write_item_test_data():
+    read_item = read_item_test_data()
+    write_item = write_item_test_data()
+
+    # Combine the expected_locations of read and write item
+    for i in range(len(read_item)):
+        read_item[i][-1] += write_item[i][-1]
+    return read_item
+
+
 def init_container(preferred_locations, client_excluded_locations):
-    client = test_config.TestConfig.create_data_client(
+    client = clients.create_data_client(
         preferred_locations=preferred_locations,
         excluded_locations=client_excluded_locations,
     )
     db = client.get_database_client(DATABASE_ID)
     container = db.get_container_client(CONTAINER_ID)
-
     return client, db, container
 
 
 @pytest.fixture(scope="class", autouse=True)
 def setup_and_teardown():
-    print("Setup: This runs before any tests")
-
-    container = test_config.TestConfig.create_data_client().get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
-    container.upsert_item(body=TEST_ITEM)
+    with clients.create_data_client() as client:
+        container = client.get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
+        container.upsert_item(body=TEST_ITEM)
     # Waiting some time for the new items to be replicated to other regions
     time.sleep(3)
     yield
-    # Code to run after tests
-    print("Teardown: This runs after all tests")
+
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
-    @needs_account_regions
-    @pytest.mark.parametrize('test_data', write_item_test_data())
-    def test_replace_item(self, test_data):
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+    @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
+    def test_replace_item_result_with_excluded_locations(self, test_data):
+        result = self._replace_item(test_data)
+        assert result["id"] == ITEM_ID
+
+    def _replace_item(self, test_data):
+        # Init test variables
+        preferred_locations, client_excluded_locations, request_excluded_locations, expected = test_data
+
+        # Client setup and create an item
         client, _, container = init_container(preferred_locations, client_excluded_locations)
-        options = {} if request_excluded_locations is None else {'excluded_locations': request_excluded_locations}
         with client:
-            with record_item_regions("replace_item") as regions:
+            options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
+            with record_item_regions("replace_item") as attempts:
                 result = container.replace_item(ITEM_ID, body=TEST_ITEM, **options)
-            assert result['id'] == ITEM_ID
-            assert_regions(regions, [expected_write_region(account_regions(client), expected_locations[-1])])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            region = expected_write_region(_rust._debug_cached_account_regions(driver_handle(client)), expected[-1])
+            assert_regions(attempts, [region])
+            return result

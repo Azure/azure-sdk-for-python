@@ -1,5 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Sync change-feed start-time test, which seeds items with upsert_item.
+
+The class fixture uses the session database and provides key-auth (control-plane)
+and data-plane database proxies.
+"""
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -8,30 +13,36 @@ from time import sleep
 import pytest
 from _pytest.outcomes import fail
 
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
-import test_config
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client, create_setup_client
+from config.settings import TestSettings
+from config.resources import wait_for_container_aad
+
 
 @pytest.fixture(scope="class")
 def setup():
-    config = test_config.TestConfig()
-    if (config.masterKey == '[YOUR_KEY_HERE]' or
-            config.host == '[YOUR_ENDPOINT_HERE]'):
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
-    key_client = cosmos_client.CosmosClient(config.host, config.masterKey)
-    data_client = test_config.TestConfig.create_data_client()
-    key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
-    return {
-        "key_db": key_db,
-        "data_db": data_client.get_database_client(config.TEST_DATABASE_ID),
-        "is_emulator": config.is_emulator
-    }
+    # Build two clients: a key-auth client for create/delete container (control plane)
+    # and a data-plane client (Microsoft Entra ID or key) for the change feed reads.
+    # The per-test container goes in the session database.
+    database_id = TestSettings.TEST_DATABASE_ID
+    # The SDK doesn't accept multiple_write_locations; the account's own setting decides
+    # whether writes can go to more than one region, so it is not passed.
+    key_client = create_setup_client()
+    data_client = create_data_client()
+    try:
+        yield {
+            "key_db": key_client.get_database_client(database_id),
+            "data_db": data_client.get_database_client(database_id),
+            "is_emulator": TestSettings.is_emulator
+        }
+    finally:
+        data_client.close()
+        key_client.close()
 
 def round_time():
+    # Round now down to whole seconds: change feed start_time is second-granular, so
+    # sub-second values would make the start_time checks flaky.
     utc_now = datetime.now(timezone.utc)
     return utc_now - timedelta(microseconds=utc_now.microsecond)
 
@@ -41,14 +52,15 @@ def round_time():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
-
     def test_query_change_feed_with_start_time(self, setup):
+        # start_time must select only changes at or after that instant; a future time
+        # returns nothing; a non-UTC time is normalized to UTC. Without it, timezone or
+        # start-position bugs would slip through.
         created_collection_ref = setup["key_db"].create_container_if_not_exists(
             "query_change_feed_start_time_test",
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
+        wait_for_container_aad(setup["data_db"].id, created_collection_ref.id, change_feed=True)
         batchSize = 50
 
         def create_random_items(container, batch_size):

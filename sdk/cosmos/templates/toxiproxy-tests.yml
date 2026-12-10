@@ -1,34 +1,40 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+# cspell:ignore toxiproxy
+#
+# Runs the network fault tests against the emulator through a local Toxiproxy server.
+# Needs the test-probes wheel from prepare-test-probes.yml.
 
 parameters:
   - name: Condition
     type: string
-    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'), eq(variables['PythonVersion'], '3.13'))
+    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'))
 
 steps:
   - pwsh: |
       $ErrorActionPreference = 'Stop'
       $PSNativeCommandUseErrorActionPreference = $true
       $suite = '$(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos/tests/toxiproxy'
-      $tools = '$(Agent.TempDirectory)/cosmos-toxiproxy'
-      $server = "$tools/toxiproxy-server.exe"
+      $server = '$(Agent.TempDirectory)/cosmos-toxiproxy/toxiproxy-server.exe'
       $results = '$(Build.ArtifactStagingDirectory)/cosmos-toxiproxy-$(System.JobAttempt)'
-      python -m venv "$tools/venv"
-      $python = "$tools/venv/Scripts/python.exe"
-      & $python -m pip install pytest pytest-timeout
+      $python = '$(CosmosProbePython)'
       & $python "$suite/_toxiproxy_config.py" --install $server
       & $python "$suite/run_toxiproxy.py" --server $server --output $results
       exit $LASTEXITCODE
-    displayName: Test standalone Toxiproxy socket faults
-    timeoutInMinutes: 10
+    displayName: Network Fault Tests - Toxiproxy
+    timeoutInMinutes: 20
     condition: ${{ parameters.Condition }}
+    env:
+      COSMOS_TEST_DATA_AUTH_MODE: key
+      ACCOUNT_HOST: https://localhost:8081/
+      # Public emulator key. Never point these tests at a live account.
+      ACCOUNT_KEY: C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==
   - task: PublishTestResults@2
-    displayName: Publish standalone Toxiproxy results
+    displayName: Publish Network Fault Test Results
     condition: ${{ parameters.Condition }}
     inputs:
       testResultsFormat: JUnit
       testResultsFiles: $(Build.ArtifactStagingDirectory)/cosmos-toxiproxy-$(System.JobAttempt)/pytest.xml
-      testRunTitle: Cosmos standalone Toxiproxy socket tests
+      testRunTitle: Cosmos Toxiproxy network fault tests
       failTaskOnFailedTests: true
       failTaskOnMissingResultsFile: true

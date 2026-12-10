@@ -7,6 +7,11 @@
 parameters:
   - name: ToolchainFeed
     type: string
+  # Also check the customer wheel built earlier in the job, and copy its sdist so the source
+  # checks rebuild that same archive with test probes turned on.
+  - name: UseDownloadedWheel
+    type: boolean
+    default: false
 
 steps:
   - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
@@ -27,6 +32,22 @@ steps:
       Push-Location sdk/cosmos/azure-cosmos
       try {
         & $python -m pip install -r dev_requirements.txt
+        if ('${{ parameters.UseDownloadedWheel }}' -eq 'True') {
+          $customerWheels = @(Get-ChildItem '$(Build.ArtifactStagingDirectory)' -Recurse -Filter 'azure_cosmos-*-win_amd64.whl')
+          if ($customerWheels.Count -ne 1) {
+            throw "Expected one customer wheel; found $($customerWheels.Count)."
+          }
+          New-Item -ItemType Directory -Force $wheelDirectory | Out-Null
+          Get-ChildItem '$(Build.ArtifactStagingDirectory)' -Recurse -Filter 'azure_cosmos-*.tar.gz' |
+            Copy-Item -Destination $wheelDirectory
+          & $python -m pip install --no-deps $customerWheels[0].FullName
+          & $python -I -c "from azure.cosmos import _rust; assert not [name for name in dir(_rust) if name.startswith('_debug_')]"
+          # Reuse the query plan library that ships in the customer wheel.
+          $nativeAssets = & $python -I -c "from pathlib import Path; import azure.cosmos; print(Path(azure.cosmos.__file__).parent / '.libs')"
+          if (Test-Path $nativeAssets -PathType Container) {
+            $env:AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR = $nativeAssets
+          }
+        }
         & $python -m pip wheel . --no-deps --no-build-isolation `
           --config-settings 'maturin.build-args=--features test-probes --locked' `
           --wheel-dir $wheelDirectory
@@ -38,7 +59,8 @@ steps:
         throw "Expected exactly one test-probes wheel; found $($wheels.Count)."
       }
       & $python -m pip install --no-deps --force-reinstall $wheels[0].FullName
-      & $python -I -c "from azure.cosmos import _rust; assert all(callable(getattr(_rust, name, None)) for name in ('_debug_fault_injection_rule_hit_count', '_debug_set_fault_injection_rule_enabled', '_debug_cached_account_regions'))"
+      & $python -I -c "from azure.cosmos import _rust; assert all(callable(getattr(_rust, name, None)) for name in ('_debug_operation_count', '_debug_attempt_count', '_debug_retry_count', '_debug_fault_injection_rule_hit_count', '_debug_set_fault_injection_rule_enabled', '_debug_cached_account_regions', '_create_in_memory_emulator_runtime'))"
+      Write-Host "##vso[task.setvariable variable=CosmosProbePython]$python"
       Write-Host "##vso[task.setvariable variable=CosmosProbeWheelDirectory]$wheelDirectory"
     displayName: Build and check the test-probes wheel
     env:

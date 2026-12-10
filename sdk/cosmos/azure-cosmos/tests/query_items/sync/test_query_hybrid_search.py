@@ -1,5 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Hybrid and full-text search tests with class-owned key-auth resources.
+
+A key-auth client provisions the /text policies and a 12,000 RU/s container and seeds the
+data. Queries and vector lookups run through the data client (Microsoft Entra ID in the
+cosmosAAD* runs). Each class owns one fresh database.
+"""
 
 import os
 import unittest
@@ -10,43 +16,33 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
-import test_config
 import hybrid_search_data
 from azure.cosmos import http_constants
 from azure.cosmos.partition_key import PartitionKey
+from common import _test_helpers as test_config
+from config import settings
+from config.clients import create_data_client
+
 
 @pytest.mark.cosmosAADQuery
 @pytest.mark.cosmosSearchQuery
 class TestFullTextHybridSearchQuery(unittest.TestCase):
-    """Test to check full text search and hybrid search queries behavior."""
-
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    config = test_config.TestConfig
-    host = config.host
-    masterKey = config.masterKey
-    connectionPolicy = config.connectionPolicy
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = "FullTextContainer-" + str(uuid.uuid4())
-
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
-        # DB + container create + item seeding go through key-auth setup client
-        # (control-plane). Tests query through the AAD data client below.
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.test_db = cls.key_client.create_database(test_config.unique_database_id("hybrid-search"))
-        cls.addClassCleanup(test_config.TestConfig.try_delete_database_with_id, cls.key_client, cls.test_db.id)
+        cls.key_client = cosmos_client.CosmosClient(
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
+        )
+        cls.addClassCleanup(cls.key_client.close)
+        cls.database_id = "hybrid_search_" + uuid.uuid4().hex
+        print(f"\nCreating owned hybrid query database: {cls.database_id}")
+        cls.test_db = cls.key_client.create_database(cls.database_id)
+        cls.addClassCleanup(cls._delete_owned_database)
+        print(f"\nOwned hybrid query database: {cls.database_id}")
+        cls.TEST_CONTAINER_ID = "FullTextContainer-" + str(uuid.uuid4())
         key_container = cls.test_db.create_container(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path="/pk"),
-            offer_throughput=test_config.TestConfig.THROUGHPUT_FOR_2_PARTITIONS,
+            offer_throughput=settings.TestSettings.THROUGHPUT_FOR_2_PARTITIONS,
             indexing_policy=test_config.get_full_text_indexing_policy(path="/text"),
             full_text_policy=test_config.get_full_text_policy(path="/text"))
         data = hybrid_search_data.get_hybrid_search_items()
@@ -54,21 +50,24 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             item['id'] = str(index)
             item['pk'] = str((index % 2) + 1)
             key_container.create_item(item)
-        # Need to give the container time to index all the recently added items - 10 minutes seems to work
-        # time.sleep(5 * 60)
-
-        # AAD data-plane client for queries.
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.test_container = cls.client.get_database_client(cls.test_db.id).get_container_client(
+        cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
+        cls.test_container = cls.client.get_database_client(cls.database_id).get_container_client(
             cls.TEST_CONTAINER_ID)
 
     @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.test_db.delete_container(cls.TEST_CONTAINER_ID)
-            cls.key_client.delete_database(cls.test_db.id)
-        except exceptions.CosmosHttpResponseError:
-            pass
+    def _delete_owned_database(cls):
+        cls.key_client.delete_database(cls.database_id)
+        print(f"\nDeleted owned hybrid query database: {cls.database_id}")
+
+    def setUp(self):
+        if self._testMethodName == "test_hybrid_search_env_variables":
+            name = "AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"
+            previous = os.environ.get(name)
+            if previous is None:
+                self.addCleanup(os.environ.pop, name, None)
+            else:
+                self.addCleanup(os.environ.__setitem__, name, previous)
 
     def test_wrong_hybrid_search_queries(self):
         try:
@@ -120,6 +119,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
 
     def test_hybrid_search_default_limit(self):
+        # Default/overridden hybrid limits and real results; the environment test only sets max to zero.
         item_vector = self.test_container.read_item("50", "1")["vector"]
         missing_limit = (
             "Executing a hybrid search query without TOP or LIMIT can consume many"
@@ -288,14 +288,17 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_cross_partition_query_response_hook(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
-        response_hook = test_config.ResponseHookCaller()
+        hook_pages = []
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, enable_cross_partition_query=True, response_hook=response_hook)
-        result_list = list(results)
-        assert len(result_list) == 10
-        assert response_hook.count == 6 # one global stat query per partition, two queries per partition for each component query
+        results = self.test_container.query_items(
+            query, enable_cross_partition_query=True, response_hook=lambda _, body: hook_pages.append(body["Documents"])
+        )
+        pages = [list(page) for page in results.by_page()]
+        assert sum(len(page) for page in pages) == 10
+        # The hook runs once per backend page; empty pages are never shown to the caller.
+        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
     def test_hybrid_search_partitioned_query_response_hook(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
@@ -679,7 +682,3 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         result_list_local = [res['index'] for res in results_local]
         assert len(result_list_local) == 3
         assert set(result_list_local) == {2, 85, 57}
-
-
-if __name__ == "__main__":
-    unittest.main()

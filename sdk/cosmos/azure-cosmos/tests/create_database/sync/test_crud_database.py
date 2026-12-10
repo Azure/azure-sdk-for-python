@@ -1,127 +1,103 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
+# -------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
-
-"""End-to-end test.
-"""
-
+# Licensed under the MIT License. See License.txt in the project root for
+# license information.
+# -------------------------------------------------------------------------
+"""Check database throughput and the rules for database ids."""
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
+from azure.cosmos import CosmosClient
+from config.settings import unique_database_id
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
 
 
 @pytest.mark.cosmosLong
 class TestCRUDDatabaseOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    last_headers = []
-    key_client: cosmos_client.CosmosClient = None
-
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
 
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.databaseForTest = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
+        cls.key_client = CosmosClient(HOST, KEY)
 
     @classmethod
     def tearDownClass(cls):
-        if cls.key_client is not None:
-            cls.key_client.close()
-
+        cls.key_client.close()
 
     def test_database_level_offer_throughput(self):
-        # Create a database with throughput
+        """Throughput set at the database level can be read back and then changed.
+
+        Creates a database with 1000 request units, confirms ``get_throughput``
+        reports that figure, then raises it to 2000 through
+        ``replace_throughput`` and confirms the new value comes back.
+
+        The replace must return the new value, not the value the database was created with.
+        """
         offer_throughput = 1000
-        database_id = test_config.unique_database_id()
+        database_id = str(uuid.uuid4())
         created_db = self.key_client.create_database(
             id=database_id,
             offer_throughput=offer_throughput
         )
         self.assertEqual(created_db.id, database_id)
 
-        # Verify offer throughput for database
         offer = created_db.get_throughput()
         self.assertEqual(offer.offer_throughput, offer_throughput)
 
-        # Update database offer throughput
         new_offer_throughput = 2000
         offer = created_db.replace_throughput(new_offer_throughput)
         self.assertEqual(offer.offer_throughput, new_offer_throughput)
         self.key_client.delete_database(created_db.id)
 
 
+@pytest.mark.cosmosLong
+class TestDatabaseIdValidation(unittest.TestCase):
+    def setUp(self):
+        self.key_client = CosmosClient(HOST, KEY)
+        self.addCleanup(self.key_client.close)
+
     def test_id_validation(self):
-        # Id shouldn't end with space.
+        """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
+        with a ``ValueError``. An id that starts with a space is accepted.
+        """
         try:
-            self.key_client.create_database(id='id_with_space ')
+            self.key_client.create_database(id="id_with_space ")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id ends with a space or newline.', e.args[0])
-        # Id shouldn't contain '/'.
+            self.assertEqual("Id ends with a space or newline.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal/_char')
+            self.key_client.create_database(id="id_with_illegal/_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
-        # Id shouldn't contain '\\'.
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal\\_char')
+            self.key_client.create_database(id="id_with_illegal\\_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
-        # Id shouldn't contain '?'.
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal?_char')
+            self.key_client.create_database(id="id_with_illegal?_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
-        # Id shouldn't contain '#'.
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         try:
-            self.key_client.create_database(id='id_with_illegal#_char')
+            self.key_client.create_database(id="id_with_illegal#_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual('Id contains illegal chars.', e.args[0])
+            self.assertEqual("Id contains illegal chars.", e.args[0])
 
         # Id can begin with space
-        db = self.key_client.create_database(id=' ' + test_config.unique_database_id("id-begin-space"))
-        self.addCleanup(self.configs.try_delete_database_with_id, self.key_client, db.id)
+        db = self.key_client.create_database(id=" " + unique_database_id("id-begin-space"))
+        self.addCleanup(self.key_client.delete_database, db.id)
         self.assertTrue(True)
-
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise

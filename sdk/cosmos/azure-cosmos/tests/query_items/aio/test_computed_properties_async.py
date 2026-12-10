@@ -1,5 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async computed-properties query test.
+
+Each test owns a fresh database created through an async key-auth setup client; containers
+are created, replaced and deleted through that key client, while item writes and every
+``query_items`` call go through the data client. The owned database is deleted in async
+cleanup.
+"""
 
 import asyncio
 import unittest
@@ -7,10 +14,11 @@ import uuid
 
 import pytest
 
-import test_config
+import azure.cosmos.exceptions as exceptions
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
 from azure.cosmos.partition_key import PartitionKey
-import azure.cosmos.exceptions as exceptions
+from config.clients import create_data_client_async, create_setup_client_async
+
 
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADLong
@@ -22,36 +30,20 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
     created_container: ContainerProxy = None
     client: CosmosClient = None
     key_client: CosmosClient = None
-    config = test_config.TestConfig
-    TEST_CONTAINER_ID = config.TEST_MULTI_PARTITION_CONTAINER_ID
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
-    host = config.host
-    masterKey = config.masterKey
-    connectionPolicy = config.connectionPolicy
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
 
     async def asyncSetUp(self):
-        self.key_client, self.key_db, self.client, self.created_db = (
-            test_config.TestConfig.create_test_clients_async(self.TEST_DATABASE_ID))
+        # Key client provisions, data client (Microsoft Entra ID in
+        # the cosmosAAD* runs) runs the tested item and query operations.
+        self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
+        self.addAsyncCleanup(self.key_client.close)
+        self.client = create_data_client_async()
         await self.client.__aenter__()
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_db.create_container
-
-        async def _tracked_create_container(*args, **kwargs):
-            container = await self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
-
-        self.key_db.create_container = _tracked_create_container
+        self.addAsyncCleanup(self.client.close)
+        self.database_id = "query_items_computed_properties_async_" + uuid.uuid4().hex
+        self.key_db = await self.key_client.create_database(self.database_id)
+        self.addAsyncCleanup(self._delete_owned_database)
+        self.created_db = self.client.get_database_client(self.database_id)
         self.items = [
             {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5, 'stringProperty': 'prefixOne', 'db_group': 'GroUp1'},
             {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5, 'stringProperty': 'prefixTwo', 'db_group': 'GrOUp1'},
@@ -68,16 +60,11 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
                                    {'name': "cp_power", 'query': "SELECT VALUE POWER(c.val, 2) FROM c"},
                                    {'name': "cp_str_len", 'query': "SELECT VALUE LENGTH(c.stringProperty) FROM c"}]
 
-    async def asyncTearDown(self):
-        self.key_db.create_container = self._original_create_container
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                await self.key_db.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != 404:
-                    raise
-        await self.client.close()
-        await self.key_client.close()
+    async def _delete_owned_database(self):
+        try:
+            await self.key_client.delete_database(self.database_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
     async def computedPropertiesTestCases(self, created_collection):
         # Check if computed properties were set
@@ -122,7 +109,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             partition_key="test",
             expected_count=2)
 
-        # Test 3 Negative: Test Str length that isn't there
         queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
                                                                          partition_key="test")]
         assert len(queried_items) == 0
@@ -281,66 +267,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             query='Select * from c Where c.cp_str_len = 9',
             partition_key="test",
             expected_count=0)
-        await self.key_db.delete_container(created_collection_ref.id)
-
-    async def test_replace_with_incorrect_computed_properties_async(self):
-        # create_container/replace_container are control-plane and use key_db (key-auth).
-        created_collection_ref = await self.key_db.create_container(
-            "computed_properties_query_test_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            computed_properties=self.computed_properties)
-        created_collection = self.created_db.get_container_client(created_collection_ref.id)
-
-        # Create Items
-        for item in self.items:
-            await created_collection.create_item(body=item)
-
-        # Check if computed properties were set
-        container = await created_collection.read()
-        assert self.computed_properties == container["computedProperties"]
-
-        new_computed_properties = {'name': "cp_lower", 'query': "SELECT VALUE LOWER(c.db_group) FROM c"}
-
-        try:
-            # Replace Container with wrong type for computed_properties
-            await self.key_db.replace_container(
-                container=created_collection_ref.id,
-                partition_key=PartitionKey(path="/pk"),
-                computed_properties=new_computed_properties
-            )
-            pytest.fail("Container creation should have failed for invalid input.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "One of the specified inputs is invalid" in e.http_error_message
-
-    async def test_replace_with_remove_computed_properties_async(self):
-        # create_container/replace_container are control-plane and use key_db (key-auth).
-        created_collection_ref = await self.key_db.create_container(
-            "computed_properties_query_test_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            computed_properties=self.computed_properties)
-        created_collection = self.created_db.get_container_client(created_collection_ref.id)
-
-        # Create Items
-        for item in self.items:
-            await created_collection.create_item(body=item)
-
-        # Check if computed properties were set
-        container = await created_collection.read()
-        assert self.computed_properties == container["computedProperties"]
-
-        # Replace Container
-        replaced_collection_ref = await self.key_db.replace_container(
-            container=created_collection_ref.id,
-            partition_key=PartitionKey(path="/pk"))
-        replaced_collection = self.created_db.get_container_client(replaced_collection_ref.id)
-
-        # Check if computed properties were not set
-        container = await replaced_collection.read()
-
-        # If keyError is not raised the test will fail
-        with pytest.raises(KeyError):
-            computed_properties = container["computedProperties"]
         await self.key_db.delete_container(created_collection_ref.id)
 
 if __name__ == '__main__':

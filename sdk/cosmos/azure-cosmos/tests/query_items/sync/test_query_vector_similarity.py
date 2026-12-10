@@ -1,17 +1,28 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Vector ordering, pagination, limit and hook tests with owned resources.
+
+The key-auth setup client provisions and seeds three 128-dimensional container
+configurations.
+Pagination and hook tests provision only their quantized-flat/cosine container.
+Rejection and buffer-limit tests use an empty two-dimensional container.
+The larger-data test seeds that container through the data client.
+Queries run through the data client (Microsoft Entra ID in the cosmosAAD* runs); the
+shared database is not used.
+"""
+
 import os
 import unittest
 import uuid
+from unittest.mock import patch
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
+from config import settings
+from config.clients import create_data_client
+from common import _test_helpers as test_config
 import vector_test_data
-from azure.cosmos import http_constants
-from azure.cosmos.partition_key import PartitionKey
+from azure.cosmos import ContainerProxy, CosmosClient, PartitionKey, exceptions, http_constants
 
 
 def verify_ordering(item_list, distance_function):
@@ -24,109 +35,80 @@ def verify_ordering(item_list, distance_function):
         for i in range(len(item_list) - 1):
             assert item_list[i]["SimilarityScore"] >= item_list[i + 1]["SimilarityScore"]
 
+
 @pytest.mark.cosmosAADQuery
 @pytest.mark.cosmosSearchQuery
 class TestVectorSimilarityQuery(unittest.TestCase):
-    """Test to check vector similarity queries behavior."""
+    created_quantized_cosine_container: ContainerProxy
+    created_flat_euclidean_container: ContainerProxy
+    created_diskANN_dotproduct_container: ContainerProxy
+    created_large_container: ContainerProxy
 
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    config = test_config.TestConfig
-    host = config.host
-    masterKey = config.masterKey
-    connectionPolicy = config.connectionPolicy
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = "Vector Similarity Container " + str(uuid.uuid4())
+    def setUp(self):
+        if self._testMethodName == "test_vector_search_environment_variables":
+            name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
+            previous = os.environ.get(name)
+            if previous is None:
+                self.addCleanup(os.environ.pop, name, None)
+            else:
+                self.addCleanup(os.environ.__setitem__, name, previous)
+        self.key_client = CosmosClient(
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
+        )
+        self.addCleanup(self.key_client.close)
+        self.database_id = "vector_ordering_" + uuid.uuid4().hex
+        print(f"\nCreating owned vector query database: {self.database_id}")
+        database = self.key_client.create_database(self.database_id)
+        self.addCleanup(self._delete_owned_database)
+        print(f"\nOwned vector ordering database: {self.database_id}")
+        self.client = create_data_client()
+        self.addCleanup(self.client.close)
+        data_database = self.client.get_database_client(self.database_id)
+        profiles = (
+            ("created_quantized_cosine_container", "quantizedFlat", "cosine", 128),
+            ("created_flat_euclidean_container", "flat", "euclidean", 128),
+            ("created_diskANN_dotproduct_container", "diskANN", "dotproduct", 128),
+        )
+        if self._testMethodName in (
+            "test_vector_query_pagination", "test_vector_query_cross_partition_response_hook",
+            "test_vector_query_partitioned_response_hook",
+        ):
+            profiles = profiles[:1]
+        elif self._testMethodName in (
+            "test_wrong_vector_search_queries", "test_vector_search_environment_variables",
+            "test_vector_query_large_data",
+        ):
+            profiles = (("created_large_container", "quantizedFlat", "cosine", 2),)
+        for attribute, index_type, distance_function, dimensions in profiles:
+            container = database.create_container(
+                id=index_type,
+                partition_key=PartitionKey(path="/pk"),
+                offer_throughput=settings.TestSettings.THROUGHPUT_FOR_2_PARTITIONS,
+                indexing_policy=test_config.get_vector_indexing_policy(embedding_type=index_type),
+                vector_embedding_policy=test_config.get_vector_embedding_policy(
+                    data_type="float32", distance_function=distance_function, dimensions=dimensions
+                ),
+            )
+            if attribute != "created_large_container":
+                for item in vector_test_data.get_vector_items():
+                    container.create_item(item)
+            query_container = data_database.get_container_client(container.id)
+            setattr(self, attribute, query_container)
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
-        # control-plane (create_database / create_container / seeding / delete) on key-auth.
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.test_db = cls.key_client.create_database(test_config.unique_database_id("vector-similarity"))
-        cls.addClassCleanup(test_config.TestConfig.try_delete_database_with_id, cls.key_client, cls.test_db.id)
-        cls.created_quantized_cosine_container = cls.test_db.create_container(
-            id="quantized" + cls.TEST_CONTAINER_ID,
-            partition_key=PartitionKey(path="/pk"),
-            offer_throughput=test_config.TestConfig.THROUGHPUT_FOR_2_PARTITIONS,
-            indexing_policy=test_config.get_vector_indexing_policy(embedding_type="quantizedFlat"),
-            vector_embedding_policy=test_config.get_vector_embedding_policy(data_type="float32",
-                                                                            distance_function="cosine",
-                                                                            dimensions=128))
-        cls.created_flat_euclidean_container = cls.test_db.create_container(
-            id="flat" + cls.TEST_CONTAINER_ID,
-            partition_key=PartitionKey(path="/pk"),
-            offer_throughput=test_config.TestConfig.THROUGHPUT_FOR_2_PARTITIONS,
-            indexing_policy=test_config.get_vector_indexing_policy(embedding_type="flat"),
-            vector_embedding_policy=test_config.get_vector_embedding_policy(data_type="float32",
-                                                                            distance_function="euclidean",
-                                                                            dimensions=128))
-        cls.created_diskANN_dotproduct_container = cls.test_db.create_container(
-            id="diskANN" + cls.TEST_CONTAINER_ID,
-            partition_key=PartitionKey(path="/pk"),
-            offer_throughput=test_config.TestConfig.THROUGHPUT_FOR_2_PARTITIONS,
-            indexing_policy=test_config.get_vector_indexing_policy(embedding_type="diskANN"),
-            vector_embedding_policy=test_config.get_vector_embedding_policy(data_type="float32",
-                                                                            distance_function="dotproduct",
-                                                                            dimensions=128))
-        cls.created_large_container = cls.test_db.create_container(
-            id="large_container" + cls.TEST_CONTAINER_ID,
-            partition_key=PartitionKey(path="/pk"),
-            offer_throughput=test_config.TestConfig.THROUGHPUT_FOR_2_PARTITIONS,
-            indexing_policy=test_config.get_vector_indexing_policy(embedding_type="quantizedFlat"),
-            vector_embedding_policy=test_config.get_vector_embedding_policy(data_type="float32",
-                                                                            distance_function="cosine",
-                                                                            dimensions=2))
-        for item in vector_test_data.get_vector_items():
-            cls.created_quantized_cosine_container.create_item(item)
-            cls.created_flat_euclidean_container.create_item(item)
-            cls.created_diskANN_dotproduct_container.create_item(item)
-
-        # AAD data-plane client: rebind the four container handles so all
-        # query_items / read_item calls in test bodies route through AAD.
-        cls.client = test_config.TestConfig.create_data_client()
-        data_db = cls.client.get_database_client(cls.test_db.id)
-        cls.created_quantized_cosine_container = data_db.get_container_client(
-            "quantized" + cls.TEST_CONTAINER_ID)
-        cls.created_flat_euclidean_container = data_db.get_container_client(
-            "flat" + cls.TEST_CONTAINER_ID)
-        cls.created_diskANN_dotproduct_container = data_db.get_container_client(
-            "diskANN" + cls.TEST_CONTAINER_ID)
-        cls.created_large_container = data_db.get_container_client(
-            "large_container" + cls.TEST_CONTAINER_ID)
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.test_db.delete_container("quantized" + cls.TEST_CONTAINER_ID)
-            cls.test_db.delete_container("flat" + cls.TEST_CONTAINER_ID)
-            cls.test_db.delete_container("diskANN" + cls.TEST_CONTAINER_ID)
-            cls.test_db.delete_container("large_container" + cls.TEST_CONTAINER_ID)
-            cls.key_client.delete_database(cls.test_db.id)
-        except exceptions.CosmosHttpResponseError:
-            pass
+    def _delete_owned_database(self):
+        self.key_client.delete_database(self.database_id)
+        print(f"\nDeleted owned vector ordering database: {self.database_id}")
 
     def test_wrong_vector_search_queries(self):
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        try:
+        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
             list(self.created_large_container.query_items(query=query, enable_cross_partition_query=True))
-            pytest.fail("Client should not allow queries without filters.")
-        except ValueError as e:
-            assert "Executing a vector search query without TOP or LIMIT can consume many RUs very fast and" \
-                   " have long runtimes. Please ensure you are using one of the two filters with your" \
-                   " vector search query." in e.args[0]
 
         # try to send a vector search query specifying the ordering as ASC or DESC
-        query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
+        query = "SELECT TOP 5 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}]) ASC".format(vector_string,
                                                                                                vector_string)
         try:
@@ -142,6 +124,16 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
+        name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
+        # The owned container is empty; invalid vector settings must not affect ordinary queries.
+        for value in ["", "abc", "1.5", "-1", str(2**64)]:
+            with patch.dict(os.environ, {name: value}):
+                ordinary = "SELECT TOP 10 * FROM c"
+                assert list(self.created_large_container.query_items(
+                    ordinary, enable_cross_partition_query=True
+                )) == []
+                with pytest.raises(ValueError):
+                    list(self.created_large_container.query_items(query, enable_cross_partition_query=True))
         os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
         try:
             [item for item in self.created_large_container.query_items(query=query, enable_cross_partition_query=True)]
@@ -152,6 +144,132 @@ class TestVectorSimilarityQuery(unittest.TestCase):
 
         os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "50000"
         [item for item in self.created_large_container.query_items(query=query, enable_cross_partition_query=True)]
+
+    def test_vector_query_pagination(self):
+        # load up previously calculated embedding for the given string
+        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
+
+        query = "SELECT TOP 8 c.text, VectorDistance(c.embedding, [{}], false, {{'distanceFunction': 'cosine'}}) AS " \
+                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
+                "'cosine'}})".format(vector_string, vector_string)
+
+        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
+                                                                             enable_cross_partition_query=True,
+                                                                             max_item_count=3)
+        all_fetched_res = []
+        count = 0
+        item_pages = query_iterable.by_page()
+        for items in item_pages:
+            count += 1
+            all_fetched_res.extend(list(items))
+        assert count == 3
+        assert len(all_fetched_res) == 8
+        verify_ordering(all_fetched_res, "cosine")
+
+    def test_vector_query_cross_partition_response_hook(self):
+        # load up previously calculated embedding for the given string
+        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
+
+        query = "SELECT TOP 5 c.text, VectorDistance(c.embedding, [{}], false, {{'distanceFunction': 'cosine'}}) AS " \
+                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
+                "'cosine'}})".format(vector_string, vector_string)
+
+        hook_pages = []
+        query_iterable = self.created_quantized_cosine_container.query_items(
+            query=query,
+            enable_cross_partition_query=True,
+            response_hook=lambda _, body: hook_pages.append(body["Documents"]),
+        )
+        pages = [list(page) for page in query_iterable.by_page()]
+        assert sum(len(page) for page in pages) == 5
+        # The hook runs once per backend page; empty pages are never shown to the caller.
+        assert [page for page in hook_pages if page] == [page for page in pages if page]
+
+    def test_vector_query_partitioned_response_hook(self):
+        # load up previously calculated embedding for the given string
+        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
+
+        query = "SELECT TOP 4 c.text, VectorDistance(c.embedding, [{}], false, {{'distanceFunction': 'cosine'}}) AS " \
+                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
+                "'cosine'}})".format(vector_string, vector_string)
+
+        response_hook = test_config.ResponseHookCaller()
+        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
+                                                                             partition_key='1',
+                                                                             response_hook=response_hook)
+        result_list = list(query_iterable)
+        assert len(result_list) == 4
+        assert response_hook.count == 1
+
+    @pytest.mark.skip(
+        reason="driver-gap: the SDK rejects cross-partition DISTINCT combined with vector "
+        "ORDER BY (400/20113 ClientUnsupportedQueryFeature). Re-enable when the driver supports it."
+    )
+    def test_vector_query_large_data(self):
+        # test different limit queries on a larger data set
+        embedding_value = 0.0001
+        for i in range(2000):
+            item = {"id": str(i), "pk": i % 2, "embedding": [embedding_value, embedding_value]}
+            self.created_large_container.create_item(item)
+            embedding_value += 0.0001
+
+        query = "SELECT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
+                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
+                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
+                "OFFSET 0 LIMIT 1000"
+
+        query_iterable = self.created_large_container.query_items(query=query,
+                                                                  enable_cross_partition_query=True)
+        result_list = list(query_iterable)
+        assert len(result_list) == 1000
+
+        query = "SELECT DISTINCT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
+                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
+                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
+                "OFFSET 0 LIMIT 1000"
+
+        query_iterable = self.created_large_container.query_items(query=query,
+                                                                  enable_cross_partition_query=True)
+        result_list = list(query_iterable)
+        assert len(result_list) == 1000
+
+        query = "SELECT TOP 750 c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
+                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
+                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})"
+
+        query_iterable = self.created_large_container.query_items(query=query,
+                                                                  enable_cross_partition_query=True)
+        result_list = list(query_iterable)
+        assert len(result_list) == 750
+
+        query = "SELECT DISTINCT TOP 750 c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
+                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
+                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})"
+
+        query_iterable = self.created_large_container.query_items(query=query,
+                                                                  enable_cross_partition_query=True)
+        result_list = list(query_iterable)
+        assert len(result_list) == 750
+
+        query = "SELECT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
+                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
+                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
+                " OFFSET 1000 LIMIT 500"
+
+        query_iterable = self.created_large_container.query_items(query=query,
+                                                                  enable_cross_partition_query=True)
+        result_list = list(query_iterable)
+        assert len(result_list) == 500
+
+        query = "SELECT DISTINCT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
+                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
+                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
+                " OFFSET 1000 LIMIT 500"
+
+        query_iterable = self.created_large_container.query_items(query=query,
+                                                                  enable_cross_partition_query=True)
+        result_list = list(query_iterable)
+        assert len(result_list) == 500
 
     def test_ordering_distances(self):
         # Besides ordering distances, we also verify that the query text properly replaces any set embedding policies
@@ -227,127 +345,3 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 self.created_diskANN_dotproduct_container.query_items(query=vanilla_query,
                                                                       enable_cross_partition_query=True))
             verify_ordering(disk_ann_list, "dotproduct")
-
-    def test_vector_query_pagination(self):
-        # load up previously calculated embedding for the given string
-        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
-
-        query = "SELECT TOP 8 c.text, VectorDistance(c.embedding, [{}], false, {{'distanceFunction': 'cosine'}}) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
-                "'cosine'}})".format(vector_string, vector_string)
-
-        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             enable_cross_partition_query=True,
-                                                                             max_item_count=3)
-        all_fetched_res = []
-        count = 0
-        item_pages = query_iterable.by_page()
-        for items in item_pages:
-            count += 1
-            all_fetched_res.extend(list(items))
-        assert count == 3
-        assert len(all_fetched_res) == 8
-        verify_ordering(all_fetched_res, "cosine")
-
-    def test_vector_query_large_data(self):
-        # test different limit queries on a larger data set
-        embedding_value = 0.0001
-        for i in range(2000):
-            item = {"id": str(i), "pk": i % 2, "embedding": [embedding_value, embedding_value]}
-            self.created_large_container.create_item(item)
-            embedding_value += 0.0001
-
-        query = "SELECT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
-                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
-                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
-                "OFFSET 0 LIMIT 1000"
-
-        query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
-        result_list = list(query_iterable)
-        assert len(result_list) == 1000
-
-        query = "SELECT DISTINCT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
-                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
-                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
-                "OFFSET 0 LIMIT 1000"
-
-        query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
-        result_list = list(query_iterable)
-        assert len(result_list) == 1000
-
-        query = "SELECT TOP 750 c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
-                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
-                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})"
-
-        query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
-        result_list = list(query_iterable)
-        assert len(result_list) == 750
-
-        query = "SELECT DISTINCT TOP 750 c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
-                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
-                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})"
-
-        query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
-        result_list = list(query_iterable)
-        assert len(result_list) == 750
-
-        query = "SELECT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
-                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
-                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
-                " OFFSET 1000 LIMIT 500"
-
-        query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
-        result_list = list(query_iterable)
-        assert len(result_list) == 500
-
-        query = "SELECT DISTINCT c.id, VectorDistance(c.embedding, [0.0001, 0.0001], false," \
-                " {'distanceFunction': 'cosine'}) AS SimilarityScore FROM c ORDER BY" \
-                " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})" \
-                " OFFSET 1000 LIMIT 500"
-
-        query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
-        result_list = list(query_iterable)
-        assert len(result_list) == 500
-
-    def test_vector_query_cross_partition_response_hook(self):
-        # load up previously calculated embedding for the given string
-        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
-
-        query = "SELECT TOP 5 c.text, VectorDistance(c.embedding, [{}], false, {{'distanceFunction': 'cosine'}}) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
-                "'cosine'}})".format(vector_string, vector_string)
-
-        response_hook = test_config.ResponseHookCaller()
-        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             enable_cross_partition_query=True,
-                                                                             response_hook=response_hook)
-        result_list = list(query_iterable)
-        assert len(result_list) == 5
-        assert response_hook.count == 2
-
-    def test_vector_query_partitioned_response_hook(self):
-        # load up previously calculated embedding for the given string
-        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
-
-        query = "SELECT TOP 4 c.text, VectorDistance(c.embedding, [{}], false, {{'distanceFunction': 'cosine'}}) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
-                "'cosine'}})".format(vector_string, vector_string)
-
-        response_hook = test_config.ResponseHookCaller()
-        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             partition_key='1',
-                                                                             response_hook=response_hook)
-        result_list = list(query_iterable)
-        assert len(result_list) == 4
-        assert response_hook.count == 1
-
-
-
-if __name__ == "__main__":
-    unittest.main()

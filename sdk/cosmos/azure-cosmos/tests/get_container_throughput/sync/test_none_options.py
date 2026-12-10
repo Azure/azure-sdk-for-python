@@ -1,42 +1,33 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+"""get_throughput accepts options that are explicitly set to None."""
+
+from contextlib import ExitStack
+import os
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
+from common.throughput_fixtures import owned_database
+
+from azure.cosmos import CosmosClient, PartitionKey
 
 
 @pytest.mark.cosmosEmulator
 class TestNoneOptions(unittest.TestCase):
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-
-    def setUp(self) -> None:
-        # Key-auth client for control-plane operations such as throughput
-        self.key_client = cosmos_client.CosmosClient(self.host, self.masterKey)
-        self.key_database = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.key_container = self.key_database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-        # AAD (or key, depending on env var) client for data-plane operations
-        self.client = test_config.TestConfig.create_data_client()
-        self.database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
-        self.container = self.database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-    def _create_sample_item(self):
-        item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
-        self.container.create_item(item, indexing_directive=None,
-                                   enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                   priority=None, no_response=None, throughput_bucket=None)
-        return item
-
+    def setUp(self):
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
+        self.addCleanup(self.key_client.close)
+        cleanup = ExitStack()
+        self.addCleanup(cleanup.close)
+        database = cleanup.enter_context(owned_database(
+            self.key_client, "throughput_none_" + uuid.uuid4().hex,
+        ))
+        self.key_container = database.create_container(
+            id="orders", partition_key=PartitionKey(path="/pk"), offer_throughput=400,
+        )
 
     def test_get_throughput_none_options(self):
-        # get_throughput reads the offer, which is a control-plane operation that may
-        # return 403 under AAD Data Contributor role. Uses key_container (key-auth) for now.
         tp = self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0

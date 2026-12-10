@@ -1,5 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Self-contained TOP/ORDER BY tests with public paging assertions.
+
+The owned setup uses 11,000 RU/s, which still spans more than one physical partition, and
+the explicit Range indexes match the default indexing policy. The helper checks ItemPaged,
+IDs, ordering, page sizes, counts, and exhaustion.
+Unordered TOP checks the selected documents without assuming a partition traversal order.
+"""
 
 import unittest
 import uuid
@@ -7,72 +14,31 @@ import uuid
 import pytest
 from azure.core.paging import ItemPaged
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from azure.cosmos import DatabaseProxy, ContainerProxy
-from azure.cosmos.exceptions import CosmosHttpResponseError
-from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client, create_setup_client
+
+from azure.cosmos import PartitionKey
 
 
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADLong
 class TestCrossPartitionTopOrderBy(unittest.TestCase):
-    """Orderby Tests.
-    """
-
-    document_definitions = None
-    created_container: ContainerProxy = None
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    key_db: DatabaseProxy = None
-    created_db: DatabaseProxy = None
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.key_db = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
-        created_container_ref = cls.key_db.create_container(
-            id='orderby_tests collection ' + str(uuid.uuid4()),
-            indexing_policy={
-                'includedPaths': [
-                    {
-                        'path': '/',
-                        'indexes': [
-                            {
-                                'kind': 'Range',
-                                'dataType': 'Number'
-                            },
-                            {
-                                'kind': 'Range',
-                                'dataType': 'String'
-                            }
-                        ]
-                    }
-                ]
-            },
-            partition_key=PartitionKey(path='/id'),
-            offer_throughput=30000)
-
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
-        cls.created_container = cls.created_db.get_container_client(created_container_ref.id)
-
-        cls.collection_link = cls.GetDocumentCollectionLink(cls.created_db, cls.created_container)
-
-        # create a document using the document definition
-        cls.document_definitions = []
+    def setUp(self):
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) runs the tested operations.
+        self.key_client = create_setup_client()
+        self.addCleanup(self.key_client.close)
+        self.client = create_data_client()
+        self.addCleanup(self.client.close)
+        self.database_id = "query_top_" + uuid.uuid4().hex
+        key_db = self.key_client.create_database(self.database_id)
+        self.addCleanup(self._delete_owned_database)
+        print(f"\nOwned TOP database: {self.database_id}")
+        created_container_ref = key_db.create_container(
+            id="orders", partition_key=PartitionKey(path="/id"), offer_throughput=11000,
+        )
+        self.created_container = self.client.get_database_client(
+            self.database_id).get_container_client(created_container_ref.id)
+        self.document_definitions = []
         for i in range(20):
             d = {'id': str(i),
                  'name': 'sample document',
@@ -83,15 +49,76 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
                  'boolVar': (i % 2 == 0),
                  'number': 1.1 * i
                  }
-            cls.created_container.create_item(d)
-            cls.document_definitions.append(d)
+            self.created_container.create_item(d)
+            self.document_definitions.append(d)
 
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.key_db.delete_container(cls.created_container.id)
-        except CosmosHttpResponseError:
-            pass
+    def _delete_owned_database(self):
+        self.key_client.delete_database(self.database_id)
+        print(f"\nDeleted owned TOP database: {self.database_id}")
+
+    def test_orderby_top_query(self):
+        # test an order by query combined with top
+
+        top_count = 9
+        # sanity check
+        self.assertLess(top_count, len(self.document_definitions))
+
+        # an order by query with top, total existing docs more than requested top count
+        query = {
+            'query': 'SELECT top %d * FROM root r order by r.spam' % top_count  # nosec
+        }
+
+        def get_order_by_key(r):
+            return r['spam']
+
+        expected_ordered_ids = [r['id'] for r in sorted(self.document_definitions, key=get_order_by_key)[:top_count]]
+
+        self.execute_query_and_validate_results(query, expected_ordered_ids)
+
+    def execute_query_and_validate_results(self, query, expected_ordered_ids):
+        page_size = 2
+
+        result_iterable = self.created_container.query_items(
+            query=query,
+            enable_cross_partition_query=True,
+            max_item_count=page_size
+        )
+
+        self.assertTrue(isinstance(result_iterable, ItemPaged))
+
+        it = result_iterable.__iter__()
+
+        def invokeNext():
+            return next(it)
+
+        for i in range(len(expected_ordered_ids)):
+            item = invokeNext()
+            self.assertEqual(item['id'], expected_ordered_ids[i])
+
+        results = {}
+        cnt = 0
+        page_iter = result_iterable.by_page()
+        for page in page_iter:
+            fetched_res = list(page)
+            fetched_size = len(fetched_res)
+
+            for item in fetched_res:
+                self.assertEqual(item['id'], expected_ordered_ids[cnt])
+                results[cnt] = item
+                cnt = cnt + 1
+            if (cnt < len(expected_ordered_ids)):
+                self.assertEqual(fetched_size, page_size, "page size")
+            else:
+                if cnt == len(expected_ordered_ids):
+                    self.assertTrue(fetched_size <= page_size, "last page size")
+                    break
+                else:
+                    self.fail("more results than expected")
+
+        self.assertEqual(len(results), len(expected_ordered_ids))
+
+        with self.assertRaises(StopIteration):
+            next(page_iter)
 
     def test_orderby_query(self):
         # test a simple order by query
@@ -155,33 +182,14 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         # validates the results size and order
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
-    def test_orderby_top_query(self):
-        # test an order by query combined with top
-
-        top_count = 9
-        # sanity check  
-        self.assertLess(top_count, len(self.document_definitions))
-
-        # an order by query with top, total existing docs more than requested top count   
-        query = {
-            'query': 'SELECT top %d * FROM root r order by r.spam' % top_count  # nosec
-        }
-
-        def get_order_by_key(r):
-            return r['spam']
-
-        expected_ordered_ids = [r['id'] for r in sorted(self.document_definitions, key=get_order_by_key)[:top_count]]
-
-        self.execute_query_and_validate_results(query, expected_ordered_ids)
-
     def test_orderby_top_query_less_results_than_top_counts(self):
         # test an order by query combined with top. where top is greater than the total number of docs
 
         top_count = 30
-        # sanity check  
+        # sanity check
         self.assertGreater(top_count, len(self.document_definitions))
 
-        # an order by query with top, total existing docs less than requested top count   
+        # an order by query with top, total existing docs less than requested top count
         query = {
             'query': 'SELECT top %d * FROM root r order by r.spam' % top_count  # nosec
         }
@@ -218,7 +226,7 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         # test an order by query combined with parametrized top
 
         top_count = 9
-        # sanity check  
+        # sanity check
         self.assertLess(top_count, len(self.document_definitions))
 
         def get_order_by_key(r):
@@ -258,9 +266,7 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
-    @pytest.mark.skip(
-        reason="driver-gap: ORDER BY over a mix of numbers and strings returns rows instead of raising ValueError."
-    )
+    @pytest.mark.skip(reason='driver-gap: the SDK returns rows for ORDER BY over mixed number/string values instead of raising ValueError.')
     def test_orderby_query_noncomparable_orderby_item(self):
         # test orderby with different order by item type
 
@@ -280,7 +286,8 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
             self.fail('non comparable order by items did not result in failure.')
         except ValueError as e:
             self.assertTrue(
-                e.args[0] == "Expected String, but got Number." or e.message == "Expected Number, but got String.")
+                e.args[0] == "Expected String, but got Number." or e.args[0] == "Expected Number, but got String."
+            )
 
     def test_orderby_integer_query(self):
         # an order by integer query
@@ -339,85 +346,3 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
             self.assertTrue(results[index]['boolVar'])
             self.assertTrue(int(results[index]['id']) % 2 == 0)
             index = index + 1
-
-    def execute_query_and_validate_results(self, query, expected_ordered_ids):
-        # executes the query and validates the results against the expected results
-        page_size = 2
-
-        result_iterable = self.created_container.query_items(
-            query=query,
-            enable_cross_partition_query=True,
-            max_item_count=page_size
-        )
-
-        self.assertTrue(isinstance(result_iterable, ItemPaged))
-
-        ######################################
-        # test next() behavior
-        ######################################
-        it = result_iterable.__iter__()
-
-        def invokeNext():
-            return next(it)
-
-        # validate that invocations of next() produces the same results as expected_ordered_ids
-        for i in range(len(expected_ordered_ids)):
-            item = invokeNext()
-            self.assertEqual(item['id'], expected_ordered_ids[i])
-
-        ######################################
-        # test by_page() behavior
-        ######################################
-        results = {}
-        cnt = 0
-        page_iter = result_iterable.by_page()
-        for page in page_iter:
-            fetched_res = list(page)
-            fetched_size = len(fetched_res)
-
-            for item in fetched_res:
-                self.assertEqual(item['id'], expected_ordered_ids[cnt])
-                results[cnt] = item
-                cnt = cnt + 1
-            if (cnt < len(expected_ordered_ids)):
-                self.assertEqual(fetched_size, page_size, "page size")
-            else:
-                if cnt == len(expected_ordered_ids):
-                    self.assertTrue(fetched_size <= page_size, "last page size")
-                    break
-                else:
-                    # cnt > expected_number_of_results
-                    self.fail("more results than expected")
-
-        # validate the number of collected results
-        self.assertEqual(len(results), len(expected_ordered_ids))
-
-        # no more results will be returned
-        with self.assertRaises(StopIteration):
-            next(page_iter)
-
-    @classmethod
-    def GetDatabaseLink(cls, database, is_name_based=True):
-        if is_name_based:
-            return 'dbs/' + database.id
-        else:
-            return database['_self']
-
-    @classmethod
-    def GetDocumentCollectionLink(cls, database, document_collection, is_name_based=True):
-        if is_name_based:
-            return cls.GetDatabaseLink(database) + '/colls/' + document_collection.id
-        else:
-            return document_collection['_self']
-
-    @classmethod
-    def GetDocumentLink(cls, database, document_collection, document, is_name_based=True):
-        if is_name_based:
-            return cls.GetDocumentCollectionLink(database, document_collection) + '/docs/' + document['id']
-        else:
-            return document['_self']
-
-
-if __name__ == "__main__":
-    unittest.main()
-

@@ -13,22 +13,22 @@ from time import monotonic
 import pytest
 
 from azure.cosmos import CosmosRuntime, _rust, exceptions
-from test_config import TestConfig
+from config import clients
+from config.settings import TestSettings
 from routing.partition_failover import _partition_keys
 
-pytestmark = [pytest.mark.cosmosMultiRegion, pytest.mark.cosmosAADMultiRegion,
-              pytest.mark.skipif(TestConfig.is_emulator, reason="Requires a live multi-region account")]
+pytestmark = [pytest.mark.cosmosMultiRegion, pytest.mark.cosmosSdkFaultInjection]
 
 
 @pytest.fixture(scope="module")
 def read_targets():
-    with TestConfig.create_data_client() as setup:
-        container = setup.get_database_client(TestConfig.TEST_DATABASE_ID).get_container_client(
-            TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
+    with clients.create_setup_client() as setup:
+        container = setup.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
         )
         keys = _partition_keys(container)
         _, regions = _rust._debug_cached_account_regions(setup.client_connection.item_client._handle)
-        assert len(set(regions)) >= 2, "This lane must provide two readable regions"
+        assert len(set(regions)) >= 2, "The test account must have two readable regions"
         return regions[:2], keys
 
 
@@ -49,7 +49,7 @@ CASES = {
 @pytest.mark.parametrize("case", list(CASES))
 async def test_per_call_read_hedging(read_targets, asynchronous, case):
     regions, (key, other_key) = read_targets
-    container_id = TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
+    container_id = TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
     operation, hedged = CASES[case]
     point_read = case == "point-read"
     delay_ms = 5000
@@ -64,11 +64,11 @@ async def test_per_call_read_hedging(read_targets, asynchronous, case):
 
     async with AsyncExitStack() as stack:
         if asynchronous:
-            client = await stack.enter_async_context(TestConfig.create_data_client_async(
+            client = await stack.enter_async_context(clients.create_data_client_async(
                 runtime=await CosmosRuntime.create_async(), **options))
         else:
-            client = stack.enter_context(TestConfig.create_data_client(runtime=CosmosRuntime.create(), **options))
-        container = client.get_database_client(TestConfig.TEST_DATABASE_ID).get_container_client(container_id)
+            client = stack.enter_context(clients.create_data_client(runtime=CosmosRuntime.create(), **options))
+        container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(container_id)
         ranges = container.read_feed_ranges()
         assert len([feed_range async for feed_range in ranges] if asynchronous else list(ranges)) >= 2
         handle = client.client_connection.item_client._handle

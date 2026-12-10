@@ -1,6 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # cspell:ignore rerank reranker reranking
+"""Async semantic reranker tests.
+
+``semantic_rerank`` itself is a wrapper around the external inference service. The Cosmos
+client owns the test database and container.
+"""
 import json
 import unittest
 
@@ -8,51 +13,33 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos.partition_key import PartitionKey
 import pytest
 
-import test_config
+from config import clients
+from config.settings import TestSettings, unique_database_id
 
 
 @pytest.mark.semanticReranker
 class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
     """Test to check async semantic reranker behavior."""
-    client = None
-    key_client = None
-    config = test_config.TestConfig
-    host = config.host
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = config.TEST_SINGLE_PARTITION_CONTAINER_ID
-    TEST_CONTAINER_PARTITION_KEY = config.TEST_CONTAINER_PARTITION_KEY
-
-
-    @classmethod
-    def setUpClass(cls):
-        if cls.host == '[YOUR_ENDPOINT_HERE]':
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'host' at the top of this class to run the "
-                "tests.")
+    TEST_CONTAINER_ID = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
+    TEST_CONTAINER_PARTITION_KEY = TestSettings.TEST_CONTAINER_PARTITION_KEY
 
     async def asyncSetUp(self):
         """Async setup for each test."""
-        self.key_client, self.key_db, self.client, self.created_db = test_config.TestConfig.create_test_clients_async(
-            self.TEST_DATABASE_ID,
-        )
+        self.TEST_DATABASE_ID = unique_database_id("semantic_rerank_async")
+        self.key_client = clients.create_data_client_async(settings=_KeySettings)
+        self.client = clients.create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
-        # Ensure the test database exists; TEST_DATABASE_ID defaults to a per-process UUID
-        # and is not guaranteed to be pre-provisioned by a shared fixture.
-        await self.key_client.create_database_if_not_exists(id=self.TEST_DATABASE_ID)
+        self.key_db = await self.key_client.create_database_if_not_exists(id=self.TEST_DATABASE_ID)
         await self.key_db.create_container_if_not_exists(
             id=self.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path='/' + self.TEST_CONTAINER_PARTITION_KEY, kind='Hash')
         )
+        self.created_db = self.client.get_database_client(self.TEST_DATABASE_ID)
         self.test_container = self.created_db.get_container_client(self.TEST_CONTAINER_ID)
 
     async def asyncTearDown(self):
         """Async teardown for each test."""
-        try:
-            await self.key_db.delete_container(self.TEST_CONTAINER_ID)
-        except exceptions.CosmosHttpResponseError:
-            pass
         try:
             await self.key_client.delete_database(self.TEST_DATABASE_ID)
         except exceptions.CosmosHttpResponseError:
@@ -136,3 +123,8 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
             ]
         else:
             raise ValueError("Unsupported document type")
+
+
+class _KeySettings(TestSettings):
+    """Key-authenticated settings for the control-plane client."""
+    data_auth_mode = "key"

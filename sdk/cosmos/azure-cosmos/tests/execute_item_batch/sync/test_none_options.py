@@ -22,7 +22,7 @@ class TestNoneOptions(unittest.TestCase):
         self.key_database = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
         self.key_container = self.key_database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
-        # AAD (or key, depending on env var) client for data-plane operations
+        # Microsoft Entra ID (or key, depending on env var) client for data-plane operations
         self.client = test_config.TestConfig.create_data_client()
         self.database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
         self.container = self.database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)

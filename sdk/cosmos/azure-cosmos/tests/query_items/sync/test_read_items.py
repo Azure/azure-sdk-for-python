@@ -1,69 +1,42 @@
 # -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Sync read_items multi-partition test that exercises query_items.
+
+The test creates a multi-partition container, checks item distribution with a
+query per feed range, then calls ``read_items`` with a response hook. The hook result is
+an independent snapshot of the response.
+"""
+
 import unittest
 import uuid
+
 import pytest
-import azure.cosmos.cosmos_client as cosmos_client
+
 import azure.cosmos.exceptions as exceptions
-import test_config
 from azure.cosmos import PartitionKey
+from config.clients import create_data_client, create_setup_client
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestReadItems(unittest.TestCase):
-    """Test cases for the read_items API."""
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    client: cosmos_client = None
-    database = None
-    container = None
-
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
+        cls.TEST_DATABASE_ID = "query_items_read_items_" + uuid.uuid4().hex
+        # key-auth client for control-plane operations, and a separate data-plane client.
+        cls.key_client = create_setup_client()
+        cls.client = create_data_client()
+        cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
+        cls.database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 
-    def setUp(self):
-        # key-auth client for container lifecycle (control-plane)
-        self.key_client, self.key_database, self.client, self.database = (
-            test_config.TestConfig.create_test_clients(self.configs.TEST_DATABASE_ID))
-        # container creation is control-plane
-        container_ref = self.key_database.create_container(
-            id='read_items_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/id")
-        )
-        self.container = self.database.get_container_client(container_ref.id)
-        self._container_id = container_ref.id
-
-    def tearDown(self):
-        """Clean up async resources after each test."""
-        if self._container_id:
-            try:
-                self.key_database.delete_container(self._container_id)  # control-plane
-            except exceptions.CosmosHttpResponseError as e:
-                # Container may have been deleted by the test itself
-                if e.status_code != 404:
-                    raise
-
-    @staticmethod
-    def _create_records_for_read_items(container, count, id_prefix="item"):
-        """Helper to create items and return a list for read_items."""
-        items_to_read = []
-        item_ids = []
-        for i in range(count):
-            doc_id = f"{id_prefix}_{i}_{uuid.uuid4()}"
-            item_ids.append(doc_id)
-            items_to_read.append((doc_id, doc_id))
-            container.create_item({'id': doc_id, 'data': i})
-        return items_to_read, item_ids
-
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.key_client.delete_database(cls.TEST_DATABASE_ID)
+        finally:
+            cls.client.close()
+            cls.key_client.close()
 
     def test_read_items_multiple_physical_partitions_and_hook(self):
         """Tests read_items on a container with multiple physical partitions and verifies response_hook."""
@@ -136,9 +109,16 @@ class TestReadItems(unittest.TestCase):
             hook_read_ids = {item['id'] for item in hook_results}
             self.assertSetEqual(hook_read_ids, all_item_ids)
 
-            # The hook gets its own snapshot and cannot modify the returned list.
             self.assertEqual(read_items_result, hook_results)
             self.assertIsNot(read_items_result, hook_results)
 
         finally:
-            self.key_database.delete_container(container_id)  # control-plane
+            try:
+                self.key_database.delete_container(container_id)  # control-plane
+            except exceptions.CosmosHttpResponseError as e:
+                if e.status_code != 404:
+                    raise
+
+
+if __name__ == '__main__':
+    unittest.main()

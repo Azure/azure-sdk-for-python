@@ -1,59 +1,54 @@
-# The MIT License (MIT)
+# -------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
-
+# Licensed under the MIT License. See License.txt in the project root for
+# license information.
+# -------------------------------------------------------------------------
+"""Check what create_database returns, with and without ``return_properties=True``."""
+import os
 import unittest
+import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient, DatabaseProxy
+from azure.cosmos import CosmosClient
+from azure.cosmos.database import DatabaseProxy
 
 
-# TODO: add more tests in this file once we have response headers in control plane operations
-# TODO: add query tests once those changes are available
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestCosmosResponses(unittest.TestCase):
-    """Python Cosmos Responses Tests.
-    """
 
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    client: CosmosClient = None
-    data_client: CosmosClient = None
-    test_database: DatabaseProxy = None
-    data_test_database: DatabaseProxy = None
-    TEST_DATABASE_ID = configs.TEST_DATABASE_ID
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client setup (partial migration â€” most tests in this file are
-        # control-plane response-shape tests that fundamentally exercise
-        # `client.create_database` / `create_container` / `replace_throughput`,
-        # which cannot run under an AAD data-plane token).
-        cls.client = CosmosClient(cls.host, cls.masterKey)
-        cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
-        cls.data_client = test_config.TestConfig.create_data_client()
-        cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
-
+    def setUp(self):
+        self.client = CosmosClient(HOST, KEY)
+        self.addCleanup(self.client.close)
 
     def test_create_database_headers(self):
-        first_response = self.client.create_database(id=test_config.unique_database_id("responses"), return_properties=True)
+        """With ``return_properties=True``, the response headers come back populated.
+
+        The second half of the returned pair is what a customer reads the
+        request unit charge from, so it must not be empty.
+        """
+        database_id = "responses_test" + str(uuid.uuid4())
+        self.addCleanup(self.client.delete_database, database_id)
+        first_response = self.client.create_database(id=database_id, return_properties=True)
 
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_database_returns_database_proxy(self):
-        first_response = self.client.create_database(id=test_config.unique_database_id("responses"))
-        assert isinstance(first_response, DatabaseProxy)
+        """Without ``return_properties``, the plain ``DatabaseProxy`` comes back.
 
-
-if __name__ == '__main__':
-    unittest.main()
+        This is the default and by far the common case: callers chain straight
+        into creating containers. Returning the pair here instead would break
+        every existing caller.
+        """
+        database_id = "responses_test" + str(uuid.uuid4())
+        self.addCleanup(self.client.delete_database, database_id)
+        database = self.client.create_database(id=database_id)
+        assert isinstance(database, DatabaseProxy)

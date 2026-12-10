@@ -1,24 +1,33 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
+"""Sync change-feed partition-key-variation tests that run query_items.
+
+Each test reads the change feed and runs ``query_items`` for the same partition key,
+then compares the counts. Hash V1, Hash V2 and hierarchical keys are covered, on single- and
+multi-partition containers. The class creates its own database with a key-auth
+client, and data operations go through a data client from ``config.clients``.
+"""
+
 import unittest
 import uuid
+
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
 from azure.cosmos.partition_key import PartitionKey
+from config import clients
+from config.settings import TestSettings
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestChangeFeedPKVariation(unittest.TestCase):
     """Test change feed with different partition key variations."""
 
-    configs = test_config.TestConfig
+    configs = TestSettings
     host = configs.host
     masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
+    TEST_DATABASE_ID = "query_items_cf_pk_variation_" + uuid.uuid4().hex
     # Items for Hash V1 partition key
     single_hash_items = [
                         {"id": str(i), "pk": f"short_string"} for i in range(1, 101)
@@ -45,38 +54,22 @@ class TestChangeFeedPKVariation(unittest.TestCase):
                         {"id": str(i), "pk1": True, 'pk2': False} for i in range(401, 501)
                     ]
 
-    test_data_hash = [
-        {
-            "version": 1,
-            "expected_epk": (
-                "05C1DD5D8149640862636465666768696A6B6C6D6E6F70717273747576"
-                "7778797A7B62636465666768696A6B6C6D6E6F70717273747576777879"
-                "7A7B62636465666768696A6B6C6D6E6F707172737475767778797A7B62636465666768696A6B6C6D6E6F707172737475767700"
-            ),
-        },
-        {
-            "version": 2,
-            "expected_epk": (
-                "2032D236DA8678BFB900E866D7EBCE76"
-            ),
-        },
-    ]
-
     @classmethod
     def setUpClass(cls):
-        cls.config = test_config.TestConfig()
-        if (cls.config.masterKey == '[YOUR_KEY_HERE]' or
-                cls.config.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
         # Key-auth setup client is used for container lifecycle (control-plane) in this test.
-        cls.key_client = cosmos_client.CosmosClient(cls.config.host, cls.config.masterKey)
-        cls.key_db = cls.key_client.get_database_client(cls.config.TEST_DATABASE_ID)
-        # AAD (or key) client for data-plane operations
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.db = cls.client.get_database_client(cls.config.TEST_DATABASE_ID)
+        cls.key_client = clients.create_setup_client()
+        cls.key_db = cls.key_client.create_database_if_not_exists(cls.TEST_DATABASE_ID)
+        # Microsoft Entra ID (or key) client for data-plane operations
+        cls.client = clients.create_data_client()
+        cls.db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.key_client.delete_database(cls.TEST_DATABASE_ID)
+        finally:
+            cls.client.close()
+            cls.key_client.close()
 
     def create_container(self, container_id, partition_key, version=None, throughput=None):
         """Helper to create a container and return a data-plane proxy."""
@@ -136,7 +129,6 @@ class TestChangeFeedPKVariation(unittest.TestCase):
                 f"Mismatch in document count for partition key {pk}: Changefeed returned {len(changefeed_items)} items,"
                 f"while regular query returned {len(regular_query_items)} items."
             )
-
 
     def test_hash_v1_partition_key(self):
         """Test changefeed with Hash V1 partition key."""

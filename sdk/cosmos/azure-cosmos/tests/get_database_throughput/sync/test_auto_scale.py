@@ -1,36 +1,66 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Autoscale-database check.
 
+Why this file exists: a database's throughput can be a fixed number of RU/s, or
+it can be an autoscale setting -- a ceiling the service is allowed to scale up
+to, plus the percentage step it grows by. Those two settings do not travel in
+the same field as a fixed RU/s number: reading them back returns
+``auto_scale_max_throughput`` and ``auto_scale_increment_percent`` while
+``offer_throughput`` stays empty. The test in ``test_crud_database.py`` only
+covers the fixed-number shape, so without this file the autoscale shape of the
+read would be untested, and the SDK could report a fixed number where the
+customer configured a ceiling.
+
+It creates a database with a 5000 RU/s ceiling growing in 2% steps, reads the setting back
+and checks both values, then does the same through ``create_database_if_not_exists`` with a
+9000 ceiling and 11% steps.
+
+Self-contained: it creates and deletes its own databases.
+
+Run with::
+
+    pytest --noconftest tests/get_database_throughput/sync/test_auto_scale.py -v
+"""
+import os
 import unittest
+import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient, cosmos_client
-from azure.cosmos import ThroughputProperties
+from azure.cosmos import CosmosClient, ThroughputProperties
+
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
 
 @pytest.mark.cosmosLong
 class TestAutoScale(unittest.TestCase):
-    key_client: CosmosClient = None
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
+    def setUp(self) -> None:
+        self.key_client = CosmosClient(HOST, KEY)
 
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.created_database = cls.key_client.get_database_client(test_config.TestConfig.TEST_DATABASE_ID)
-
+    def tearDown(self) -> None:
+        self.key_client.close()
 
     def test_autoscale_create_database(self):
-        database_id = test_config.unique_database_id("auto-scale")
+        """``get_throughput`` reports back the autoscale settings a database was created with.
+
+        Two databases, one at a 5000 request unit ceiling with a 2 percent
+        increment, one created through ``create_database_if_not_exists`` at
+        9000 and 11 percent.
+
+        Kept here for the read: autoscale is a pair of numbers that must travel
+        together, and the increment percent is the one more easily dropped
+        because it is rarely looked at. Two different pairs mean a result
+        carrying defaults, or values left over from the first database, cannot
+        pass.
+        """
+        database_id = "db_auto_scale_" + str(uuid.uuid4())
         try:
             # Testing auto_scale_settings for the create_database method
             created_database = self.key_client.create_database(database_id, offer_throughput=ThroughputProperties(
@@ -45,11 +75,11 @@ class TestAutoScale(unittest.TestCase):
             self.key_client.delete_database(created_database.id)
 
             # Testing auto_scale_settings for the create_database_if_not_exists method
-            database_id = test_config.unique_database_id("auto-scale-2")
+            database_id = "db_auto_scale_2_" + str(uuid.uuid4())
             created_database = self.key_client.create_database_if_not_exists(database_id,
-                                                                         offer_throughput=ThroughputProperties(
-                                                                             auto_scale_max_throughput=9000,
-                                                                             auto_scale_increment_percent=11))
+                                                                             offer_throughput=ThroughputProperties(
+                                                                                 auto_scale_max_throughput=9000,
+                                                                                 auto_scale_increment_percent=11))
             created_db_properties = created_database.get_throughput()
             # Testing the input value of the max_throughput
             assert created_db_properties.auto_scale_max_throughput == 9000
@@ -59,5 +89,5 @@ class TestAutoScale(unittest.TestCase):
             self.key_client.delete_database(database_id)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

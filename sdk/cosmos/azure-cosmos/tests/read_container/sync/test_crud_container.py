@@ -1,72 +1,117 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Container-read checks.
 
-"""End-to-end test.
+Why this file exists: ``ContainerProxy.read`` returns the container's stored
+settings -- its id, its partition key, its indexing policy, and on request its
+storage usage. Customers read those settings to decide how to query the
+container and how much it costs them. If the SDK returned a different partition
+key path or dropped the indexing policy, application code that branches on
+those fields would take the wrong branch.
+
+Key authentication creates and deletes resources; reads use the configured data credential
+(account key or Microsoft Entra ID). ``test_collection_crud`` creates a container, reads it back and checks the indexing
+mode and partition key survived the round trip.
+
+``test_partitioned_collection`` also verifies partition statistics and quota
+usage. Every container read goes through a
+check that the call really sent a request to the service.
+
+Self-contained: it creates and deletes its own database, so it shares no state with any
+other test. Tests that need a shared container create it themselves.
+
+Run with::
+
+    pytest --noconftest tests/read_container/sync/test_crud_container.py -v
 """
-
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
-import test_config
+import azure.cosmos.documents as documents
+from azure.cosmos.http_constants import StatusCodes
+from azure.cosmos.partition_key import PartitionKey
+from read_container._container_setup import SyncContainerReadCase
 
 
 @pytest.mark.cosmosLong
-class TestCRUDContainerOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
+class TestCRUDContainerOperations(SyncContainerReadCase):
 
     def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
         try:
             func(*args, **kwargs)
             self.assertFalse(True, 'function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key/data client migration scaffolding:
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `databaseForTest = key_databaseForTest` for stability.
-        cls.key_client, cls.key_databaseForTest, cls.client, cls.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
-        cls.databaseForTest = cls.key_databaseForTest
+    def test_collection_crud(self):
+        """Reading a container returns its real settings, and reading a deleted one fails cleanly.
 
-    def _create_container_for_test(self, *args, **kwargs):
-        container_ref = self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.databaseForTest.get_container_client(container_ref.id)
+        A full container lifecycle test; this copy covers the read side. After
+        creating a container, reading it must report the indexing mode and the
+        partition key definition that were actually asked for.
 
-    def _delete_container_for_test(self, *args, **kwargs):
-        return self.key_databaseForTest.delete_container(*args, **kwargs)
+        The ending matters most: once the container is deleted, reading it
+        raises with a 404 rather than returning stale properties from a cache.
+        A read layer that keeps serving a container that no longer exists is a
+        correctness bug a customer would hit immediately.
+        """
+        created_db = self.databaseForTest
+        collections = list(created_db.list_containers())
+        # create a collection
+        before_create_collections_count = len(collections)
+        collection_id = 'test_collection_crud ' + str(uuid.uuid4())
+        collection_indexing_policy = {'indexingMode': 'consistent'}
+        created_collection = created_db.create_container(id=collection_id,
+                                                         indexing_policy=collection_indexing_policy,
+                                                         partition_key=PartitionKey(path="/pk", kind="Hash"))
+        self.assertEqual(collection_id, created_collection.id)
+
+        created_properties = created_collection.read()
+        self.assertEqual('consistent', created_properties['indexingPolicy']['indexingMode'])
+        self.assertDictEqual(PartitionKey(path='/pk', kind='Hash'), created_properties['partitionKey'])
+
+        # read collections after creation
+        collections = list(created_db.list_containers())
+        self.assertEqual(len(collections),
+                         before_create_collections_count + 1,
+                         'create should increase the number of collections')
+        # query collections
+        collections = list(created_db.query_containers(
+            {
+                'query': 'SELECT * FROM root r WHERE r.id=@id',
+                'parameters': [
+                    {'name': '@id', 'value': collection_id}
+                ]
+            }))
+
+        self.assertTrue(collections)
+        # delete collection
+        created_db.delete_container(created_collection.id)
+        # read collection after deletion
+        created_container = created_db.get_container_client(created_collection.id)
+        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
+                                           created_container.read)
 
 
     def test_partitioned_collection(self):
+        """Reading a partitioned container returns its partition key, statistics and throughput.
+
+        Creates a container with an explicit hash partition key on ``/id`` and
+        10100 request units, then reads it back asking for both the partition
+        key range statistics and the quota information.
+
+        Four things have to survive that round trip: the partition key path,
+        its kind, the statistics block in the body, and the
+        ``x-ms-resource-usage`` header holding the quota numbers. The header is
+        the easy one to lose, since it travels beside the body rather than in
+        it.
+
+        Throughput is checked separately through ``get_throughput``, which must
+        report the same value the container was created with.
+        """
         created_db = self.databaseForTest
 
         collection_definition = {'id': 'test_partitioned_collection ' + str(uuid.uuid4()),
@@ -103,38 +148,5 @@ class TestCRUDContainerOperations(unittest.TestCase):
         created_db.delete_container(created_collection.id)
 
 
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
-
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
-
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise
+if __name__ == "__main__":
+    unittest.main()

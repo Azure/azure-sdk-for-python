@@ -1,12 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
+"""Sync batch tests with key-based setup and configured data authentication."""
+
 import unittest
 import uuid
 
 import pytest
 
-import test_config
+from config import clients, settings
 from azure.cosmos import CosmosClient, exceptions, PartitionKey, DatabaseProxy
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 
@@ -25,7 +27,7 @@ class TestTransactionalBatch(unittest.TestCase):
     """Python Transactional Batch Tests.
     """
 
-    configs = test_config.TestConfig
+    configs = settings.TestSettings
     host = configs.host
     masterKey = configs.masterKey
     client: CosmosClient = None
@@ -42,19 +44,31 @@ class TestTransactionalBatch(unittest.TestCase):
                 "You must specify your Azure Cosmos account values for "
                 "'masterKey' and 'host' at the top of this class to run the "
                 "tests.")
-        # Key-auth client for control-plane operations (create/delete containers)
-        cls.key_client, cls.key_database, cls.client, cls.test_database = (
-            test_config.TestConfig.create_test_clients(cls.TEST_DATABASE_ID))
+        cls.TEST_DATABASE_ID = settings.unique_database_id("batch")
+        cls.key_client = clients.create_setup_client()
+        cls.addClassCleanup(cls.key_client.close)
+        cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
+        cls.addClassCleanup(cls.key_client.delete_database, cls.TEST_DATABASE_ID)
+        cls.client = clients.create_data_client()
+        cls.addClassCleanup(cls.client.close)
+        cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
+
+    def setUp(self):
+        self._owned_containers = set()
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
         """Create container via key-auth setup client (control-plane), return data-plane proxy."""
         # Container creation is a control-plane operation routed through key_client (key-auth).
         self.key_database.create_container(id=container_id, partition_key=partition_key, **kwargs)
+        self._owned_containers.add(container_id)
+        self.addCleanup(self._delete_container_for_test, container_id)
         return self.test_database.get_container_client(container_id)
 
     def _delete_container_for_test(self, container_id):
         """Delete container via key-auth setup client (control-plane)."""
-        self.key_database.delete_container(container_id)
+        if container_id in self._owned_containers:
+            self.key_database.delete_container(container_id)
+            self._owned_containers.remove(container_id)
 
     def test_invalid_batch_sizes(self):
         container = self._create_container_for_test("invalid_batch_size" + str(uuid.uuid4()),
@@ -211,7 +225,7 @@ class TestTransactionalBatch(unittest.TestCase):
         batch = [("upsert", ({"id": item_id, "company": "Microsoft"},)),
                  ("replace", (item_id, {"id": item_id, "company": "Microsoft", "message": "item was replaced"}),
                   {"if_match_etag": "some-tag"}),
-                 ("read", (item_id,))]
+                 ("replace", (item_id, {"id": item_id, "company": "Microsoft", "message": "item was replaced again"}))]
 
         try:
             container.execute_item_batch(batch_operations=batch, partition_key="Microsoft")

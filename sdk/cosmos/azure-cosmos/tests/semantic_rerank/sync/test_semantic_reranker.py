@@ -1,55 +1,50 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # cspell:ignore rerank reranker reranking
+"""Sync semantic reranker tests.
+
+``semantic_rerank`` itself is a wrapper around the external inference service. The Cosmos
+client owns the test database and container.
+"""
 import json
 import unittest
 
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.partition_key import PartitionKey
 import pytest
 
-import test_config
+from config import clients
+from config.settings import TestSettings, unique_database_id
 
 
 @pytest.mark.semanticReranker
 class TestSemanticReranker(unittest.TestCase):
     """Test to check semantic reranker behavior."""
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    config = test_config.TestConfig
-    host = config.host
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = config.TEST_SINGLE_PARTITION_CONTAINER_ID
-    TEST_CONTAINER_PARTITION_KEY = config.TEST_CONTAINER_PARTITION_KEY
+    TEST_CONTAINER_ID = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
+    TEST_CONTAINER_PARTITION_KEY = TestSettings.TEST_CONTAINER_PARTITION_KEY
 
     @classmethod
     def setUpClass(cls):
-        if cls.host == '[YOUR_ENDPOINT_HERE]' or cls.config.masterKey == '[YOUR_KEY_HERE]':
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'host' and 'masterKey' at the top of this class to run the "
-                "tests.")
-
-        cls.key_client, cls.key_db, cls.client, cls.created_db = test_config.TestConfig.create_test_clients(
-            cls.TEST_DATABASE_ID
-        )
-        # Ensure the test database exists; TEST_DATABASE_ID defaults to a per-process UUID
-        # and is not guaranteed to be pre-provisioned by a shared fixture.
-        cls.key_client.create_database_if_not_exists(id=cls.TEST_DATABASE_ID)
+        cls.TEST_DATABASE_ID = unique_database_id("semantic_rerank")
+        cls.key_client = clients.create_setup_client()
+        cls.key_db = cls.key_client.create_database_if_not_exists(id=cls.TEST_DATABASE_ID)
         cls.key_db.create_container_if_not_exists(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash')
         )
+        cls.client = clients.create_data_client()
+        cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.test_container = cls.created_db.get_container_client(cls.TEST_CONTAINER_ID)
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.key_db.delete_container(cls.TEST_CONTAINER_ID)
+            cls.key_client.delete_database(cls.TEST_DATABASE_ID)
         except exceptions.CosmosHttpResponseError:
             pass
-        test_config.TestConfig.try_delete_database(cls.key_client)
+        finally:
+            cls.client.close()
+            cls.key_client.close()
 
     def test_semantic_reranker(self):
         documents = self._get_documents(document_type="string")

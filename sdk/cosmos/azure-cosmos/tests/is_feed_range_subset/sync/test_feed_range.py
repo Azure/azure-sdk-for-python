@@ -1,31 +1,30 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import unittest
+"""Sync ``is_feed_range_subset`` tests.
+
+Self-contained: builds its own database and container in a class fixture and deletes
+them afterward.
+
+These tests check the subset answer for known feed-range pairs against hard-coded
+expected values.
+
+Run with::
+
+    pytest --noconftest tests/is_feed_range_subset/sync/test_feed_range.py -v
+"""
+import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-
+from azure.cosmos import PartitionKey
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 
-@pytest.fixture(scope="class")
-def setup():
-    if (TestFeedRange.masterKey == '[YOUR_KEY_HERE]' or
-            TestFeedRange.host == '[YOUR_ENDPOINT_HERE]'):
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
-    # Single key-auth client is sufficient for this emulator-focused test class.
-    key_client = cosmos_client.CosmosClient(TestFeedRange.host, test_config.TestConfig.masterKey)
-    key_db = key_client.get_database_client(TestFeedRange.TEST_DATABASE_ID)
-    return {
-        "key_db": key_db,
-        "created_collection": key_db.get_container_client(TestFeedRange.TEST_CONTAINER_ID)
-    }
 
+from config.clients import create_data_client, create_setup_client
+
+
+# Each row is (parent_range, child_range, expected_is_subset).
 test_subset_ranges = [(Range("", "FF", True, False),
                        Range("3F", "7F", True, False),
                        True),
@@ -56,53 +55,54 @@ test_subset_ranges = [(Range("", "FF", True, False),
                       ]
 
 
-test_overlaps_ranges = [(Range("", "FF", True, False),
-                       Range("3F", "7F", True, False),
-                       True),
-                      (Range("3F", "7F", True, False),
-                       Range("", "FF", True, False),
-                       True),
-                      (Range("3F", "7F", True, False),
-                       Range("", "5F", True, False),
-                       True),
-                      (Range("3F", "7F", True, False),
-                       Range("3F", "7F", True, False),
-                       True),
-                      (Range("3F", "7F", True, False),
-                       Range("", "2F", True, False),
-                       False),
-                      (Range("3F", "7F", True, False),
-                       Range("6F", "FF", True, False),
-                       True),
-                      (Range("AA", "BB", True, False),
-                       Range("CC", "FF", True, False),
-                       False)]
+@pytest.fixture(scope="class")
+def setup():
+    with create_setup_client() as admin:
+        db = admin.create_database("subset_sync_" + uuid.uuid4().hex)
+        try:
+            container = db.create_container("orders", PartitionKey(path="/id"))
+            with create_data_client() as data:
+                yield data.get_database_client(db.id).get_container_client(container.id)
+        finally:
+            admin.delete_database(db.id)
+
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestFeedRange:
-    """Tests to verify methods for operations on feed ranges
-    """
-
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
-    TEST_CONTAINER_ID = test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID
-
 
     @pytest.mark.parametrize("parent_feed_range, child_feed_range, is_subset", test_subset_ranges)
     def test_feed_range_is_subset(self, setup, parent_feed_range, child_feed_range, is_subset):
+        """A table of parent and child range pairs with the answer pinned for each.
+
+        The cases cover full containment, the same pair the other way round,
+        partial overlap, and two identical ranges with inclusive bounds.
+
+        Both the true and false answers are pinned. Half the value is in the
+        false rows: an implementation that leaned towards saying yes would
+        still pass every containment case while handing back ranges a caller
+        must not treat as covered.
+
+        Inclusive and exclusive bounds are varied deliberately, since that is
+        where an off-by-one at the boundary shows up.
+        """
         epk_parent_feed_range = FeedRangeInternalEpk(parent_feed_range).to_dict()
         epk_child_feed_range = FeedRangeInternalEpk(child_feed_range).to_dict()
-        assert setup["created_collection"].is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range) == is_subset
+        assert setup.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range) == is_subset
 
     def test_feed_range_is_subset_from_pk(self, setup):
-        epk_parent_feed_range = FeedRangeInternalEpk(
-            Range("", "FF", True, False)).to_dict()
-        epk_child_feed_range = setup["created_collection"].feed_range_from_partition_key("1")
-        assert setup["created_collection"].is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range)
+        """A range built from a partition key sits inside the full range.
 
+        The full range covers everything from empty to ``FF``, so any single
+        key must fall within it.
 
-if __name__ == '__main__':
-    unittest.main()
+        Kept here for the comparison itself: unlike the table above, the child
+        range is produced at runtime rather than written out by hand, so this
+        also confirms a freshly built range is in a shape the comparison
+        understands.
+        """
+        epk_parent_feed_range = FeedRangeInternalEpk(Range("", "FF", True, False)).to_dict()
+        epk_child_feed_range = setup.feed_range_from_partition_key("1")
+        assert setup.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range)

@@ -1,83 +1,99 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Live ``create_item`` tests for throughput bucket and priority: a request-level
+throughput bucket, client-level priority and throughput bucket, and a request-level
+value replacing the client-level one.
 
+The class creates its own database and container with the account key and deletes
+them afterwards. Item calls use the configured key or Microsoft Entra ID sign-in.
+
+Run with::
+
+    pytest --noconftest tests/create_item/sync/test_headers.py -v
+"""
+import os
 import unittest
-
-import pytest
 import uuid
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from _write_settings_assertions import expect_write_settings
-from azure.cosmos import http_constants, DatabaseProxy
+import pytest
 
+from azure.cosmos import CosmosClient, PartitionKey, _rust
+from unittest.mock import patch
+from config import clients
+
+
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
+
+# The tests check the values passed to azure.cosmos._rust create_item.
 client_throughput_bucket_number = 2
+request_throughput_bucket_number = 3
 client_priority = "Low"
+request_priority = "High"
+
+
+def _create_settings(client, db_id, container_id, **kwargs):
+    container = client.get_database_client(db_id).get_container_client(container_id)
+    with patch.object(_rust, "create_item", wraps=_rust.create_item) as operation:
+        created = container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
+    operation.assert_called_once()
+    prepared = operation.call_args.args[1]
+    assert created["id"] == prepared.item_id
+    return prepared.settings
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestHeaders(unittest.TestCase):
-    database: DatabaseProxy = None
-    key_client: cosmos_client.CosmosClient = None
-    client: cosmos_client.CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-
-    dedicated_gateway_max_age_thousand = 1000
-    dedicated_gateway_max_age_million = 1000000
-    dedicated_gateway_max_age_negative = -1
 
     @classmethod
     def setUpClass(cls):
-        # Key-auth client is used for control-plane operations in this test class.
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.database = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.container = cls.database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        cls.key_client = CosmosClient(HOST, KEY)
+        cls.addClassCleanup(cls.key_client.close)
+        cls._db_id = "create_headers_" + uuid.uuid4().hex[:8]
+        cls._container_id = "c_" + uuid.uuid4().hex[:8]
+        key_database = cls.key_client.create_database(cls._db_id)
+        cls.addClassCleanup(cls.key_client.delete_database, cls._db_id)
+        key_database.create_container(
+            id=cls._container_id, partition_key=PartitionKey(path="/pk"),
+        )
+        cls.client = clients.create_data_client()
+        cls.addClassCleanup(cls.client.close)
+        cls.database = cls.client.get_database_client(cls._db_id)
+        cls.container = cls.database.get_container_client(cls._container_id)
 
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
-
+    def test_container_create_item_throughput_bucket(self):
+        with patch.object(_rust, "create_item", wraps=_rust.create_item) as operation:
+            created = self.container.create_item(
+                body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
+                throughput_bucket=request_throughput_bucket_number)
+        operation.assert_called_once()
+        prepared = operation.call_args.args[1]
+        self.assertEqual(prepared.settings.throughput_bucket, request_throughput_bucket_number)
+        self.assertEqual(prepared.op, "create_item")
+        self.assertEqual(created["id"], prepared.item_id)
 
     def test_client_level_throughput_bucket(self):
-        with test_config.TestConfig.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
-            container = client.get_database_client(self.configs.TEST_DATABASE_ID).get_container_client(
-                self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-            with expect_write_settings('create_item', throughput_bucket=client_throughput_bucket_number):
-                container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'})
+        with clients.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
+            settings = _create_settings(client, self._db_id, self._container_id)
+        self.assertEqual(settings.throughput_bucket, client_throughput_bucket_number)
 
-
-    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
-    """
-    def test_container_read_item_negative_throughput_bucket(self):
-        # Creates an item and then tries to read item with an invalid throughput bucket
-        created_document = self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        try:
-            self.container.read_item(
-                 item=created_document['id'],
-                 partition_key="mypk",
-                 throughput_bucket=256)
-            pytest.fail("Read Item should have failed invalid throughput bucket.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
-
-    """
+    def test_request_precedence_throughput_bucket(self):
+        with clients.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
+            settings = _create_settings(client, self._db_id, self._container_id,
+                                        throughput_bucket=request_throughput_bucket_number)
+        self.assertEqual(settings.throughput_bucket, request_throughput_bucket_number)
 
     def test_client_level_priority(self):
-        # Test that priority level set at client level is used for all requests
-        with test_config.TestConfig.create_data_client(priority=client_priority) as client:
-            container = client.get_database_client(self.configs.TEST_DATABASE_ID).get_container_client(
-                self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-            with expect_write_settings('create_item', priority=client_priority):
-                container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'})
+        with clients.create_data_client(priority=client_priority) as client:
+            settings = _create_settings(client, self._db_id, self._container_id)
+        self.assertEqual(settings.priority, client_priority)
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_request_precedence_priority(self):
+        with clients.create_data_client(priority=client_priority) as client:
+            settings = _create_settings(client, self._db_id, self._container_id, priority=request_priority)
+        self.assertEqual(settings.priority, request_priority)

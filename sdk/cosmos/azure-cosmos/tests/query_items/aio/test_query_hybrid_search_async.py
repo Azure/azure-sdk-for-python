@@ -1,5 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async hybrid and full-text search tests with class-owned key-auth resources.
+
+A key-auth client provisions the /text policies and a 12,000 RU/s container and seeds the
+data once per class. Queries and awaited vector lookups run through the async data client
+(Microsoft Entra ID in the cosmosAAD* runs).
+"""
+
 import os
 import unittest
 import uuid
@@ -9,64 +16,60 @@ import pytest
 
 import azure.cosmos.exceptions as exceptions
 import hybrid_search_data
-import test_config
 from azure.cosmos import http_constants, CosmosClient as CosmosSyncClient
-from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
+from common import _test_helpers as test_config
+from config import settings
+from config.clients import create_data_client_async
 
 
 @pytest.mark.cosmosAADQuery
 @pytest.mark.cosmosSearchQuery
 class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
-    """Test to check full text search and hybrid search queries behavior."""
-
-    client: CosmosClient = None
-    sync_client: CosmosSyncClient = None
-    config = test_config.TestConfig
-    host = config.host
-    masterKey = config.masterKey
-    connectionPolicy = config.connectionPolicy
-    TEST_CONTAINER_ID = "FullTextContainer-" + str(uuid.uuid4())
-
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        cls.sync_client = CosmosSyncClient(cls.host, cls.masterKey)
-        cls.test_db = cls.sync_client.create_database(test_config.unique_database_id("hybrid-search"))
-        cls.addClassCleanup(test_config.TestConfig.try_delete_database_with_id, cls.sync_client, cls.test_db.id)
-        cls.test_container = cls.test_db.create_container(
+        cls.sync_client = CosmosSyncClient(
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
+        )
+        cls.addClassCleanup(cls.sync_client.close)
+        cls.database_id = "hybrid_search_async_" + uuid.uuid4().hex
+        print(f"\nCreating owned async hybrid query database: {cls.database_id}")
+        cls.test_db = cls.sync_client.create_database(cls.database_id)
+        cls.addClassCleanup(cls._delete_owned_database)
+        print(f"\nOwned async hybrid query database: {cls.database_id}")
+        cls.TEST_CONTAINER_ID = "FullTextContainer-" + str(uuid.uuid4())
+        key_container = cls.test_db.create_container(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path="/pk"),
-            offer_throughput=test_config.TestConfig.THROUGHPUT_FOR_2_PARTITIONS,
+            offer_throughput=settings.TestSettings.THROUGHPUT_FOR_2_PARTITIONS,
             indexing_policy=test_config.get_full_text_indexing_policy(path="/text"),
             full_text_policy=test_config.get_full_text_policy(path="/text"))
         data = hybrid_search_data.get_hybrid_search_items()
         for index, item in enumerate(data.get("items")):
             item['id'] = str(index)
             item['pk'] = str((index % 2) + 1)
-            cls.test_container.create_item(item)
+            key_container.create_item(item)
 
     @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.sync_client.delete_database(cls.test_db.id)
-        except exceptions.CosmosHttpResponseError:
-            pass
+    def _delete_owned_database(cls):
+        cls.sync_client.delete_database(cls.database_id)
+        print(f"\nDeleted owned async hybrid query database: {cls.database_id}")
+
+    def setUp(self):
+        if self._testMethodName == "test_hybrid_search_env_variables_async":
+            name = "AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"
+            previous = os.environ.get(name)
+            if previous is None:
+                self.addCleanup(os.environ.pop, name, None)
+            else:
+                self.addCleanup(os.environ.__setitem__, name, previous)
 
     async def asyncSetUp(self):
-        # AAD data-plane client (sync key-auth client in setUpClass already created DB + container + items).
-        self.client = test_config.TestConfig.create_data_client_async()
+        self.client = create_data_client_async()
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
-        self.test_db = self.client.get_database_client(self.test_db.id)
-        self.test_container = self.test_db.get_container_client(self.test_container.id)
-
-    async def asyncTearDown(self):
-        await self.client.close()
+        self.test_container = self.client.get_database_client(self.database_id).get_container_client(
+            self.TEST_CONTAINER_ID)
 
     async def test_wrong_hybrid_search_queries_async(self):
         try:
@@ -116,6 +119,7 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
             os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
 
     async def test_hybrid_search_default_limit_async(self):
+        # Default/overridden hybrid limits and real results; the environment test only sets max to zero.
         item = await self.test_container.read_item("50", "1")
         item_vector = item["vector"]
         missing_limit = (
@@ -280,14 +284,15 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
     async def test_hybrid_search_cross_partition_query_response_hook_async(self):
         item = await self.test_container.read_item('50', '1')
         item_vector = item['vector']
-        response_hook = test_config.ResponseHookCaller()
+        hook_pages = []
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, response_hook=response_hook)
-        result_list = [item async for item in results]
-        assert len(result_list) == 10
-        assert response_hook.count == 6 # one global stat query per partition, two queries per partition for each component query
+        results = self.test_container.query_items(query, response_hook=lambda _, body: hook_pages.append(body["Documents"]))
+        pages = [[item async for item in page] async for page in results.by_page()]
+        assert sum(len(page) for page in pages) == 10
+        # The hook runs once per backend page; empty pages are never shown to the caller.
+        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
     async def test_hybrid_search_partitioned_query_response_hook_async(self):
         item = await self.test_container.read_item('50', '1')
@@ -668,7 +673,3 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         result_list_local = [res['index'] async for res in results_local]
         assert len(result_list_local) == 3
         assert set(result_list_local) == {2, 85, 57}
-
-
-if __name__ == "__main__":
-    unittest.main()

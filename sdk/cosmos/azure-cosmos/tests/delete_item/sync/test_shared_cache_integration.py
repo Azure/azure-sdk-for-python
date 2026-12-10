@@ -1,15 +1,15 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Check that the item is gone and the container's feed ranges are still available."""
 
-"""Check that item operations and change feed still work, and that the container's feed ranges are still available."""
-
+import os
 import unittest
 import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient
+from config import settings
+from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
@@ -17,26 +17,29 @@ from azure.cosmos.exceptions import CosmosResourceNotFoundError
 class TestSharedCacheIntegration(unittest.TestCase):
     """Integration tests requiring the Cosmos emulator."""
 
-    host = test_config.TestConfig.host
-    master_key = test_config.TestConfig.masterKey
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
+    host = os.environ.get("ACCOUNT_HOST", settings.TestSettings.host)
+    master_key = os.environ.get("ACCOUNT_KEY", settings.TestSettings.masterKey)
 
     @classmethod
     def setUpClass(cls):
         cls.client1 = CosmosClient(cls.host, cls.master_key)
-        cls.db = cls.client1.get_database_client(cls.TEST_DATABASE_ID)
-        cls.container = cls.db.get_container_client(test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID)
+        cls.TEST_DATABASE_ID = "delete_shared_cache_" + uuid.uuid4().hex
+        cls.db = cls.client1.create_database(cls.TEST_DATABASE_ID)
+        cls.container = cls.db.create_container(
+            id="MultiPartitionTestContainer-" + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=settings.TestSettings.THROUGHPUT_FOR_5_PARTITIONS,
+        )
         # Seed data
         for i in range(20):
             cls.container.upsert_item({"id": f"shared-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i})
 
     @classmethod
     def tearDownClass(cls):
-        for i in range(20):
-            try:
-                cls.container.delete_item(f"shared-cache-item-{i}", partition_key=f"pk-{i % 5}")
-            except Exception:  # pylint: disable=broad-except
-                pass
+        try:
+            cls.client1.delete_database(cls.TEST_DATABASE_ID)
+        except Exception:  # pylint: disable=broad-except
+            pass
         cls.client1.close()
 
     def test_pkrange_survives_full_crud_lifecycle(self):
@@ -74,7 +77,3 @@ class TestSharedCacheIntegration(unittest.TestCase):
             self.container.read_item(crud_id, partition_key="crud-pk")
 
         self.assertTrue(list(self.container.read_feed_ranges()))
-
-
-if __name__ == "__main__":
-    unittest.main()

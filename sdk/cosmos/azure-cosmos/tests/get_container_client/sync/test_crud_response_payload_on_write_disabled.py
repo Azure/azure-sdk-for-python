@@ -27,14 +27,8 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    # AAD migration notes (Batch 24):
-    #   `client` -> AAD data-plane client (constructed via TestConfig.create_data_client),
-    #              also carries `no_response_on_write=True` for behavioral parity with the
-    #              original test scope.
-    #   `key_client` -> key-auth client used for every control-plane operation
-    #              (database/container CRUD, throughput / offer ops, account metadata).
-    # Tests routed through both clients still exercise the SDK's no_response_on_write
-    # behavior on each path while gaining real AAD data-plane coverage.
+    # `client` reads and writes items. `key_client` uses the account key for databases,
+    # containers and throughput. setUpClass creates both.
     client: cosmos_client.CosmosClient = None
     key_client: cosmos_client.CosmosClient = None
     key_databaseForTest = None

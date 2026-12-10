@@ -1,187 +1,77 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Database CRUD and throughput checks with write responses disabled."""
 
-"""End-to-end test.
-"""
-
-import logging
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
-import test_config
+from azure.cosmos import CosmosClient
+from azure.cosmos import exceptions
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 from azure.cosmos.http_constants import StatusCodes
+from config import settings
 
 
-@pytest.mark.cosmosLong
-@pytest.mark.cosmosAADLong
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    # AAD migration notes (Batch 24):
-    #   `client` -> AAD data-plane client (constructed via TestConfig.create_data_client),
-    #              also carries `no_response_on_write=True` for behavioral parity with the
-    #              original test scope.
-    #   `key_client` -> key-auth client used for every control-plane operation
-    #              (database/container CRUD, throughput / offer ops, account metadata).
-    # Tests routed through both clients still exercise the SDK's no_response_on_write
-    # behavior on each path while gaining real AAD data-plane coverage.
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-    key_databaseForTest = None
-
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client for all control-plane operations (DB / container CRUD,
-        # throughput, account metadata). `no_response_on_write=True` is preserved on
-        # both clients so the SDK feature under test (response-payload suppression on
-        # write) is validated on both auth paths.
-        cls.key_client = cosmos_client.CosmosClient(
-            cls.host, cls.masterKey, no_response_on_write=True)
-        cls.key_databaseForTest = cls.key_client.get_database_client(
-            cls.configs.TEST_DATABASE_ID)
-        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
-        cls.client = test_config.TestConfig.create_data_client(no_response_on_write=True)
-        cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.logger = logging.getLogger("DisableResponseOnWriteTestLogger")
-        cls.logger.setLevel(logging.DEBUG)
-
     def setUp(self):
-        self._tracked_container_ids = []
-        self._original_create_container = self.key_databaseForTest.create_container
+        self.key_client = CosmosClient(
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], no_response_on_write=True,
+        )
+        self.database_id = "get_db_noresponse_" + uuid.uuid4().hex
+        self.addCleanup(self.key_client.close)
+        self.addCleanup(self._delete_database)
 
-        def _tracked_create_container(*args, **kwargs):
-            container = self._original_create_container(*args, **kwargs)
-            self._tracked_container_ids.append(container.id)
-            return container
+    def _delete_database(self):
+        try:
+            self.key_client.delete_database(self.database_id)
+        except CosmosResourceNotFoundError:
+            pass
 
-        self.key_databaseForTest.create_container = _tracked_create_container
-
-    def tearDown(self):
-        self.key_databaseForTest.create_container = self._original_create_container
-
-        for container_id in reversed(self._tracked_container_ids):
-            try:
-                self.key_databaseForTest.delete_container(container_id)
-            except exceptions.CosmosHttpResponseError as exc:
-                if exc.status_code != StatusCodes.NOT_FOUND:
-                    raise
-
-
+    @pytest.mark.cosmosLong
+    @pytest.mark.cosmosAADLong
     def test_database_crud(self):
-        database_id = test_config.unique_database_id()
+        database_id = settings.unique_database_id()
+        self.database_id = database_id
         created_db = self.key_client.create_database(database_id)
         self.assertEqual(created_db.id, database_id)
-        # Read databases after creation.
-        databases = list(self.key_client.query_databases({
-            'query': 'SELECT * FROM root r WHERE r.id=@id',
-            'parameters': [
-                {'name': '@id', 'value': database_id}
-            ]
-        }))
-        self.assertTrue(databases, 'number of results for the query should be > 0')
-
-        # read database.
+        databases = list(
+            self.key_client.query_databases(
+                {"query": "SELECT * FROM root r WHERE r.id=@id", "parameters": [{"name": "@id", "value": database_id}]}
+            )
+        )
+        self.assertTrue(databases, "number of results for the query should be > 0")
         self.key_client.get_database_client(created_db.id).read()
-
-        # delete database.
         self.key_client.delete_database(created_db.id)
-        # read database after deletion
         read_db = self.key_client.get_database_client(created_db.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           read_db.read)
-
+        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, read_db.read)
         database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
         self.assertEqual(database_id, database_proxy.id)
         self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
-
         database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
         self.assertEqual(database_id, database_proxy.id)
         self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
 
         self.key_client.delete_database(database_id)
 
-    def test_database_level_offer_throughput(self):
-        # Create a database with throughput
-        offer_throughput = 1000
-        database_id = test_config.unique_database_id()
-        created_db = self.key_client.create_database(
-            id=database_id,
-            offer_throughput=offer_throughput
-        )
-        self.assertEqual(created_db.id, database_id)
+    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
+        try:
+            func(*args, **kwargs)
+            self.assertFalse(True, "function should fail.")
+        except exceptions.CosmosHttpResponseError as inst:
+            self.assertEqual(inst.status_code, status_code)
 
-        # Verify offer throughput for database
+    @pytest.mark.cosmosLong
+    @pytest.mark.cosmosAADLong
+    def test_database_level_offer_throughput(self):
+        offer_throughput = 1000
+        database_id = self.database_id
+        created_db = self.key_client.create_database(id=database_id, offer_throughput=offer_throughput)
+        self.assertEqual(created_db.id, database_id)
         offer = created_db.get_throughput()
         self.assertEqual(offer.offer_throughput, offer_throughput)
-
-        # Update database offer throughput
         new_offer_throughput = 2000
         offer = created_db.replace_throughput(new_offer_throughput)
         self.assertEqual(offer.offer_throughput, new_offer_throughput)
-        self.key_client.delete_database(created_db.id)
-
-
-    def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        self.assertEqual(1, len(indexing_policy['excludedPaths']))
-        # included paths should be 1: '/'.
-        self.assertEqual(1, len(indexing_policy['includedPaths']))
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        self.assertFalse(root_included_path.get('indexes'))
-
-
-    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
-        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
-        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
-        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
-                        'Offer id not contained in offer self link.')
-        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
-        if (expected_offer_type):
-            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
-
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise

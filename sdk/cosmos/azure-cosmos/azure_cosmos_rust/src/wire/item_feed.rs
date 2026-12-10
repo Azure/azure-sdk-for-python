@@ -37,6 +37,8 @@ use pyo3::{
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
+#[cfg(any(test, feature = "test-probes"))]
+use super::diagnostics::OPERATION_COUNT;
 #[cfg(test)]
 use super::partition_key_input::partition_key_from_json;
 use super::partition_key_input::BindingPartitionKey;
@@ -1106,6 +1108,8 @@ fn prepare_page(
     let (link, modifiers, token, scope) = extract_cursor_inputs(prepared)?;
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     let request = extract_feed_request(prepared, scope)?;
+    #[cfg(any(test, feature = "test-probes"))]
+    OPERATION_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let identity = (driver_handle.cache_key().to_owned(), link);
     let runtime = require_runtime_context(name)?;
     let future = with_timeout_error(

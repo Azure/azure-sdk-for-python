@@ -1,99 +1,64 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""``test_offer_read_and_query_async`` check.
 
-"""End-to-end test.
+Why this file exists: when a customer reads a container's throughput, the SDK
+returns an offer document, and one field on it -- ``resource`` -- is the link
+that ties the offer back to the container it belongs to. Tools and dashboards
+rely on that link (plus ``id`` / ``_rid`` / ``_self``) to know *which*
+container a throughput number is for. If the SDK returned an offer
+body with a wrong or missing ``resource`` link, a customer could attribute
+RU/s to the wrong container, and code reading those fields would break.
+
+It reads the offer, then checks the offer body has non-null ``id`` / ``_rid`` / ``_self`` /
+``resource``, that ``_self`` contains the offer ``id``, and that ``resource`` points back at
+this container's link. Without this test, an offer-body regression would
+slip through.
+
+Self-contained: builds its own database + container in ``asyncSetUp`` and deletes them in
+``asyncTearDown``. The container is created with dedicated throughput because
+``get_throughput`` only returns an offer when the container owns one.
+
+Run with::
+
+    pytest --noconftest tests/get_container_throughput/aio/test_crud_container_async.py -v
 """
+import os
 import unittest
+import uuid
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
+from azure.cosmos import PartitionKey
+from azure.cosmos.aio import CosmosClient
 
 
-@pytest.mark.cosmosAADLong
+HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
+KEY = os.environ.get(
+    "ACCOUNT_KEY",
+    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+)
+
+
 @pytest.mark.cosmosLong
+@pytest.mark.cosmosAADLong
 class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
-    """Python CRUD Tests.
-    """
-    client: CosmosClient = None
-    key_client: CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    database_for_test: DatabaseProxy = None
-    key_databaseForTest: DatabaseProxy = None
-    data_databaseForTest: DatabaseProxy = None
-
-    async def __assert_http_failure_with_status(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            await func(*args, **kwargs)
-            self.fail('function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            assert inst.status_code == status_code
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
 
     async def asyncSetUp(self):
-        # Key/data client migration scaffolding (async parity with `test_crud_container.py`):
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `database_for_test = key_databaseForTest` for stability.
-        self.key_client, self.key_databaseForTest, self.client, self.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients_async(self.configs.TEST_DATABASE_ID))
-        await self.key_client.__aenter__()
+        self.client = CosmosClient(HOST, KEY)
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
-        self.database_for_test = self.key_databaseForTest
-
-    async def _create_container_for_test(self, *args, **kwargs):
-        # Container create routes through key-auth key_databaseForTest.
-        container_ref = await self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.database_for_test.get_container_client(container_ref.id)
-
-    async def _delete_container_for_test(self, *args, **kwargs):
-        # Container delete routes through key-auth key_databaseForTest.
-        return await self.key_databaseForTest.delete_container(*args, **kwargs)
-
-    async def asyncTearDown(self):
-        await self.client.close()
-        await self.key_client.close()
-
-
-    async def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        assert 1 == len(indexing_policy['excludedPaths'])
-        # included paths should be 1: '/'.
-        assert 1 == len(indexing_policy['includedPaths'])
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        assert root_included_path.get('indexes') is None
+        self._db_id = "get_throughput_async_" + uuid.uuid4().hex[:8]
+        self._container_id = "c_" + uuid.uuid4().hex[:8]
+        self.database = await self.client.create_database(self._db_id)
+        self.addAsyncCleanup(self.client.delete_database, self._db_id)
+        self.container = await self.database.create_container(
+            id=self._container_id,
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=400,
+        )
 
     def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
         assert offer.properties.get('id') is not None
         assert offer.properties.get('_rid') is not None
         assert offer.properties.get('_self') is not None
@@ -104,31 +69,35 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
             assert expected_offer_type == offer.properties.get('offerType')
 
     async def test_offer_read_and_query_async(self):
-        # Create database.
-        db = self.database_for_test
+        """Reading a container's offer returns a complete, correctly linked offer body.
 
-        # Create collection.
-        collection = db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        Checks the offer has an id, a resource id, a self link and a resource
+        link, that the self link contains the id, and that the resource link
+        points back at this container.
+
+        The resource link is the field that matters most: it is what ties a
+        throughput number to the container it belongs to. An offer that came
+        back otherwise well formed but pointing at the wrong container would
+        make dashboards and tooling report throughput against the wrong thing.
+        """
+        collection = self.container
         # Read the offer.
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
         self.__validate_offer_response_body(expected_offer, collection_properties.get('_self'), None)
 
     async def test_offer_replace_async(self):
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # Read Offer
+        collection = self.container
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
         self.__validate_offer_response_body(expected_offer, collection_properties.get('_self'), None)
-        # Replace the offer.
         replaced_offer = await collection.replace_throughput(expected_offer.offer_throughput + 100)
         collection_properties = await collection.read()
         self.__validate_offer_response_body(replaced_offer, collection_properties.get('_self'), None)
-        # Check if the replaced offer is what we expect.
-        assert expected_offer.properties.get('content').get('offerThroughput') + 100 == replaced_offer.properties.get(
-            'content').get('offerThroughput')
+        assert (expected_offer.properties.get('content').get('offerThroughput') + 100 ==
+                replaced_offer.properties.get('content').get('offerThroughput'))
         assert expected_offer.offer_throughput + 100 == replaced_offer.offer_throughput
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

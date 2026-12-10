@@ -112,7 +112,7 @@ impl DriverHandle {
     #[cfg(feature = "test-probes")]
     fn fault_rule(&self, rule_id: &str) -> PyResult<&Arc<FaultInjectionRule>> {
         if self.released.load(Ordering::Acquire) {
-            return Err(PyValueError::new_err("closed Rust client handle"));
+            return Err(PyValueError::new_err("the client is closed"));
         }
         self.fault_rules.get(rule_id).ok_or_else(|| {
             PyValueError::new_err(format!("unknown fault injection rule id: {rule_id:?}"))
@@ -223,6 +223,9 @@ struct FaultRuleSettings {
     error_type: Option<String>,
     #[serde(default)]
     response_body: Vec<u8>,
+    // Extra headers for a status_code response, for example x-ms-retry-after-ms.
+    #[serde(default)]
+    response_headers: BTreeMap<String, String>,
     #[serde(default)]
     sub_status: u16,
     container_id: Option<String>,
@@ -713,6 +716,40 @@ fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option
     }
 }
 
+/// Checks the extra headers of a fault rule and returns them with lowercase names.
+#[cfg(feature = "test-probes")]
+fn fault_response_headers(
+    headers: &BTreeMap<String, String>,
+) -> PyResult<BTreeMap<String, String>> {
+    let mut checked = BTreeMap::new();
+    for (name, value) in headers {
+        let valid_name = !name.is_empty()
+            && name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c));
+        let valid_value = !value
+            .chars()
+            .any(|c| (c < ' ' && c != '\t') || c == '\u{7f}');
+        if !valid_name || !valid_value {
+            return Err(PyValueError::new_err(
+                "fault rule response_headers contains an invalid header",
+            ));
+        }
+        let name = name.to_ascii_lowercase();
+        if name == "x-ms-substatus" {
+            return Err(PyValueError::new_err(
+                "fault rule response_headers must use sub_status instead of x-ms-substatus",
+            ));
+        }
+        if checked.insert(name, value.clone()).is_some() {
+            return Err(PyValueError::new_err(
+                "fault rule response_headers contains the same name twice, ignoring case",
+            ));
+        }
+    }
+    Ok(checked)
+}
+
 #[cfg(feature = "test-probes")]
 fn fault_rules_from_settings(settings: &ClientSettings) -> PyResult<Vec<Arc<FaultInjectionRule>>> {
     let mut rules = Vec::new();
@@ -747,17 +784,32 @@ fn fault_rules_from_settings(settings: &ClientSettings) -> PyResult<Vec<Arc<Faul
             condition = condition.with_region(Region::from(region.clone()));
         }
 
+        let headers = fault_response_headers(&item.response_headers)?;
         let result = FaultInjectionResultBuilder::new().with_probability(item.probability);
         let mut result = match (item.status_code, item.error_type.as_deref()) {
+            // A delay alone: wait, then send the request as normal.
+            (None, None)
+                if item.delay_ms > 0
+                    && item.sub_status == 0
+                    && item.response_body.is_empty()
+                    && headers.is_empty() =>
+            {
+                result
+            }
             (Some(status), None) if (100..=599).contains(&status) => {
                 let mut response =
                     CustomResponseBuilder::new(azure_core::http::StatusCode::from(status));
                 if item.sub_status != 0 {
                     response = response.with_sub_status(item.sub_status);
                 }
+                for (name, value) in headers {
+                    response = response.with_header(name, value);
+                }
                 result.with_custom_response(response.with_body(item.response_body.clone()).build())
             }
-            (None, Some(name)) if item.sub_status == 0 && item.response_body.is_empty() => {
+            (None, Some(name))
+                if item.sub_status == 0 && item.response_body.is_empty() && headers.is_empty() =>
+            {
                 let error = match name {
                     "ConnectionError" => FaultInjectionErrorType::ConnectionError,
                     "ResponseTimeout" => FaultInjectionErrorType::ResponseTimeout,
@@ -774,9 +826,9 @@ fn fault_rules_from_settings(settings: &ClientSettings) -> PyResult<Vec<Arc<Faul
             }
             _ => {
                 return Err(PyValueError::new_err(
-                    "fault rule needs either status_code 100..599 or error_type ConnectionError, \
-                     ResponseTimeout or ResponseTimeoutAfterService; an error_type cannot have \
-                     sub_status or response_body",
+                    "fault rule needs a delay_ms, a status_code 100..599 or an error_type \
+                     ConnectionError, ResponseTimeout or ResponseTimeoutAfterService; an \
+                     error_type cannot have sub_status, response_body or response_headers",
                 ))
             }
         };
@@ -1121,7 +1173,7 @@ mod tests {
 
     #[cfg(feature = "test-probes")]
     #[test]
-    fn fault_rule_accepts_a_status_code_or_a_transport_error_but_not_both() {
+    fn fault_rule_accepts_a_delay_a_status_code_or_a_transport_error() {
         let build = |json: &str| {
             let mut settings = ClientSettings::default();
             settings.fault_injection_rules = serde_json::from_str(json).unwrap();
@@ -1131,15 +1183,45 @@ mod tests {
         assert!(build(&format!(r#"[{{{base},"error_type":"ResponseTimeout"}}]"#)).is_ok());
         assert!(build(&format!(r#"[{{{base},"error_type":"ConnectionError"}}]"#)).is_ok());
         assert!(build(&format!(r#"[{{{base},"status_code":503}}]"#)).is_ok());
+        assert!(build(&format!(r#"[{{{base},"delay_ms":10}}]"#)).is_ok());
         for bad in [
             r#""status_code":503,"error_type":"ResponseTimeout""#,
             r#""error_type":"ResponseTimeout","sub_status":1002"#,
             r#""error_type":"Timeout""#,
             r#""status_code":99"#,
-            r#""delay_ms":10"#,
+            r#""delay_ms":0"#,
+            r#""delay_ms":10,"sub_status":3"#,
         ] {
             assert!(build(&format!("[{{{base},{bad}}}]")).is_err(), "{bad}");
         }
+    }
+
+    #[cfg(feature = "test-probes")]
+    #[test]
+    fn fault_rule_response_headers_are_checked() {
+        let build = |headers: &str| {
+            let mut settings = ClientSettings::default();
+            let json = format!(
+                r#"[{{"id":"r","operation_type":"ReadItem","status_code":429,"response_headers":{headers}}}]"#
+            );
+            settings.fault_injection_rules = serde_json::from_str(&json).unwrap();
+            fault_rules_from_settings(&settings)
+        };
+        assert!(build(r#"{"x-ms-retry-after-ms":"100"}"#).is_ok());
+        for bad in [
+            r#"{"":"1"}"#,
+            r#"{"bad name":"1"}"#,
+            r#"{"x-ms-retry-after-ms":"1\n2"}"#,
+            r#"{"X-MS-SUBSTATUS":"3"}"#,
+            r#"{"x-ms-retry-after-ms":"1","X-MS-RETRY-AFTER-MS":"2"}"#,
+        ] {
+            assert!(build(bad).is_err(), "{bad}");
+        }
+        let mut settings = ClientSettings::default();
+        let json = r#"[{"id":"r","operation_type":"ReadItem","error_type":"ConnectionError",
+            "response_headers":{"x-ms-retry-after-ms":"100"}}]"#;
+        settings.fault_injection_rules = serde_json::from_str(json).unwrap();
+        assert!(fault_rules_from_settings(&settings).is_err());
     }
 
     #[test]

@@ -1,0 +1,31 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+#
+# Runs every Python unit test (files named test_*_unit.py) against the test-probes wheel
+# from prepare-test-probes.yml. The run fails if any test is missing, skipped without an
+# allowed reason, or does not pass.
+
+parameters:
+  - name: Condition
+    type: string
+    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'))
+
+steps:
+  - pwsh: |
+      & '$(CosmosProbePython)' -I sdk/cosmos/azure-cosmos/scripts/run_ci_tests.py unit `
+        --require-installed-wheel `
+        --results '$(Build.ArtifactStagingDirectory)/cosmos-test-results/unit'
+      exit $LASTEXITCODE
+    displayName: Python Unit Tests
+    condition: ${{ parameters.Condition }}
+    env:
+      COSMOSDBCONNECTIONSTRING: ''
+  - task: PublishTestResults@2
+    displayName: Publish Python Unit Test Results
+    condition: ${{ parameters.Condition }}
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: $(Build.ArtifactStagingDirectory)/cosmos-test-results/unit/pytest.xml
+      testRunTitle: Cosmos Python unit tests
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true

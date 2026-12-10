@@ -2,22 +2,26 @@
 # Licensed under the MIT License.
 """Local HTTP CONNECT adapter: tunnel TLS through Toxiproxy without decrypting it."""
 
+import os
 import socket
 import time
 from urllib.parse import urlsplit
 
-from ._tcp_observer import TcpObserver
-from ._toxiproxy_config import validate_endpoint
+from toxiproxy._tcp_observer import TcpObserver
+from toxiproxy._toxiproxy_config import validate_endpoint
 
 
 class ConnectTunnel(TcpObserver):
-    def __init__(self, proxy_endpoint, upstream_endpoint):
+    def __init__(self, proxy_endpoint, emulator_endpoint):
         validate_endpoint(proxy_endpoint)
-        validate_endpoint(upstream_endpoint)
+        validate_endpoint(emulator_endpoint)
         super().__init__(urlsplit(proxy_endpoint).port or 443)
-        port = urlsplit(upstream_endpoint).port or 443
+        port = urlsplit(emulator_endpoint).port or 443
         self.allowed_targets = {f"localhost:{port}", f"127.0.0.1:{port}"}
 
+    @property
+    def proxy_url(self):
+        return f"http://127.0.0.1:{self.port}"
 
     def _reply(self, identity, client, status):
         with self.lock:
@@ -56,7 +60,7 @@ class ConnectTunnel(TcpObserver):
             raise ConnectionAbortedError("Only HTTP CONNECT is supported")
         if parts[1].lower() not in {target.encode("ascii") for target in self.allowed_targets}:
             self._reply(identity, client, 403)
-            raise ConnectionAbortedError("CONNECT target is not the configured loopback upstream")
+            raise ConnectionAbortedError("CONNECT target is not the configured emulator")
         with self.lock:
             self.connections[identity]["connect_target"] = parts[1].decode("ascii")
         try:
@@ -72,3 +76,16 @@ class ConnectTunnel(TcpObserver):
             upstream.close()
             raise
         return upstream
+
+
+def configure_proxy_environment(monkeypatch, tunnel):
+    """Scope routing to this pytest process; direct setup runtimes disable proxies."""
+    for name in list(os.environ):
+        if name.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("HTTPS_PROXY", tunnel.proxy_url)
+    monkeypatch.setenv("NO_PROXY", "")
+    # Preserve the Gateway V1 scope previously enforced by the synthetic account response.
+    monkeypatch.setenv("AZURE_COSMOS_CONNECTION_POOL_GATEWAY_V2_DISABLED", "true")
+    monkeypatch.setenv("AZURE_COSMOS_CONNECTION_POOL_GATEWAY_V2_DISABLED_OVERRIDE", "true")
+    monkeypatch.delenv("AZURE_COSMOS_E2E_BACKGROUND_ACCOUNT_REFRESH_INTERVAL_MS", raising=False)

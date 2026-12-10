@@ -1,89 +1,69 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Upsert checks for ETag match-condition compatibility."""
 
 import unittest
 import uuid
 
 import pytest
 
-import test_config
 from azure.core import MatchConditions
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient, DatabaseProxy
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
+from config import clients
+from config.settings import TestSettings, unique_database_id
+
 
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
+    host = TestSettings.host
+    masterKey = TestSettings.masterKey
 
     client: CosmosClient = None
     created_database: DatabaseProxy = None
 
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-
     async def asyncSetUp(self):
+        self._owned_database_ids = []
+        self.data_client = None
         # Key-auth client is used for control-plane operations in this test.
         self.client = CosmosClient(self.host, self.masterKey)
-        self.addAsyncCleanup(self.client.close)
-        self.created_database = self.client.get_database_client(self.TEST_DATABASE_ID)
-        # AAD (or key) client for data-plane operations
-        self.data_client = test_config.TestConfig.create_data_client_async()
-        self.addAsyncCleanup(self.data_client.close)
-        self.data_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
+        try:
+            self.TEST_DATABASE_ID = self._unique_database_id("backcompat_db")
+            self.created_database = await self.client.create_database(self.TEST_DATABASE_ID)
+            # Data client (Microsoft Entra ID or key) for data-plane operations
+            self.data_client = clients.create_data_client_async()
+            self.data_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
+        except BaseException:
+            await self.asyncTearDown()
+            raise
 
+    async def asyncTearDown(self):
+        try:
+            for database_id in self._owned_database_ids:
+                try:
+                    await self.client.delete_database(database_id)
+                except CosmosResourceNotFoundError:
+                    pass
+        finally:
+            try:
+                await self.client.close()
+            finally:
+                if self.data_client is not None:
+                    await self.data_client.close()
+
+    def _unique_database_id(self, label):
+        database_id = unique_database_id("upsert_item_" + label)
+        self._owned_database_ids.append(database_id)
+        return database_id
 
     async def test_etag_match_condition_compatibility_async(self):
-        db = self.created_database
-        db_id = test_config.unique_database_id("backcompat")
-        container_id = str(uuid.uuid4())
-        definition = (container_id, PartitionKey(path="/pk"))
-        for operation, args, condition in (
-            (self.client.create_database, (db_id,), MatchConditions.IfModified),
-            (self.client.create_database_if_not_exists, (db_id,), MatchConditions.IfNotModified),
-            (self.client.delete_database, (db_id,), MatchConditions.IfModified),
-            (db.create_container, definition, MatchConditions.IfModified),
-            (db.create_container_if_not_exists, definition, MatchConditions.IfNotModified),
-            (db.replace_container, definition, MatchConditions.IfModified),
-            (db.delete_container, (container_id,), MatchConditions.IfModified),
-        ):
-            with self.subTest(operation=operation.__name__), pytest.raises(TypeError, match="does not support"):
-                await operation(*args, etag=str(uuid.uuid4()), match_condition=condition)
-
-        container = await db.create_container(*definition)
-        self.addAsyncCleanup(db.delete_container, container)
-        data_container = self.data_database.get_container_client(container.id)
-        # A new item has no version yet, so create_item rejects etag and match_condition before sending.
-        with pytest.raises(TypeError, match="create_item\\(\\) does not support 'etag'"):
-            await data_container.create_item({"id": str(uuid.uuid4()), "pk": 0}, etag=str(uuid.uuid4()),
-                                             match_condition=MatchConditions.IfModified)
-        item2 = await data_container.upsert_item({"id": str(uuid.uuid4()), "pk": 0}, etag=str(uuid.uuid4()),
-                                     match_condition=MatchConditions.IfNotModified)
-        assert item2 is not None
-        item = await data_container.create_item({"id": str(uuid.uuid4()), "pk": 0}, etag=None, match_condition=None)
-        assert item is not None
-        item2 = await data_container.upsert_item({"id": str(uuid.uuid4()), "pk": 0}, etag=None,
-                                            match_condition=None)
-        assert item2 is not None
-        batch_operations = [
-            ("create", ({"id": str(uuid.uuid4()), "pk": 0},)),
-            ("replace", (item2['id'], {"id": str(uuid.uuid4()), "pk": 0})),
-            ("read", (item['id'],)),
-            ("upsert", ({"id": str(uuid.uuid4()), "pk": 0},)),
-        ]
-        # A condition applies to one item, so a batch rejects etag and match_condition for the whole batch.
-        with pytest.raises(TypeError, match="does not support batch-wide etag"):
-            await data_container.execute_item_batch(
-                batch_operations, partition_key=0, etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
+        await self.created_database.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
+        container = self.data_database.get_container_client("orders")
+        for etag, condition in ((str(uuid.uuid4()), MatchConditions.IfNotModified), (None, None)):
+            body = {"id": str(uuid.uuid4()), "pk": 0}
+            result = await container.upsert_item(body, etag=etag, match_condition=condition)
+            self.assertEqual(result["id"], body["id"])
 
 
 if __name__ == '__main__':

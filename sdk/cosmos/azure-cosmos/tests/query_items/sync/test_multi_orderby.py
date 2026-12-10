@@ -1,16 +1,26 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Multi ORDER BY / composite index query test.
 
+Self-contained: ``setUp`` creates an owned database that is deleted on cleanup. A key
+client provisions resources and a data client queries; the 25,100 RU/s container is
+created inside the test.
+
+Run with::
+
+    pytest --noconftest tests/query_items/sync/test_multi_orderby.py -v
+"""
 import random
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from azure.cosmos import DatabaseProxy
+from config.clients import create_data_client, create_setup_client
+
+from azure.cosmos import CosmosClient, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
+
 
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADLong
@@ -31,20 +41,28 @@ class TestMultiOrderBy(unittest.TestCase):
     LONG_STRING_FIELD = "longStringField"
     PARTITION_KEY = "pk"
     items = []
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
-    configs = test_config.TestConfig
 
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
+    client: CosmosClient = None
+    key_client: CosmosClient = None
     key_database: DatabaseProxy = None
     database: DatabaseProxy = None
 
-    @classmethod
-    def setUpClass(cls):
-        cls.key_client, cls.key_database, cls.client, cls.database = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
+    def setUp(self):
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) runs the tested operations.
+        self.key_client = create_setup_client()
+        self.addCleanup(self.key_client.close)
+        self.client = create_data_client()
+        self.addCleanup(self.client.close)
+        self.database_id = "query_multi_orderby_" + uuid.uuid4().hex[:8]
+        self.key_database = self.key_client.create_database(self.database_id)
+        self.addCleanup(self._delete_owned_database)
+        print(f"\nOwned multi ORDER BY database: {self.database_id}")
+        self.database = self.client.get_database_client(self.database_id)
+
+    def _delete_owned_database(self):
+        self.key_client.delete_database(self.database_id)
+        print(f"\nDeleted owned multi ORDER BY database: {self.database_id}")
 
     def generate_multi_orderby_item(self):
         item = {'id': str(uuid.uuid4()), self.NUMBER_FIELD: random.randint(0, 5),
@@ -58,8 +76,6 @@ class TestMultiOrderBy(unittest.TestCase):
         return item
 
     def create_random_items(self, container, number_of_items, number_of_duplicates):
-        # type: (CosmosContainer, int, int) -> None
-
         for i in range(0, number_of_items):
             multi_orderby_item = self.generate_multi_orderby_item()
             for j in range(0, number_of_duplicates):
@@ -274,6 +290,6 @@ class TestMultiOrderBy(unittest.TestCase):
                     self.assertEqual(expected_ordered_list[i][path], result_values[j])
 
 
+
 if __name__ == '__main__':
     unittest.main()
-

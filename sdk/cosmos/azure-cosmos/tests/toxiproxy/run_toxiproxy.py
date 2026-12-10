@@ -1,6 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Run the standalone loopback tests using pytest and the pinned Windows x64 proxy."""
+"""Run the Toxiproxy tests with pytest and the pinned Windows x64 Toxiproxy server.
+
+The tests that talk to the emulator also need ACCOUNT_HOST and ACCOUNT_KEY.
+"""
 
 import argparse
 import os
@@ -16,7 +19,7 @@ else:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server", required=True, type=Path, help="Verified Toxiproxy server executable")
+    parser.add_argument("--server", required=True, type=Path, help="Checked Toxiproxy server executable")
     parser.add_argument("--output", required=True, type=Path, help="A new directory for results and server logs")
     args = parser.parse_args()
     server = verify_server(args.server).resolve()
@@ -29,6 +32,7 @@ def main():
             "--confcutdir", str(suite), "--basetemp", str(output / "sockets"),
             "--junitxml", str(output / "pytest.xml"), str(suite),
         ],
+        cwd=suite.parent.parent,
         env=dict(os.environ, TOXIPROXY_SERVER=str(server)),
     )
 

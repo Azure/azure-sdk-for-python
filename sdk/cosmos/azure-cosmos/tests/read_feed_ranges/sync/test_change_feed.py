@@ -1,31 +1,30 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import unittest
-import uuid
+"""Checks that ``read_feed_ranges`` reports one feed range for a small container.
 
+The fixture provisions a container with a key and discovers its ranges
+with the configured data credential.
+
+Run with::
+
+    pytest --noconftest tests/read_feed_ranges/sync/test_change_feed.py -v
+"""
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from azure.cosmos.partition_key import PartitionKey
+from azure.cosmos import PartitionKey
+from config.clients import create_data_client, create_setup_client
+from config.settings import unique_database_id
+
 
 @pytest.fixture(scope="class")
 def setup():
-    config = test_config.TestConfig()
-    if (config.masterKey == '[YOUR_KEY_HERE]' or
-            config.host == '[YOUR_ENDPOINT_HERE]'):
-        raise Exception(
-            "You must specify your Azure Cosmos account values for "
-            "'masterKey' and 'host' at the top of this class to run the "
-            "tests.")
-    key_client = cosmos_client.CosmosClient(config.host, config.masterKey)
-    data_client = test_config.TestConfig.create_data_client()
-    key_db = key_client.get_database_client(config.TEST_DATABASE_ID)
-    return {
-        "key_db": key_db,
-        "data_db": data_client.get_database_client(config.TEST_DATABASE_ID),
-        "is_emulator": config.is_emulator
-    }
+    with create_setup_client() as admin, create_data_client() as reader:
+        db = admin.create_database(unique_database_id("read-feed-ranges"))
+        try:
+            container = db.create_container(id="orders", partition_key=PartitionKey("/pk"))
+            yield reader.get_database_client(db.id).get_container_client(container.id)
+        finally:
+            admin.delete_database(db.id)
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -34,18 +33,15 @@ def setup():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
     def test_get_feed_ranges(self, setup):
-        created_collection_ref = setup["key_db"].create_container("get_feed_ranges_" + str(uuid.uuid4()),
-                                                                      PartitionKey(path="/pk"))
-        created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
-        try:
-            result = list(created_collection.read_feed_ranges())
-            assert len(result) == 1
-        finally:
-            setup["key_db"].delete_container(created_collection_ref.id)
+        """A container on a single physical partition reports exactly one feed range.
 
+        Feed ranges are how a caller splits a change feed or a query across
+        workers, so the count has to reflect the container's real layout.
 
-if __name__ == "__main__":
-    unittest.main()
+        One is the correct answer for a small container. Returning none would
+        leave a caller with nothing to iterate, and returning more than one
+        would have workers processing ranges that do not exist.
+        """
+        result = list(setup.read_feed_ranges())
+        assert len(result) == 1

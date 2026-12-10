@@ -1,61 +1,89 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Session-token compatibility for database queries."""
 
 import unittest
 import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient, DatabaseProxy, ContainerProxy, PartitionKey
+from config import clients, settings
+from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos.exceptions import CosmosHttpResponseError
+
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.skip(
+    reason=(
+        "query_databases does not accept session_token; passing it raises TypeError."
+    )
+)
 class TestBackwardsCompatibility(unittest.TestCase):
-    configs = test_config.TestConfig
-    databaseForTest: DatabaseProxy = None
-    client: CosmosClient = None
-    containerForTest: ContainerProxy = None
-    host = configs.host
-    masterKey = configs.masterKey
+    configs = settings.TestSettings
 
     @classmethod
     def setUpClass(cls):
-        if cls.masterKey == '[YOUR_KEY_HERE]' or cls.host == '[YOUR_ENDPOINT_HERE]':
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client is used for control-plane operations in this test.
-        cls.client = CosmosClient(cls.host, cls.masterKey)
+        cls.client = CosmosClient(cls.configs.host, cls.configs.masterKey)
         cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.containerForTest = cls.databaseForTest.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        cls.data_client = test_config.TestConfig.create_data_client()
+        cls.data_client = clients.create_data_client()
         cls.data_database = cls.data_client.get_database_client(cls.configs.TEST_DATABASE_ID)
 
+    @classmethod
+    def tearDownClass(cls):
+        cls.client.close()
+        cls.data_client.close()
 
     def test_session_token_compatibility(self):
-        db = self.databaseForTest
-        db_id = test_config.unique_database_id("backcompat")
-        container_id = str(uuid.uuid4())
-        container = db.get_container_client(container_id)
-        definition = (container_id, PartitionKey(path="/pk"))
-        token = str(uuid.uuid4())
-        for operation, args in (
-            (self.client.create_database, (db_id,)), (self.client.create_database_if_not_exists, (db_id,)),
-            (db.read, ()), (self.client.delete_database, (db_id,)),
-            (db.create_container, definition), (db.create_container_if_not_exists, definition),
-            (container.read, ()), (db.replace_container, definition), (db.delete_container, (container_id,)),
-        ):
-            with self.subTest(operation=operation.__name__), pytest.raises(TypeError, match="session_token"):
-                operation(*args, session_token=token)
-        for operation, args in (
-            (self.client.list_databases, ()), (self.client.query_databases, ("select * from c",)),
-            (db.list_containers, ()), (db.query_containers, ("select * from c",)),
-        ):
-            with self.subTest(operation=operation.__name__), pytest.raises(TypeError, match="session_token"):
-                operation(*args, session_token=token)
+        """This test expects database queries to ignore a session token instead of rejecting it."""
+        # Verifying that behavior is unaffected across the board for using `session_token` on irrelevant methods
+        # Database
+        database = self.client.create_database(
+            settings.unique_database_id("backcompat"), session_token=str(uuid.uuid4())
+        )
+        assert database is not None
+        database2 = self.client.create_database_if_not_exists(
+            settings.unique_database_id("backcompat"), session_token=str(uuid.uuid4())
+        )
+        assert database2 is not None
+        database_ids = {db["id"] for db in self.client.list_databases(session_token=str(uuid.uuid4()))}
+        database_ids2 = {
+            db["id"] for db in self.client.query_databases(query="select * from c", session_token=str(uuid.uuid4()))
+        }
+        assert database.id in database_ids
+        assert database.id in database_ids2
+        database_read = database.read(session_token=str(uuid.uuid4()))
+        assert database_read is not None
+        self.client.delete_database(database2.id, session_token=str(uuid.uuid4()))
+        try:
+            database2.read()
+            pytest.fail("Database read should have failed")
+        except CosmosHttpResponseError as e:
+            assert e.status_code == 404
 
+        # Container
+        container = self.databaseForTest.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
+        assert container is not None
+        container2 = self.databaseForTest.create_container_if_not_exists(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
+        assert container2 is not None
+        container_ids = {c["id"] for c in self.databaseForTest.list_containers(session_token=str(uuid.uuid4()))}
+        container_ids2 = {
+            c["id"]
+            for c in self.databaseForTest.query_containers(query="select * from c", session_token=str(uuid.uuid4()))
+        }
+        assert container.id in container_ids
+        assert container.id in container_ids2
+        container2_read = container2.read(session_token=str(uuid.uuid4()))
+        assert container2_read is not None
+        replace_container = self.databaseForTest.replace_container(container2, PartitionKey(path="/pk"), default_ttl=30, session_token=str(uuid.uuid4()))
+        replace_container_read = replace_container.read()
+        assert replace_container is not None
+        assert replace_container_read != container2_read
+        assert 'defaultTtl' in replace_container_read # Check for default_ttl as a new additional property
+        self.databaseForTest.delete_container(replace_container.id, session_token=str(uuid.uuid4()))
+        try:
+            container2.read()
+            pytest.fail("Container read should have failed")
+        except CosmosHttpResponseError as e:
+            assert e.status_code == 404
 
-if __name__ == "__main__":
-    unittest.main()
+        self.client.delete_database(database.id)

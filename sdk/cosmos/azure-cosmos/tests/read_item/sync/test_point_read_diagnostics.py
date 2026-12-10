@@ -36,9 +36,9 @@ def read(request):
             call.side_effect = outcome
         else:
             call.return_value = outcome
-        binding = SimpleNamespace(read_item=call, read_item_async=call, _DriverResponseError=_ResponseError,
+        driver = SimpleNamespace(read_item=call, read_item_async=call, _DriverResponseError=_ResponseError,
                                   _DriverTransportError=ConnectionError)
-        client._acquire = lambda *_: (binding, future)
+        client._acquire = lambda *_: (driver, future)
         if request.param:
             result = asyncio.run(AsyncContainerProxy.read_item(proxy, "private-item", "private-key", **options))
         else:

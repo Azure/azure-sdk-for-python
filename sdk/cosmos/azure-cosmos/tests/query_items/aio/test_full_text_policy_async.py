@@ -1,28 +1,26 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async multi-language full-text query tests.
 
+Each test owns a fresh database created through an async key-auth client, which is used for
+container create/replace, item writes and the full-text ``query_items`` calls. The owned
+database is deleted in async cleanup.
+"""
+
+import os
 import unittest
 import uuid
 
 import pytest
 
-import test_config
-from azure.cosmos import CosmosClient as CosmosSyncClient
+import azure.cosmos.exceptions as exceptions
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 
 
 @pytest.mark.cosmosSearchQuery
 class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
-
     client: CosmosClient = None
-    data_client: CosmosClient = None
-    sync_client: CosmosSyncClient = None
-
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
 
     # Centralized dictionaries for all tests
     supported_languages = {
@@ -53,44 +51,23 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
         "es-ES": "demostración",  # cspell:ignore demostración
     }
 
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        cls.cosmos_sync_client = CosmosSyncClient(cls.host, cls.masterKey)
-        cls.test_db = cls.cosmos_sync_client.create_database(test_config.unique_database_id("full-text"))
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.cosmos_sync_client.delete_database(cls.test_db.id)
-
     async def asyncSetUp(self):
-        # Control-plane (key-auth): used for all create_container / replace_container /
-        # delete_container / read calls in this file. AAD data-plane tokens cannot
-        # authorize control-plane operations.
-        self.client = CosmosClient(self.host, self.masterKey)
-        self.test_db = self.client.get_database_client(self.test_db.id)
-        # Data-plane (AAD): added for parity with the key/data client setup. Not
-        # exercised here because every runnable test in this file is control-plane.
-        # When the @pytest.mark.skip'd multi-language tests are unblocked, route their
-        # create_item / query_items calls through self.data_client.get_database_client(...).
-        self.data_client = test_config.TestConfig.create_data_client_async()
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
+        await self.client.__aenter__()
+        self.addAsyncCleanup(self.client.close)
+        self.test_db = await self.client.create_database("query_items_full_text_async_" + uuid.uuid4().hex)
+        self.addAsyncCleanup(self._delete_owned_database)
 
-    async def asyncTearDown(self):
-        # Renamed from tearDown — IsolatedAsyncioTestCase invokes asyncTearDown,
-        # so the original `async def tearDown` was never awaited (pre-existing bug
-        # surfaced as RuntimeWarning during Batch 16 validation). Both clients now
-        # close cleanly.
-        await self.client.close()
-        await self.data_client.close()
+    async def _delete_owned_database(self):
+        try:
+            await self.client.delete_database(self.test_db.id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
 
-
-    # Skipped until testing pipeline is set up for full text multi-language support
-    @pytest.mark.skip
+    # Skipped upstream until the testing pipeline supports full-text multi-language.
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search; pt-BR and pt-PT items tie under "
+                             "TOP 1 ORDER BY RANK.")
     async def test_default_language_fallback_async(self):
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -134,9 +111,8 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.test_db.delete_container(container.id)
 
-
-    # Skipped until testing pipeline is set up for full text multi-language support
-    @pytest.mark.skip
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search.")
     async def test_multi_path_multi_language_policy_async(self):
         # Create a container with a different language in each path
         full_text_paths_multi = []

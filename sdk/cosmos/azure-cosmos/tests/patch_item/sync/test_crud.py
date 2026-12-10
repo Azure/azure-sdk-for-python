@@ -1,78 +1,52 @@
-# -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Sync CRUD tests that patch items.
 
-"""End-to-end test.
+The tests use the shared ``/pk`` multi-partition container created at session start,
+through the data client (Microsoft Entra ID in Entra ID runs). Each test uses its own item id or
+partition key value.
 """
+
+import pytest
 import unittest
 import uuid
 
-import pytest
-
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
-import test_config
 from azure.cosmos.http_constants import StatusCodes
+from config.clients import create_data_client
+from config.settings import TestSettings
+
+
+class _PatchSetup(unittest.TestCase):
+
+    no_response_on_write = False
+
+    def setUp(self):
+        self.client = create_data_client(no_response_on_write=self.no_response_on_write)
+        self.addCleanup(self.client.close)
+        self.configs = TestSettings
+        self.databaseForTest = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
+
+
+@pytest.mark.cosmosEmulator
+class TestNoneOptions(_PatchSetup):
+    def test_patch_item_none_options(self):
+        orders = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        item = orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"})
+        for trigger in ("pre_trigger_include", "post_trigger_include"):
+            with pytest.raises(TypeError, match="trigger"):
+                orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],
+                                  **{trigger: None})
+        result = orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],
+                                   filter_predicate=None, session_token=None, etag=None, match_condition=None,
+                                   priority=None, no_response=None, throughput_bucket=None)
+        assert result["patched"] is True
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADCircuitBreaker
-class TestCRUDOperations(unittest.TestCase):
-    """Python CRUD Tests.
-    """
-
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
-
-    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            func(*args, **kwargs)
-            self.assertFalse(True, 'function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            self.assertEqual(inst.status_code, status_code)
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # Key-auth client for control-plane operations (create/delete containers, users, permissions, sprocs)
-        cls.key_client, cls.key_databaseForTest, cls.client, cls.databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
-
-    @classmethod
-    def tearDownClass(cls):
-        if cls.client:
-            cls.client.close()
-        if cls.key_client:
-            cls.key_client.close()
-
-    def _create_container_for_test(self, container_id, partition_key, **kwargs):
-        """Create container via key-auth setup client (control-plane), return data-plane proxy."""
-        # Container creation is a control-plane operation routed through key_client (key-auth).
-        self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
-        return self.databaseForTest.get_container_client(container_id)
-
-    def _delete_container_for_test(self, container_id_or_container):
-        """Delete container via key-auth setup client (control-plane)."""
-        cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
-        self.key_databaseForTest.delete_container(cid)
-
-
+class TestCRUDOperations(_PatchSetup):
     def test_patch_operations(self):
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
@@ -99,6 +73,140 @@ class TestCRUDOperations(unittest.TestCase):
         ]
         patched_item = created_container.patch_item(item="patch_item", partition_key=pkValue,
                                                     patch_operations=operations)
+        # Verify results from patch operations
+        self.assertNotIn("color", patched_item)
+        self.assertNotIn("prop", patched_item)
+        self.assertEqual(patched_item.get("company"), "CosmosDB")
+        self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
+        self.assertEqual(patched_item.get("number"), 10)
+        self.assertEqual(patched_item.get("favorite_color"), "yellow")
+
+        stored_item = created_container.read_item("patch_item", partition_key=pkValue)
+        self.assertNotIn("color", stored_item)
+        self.assertNotIn("prop", stored_item)
+        self.assertEqual(stored_item.get("favorite_color"), "yellow")
+
+        # Negative test - attempt to replace non-existent field
+        operations = [{"op": "replace", "path": "/wrong_field", "value": "wrong_value"}]
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
+
+        # Negative test - attempt to remove non-existent field
+        operations = [{"op": "remove", "path": "/wrong_field"}]
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
+
+        # Negative test - attempt to increment non-number field
+        operations = [{"op": "incr", "path": "/company", "value": 3}]
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
+
+        # Negative test - attempt to move from non-existent field
+        operations = [{"op": "move", "from": "/wrong_field", "path": "/other_field"}]
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
+
+    def test_conditional_patching(self):
+        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # Create item to patch
+        pkValue = "patch_item_pk" + str(uuid.uuid4())
+        item = {
+            "id": "conditional_patch_item",
+            "pk": pkValue,
+            "prop": "prop1",
+            "address": {
+                "city": "Redmond"
+            },
+            "company": "Microsoft",
+            "number": 3}
+        created_container.create_item(item)
+
+        # Define patch operations
+        operations = [
+            {"op": "add", "path": "/color", "value": "yellow"},
+            {"op": "remove", "path": "/prop"},
+            {"op": "replace", "path": "/company", "value": "CosmosDB"},
+            {"op": "set", "path": "/address/new_city", "value": "Atlanta"},
+            {"op": "incr", "path": "/number", "value": 7},
+            {"op": "move", "from": "/color", "path": "/favorite_color"}
+        ]
+
+        # Run patch operations with wrong filter
+        num_false = item.get("number") + 1
+        filter_predicate = "from root where root.number = " + str(num_false)
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
+            created_container.patch_item(item="conditional_patch_item", partition_key=pkValue,
+                                         patch_operations=operations, filter_predicate=filter_predicate)
+        self.assertEqual(caught.exception.status_code, StatusCodes.PRECONDITION_FAILED)
+        unchanged = created_container.read_item(item["id"], partition_key=pkValue)
+        self.assertEqual({key: unchanged[key] for key in item}, item)
+        self.assertNotIn("color", unchanged)
+        self.assertNotIn("favorite_color", unchanged)
+
+        # Run patch operations with correct filter
+        filter_predicate = "from root where root.number = " + str(item.get("number"))
+        patched_item = created_container.patch_item(item="conditional_patch_item", partition_key=pkValue,
+                                                    patch_operations=operations, filter_predicate=filter_predicate)
+        # Verify results from patch operations
+        self.assertTrue(patched_item.get("color") is None)
+        self.assertTrue(patched_item.get("prop") is None)
+        self.assertEqual(patched_item.get("company"), "CosmosDB")
+        self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
+        self.assertEqual(patched_item.get("number"), 10)
+        self.assertEqual(patched_item.get("favorite_color"), "yellow")
+
+        expected = {
+            "id": item["id"], "pk": item["pk"], "company": "CosmosDB",
+            "address": {"city": "Redmond", "new_city": "Atlanta"},
+            "number": 10, "favorite_color": "yellow",
+        }
+        self.assertEqual({key: patched_item[key] for key in expected}, expected)
+        stored = created_container.read_item(item["id"], partition_key=pkValue)
+        self.assertEqual({key: stored[key] for key in expected}, expected)
+        for result in (patched_item, stored):
+            self.assertNotIn("color", result)
+            self.assertNotIn("prop", result)
+
+
+@pytest.mark.cosmosLong
+@pytest.mark.cosmosAADLong
+class TestPatchWithoutResponse(_PatchSetup):
+    no_response_on_write = True
+
+    def test_patch_operations(self):
+        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+
+        # Create item to patch
+        pkValue = "patch_item_pk" + str(uuid.uuid4())
+        item = {
+            "id": "patch_item",
+            "pk": pkValue,
+            "prop": "prop1",
+            "address": {
+                "city": "Redmond"
+            },
+            "company": "Microsoft",
+            "number": 3}
+        created_container.create_item(item)
+        # Define and run patch operations
+        operations = [
+            {"op": "add", "path": "/color", "value": "yellow"},
+            {"op": "remove", "path": "/prop"},
+            {"op": "replace", "path": "/company", "value": "CosmosDB"},
+            {"op": "set", "path": "/address/new_city", "value": "Atlanta"},
+            {"op": "incr", "path": "/number", "value": 7},
+            {"op": "move", "from": "/color", "path": "/favorite_color"}
+        ]
+        none_response = created_container.patch_item(item="patch_item", partition_key=pkValue,
+                                                    patch_operations=operations)
+        self.assertDictEqual(none_response, {})
+
+        patched_item = created_container.read_item(item="patch_item", partition_key=pkValue)
+
         # Verify results from patch operations
         self.assertTrue(patched_item.get("color") is None)
         self.assertTrue(patched_item.get("prop") is None)
@@ -170,9 +278,18 @@ class TestCRUDOperations(unittest.TestCase):
             self.assertEqual(e.status_code, StatusCodes.PRECONDITION_FAILED)
 
         # Run patch operations with correct filter
+        headers = {}
         filter_predicate = "from root where root.number = " + str(item.get("number"))
-        patched_item = created_container.patch_item(item="conditional_patch_item", partition_key=pkValue,
-                                                    patch_operations=operations, filter_predicate=filter_predicate)
+        none_Response = created_container.patch_item(item="conditional_patch_item",
+                                                    partition_key=pkValue,
+                                                    patch_operations=operations,
+                                                    filter_predicate=filter_predicate,
+                                                    response_hook=lambda response_headers, _: headers.update(response_headers))
+        self.assertDictEqual(none_Response, {})
+
+        patched_item = created_container.read_item(item="conditional_patch_item", partition_key=pkValue)
+        self.assertEqual(headers['etag'], patched_item['_etag'])
+
         # Verify results from patch operations
         self.assertTrue(patched_item.get("color") is None)
         self.assertTrue(patched_item.get("prop") is None)
@@ -180,11 +297,3 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
         self.assertEqual(patched_item.get("number"), 10)
         self.assertEqual(patched_item.get("favorite_color"), "yellow")
-
-
-if __name__ == '__main__':
-    try:
-        unittest.main()
-    except SystemExit as inst:
-        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
-            raise

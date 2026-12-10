@@ -1,35 +1,152 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Check that read_items stops at the caller's timeout while the service keeps throttling it."""
+"""Check how read_items handles injected service failures, retries and the caller's timeout."""
+
+import inspect
+import json
 import time
 import uuid
 
 import pytest
 
-from azure.cosmos import CosmosClient, PartitionKey, _rust
+from azure.cosmos import PartitionKey, _rust
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.exceptions import CosmosClientTimeoutError
-from test_config import TestConfig
+from config.clients import create_data_client, create_data_client_async, create_setup_client
+
+
+pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 
 @pytest.fixture(scope="module")
 def owned_database():
-    """A database for this file only, created and deleted with the account key."""
-    with CosmosClient(TestConfig.host, TestConfig.masterKey) as client:
-        database = client.create_database("read_items_fault_" + uuid.uuid4().hex)
+    """Key client database: creates and deletes the database and containers."""
+    with create_setup_client() as client:
+        database = client.create_database(
+            "read-items-fault-" + uuid.uuid4().hex
+        )
         try:
             yield database
         finally:
             client.delete_database(database.id)
 
 
-def _add_items(database_id, container_id, pairs, count):
-    """Create ``count`` items spread over 10 partition key values and add their (id, key) pairs."""
-    with TestConfig.create_data_client() as client:
-        container = client.get_database_client(database_id).get_container_client(container_id)
+@pytest.fixture(scope="module")
+def owned_data_database(owned_database):
+    """Data client handle to the same database, used to create the test items."""
+    with create_data_client() as client:
+        yield client.get_database_client(owned_database.id)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "scenario,count,prefix,status,message",
+    [
+        ("unavailable", 10, "item", 503, "Injected Service Unavailable Error"),
+        ("headers", 5, "item", 429, "Simulated query failure with headers"),
+        (
+            "throttle",
+            5,
+            "item_for_throttle",
+            429,
+            "Throttling error injected for testing",
+        ),
+        ("gone", 20, "item_for_gone", 410, "Gone error injected for testing"),
+    ],
+)
+async def test_failure_and_retry_contracts(
+    owned_database,
+    owned_data_database,
+    record_property,
+    asynchronous,
+    scenario,
+    count,
+    prefix,
+    status,
+    message,
+):
+    owned = owned_database.create_container(
+        "fault-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/id")
+    )
+    client = None
+    handle = None
+    rule_id = uuid.uuid4().hex
+    seed = owned_data_database.get_container_client(owned.id)
+    try:
+        pairs = []
         for index in range(count):
-            item_id = f"item_{index}_{uuid.uuid4()}"
-            container.create_item({"id": item_id, "pk": index % 10, "data": index})
-            pairs.append((item_id, index % 10))
+            item_id = f"{prefix}_{index}_{uuid.uuid4()}"
+            seed.create_item({"id": item_id, "data": index})
+            pairs.append((item_id, item_id))
+        headers = {"x-ms-retry-after-ms": "10"} if scenario == "throttle" else {}
+        if scenario == "headers":
+            headers = {
+                "x-ms-request-charge": "12.34",
+                "x-ms-activity-id": "a-fake-activity-id",
+                "x-ms-session-token": "session-token-for-failure",
+            }
+        retry = scenario in ("throttle", "gone")
+        rule = {
+            "id": rule_id,
+            "operation_type": "QueryItem",
+            "container_id": owned.id,
+            "status_code": status,
+            "sub_status": 1002 if scenario == "gone" else 0,
+            "enabled": False,
+            "probability": 1.0,
+            "hit_limit": 1 if retry else None,
+            "response_headers": headers,
+            "response_body": json.dumps({"message": message}).encode(),
+        }
+        client = (create_data_client_async if asynchronous else create_data_client)(
+            retry_throttle_total=9 if retry else 0,
+            _fault_injection_rules=[rule],
+        )
+        if asynchronous:
+            await client.__aenter__()
+        container = client.get_database_client(
+            owned_database.id
+        ).get_container_client(owned.id)
+
+        async def read(**kwargs):
+            result = container.read_items(items=pairs, **kwargs)
+            return await result if asynchronous else result
+
+        assert len(await read()) == count
+        handle = client.client_connection.item_client._handle
+        _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, True)
+        if retry:
+            result = await read()
+            assert len(result) == len(pairs)
+            assert {item["id"] for item in result} == {item_id for item_id, _ in pairs}
+            assert _rust._debug_fault_injection_rule_hit_count(handle, rule_id) == 1
+        else:
+            with pytest.raises(CosmosHttpResponseError) as caught:
+                await read()
+            assert caught.value.status_code == status
+            if scenario == "unavailable":
+                assert message in str(caught.value)
+            else:
+                assert caught.value.headers is not None
+                for name, value in headers.items():
+                    assert caught.value.headers.get(name) == value
+            assert _rust._debug_fault_injection_rule_hit_count(handle, rule_id) >= 1
+        record_property(
+            "fault_hits", _rust._debug_fault_injection_rule_hit_count(handle, rule_id)
+        )
+        _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, False)
+        assert len(await read()) == count
+    finally:
+        if handle is not None:
+            _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, False)
+        if client is not None:
+            closed = client.close()
+            if inspect.isawaitable(closed):
+                await closed
+        owned_database.delete_container(owned.id)
 
 
 @pytest.mark.cosmosLong
@@ -37,72 +154,80 @@ def _add_items(database_id, container_id, pairs, count):
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_read_items_whole_call_timeout(owned_database, record_property, asynchronous):
-    """A read across several partitions gives up after the 5-second timeout.
-
-    Every query sent for the read waits 3 seconds and then returns 429 (too many
-    requests), so the SDK keeps retrying. The call must end with a timeout error
-    after about 5 seconds, having been throttled at least twice.
-    """
+async def test_whole_call_timeout(
+    owned_database, owned_data_database, record_property, asynchronous
+):
     owned = owned_database.create_container(
         "multi_partition_container_" + str(uuid.uuid4()),
         partition_key=PartitionKey(path="/pk"),
         offer_throughput=11000,
     )
-    rule_id = uuid.uuid4().hex
     client = None
     handle = None
+    identifier = uuid.uuid4().hex
+    seed = owned_data_database.get_container_client(owned.id)
     try:
-        assert len(list(owned.read_feed_ranges())) > 1, "Container should have multiple physical partitions."
+        assert (
+            len(list(owned.read_feed_ranges())) > 1
+        ), "Container should have multiple physical partitions."
         pairs = []
-        _add_items(owned_database.id, owned.id, pairs, 200)
+        for index in range(200):
+            item_id = f"item_{index}_{uuid.uuid4()}"
+            seed.create_item({"id": item_id, "pk": index % 10, "data": index})
+            pairs.append((item_id, index % 10))
         rule = {
-            "id": rule_id,
+            "id": identifier,
             "operation_type": "QueryItem",
             "container_id": owned.id,
             "status_code": 429,
+            "probability": 1.0,
+            "hit_limit": None,
             "delay_ms": 3000,
             "enabled": False,
         }
+        client = (create_data_client_async if asynchronous else create_data_client)(
+            _fault_injection_rules=[rule],
+        )
         if asynchronous:
-            client = TestConfig.create_data_client_async(_fault_injection_rules=[rule])
             await client.__aenter__()
-        else:
-            client = TestConfig.create_data_client(_fault_injection_rules=[rule])
-        container = client.get_database_client(owned_database.id).get_container_client(owned.id)
+        container = client.get_database_client(
+            owned_database.id
+        ).get_container_client(owned.id)
 
         async def read(**kwargs):
             result = container.read_items(items=pairs, **kwargs)
             return await result if asynchronous else result
 
-        # The first read connects the client; the rule is still off.
         assert len(await read()) == 200
         handle = client.client_connection.item_client._handle
-        _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, True)
-        # perf_counter measures real time. On Windows the asyncio timer can fire a few
-        # milliseconds early, so allow 0.05 seconds below the 5-second timeout.
+        _rust._debug_set_fault_injection_rule_enabled(handle, identifier, True)
+        # On Windows before Python 3.13, time.monotonic() moves in 15.6 ms steps,
+        # and asyncio runs a timer once it is less than one step from its due time.
+        # So the 5-second timer can end a few milliseconds early (up to 12.5 ms
+        # was measured). perf_counter() measures the real time; the 0.05 s slack
+        # allows for that early end while still proving the call waited ~5 s.
         started = time.perf_counter()
         with pytest.raises(CosmosClientTimeoutError):
             await read(timeout=5)
         elapsed = time.perf_counter() - started
         assert 5 - 0.05 < elapsed < 12
-        hits = _rust._debug_fault_injection_rule_hit_count(handle, rule_id)
+        hits = _rust._debug_fault_injection_rule_hit_count(handle, identifier)
         assert hits >= 2
         record_property("elapsed_seconds", elapsed)
         record_property("fault_hits", hits)
-
-        # Once the throttling stops, the same client reads every item again.
-        _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, False)
+        _rust._debug_set_fault_injection_rule_enabled(handle, identifier, False)
         if not asynchronous:
-            _add_items(owned_database.id, owned.id, pairs, 500)
-        result = await read()
-        assert {item["id"] for item in result} == {item_id for item_id, _ in pairs}
+            for index in range(500):
+                item_id = f"item_{index}_{uuid.uuid4()}"
+                seed.create_item({"id": item_id, "pk": index % 10, "data": index})
+                pairs.append((item_id, index % 10))
+            result = await read()
+            assert {item["id"] for item in result} == {item_id for item_id, _ in pairs}
     finally:
         if handle is not None:
-            _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, False)
+            _rust._debug_set_fault_injection_rule_enabled(handle, identifier, False)
         if client is not None:
-            if asynchronous:
-                await client.close()
-            else:
-                client.close()
+            closed = client.close()
+            if inspect.isawaitable(closed):
+                await closed
         owned_database.delete_container(owned.id)

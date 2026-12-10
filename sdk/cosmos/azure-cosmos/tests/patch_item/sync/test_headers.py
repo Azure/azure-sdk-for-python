@@ -1,50 +1,36 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-
+"""Verify the sync client passes a throughput bucket with a six-operation patch."""
 import unittest
-
-import pytest
+from unittest.mock import patch
 import uuid
 
-import azure.cosmos.cosmos_client as cosmos_client
-import test_config
-from _write_settings_assertions import expect_write_settings
-from azure.cosmos import http_constants, DatabaseProxy
+import pytest
+
+from azure.cosmos import _rust
+from config.clients import create_data_client
+from config.settings import TestSettings
+
 
 request_throughput_bucket_number = 3
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestHeaders(unittest.TestCase):
-    database: DatabaseProxy = None
-    key_client: cosmos_client.CosmosClient = None
-    client: cosmos_client.CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-
-    dedicated_gateway_max_age_thousand = 1000
-    dedicated_gateway_max_age_million = 1000000
-    dedicated_gateway_max_age_negative = -1
 
     @classmethod
     def setUpClass(cls):
-        # Key-auth client is used for control-plane operations in this test class.
-        cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.database = cls.key_client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.container = cls.database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # AAD (or key) client for data-plane operations
-        cls.client = test_config.TestConfig.create_data_client()
-        cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
-        cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
-
+        # The data client (Microsoft Entra ID in Entra ID runs) uses the shared
+        # /pk container created at session start.
+        cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
+        cls.container = cls.client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
 
     def test_container_patch_item_throughput_bucket(self):
+        """Verify the operation prepares the requested throughput bucket."""
         pkValue = "patch_item_pk" + str(uuid.uuid4())
         # Create item to patch
         item = {
@@ -56,7 +42,7 @@ class TestHeaders(unittest.TestCase):
             },
             "company": "Microsoft",
             "number": 3}
-        self.data_container.create_item(item)
+        self.container.create_item(item)
         # Define and run patch operations
         operations = [
             {"op": "add", "path": "/color", "value": "yellow"},
@@ -66,31 +52,12 @@ class TestHeaders(unittest.TestCase):
             {"op": "incr", "path": "/number", "value": 7},
             {"op": "move", "from": "/color", "path": "/favorite_color"}
         ]
-        with expect_write_settings('patch_item', throughput_bucket=request_throughput_bucket_number):
-            self.data_container.patch_item(
+        with patch.object(_rust, "patch_item", wraps=_rust.patch_item) as operation:
+            self.container.patch_item(
                 item="patch_item",
                 partition_key=pkValue,
                 patch_operations=operations,
                 throughput_bucket=request_throughput_bucket_number)
-
-
-    # TODO Re-enable once Throughput Bucket Validation Changes are rolled out
-    """
-    def test_container_read_item_negative_throughput_bucket(self):
-        # Creates an item and then tries to read item with an invalid throughput bucket
-        created_document = self.container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        try:
-            self.container.read_item(
-                 item=created_document['id'],
-                 partition_key="mypk",
-                 throughput_bucket=256)
-            pytest.fail("Read Item should have failed invalid throughput bucket.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == 400
-            assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
-
-    """
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)

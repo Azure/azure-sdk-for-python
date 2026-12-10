@@ -1,18 +1,18 @@
-# -*- coding: utf-8 -*-
-# The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Async partitioned-container CRUD and query test.
 
-"""End-to-end test.
+The test owns a uniquely named database, creates its own ``/id`` container inside it, and
+deletes the database afterwards.
 """
+
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.exceptions as exceptions
-import test_config
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client_async, create_setup_client_async
 
 
 @pytest.mark.cosmosAADLong
@@ -20,63 +20,21 @@ from azure.cosmos.partition_key import PartitionKey
 class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
     """Python CRUD Tests.
     """
-    client: CosmosClient = None
-    key_client: CosmosClient = None
-    configs = test_config.TestConfig
-    host = configs.host
-    masterKey = configs.masterKey
-    connectionPolicy = configs.connectionPolicy
-    database_for_test: DatabaseProxy = None
-    key_databaseForTest: DatabaseProxy = None
-    data_databaseForTest: DatabaseProxy = None
-
-    async def __assert_http_failure_with_status(self, status_code, func, *args, **kwargs):
-        """Assert HTTP failure with status.
-
-        :Parameters:
-            - `status_code`: int
-            - `func`: function
-        """
-        try:
-            await func(*args, **kwargs)
-            self.fail('function should fail.')
-        except exceptions.CosmosHttpResponseError as inst:
-            assert inst.status_code == status_code
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
 
     async def asyncSetUp(self):
-        # Key/data client migration scaffolding (async parity with `test_crud_container.py`):
-        # - `key_client` / `key_databaseForTest` (key-auth) handles control-plane-heavy tests.
-        # - `client` / `data_databaseForTest` (AAD-or-key, based on test config) is initialized
-        #   for incremental per-test data-plane migration.
-        # Current default keeps `database_for_test = key_databaseForTest` for stability.
-        self.key_client, self.key_databaseForTest, self.client, self.data_databaseForTest = (
-            test_config.TestConfig.create_test_clients_async(self.configs.TEST_DATABASE_ID))
+        # Key_databaseForTest provisions,
+        # data_databaseForTest (Microsoft Entra ID in the cosmosAAD* runs) runs the item operations.
+        self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
+        self.addAsyncCleanup(self.key_client.close)
+        self.client = create_data_client_async()
         await self.client.__aenter__()
+        self.addAsyncCleanup(self.client.close)
+        self._db_id = "qi_crud_container_async_" + uuid.uuid4().hex
+        self.key_databaseForTest = await self.key_client.create_database(self._db_id)
+        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
+        self.data_databaseForTest = self.client.get_database_client(self._db_id)
         self.database_for_test = self.key_databaseForTest
-
-    async def _create_container_for_test(self, *args, **kwargs):
-        # Container create routes through key-auth key_databaseForTest.
-        container_ref = await self.key_databaseForTest.create_container(*args, **kwargs)
-        return self.database_for_test.get_container_client(container_ref.id)
-
-    async def _delete_container_for_test(self, *args, **kwargs):
-        # Container delete routes through key-auth key_databaseForTest.
-        return await self.key_databaseForTest.delete_container(*args, **kwargs)
-
-    async def asyncTearDown(self):
-        await self.client.close()
-        await self.key_client.close()
-
 
     async def test_partitioned_collection_document_crud_and_query_async(self):
         created_collection_ref = await self.key_databaseForTest.create_container(
@@ -150,35 +108,3 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         assert len(document_list) == 1
         await self.key_databaseForTest.delete_container(created_collection.id)
-
-
-    async def _check_default_indexing_policy_paths(self, indexing_policy):
-        def __get_first(array):
-            if array:
-                return array[0]
-            else:
-                return None
-
-        # '/_etag' is present in excluded paths by default
-        assert 1 == len(indexing_policy['excludedPaths'])
-        # included paths should be 1: '/'.
-        assert 1 == len(indexing_policy['includedPaths'])
-
-        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
-                                          if included_path['path'] == '/*'])
-        assert root_included_path.get('indexes') is None
-
-    def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
-        # type: (Offer, str, Any) -> None
-        assert offer.properties.get('id') is not None
-        assert offer.properties.get('_rid') is not None
-        assert offer.properties.get('_self') is not None
-        assert offer.properties.get('resource') is not None
-        assert offer.properties['_self'].find(offer.properties['id']) != -1
-        assert expected_coll_link.strip('/') == offer.properties['resource'].strip('/')
-        if expected_offer_type:
-            assert expected_offer_type == offer.properties.get('offerType')
-
-
-if __name__ == '__main__':
-    unittest.main()

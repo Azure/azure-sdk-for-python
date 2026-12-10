@@ -24,12 +24,15 @@ use super::container_metadata::{
 };
 use super::deadline::with_operation_timeout;
 use super::driver_runner::{
-    run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
+    run_prepared_driver_operation_async, run_prepared_driver_operation_sync, ResponseTupleConverter,
 };
 use super::request::{
     build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
 use super::response::resolved_response_converter;
+#[cfg(feature = "test-probes")]
+use super::response::tuple_from_result_with_fault_diagnostics;
+
 /// Which item to use: by id, or by its `_self` link.
 #[derive(Clone)]
 pub(crate) enum ItemTarget {
@@ -79,6 +82,24 @@ impl ItemTarget {
 
 type ItemResult = PyResult<Result<CosmosResponse, CosmosError>>;
 
+/// Picks the response builder for an item call. A test-probes build can also
+/// ask for fault diagnostics, but not together with attempt details.
+fn item_converter(
+    include_attempts: bool,
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
+) -> PyResult<ResponseTupleConverter<ItemResult>> {
+    #[cfg(feature = "test-probes")]
+    if include_fault_diagnostics {
+        if include_attempts {
+            return Err(PyValueError::new_err(
+                "Select either attempt details or fault diagnostics, not both",
+            ));
+        }
+        return Ok(|py, result| tuple_from_result_with_fault_diagnostics(py, result?));
+    }
+    Ok(resolved_response_converter(include_attempts))
+}
+
 /// Reads the container link and partition key, and returns the item operation
 /// with the call's time limit applied. Shared by the sync and async versions.
 fn timed_item_future(
@@ -125,9 +146,14 @@ pub(crate) fn execute_item_operation_sync<'py>(
     operation_name: &str,
     honor_content_response: bool,
     include_attempts: bool,
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let convert_response = resolved_response_converter(include_attempts);
+    let convert_response = item_converter(
+        include_attempts,
+        #[cfg(feature = "test-probes")]
+        include_fault_diagnostics,
+    )?;
     run_prepared_driver_operation_sync(
         py,
         driver_handle,
@@ -165,9 +191,14 @@ pub(crate) fn execute_item_operation_async<'py>(
     operation_name: &str,
     honor_content_response: bool,
     include_attempts: bool,
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let convert_response = resolved_response_converter(include_attempts);
+    let convert_response = item_converter(
+        include_attempts,
+        #[cfg(feature = "test-probes")]
+        include_fault_diagnostics,
+    )?;
     run_prepared_driver_operation_async(
         py,
         driver_handle,

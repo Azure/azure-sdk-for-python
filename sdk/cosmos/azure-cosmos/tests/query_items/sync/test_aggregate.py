@@ -1,27 +1,38 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Aggregate query tests.
 
+Self-contained: ``setUpClass`` creates an owned database and a 10,100 RU/s ``/key``
+container with Range indexes, inserts the documents and deletes the database in
+``tearDownClass``. A key client provisions resources and a data client inserts and queries.
+Simple non-VALUE aggregates return projected objects instead of raising an error.
+
+Run with::
+
+    pytest --noconftest tests/query_items/sync/test_aggregate.py -v
+"""
 import unittest
 import uuid
 
 import pytest
 
-import azure.cosmos.cosmos_client as cosmos_client
+from config.clients import create_data_client, create_setup_client
+from config.settings import TestSettings
+
 import azure.cosmos.documents as documents
-import test_config
+from azure.cosmos import CosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
+DATA_AUTH_MODE = TestSettings.data_auth_mode
+
 
 class _config:
-    is_aad_mode = test_config.TestConfig.data_auth_mode == "aad"
-    host = test_config.TestConfig.host
-    master_key = test_config.TestConfig.masterKey
-    connection_policy = test_config.TestConfig.connectionPolicy
+    is_aad_mode = DATA_AUTH_MODE == "aad"
     PARTITION_KEY = 'key'
     UNIQUE_PARTITION_KEY = 'uniquePartitionKey'
     FIELD = 'field'
-    # Keep key-auth query coverage unchanged; trim only AAD runs to stay under CI timeout.
+    # Keep key-auth query coverage unchanged; trim only Microsoft Entra ID runs to stay under CI timeout.
     DOCUMENTS_COUNT = 120 if is_aad_mode else 400
     DOCS_WITH_SAME_PARTITION_KEY = 60 if is_aad_mode else 200
     docs_with_numeric_id = 0
@@ -30,8 +41,8 @@ class _config:
 
 @pytest.mark.cosmosQuery
 class TestAggregateQuery(unittest.TestCase):
-    client: cosmos_client.CosmosClient = None
-    key_client: cosmos_client.CosmosClient = None
+    client: CosmosClient = None
+    key_client: CosmosClient = None
 
     @classmethod
     def setUpClass(cls):
@@ -42,48 +53,58 @@ class TestAggregateQuery(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         try:
-            cls.key_db.delete_container(cls.created_collection.id)
+            cls.key_client.delete_database(cls.database_id)
+            print(f"\nDeleted owned aggregate database: {cls.database_id}")
         except CosmosHttpResponseError:
             pass
+        finally:
+            cls.client.close()
+            cls.key_client.close()
 
     @classmethod
     def _setup(cls):
-        if not _config.master_key or not _config.host:
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
+        # The key client provisions, the data
+        # client (Microsoft Entra ID in the cosmosAAD* runs) runs the tested operations.
+        cls.key_client = create_setup_client()
+        cls.client = create_data_client()
+        cls.database_id = "query_aggregate_" + uuid.uuid4().hex[:8]
+        cls.key_db = cls.key_client.create_database(cls.database_id)
+        print(f"\nOwned aggregate database: {cls.database_id}")
+        try:
+            cls.created_db = cls.client.get_database_client(cls.database_id)
+            created_collection_ref = cls._create_collection(cls.key_db)
+            cls.created_collection = cls.created_db.get_container_client(created_collection_ref.id)
 
-        cls.key_client, cls.key_db, cls.client, cls.created_db = (
-            test_config.TestConfig.create_test_clients(test_config.TestConfig.TEST_DATABASE_ID))
-        created_collection_ref = cls._create_collection(cls.key_db)
-        cls.created_collection = cls.created_db.get_container_client(created_collection_ref.id)
+            # test documents
+            document_definitions = []
 
-        # test documents
-        document_definitions = []
+            values = [None, False, True, "abc", "cdfg", "opqrs", "ttttttt", "xyz", "oo", "ppp"]
+            for value in values:
+                d = {_config.PARTITION_KEY: value, 'id': str(uuid.uuid4())}
+                document_definitions.append(d)
 
-        values = [None, False, True, "abc", "cdfg", "opqrs", "ttttttt", "xyz", "oo", "ppp"]
-        for value in values:
-            d = {_config.PARTITION_KEY: value, 'id': str(uuid.uuid4())}
-            document_definitions.append(d)
+            for i in range(_config.DOCS_WITH_SAME_PARTITION_KEY):
+                d = {_config.PARTITION_KEY: _config.UNIQUE_PARTITION_KEY,
+                     'resourceId': i,
+                     _config.FIELD: i + 1,
+                     'id': str(uuid.uuid4())}
+                document_definitions.append(d)
 
-        for i in range(_config.DOCS_WITH_SAME_PARTITION_KEY):
-            d = {_config.PARTITION_KEY: _config.UNIQUE_PARTITION_KEY,
-                 'resourceId': i,
-                 _config.FIELD: i + 1,
-                 'id': str(uuid.uuid4())}
-            document_definitions.append(d)
+            _config.docs_with_numeric_id = \
+                _config.DOCUMENTS_COUNT - len(values) - _config.DOCS_WITH_SAME_PARTITION_KEY
+            for i in range(_config.docs_with_numeric_id):
+                d = {_config.PARTITION_KEY: i + 1, 'id': str(uuid.uuid4())}
+                document_definitions.append(d)
 
-        _config.docs_with_numeric_id = \
-            _config.DOCUMENTS_COUNT - len(values) - _config.DOCS_WITH_SAME_PARTITION_KEY
-        for i in range(_config.docs_with_numeric_id):
-            d = {_config.PARTITION_KEY: i + 1, 'id': str(uuid.uuid4())}
-            document_definitions.append(d)
+            _config.sum = _config.docs_with_numeric_id \
+                          * (_config.docs_with_numeric_id + 1) / 2.0
 
-        _config.sum = _config.docs_with_numeric_id \
-                      * (_config.docs_with_numeric_id + 1) / 2.0
-
-        cls._insert_doc(cls.created_collection, document_definitions)
+            cls._insert_doc(cls.created_collection, document_definitions)
+        except Exception:
+            cls.key_client.delete_database(cls.database_id)
+            cls.client.close()
+            cls.key_client.close()
+            raise
 
     @classmethod
     def _generate_test_configs(cls):
@@ -127,7 +148,6 @@ class TestAggregateQuery(unittest.TestCase):
                 '{} SinglePartition {}'.format(operator, 'SELECT'),
                 aggregate_orderby_single_partition_format.format(
                     operator, _config.FIELD, _config.PARTITION_KEY, _config.UNIQUE_PARTITION_KEY),
-                # Without VALUE, the SDK returns the result as an object instead of raising an error.
                 {'$1': expected}])
 
     def test_run_all(self):
@@ -141,33 +161,17 @@ class TestAggregateQuery(unittest.TestCase):
                 raise e
 
     @pytest.mark.skip(
-        reason="driver-gap: AVG and SUM over a mix of numbers and other values return no rows instead of [None]."
+        reason="driver-gap: undefined AVG/SUM returns no rows instead of [None]."
     )
     def test_undefined_aggregate_results(self):
         for operator in ("AVG", "SUM"):
             for ordering in ("", " ORDER BY r.key"):
                 self._run_one(f"SELECT VALUE {operator}(r.key) FROM r WHERE true{ordering}", None)
 
-    # AAD-only smoke subset.
-    #
-    # Why this exists: the CI AAD lane runs on Linux and the shared
-    # ``azpysdk.main whl --isolate`` bootstrap on that pool already eats
-    # ~90 minutes of the 120-minute job ceiling. Running the full
-    # ``test_run_all`` matrix (24 aggregate variants) under AAD on top of
-    # that bootstrap pushes the lane over the ceiling. The full matrix
-    # still runs under the ``cosmosQuery`` lane (key auth) -- this method
-    # is *additional* AAD-only coverage focused on Contoso's exact bug
-    # shape: cross-partition aggregate query under bearer auth, including
-    # the ORDER BY pagination case where token refresh mid-stream is most
-    # likely to surface.
-    #
-    # Three queries: cross-partition COUNT (fan-out), cross-partition SUM
-    # with ORDER BY (fan-out + paginated reduce -> token-refresh window),
-    # single-partition AVG (pinned-PK path).
     @pytest.mark.cosmosAADLong
     @pytest.mark.skipif(
-        test_config.TestConfig.data_auth_mode != "aad",
-        reason="AAD-only smoke subset; full coverage runs under cosmosQuery (key auth).",
+        DATA_AUTH_MODE != "aad",
+        reason="environment-gap: Microsoft Entra ID runs use a smaller subset; full coverage runs under cosmosQuery (key auth).",
     )
     def test_aad_aggregate_subset(self):
         same_partition_avg = (
@@ -209,7 +213,6 @@ class TestAggregateQuery(unittest.TestCase):
 
     @classmethod
     def _create_collection(cls, created_db):
-        # type: (Database) -> Container
         created_collection = created_db.create_container(
             id='aggregate tests collection ' + str(uuid.uuid4()),
             indexing_policy={
@@ -239,7 +242,6 @@ class TestAggregateQuery(unittest.TestCase):
 
     @classmethod
     def _insert_doc(cls, collection, document_definitions):
-        # type: (Container, Dict[str, Any]) -> Dict[str, Any]
         created_docs = []
         for d in document_definitions:
             created_doc = collection.create_item(body=d)
@@ -248,8 +250,6 @@ class TestAggregateQuery(unittest.TestCase):
         return created_docs
 
     def _execute_query_and_validate_results(self, collection, query, expected):
-        # type: (Container, str, Dict[str, Any]) -> None
-
         # executes the query and validates the results against the expected results
         result_iterable = collection.query_items(
             query=query,

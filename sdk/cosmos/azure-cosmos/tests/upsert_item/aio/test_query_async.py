@@ -1,131 +1,132 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Async query tests that seed items with upsert_item.
+
+Setup owns a unique database with a multi-partition ``/pk`` container standing in for the
+shared ``TEST_MULTI_PARTITION_CONTAINER_ID`` container, and always deletes it. A sync
+key-auth client does control-plane work and an async data client does data-plane work.
+"""
 import unittest
 import uuid
-from asyncio import gather
 
 import pytest
 
 import azure.cosmos.exceptions as exceptions
-import azure.cosmos.cosmos_client as sync_cosmos_client
-import test_config
-from azure.cosmos._retry_options import RetryOptions
+from azure.cosmos import _rust
+from _fault_evidence import driver_handle
+from query_items._feed_range_helpers import decode_composite_checkpoint
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_data_client_async, create_setup_client
+from config.settings import TestSettings, unique_database_id
+
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADQuery
 class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
-    """Test to ensure escaping of non-ascii characters from partition key"""
-
     created_db: DatabaseProxy = None
     created_container: ContainerProxy = None
     client: CosmosClient = None
-    key_client: sync_cosmos_client.CosmosClient = None
+    key_client = None
     key_db = None
-    config = test_config.TestConfig
+    config = TestSettings
     TEST_CONTAINER_ID = config.TEST_MULTI_PARTITION_CONTAINER_ID
-    TEST_DATABASE_ID = config.TEST_DATABASE_ID
-    host = config.host
-    masterKey = config.masterKey
-    connectionPolicy = config.connectionPolicy
 
     @classmethod
     def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
-        # key_client is a sync key-auth client used for control-plane operations
-        # (create/delete containers) inside async tests. This works but is not ideal  -  a future
-        # cleanup could use an async key-auth client instead once the project decides on async
-        # key-auth client handling.
-        cls.key_client = sync_cosmos_client.CosmosClient(cls.host, cls.masterKey)
-        cls.key_db = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
-
-    @classmethod
-    def tearDownClass(cls):
-        # Close the sync key-auth setup client created in setUpClass to release its
-        # underlying requests.Session (otherwise it leaks until process exit).
-        if cls.key_client is not None:
-            cls.key_client.close()
+        cls.TEST_DATABASE_ID = unique_database_id("upsert-query-async")
+        # The SDK doesn't accept multiple_write_locations; the account's own setting decides
+        # whether writes can go to more than one region, so it is not passed.
+        cls.key_client = create_setup_client()
+        cls.addClassCleanup(cls.key_client.close)
+        cls.key_db = cls.key_client.create_database(cls.TEST_DATABASE_ID)
+        cls.addClassCleanup(cls.key_client.delete_database, cls.TEST_DATABASE_ID)
+        cls.key_db.create_container(
+            id=cls.config.TEST_MULTI_PARTITION_CONTAINER_ID,
+            partition_key=PartitionKey(path="/" + cls.config.TEST_CONTAINER_PARTITION_KEY),
+            offer_throughput=cls.config.THROUGHPUT_FOR_5_PARTITIONS)
 
     async def asyncSetUp(self):
-        # AAD (or key, depending on env var) async client for data-plane operations
-        self.client = test_config.TestConfig.create_data_client_async()
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.created_db = self.client.get_database_client(self.TEST_DATABASE_ID)
 
     async def asyncTearDown(self):
         await self.client.close()
 
-    def _create_container_for_test(self, container_id, partition_key, **kwargs):
-        """Create container via sync key-auth setup client (control-plane), return async data-plane proxy."""
-        self.key_db.create_container(id=container_id, partition_key=partition_key, **kwargs)
-        return self.created_db.get_container_client(container_id)
+    async def test_full_pk_continuation_emits_service_token_by_default_async(self):
+        """Full partition-key queries return the older opaque continuation token format by default."""
+        # The token is the opaque service form, not the new feed-range token: decode_composite_checkpoint
+        # returns None only for the opaque form. Without this, changing the default token format
+        # could break customers who stored an old token and replay it later.
+        created_collection = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
+        await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
 
-    def _create_container_if_not_exists_for_test(self, container_id, partition_key, **kwargs):
-        """Create container if not exists via sync key-auth setup client, return async data-plane proxy."""
-        self.key_db.create_container_if_not_exists(id=container_id, partition_key=partition_key, **kwargs)
-        return self.created_db.get_container_client(container_id)
+        query_iterable = created_collection.query_items(
+            query='SELECT * from c',
+            partition_key='pk',
+            max_item_count=1,
+        )
+        pager = query_iterable.by_page()
+        await pager.__anext__()
+        token = pager.continuation_token
 
-    def _delete_container_for_test(self, container_id):
-        """Delete container via sync key-auth setup client (control-plane)."""
-        self.key_db.delete_container(container_id)
+        assert token is not None
+        assert decode_composite_checkpoint(token) is None
 
+    async def test_full_pk_service_token_replay_resumes_same_page_async(self):
+        # Replaying that opaque continuation token must resume on the same next page. Without
+        # this, a regression in opaque-token replay would drop or repeat results for customers
+        # who page through query results.
+        created_collection = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
+        await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
+
+        query_iterable = created_collection.query_items(
+            query='SELECT * from c',
+            partition_key='pk',
+            max_item_count=1,
+        )
+        pager = query_iterable.by_page()
+        await pager.__anext__()
+        token = pager.continuation_token
+        second_page = [item async for item in await pager.__anext__()][0]
+
+        assert token is not None
+        assert decode_composite_checkpoint(token) is None
+
+        replay_pager = query_iterable.by_page(token)
+        replay_second_page = [item async for item in await replay_pager.__anext__()][0]
+        assert second_page['id'] == replay_second_page['id']
 
     async def test_cosmos_query_retryable_error_async(self):
-        async def query_items(database):
-            # Tests to make sure 429 exception is surfaced when retries run out in the first page of a query.
-            try:
-                # create_container here is control-plane. Using key_db (sync, key-auth).
-                # Container access for data is through the async AAD client.
-                self.key_db.create_container(
-                    id="query_retryable_error_test", partition_key=PartitionKey(path="/pk"), offer_throughput=400
-                )
-                container = database.get_container_client("query_retryable_error_test")
-            except exceptions.CosmosResourceExistsError:
-                container = database.get_container_client("query_retryable_error_test")
-            query = "SELECT * FROM c"
-            try:
-                query_iterable = [d async for d in container.query_items(query, max_item_count=10)]
-                if len(query_iterable) == 0:
-                    # Query should not return empty if it has items to query on a retryable exception is raised
-                    pytest.fail("Expected 429 Exception.")
-            except exceptions.CosmosHttpResponseError as ex:
-                # A retryable exception should be surfaced when retries run out
-                assert ex.status_code == 429
-
-        self._create_container_if_not_exists_for_test("query_retryable_error_test", PartitionKey(path="/pk"))
-        created_collection = self.created_db.get_container_client("query_retryable_error_test")
-        # Created items to query
-        for _ in range(150):
-            partition_key = 'pk' + str(uuid.uuid4())
-            item = {
-                'id': 'item' + str(uuid.uuid4()),
-                'partitionKey': partition_key,
-                'content': 'This is some random content',
-            }
-
-            try:
-                await created_collection.upsert_item(item)
-            except exceptions.CosmosHttpResponseError as e:
-                pytest.fail(e)
-        # Set retry options to fail much more easily to avoid too much concurrency
-        retry_options = RetryOptions(max_retry_attempt_count=1,
-                                     fixed_retry_interval_in_milliseconds=1, max_wait_time_in_seconds=1)
-        old_retry = self.client.client_connection.connection_policy.RetryOptions
-        self.client.client_connection.connection_policy.RetryOptions = retry_options
-        self._create_container_if_not_exists_for_test("query_retryable_error_test", PartitionKey(path="/pk"))
-        # Force a 429 exception by having multiple concurrent queries.
-        num_queries = 4
-        await gather(*[query_items(self.created_db) for _ in range(num_queries)])
-
-        self.client.client_connection.connection_policy.RetryOptions = old_retry
-        self._delete_container_for_test("query_retryable_error_test")
+        """A first-page 429 surfaces after retries run out, for single- and cross-partition queries."""
+        rule = {
+            "id": "throttle-query",
+            "operation_type": "QueryItem",
+            "container_id": self.TEST_CONTAINER_ID,
+            "status_code": 429,
+            "response_headers": {"x-ms-retry-after-ms": "1"},
+        }
+        # Also query without a partition key, so a swallowed 429 cannot become an empty result.
+        for scope in ({"partition_key": "pk"}, {}):
+            with self.subTest(scope=scope):
+                async with create_data_client_async(retry_throttle_total=1, _fault_injection_rules=[rule]) as client:
+                    container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
+                        self.TEST_CONTAINER_ID)
+                    pages = container.query_items("SELECT * FROM c", **scope).by_page()
+                    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+                        await pages.__anext__()
+                    assert caught.value.status_code == 429
+                    hits = _rust._debug_fault_injection_rule_hit_count(driver_handle(client), rule["id"])
+                    # A single-partition query sends one request plus one retry; a cross-partition
+                    # query may send requests to several partitions.
+                    if scope:
+                        assert hits == 2
+                    else:
+                        assert hits >= 2, hits
 
 
 if __name__ == '__main__':

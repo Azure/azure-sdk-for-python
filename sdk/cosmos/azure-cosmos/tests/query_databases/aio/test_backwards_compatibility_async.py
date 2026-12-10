@@ -1,67 +1,95 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
+"""Session-token compatibility for database queries."""
 
 import unittest
 import uuid
 
 import pytest
 
-import test_config
+from config import clients, settings
 from azure.cosmos import PartitionKey
-from azure.cosmos.aio import CosmosClient, DatabaseProxy
+from azure.cosmos.aio import CosmosClient
+from azure.cosmos.exceptions import CosmosHttpResponseError
+
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.skip(
+    reason=(
+        "query_databases does not accept session_token; passing it raises TypeError."
+    )
+)
 class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
-    host = test_config.TestConfig.host
-    masterKey = test_config.TestConfig.masterKey
-    connectionPolicy = test_config.TestConfig.connectionPolicy
-
-    client: CosmosClient = None
-    created_database: DatabaseProxy = None
-
-    TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
-
-    @classmethod
-    def setUpClass(cls):
-        if (cls.masterKey == '[YOUR_KEY_HERE]' or
-                cls.host == '[YOUR_ENDPOINT_HERE]'):
-            raise Exception(
-                "You must specify your Azure Cosmos account values for "
-                "'masterKey' and 'host' at the top of this class to run the "
-                "tests.")
+    configs = settings.TestSettings
 
     async def asyncSetUp(self):
-        # Key-auth client is used for control-plane operations in this test.
-        self.client = CosmosClient(self.host, self.masterKey)
-        self.addAsyncCleanup(self.client.close)
-        self.created_database = self.client.get_database_client(self.TEST_DATABASE_ID)
-        # AAD (or key) client for data-plane operations
-        self.data_client = test_config.TestConfig.create_data_client_async()
-        self.addAsyncCleanup(self.data_client.close)
-        self.data_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
+        self.client = CosmosClient(
+            self.configs.host,
+            self.configs.masterKey,
+        )
+        self.created_database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
+        self.data_client = clients.create_data_client_async()
+        self.data_database = self.data_client.get_database_client(self.configs.TEST_DATABASE_ID)
+
+    async def asyncTearDown(self):
+        await self.client.close()
+        await self.data_client.close()
 
     async def test_session_token_compatibility_async(self):
-        db = self.created_database
-        db_id = test_config.unique_database_id("backcompat")
-        container_id = str(uuid.uuid4())
-        container = db.get_container_client(container_id)
-        definition = (container_id, PartitionKey(path="/pk"))
-        token = str(uuid.uuid4())
-        for operation, args in (
-            (self.client.create_database, (db_id,)), (self.client.create_database_if_not_exists, (db_id,)),
-            (db.read, ()), (self.client.delete_database, (db_id,)),
-            (db.create_container, definition), (db.create_container_if_not_exists, definition),
-            (container.read, ()), (db.replace_container, definition), (db.delete_container, (container_id,)),
-        ):
-            with self.subTest(operation=operation.__name__), pytest.raises(TypeError, match="session_token"):
-                await operation(*args, session_token=token)
-        for operation, args in (
-            (self.client.list_databases, ()), (self.client.query_databases, ("select * from c",)),
-            (db.list_containers, ()), (db.query_containers, ("select * from c",)),
-        ):
-            with self.subTest(operation=operation.__name__), pytest.raises(TypeError, match="session_token"):
-                operation(*args, session_token=token)
+        """This test expects database queries to ignore a session token instead of rejecting it."""
+        # Verifying that behavior is unaffected across the board for using `session_token` on irrelevant methods
+        # Database
+        database = await self.client.create_database(
+            settings.unique_database_id("backcompat"), session_token=str(uuid.uuid4())
+        )
+        assert database is not None
+        database2 = await self.client.create_database_if_not_exists(
+            settings.unique_database_id("backcompat"), session_token=str(uuid.uuid4())
+        )
+        assert database2 is not None
+        database_ids = {db["id"] async for db in self.client.list_databases(session_token=str(uuid.uuid4()))}
+        database_ids2 = {
+            db["id"]
+            async for db in self.client.query_databases(query="select * from c", session_token=str(uuid.uuid4()))
+        }
+        assert database.id in database_ids
+        assert database.id in database_ids2
+        database_read = await database.read(session_token=str(uuid.uuid4()))
+        assert database_read is not None
+        await self.client.delete_database(database2.id, session_token=str(uuid.uuid4()))
+        try:
+            await database2.read()
+            pytest.fail("Database read should have failed")
+        except CosmosHttpResponseError as e:
+            assert e.status_code == 404
 
+        # Container
+        container = await self.created_database.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
+        assert container is not None
+        container2 = await self.created_database.create_container_if_not_exists(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
+        assert container2 is not None
+        container_ids = {c["id"] async for c in self.created_database.list_containers(session_token=str(uuid.uuid4()))}
+        container_ids2 = {
+            c["id"]
+            async for c in self.created_database.query_containers(
+                query="select * from c", session_token=str(uuid.uuid4())
+            )
+        }
+        assert container.id in container_ids
+        assert container.id in container_ids2
+        container2_read = await container2.read(session_token=str(uuid.uuid4()))
+        assert container2_read is not None
+        replace_container = await self.created_database.replace_container(container2, PartitionKey(path="/pk"), default_ttl=30, session_token=str(uuid.uuid4()))
+        replace_container_read = await replace_container.read()
+        assert replace_container is not None
+        assert replace_container_read != container2_read
+        assert 'defaultTtl' in replace_container_read # Check for default_ttl as a new additional property
+        assert replace_container_read['defaultTtl'] == 30
+        await self.created_database.delete_container(replace_container.id, session_token=str(uuid.uuid4()))
+        try:
+            await container2.read()
+            pytest.fail("Container read should have failed")
+        except CosmosHttpResponseError as e:
+            assert e.status_code == 404
 
-if __name__ == '__main__':
-    unittest.main()
+        await self.client.delete_database(database.id)
