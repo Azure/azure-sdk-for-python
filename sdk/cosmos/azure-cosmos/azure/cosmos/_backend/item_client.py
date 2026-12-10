@@ -301,6 +301,13 @@ class ItemOperationClient:
         request options. Any request this makes uses the time left in the read's
         time limit and skips the read's excluded regions. If item operations have
         not started yet, or the time is up, nothing is done.
+
+        :param str container_link: The container's self link.
+        :param str rid: The resource ID the read just returned.
+        :param options: The request options from the read that triggered this check.
+        :type options: dict[str, Any]
+        :return: True if the driver's copy of the container was refreshed, False otherwise.
+        :rtype: bool
         """
         args = self._refresh_args(container_link, rid, options)
         if args is None:
@@ -308,7 +315,15 @@ class ItemOperationClient:
         return self._binding.refresh_container_if_recreated(*args)
 
     async def refresh_recreated_container_async(self, container_link, rid, options):
-        """Async form of ``refresh_recreated_container``."""
+        """Async form of ``refresh_recreated_container``.
+
+        :param str container_link: The container's self link.
+        :param str rid: The resource ID the read just returned.
+        :param options: The request options from the read that triggered this check.
+        :type options: dict[str, Any]
+        :return: True if the driver's copy of the container was refreshed, False otherwise.
+        :rtype: bool
+        """
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
@@ -393,6 +408,7 @@ class ItemOperationClient:
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
         return self._send(connection, prepared, hook, deadline, session, diagnostics_log, path)
 
+    # pylint: disable=client-method-has-more-than-5-positional-arguments
     def _send(self, connection, prepared, hook, deadline, session, diagnostics_log, path):
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
@@ -417,6 +433,7 @@ class ItemOperationClient:
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
         return await self._send_async(connection, prepared, hook, deadline, session, diagnostics_log, path)
 
+    # pylint: disable=client-method-has-more-than-5-positional-arguments
     async def _send_async(self, connection, prepared, hook, deadline, session, diagnostics_log, path):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())

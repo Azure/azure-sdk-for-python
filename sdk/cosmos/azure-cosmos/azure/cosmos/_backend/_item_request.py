@@ -123,6 +123,12 @@ def check_conditions(operation, conditions):
 
     Reads accept only If-None-Match. Writes other than create accept only
     If-Match, and the value must not be blank. Every value must be the same.
+
+    :param str operation: The name of the item operation, such as "read_item" or "create_item".
+    :param conditions: The (header name, value) pairs collected for this call.
+    :type conditions: list[tuple[str, str]]
+    :return: The condition value to send, or None.
+    :rtype: str or None
     """
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
@@ -136,6 +142,77 @@ def check_conditions(operation, conditions):
         if value != conditions[0][1]:
             raise TypeError(f"{operation}() received conflicting {name.title()} values.")
     return conditions[0][1] if conditions else None
+
+
+def _parse_options(kwargs, operation, supported, unsupported_headers, client_headers):
+    """Pull the request options and headers out of ``kwargs`` and validate them.
+
+    :param kwargs: The keyword arguments passed to the item operation. Options that are used are removed.
+    :type kwargs: dict[str, Any]
+    :param str operation: The name of the item operation, such as "read_item" or "create_item".
+    :param supported: The public keyword names mapped to their request option names.
+    :type supported: dict[str, str]
+    :param unsupported_headers: The header names this operation does not allow.
+    :type unsupported_headers: frozenset[str]
+    :param client_headers: The headers set on the client for every request, or None.
+    :type client_headers: Mapping[str, str] or None
+    :return: The request headers, the If-Match/If-None-Match conditions, and the remaining request options.
+    :rtype: tuple[dict[str, str], list[tuple[str, str]], dict[str, Any]]
+    """
+    options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
+    for key in ("connection_timeout", "retry_write"):
+        if key in kwargs or key in options:
+            raise TypeError(f"{operation}() does not support per-call {key}.")
+    for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
+        kwargs.pop(key, None)
+    headers: dict[str, str] = {}
+    conditions: list[tuple[str, str]] = []
+    nested_headers = options.pop("initialHeaders", None)
+    if nested_headers is not None:
+        _add_headers(headers, conditions, nested_headers, operation, unsupported_headers)
+        if kwargs.get("initial_headers") is not None:
+            headers.clear()
+    _add_condition(conditions, options.pop("accessCondition", None))
+    if operation == "read_item" and kwargs.get("etag") is not None and kwargs.get("match_condition") in (
+        MatchConditions.IfPresent, MatchConditions.IfMissing,
+    ):
+        raise TypeError("read_item() etag cannot be combined with IfPresent or IfMissing.")
+    for key in ("if_match", "if_none_match"):
+        if kwargs.get(key) is not None:
+            conditions.append((key.replace("_", "-"), kwargs[key]))
+    if_match, if_none_match = _get_match_headers(kwargs)
+    kwargs.pop("etag", None)
+    for name, val in (("if-match", if_match), ("if-none-match", if_none_match)):
+        if val is not None:
+            conditions.append((name, val))
+    for key, name in supported.items():
+        if key in kwargs and (kwargs[key] is not None or key == "timeout"):
+            value = kwargs.pop(key)
+            options[name] = value
+        else:
+            kwargs.pop(key, None)
+    if kwargs:
+        raise TypeError(f"{operation}() does not support option {next(iter(kwargs))!r}.")
+    options.pop("partitionKey", None)  # The public argument always wins.
+    explicit_headers = options.pop("initialHeaders", None)
+    if explicit_headers is not None:
+        _add_headers(headers, conditions, explicit_headers, operation, unsupported_headers)
+    _add_condition(conditions, options.pop("accessCondition", None))
+    for name in tuple(options):
+        if isinstance(name, str) and (name.lower().startswith("x-ms-") or name.lower() in (
+            "prefer", "if-match", "if-none-match",
+        )):
+            _add_headers(headers, conditions, {name: options.pop(name)}, operation, unsupported_headers)
+    # Client-wide headers come last, so a header set for this request wins. They go through
+    # the same rules below, so a request option still replaces the matching client header.
+    for name, value in (client_headers or {}).items():
+        name = name.lower()
+        if name not in ("x-ms-activity-id", "x-ms-session-token") and name not in unsupported_headers:
+            headers.setdefault(name, value)
+    unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
+    if unknown:
+        raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
+    return headers, conditions, options
 
 
 def item_settings(  # pylint: disable=too-many-branches,too-many-statements
@@ -180,59 +257,7 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         ):
             raise TypeError(f"{operation} response_hook must be a synchronous callable.")
 
-    options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
-    for key in ("connection_timeout", "retry_write"):
-        if key in kwargs or key in options:
-            raise TypeError(f"{operation}() does not support per-call {key}.")
-    for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
-        kwargs.pop(key, None)
-    headers: dict[str, str] = {}
-    conditions: list[tuple[str, str]] = []
-    nested_headers = options.pop("initialHeaders", None)
-    if nested_headers is not None:
-        _add_headers(headers, conditions, nested_headers, operation, unsupported_headers)
-        if kwargs.get("initial_headers") is not None:
-            headers.clear()
-    _add_condition(conditions, options.pop("accessCondition", None))
-    if is_read and kwargs.get("etag") is not None and kwargs.get("match_condition") in (
-        MatchConditions.IfPresent, MatchConditions.IfMissing,
-    ):
-        raise TypeError("read_item() etag cannot be combined with IfPresent or IfMissing.")
-    for key in ("if_match", "if_none_match"):
-        if kwargs.get(key) is not None:
-            conditions.append((key.replace("_", "-"), kwargs[key]))
-    if_match, if_none_match = _get_match_headers(kwargs)
-    kwargs.pop("etag", None)
-    for name, val in (("if-match", if_match), ("if-none-match", if_none_match)):
-        if val is not None:
-            conditions.append((name, val))
-    for key, name in supported.items():
-        if key in kwargs and (kwargs[key] is not None or key == "timeout"):
-            value = kwargs.pop(key)
-            options[name] = value
-        else:
-            kwargs.pop(key, None)
-    if kwargs:
-        raise TypeError(f"{operation}() does not support option {next(iter(kwargs))!r}.")
-    options.pop("partitionKey", None)  # The public argument always wins.
-    explicit_headers = options.pop("initialHeaders", None)
-    if explicit_headers is not None:
-        _add_headers(headers, conditions, explicit_headers, operation, unsupported_headers)
-    _add_condition(conditions, options.pop("accessCondition", None))
-    for name in tuple(options):
-        if isinstance(name, str) and (name.lower().startswith("x-ms-") or name.lower() in (
-            "prefer", "if-match", "if-none-match",
-        )):
-            _add_headers(headers, conditions, {name: options.pop(name)}, operation, unsupported_headers)
-    # Client-wide headers come last, so a header set for this request wins. They go through
-    # the same rules below, so a request option still replaces the matching client header.
-    for name, value in (client_headers or {}).items():
-        name = name.lower()
-        if name not in ("x-ms-activity-id", "x-ms-session-token") and name not in unsupported_headers:
-            headers.setdefault(name, value)
-    unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
-    if unknown:
-        raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
+    headers, conditions, options = _parse_options(kwargs, operation, supported, unsupported_headers, client_headers)
     if is_read:
         condition = check_conditions(operation, conditions)
     else:
@@ -250,7 +275,7 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     priority = named("priorityLevel", "x-ms-cosmos-priority-level")
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
-    if not is_read and type(priority) is str:
+    if not is_read and isinstance(priority, str):
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket_header = "x-ms-cosmos-throughput-bucket"
     bucket = options.get("throughputBucket")
