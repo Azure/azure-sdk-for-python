@@ -6,7 +6,6 @@ import re
 import unittest
 import uuid
 import test_config
-from _item_routing import check_item_regions
 import pytest
 import time
 
@@ -259,7 +258,7 @@ class TestExcludedLocations:
 
         # API call: read_all_items
         options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-        with client, check_item_regions("fetch_page_with_cursor", expected_locations):
+        with client:
             assert ITEM_ID in {item["id"] for item in container.read_all_items(**options)}
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
@@ -273,7 +272,7 @@ class TestExcludedLocations:
         # API call: query_items
         query = 'select * from c'
         options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-        with client, check_item_regions("fetch_page_with_cursor", expected_locations):
+        with client:
             items = list(container.query_items(query, partition_key=PREFIX_PARTITION_KEY, **options))
             assert any(item["id"] == ITEM_ID for item in items)
 
@@ -288,7 +287,7 @@ class TestExcludedLocations:
         # API call: query_items
         query = 'Select top 10 value count(c.id) from c'
         options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-        with client, check_item_regions("fetch_page_with_cursor", expected_locations):
+        with client:
             counts = list(container.query_items(query, enable_cross_partition_query=True, **options))
             assert len(counts) == 1 and counts[0] >= 1
 

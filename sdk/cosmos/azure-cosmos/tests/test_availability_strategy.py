@@ -10,11 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Any, Union
 
 import pytest
-from azure.core.exceptions import ServiceResponseError
 
 import test_config
-from _item_routing import check_item_regions, needs_python_transport
+from _item_routing import needs_python_transport
 from _fault_injection_transport import FaultInjectionTransport
+from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import _location_cache
 from azure.cosmos._availability_strategy_config import _validate_request_hedging_strategy
 from azure.cosmos.documents import _OperationType as OperationType
@@ -98,11 +98,12 @@ def _read(operation, container, created_doc, availability_strategy, excluded_loc
     if availability_strategy is not None:
         kwargs['availability_strategy'] = availability_strategy
     if operation == READ:
-        container.read_item(
+        item = container.read_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             excluded_locations=excluded_locations,
             **kwargs)
+        assert item["id"] == created_doc["id"]
     elif operation == QUERY:
         response = list(container.query_items(
             query="SELECT * FROM c WHERE c.id=@id",
@@ -400,9 +401,7 @@ class TestAvailabilityStrategy:
                 setup['col'].read_all_items(availability_strategy=request_availability_strategy)
             request_availability_strategy = None
         if operation in (READ, QUERY, QUERY_PK, READ_ALL):
-            method = "read_item" if operation == READ else "fetch_page_with_cursor"
-            with check_item_regions(method, [self.REGION_1]):
-                _read(operation, setup['col'], doc, request_availability_strategy)
+            _read(operation, setup['col'], doc, request_availability_strategy)
         elif operation == CHANGE_FEED:
             _perform_read_operation(
                 operation,

@@ -41,7 +41,7 @@ from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
 from .._cosmos_responses import CosmosDict
 from ..cosmos_client import _parse_connection_str
-from ..documents import ConnectionPolicy, DatabaseAccount
+from ..documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
 from ..exceptions import CosmosResourceNotFoundError
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -76,6 +76,7 @@ def _build_auth(credential: CredentialType) -> CredentialDict:
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
     policy = kwargs.pop('connection_policy', None) or ConnectionPolicy()
+    _validate_endpoint_discovery(kwargs, policy)
 
     # Connection config
     # `request_timeout` is supported as a legacy parameter later replaced by `connection_timeout`
@@ -88,7 +89,6 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
 
     policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
     policy.ProxyConfiguration = kwargs.pop('proxy_config', policy.ProxyConfiguration)
-    policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery', policy.EnableEndpointDiscovery)
     policy.PreferredLocations = kwargs.pop('preferred_locations', policy.PreferredLocations)
     policy.ExcludedLocations = kwargs.pop('excluded_locations', policy.ExcludedLocations)
     policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations', policy.UseMultipleWriteLocations)
@@ -171,8 +171,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword float retry_backoff_factor: Factor to calculate wait time between retry attempts.
     :keyword bool retry_write: This setting does not apply to single-item writes or transactional batches.
         Passing it to one of those operations raises ``TypeError``.
-    :keyword bool enable_endpoint_discovery: Enable endpoint discovery for
-        geo-replicated database accounts. (Default: True)
+    :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -189,7 +188,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Enables an availability strategy by using cross-region request hedging.
         Can be True (use default values: threshold_ms=500, threshold_steps_ms=100),
         False (disable hedging), or a dict with keys ``threshold_ms`` and ``threshold_steps_ms``.
-        Default value is False (hedging disabled).
+        If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
+        it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
+        off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
+        ``read_item``.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword int availability_strategy_max_concurrency: The max concurrency for parallel requests.
     :keyword bool enable_compact_utf8_item_writes:
@@ -213,13 +215,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             credential: Union[str, dict[str, str], AsyncTokenCredential],
             *,
             read_consistency_strategy: Optional[str] = None,
-            availability_strategy: Union[bool, dict[str, Any]] = False,
+            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             availability_strategy_max_concurrency: Optional[int] = None,
             **kwargs: Any
     ) -> None:
         """Instantiate a new CosmosClient."""
         auth = _build_auth(credential)
-        item_client = ItemOperationClient(kwargs, read_consistency_strategy)
+        item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
@@ -227,7 +229,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             auth=auth,
             item_client=item_client,
             connection_policy=connection_policy,
-            availability_strategy=availability_strategy,
+            availability_strategy=False if availability_strategy is None else availability_strategy,
             availability_strategy_max_concurrency=availability_strategy_max_concurrency,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs

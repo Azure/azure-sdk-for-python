@@ -55,8 +55,9 @@ class SessionContainer(object):
         collection_link = _base.GetItemContainerLink(resource_path)
         cache_key = _base.GetResourceIdOrFullNameFromLink(collection_link)
         if cache_key != collection_link:
-            # Saved documents use RID links. Metadata and tokens are indexed by the bare RID,
-            # but a routing lookup needs the complete collection link.
+            # The link uses resource IDs instead of names, like an item's saved _self link.
+            # Session data is stored under the container's resource ID, but finding the
+            # container's partitions needs the full container link.
             return collection_link, cache_key, cache_key
         collection_rid = self.collection_name_to_rid.get(collection_link)
         if not collection_rid:
@@ -226,7 +227,8 @@ class SessionContainer(object):
             except Exception:  # pylint: disable=broad-except
                 return ""
 
-    def set_session_token(self, client_connection, response_result, response_headers):
+    def set_session_token(  # pylint: disable=too-many-branches
+            self, client_connection, response_result, response_headers):
         """Session token must only be updated from response of requests that
         successfully mutate resource on the server side (write, replace, delete etc).
 
@@ -263,9 +265,13 @@ class SessionContainer(object):
                     collection_rid, collection_name = _base.GetItemContainerInfo(self_link, alt_content_path,
                                                                                 response_result_id)
                 else:
-                    # Delete and suppressed write responses have no document _self.
+                    # With no item to identify the container, trust the response before the cache.
+                    # A container recreated under the same name has a different ID.
                     collection_name = alt_content_path
-                    collection_rid = response_headers.get("x-ms-owner-id")
+                    collection_rid = (
+                        response_headers.get(http_constants.HttpHeaders.ContentPath)
+                        or response_headers.get("x-ms-owner-id")
+                    )
                     if not collection_rid and client_connection:
                         cached = getattr(client_connection, "_container_properties_cache", {}).get(collection_name, {})
                         collection_rid = cached.get("_rid")
@@ -301,7 +307,8 @@ class SessionContainer(object):
                 return
 
             if not collection_rid:
-                # Never merge tokens from different cold containers under a shared None RID.
+                # The container ID is unknown, so the token cannot be saved under the right container.
+                # Skip it rather than mix tokens from different containers.
                 return
             if collection_name in self.collection_name_to_rid:
                 # check if the rid for the collection name has changed

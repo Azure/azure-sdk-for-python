@@ -49,7 +49,8 @@ def _reject_conditions(operation, kwargs, supplied):
         if pairs:
             sources = " and ".join(dict.fromkeys(source for _, source in pairs))
             if any(value != pairs[0][0] for value, _ in pairs[1:]):
-                raise TypeError(f"{operation}() received different {kind} values from {sources}; give the condition once.")
+                raise TypeError(f"{operation}() received different {kind} values from {sources}; "
+                                "give the condition once.")
             raise TypeError(f"{operation}() does not support {kind} conditions; remove {sources}.")
     for name in ("etag", "match_condition", "if_match", "if_none_match", "access_condition"):
         if kwargs.get(name) is None:

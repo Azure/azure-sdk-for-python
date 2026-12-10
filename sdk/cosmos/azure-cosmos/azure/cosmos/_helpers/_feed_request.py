@@ -160,7 +160,7 @@ def _query_settings(kwargs, take, source):
             raise TypeError(f"query_items {label} must be a bool or None.")
         fields[field] = value or None
     limit = take("continuation_token_limit", "responseContinuationTokenLimitInKb")
-    if limit is not None and type(limit) is not int:
+    if limit is not None and type(limit) is not int:  # pylint: disable=unidiomatic-typecheck
         raise TypeError("continuation_token_limit must be an integer.")
     if limit is not None and limit < 0:
         raise ValueError("continuation_token_limit must be a nonnegative integer.")
@@ -172,7 +172,8 @@ def _query_settings(kwargs, take, source):
     return QuerySettings(
         **fields, continuation_limit_kb=limit or None, full_text_score_scope=score,
         hybrid_search_max_items=os.getenv(_Constants.HS_MAX_ITEMS_CONFIG, str(_Constants.HS_MAX_ITEMS_CONFIG_DEFAULT)),
-        vector_search_max_items=os.getenv(_Constants.MAX_ITEM_BUFFER_VS_CONFIG),
+        vector_search_max_items=os.getenv(_Constants.MAX_ITEM_BUFFER_VS_CONFIG,
+                                          str(_Constants.MAX_ITEM_BUFFER_VS_CONFIG_DEFAULT)),
     )
 
 
@@ -185,11 +186,30 @@ def _page_size(operation, count, raw_count):
         except ValueError as exc:
             raise ValueError(f"{name} must be an integer.") from exc
     if count is not None:
-        if type(count) is not int:
+        if type(count) is not int:  # pylint: disable=unidiomatic-typecheck
             raise TypeError(f"{operation} {name} must be an integer or None.")
         if not (count == -1 or 1 <= count <= 4_294_967_295):
             raise ValueError(f"{operation} {name} must be positive (at most 4294967295) or -1.")
     return count
+
+
+def _read_all_scope(kwargs, supplied):
+    if "partition_key" in kwargs or any("partitionKey" in opts for opts in supplied):
+        raise TypeError("read_all_items reads the whole container; use query_items with partition_key instead.")
+    for opts in supplied:
+        validate_token("read_all_items", opts.get("continuation"))
+        _reject_options("read_all_items", opts.keys() - _COMMON)
+        validate_read_all_headers(opts.get("initialHeaders"))
+    return b"", BindingPartitionKey("cross_partition"), None, QuerySettings()
+
+
+def _cache_staleness(options, cache, operation):
+    if cache is not None:
+        if type(cache) is not int:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError(f"{operation} cache staleness must be an integer or None.")
+        if cache < 0:
+            raise ValueError(f"{operation} cache staleness must be a nonnegative integer or None.")
+        options["maxIntegratedCacheStaleness"] = cache
 
 
 class FeedConfig:
@@ -227,23 +247,13 @@ class FeedConfig:
             if strategy_option is not None:
                 options["availabilityStrategy"] = strategy_option
         else:
-            body, key, scope, query = b"", BindingPartitionKey("cross_partition"), None, QuerySettings()
-            if "partition_key" in kwargs or any("partitionKey" in opts for opts in supplied):
-                raise TypeError("read_all_items reads the whole container; use query_items with partition_key instead.")
-            for opts in supplied:
-                validate_token(operation, opts.get("continuation"))
-                _reject_options(operation, opts.keys() - _COMMON)
-                validate_read_all_headers(opts.get("initialHeaders"))
+            body, key, scope, query = _read_all_scope(kwargs, supplied)
         count = take("max_item_count", "maxItemCount")
-        timeout = take("timeout", "timeout")
+        nested_timeout = options.pop("timeout", None)
+        timeout = kwargs.pop("timeout", nested_timeout)
         kwargs["timeout"] = self.client._default_timeout if timeout is None else timeout
-        cache = take("max_integrated_cache_staleness_in_ms", "maxIntegratedCacheStaleness")
-        if cache is not None:
-            if type(cache) is not int:
-                raise TypeError(f"{operation} cache staleness must be an integer or None.")
-            if cache < 0:
-                raise ValueError(f"{operation} cache staleness must be a nonnegative integer or None.")
-            options["maxIntegratedCacheStaleness"] = cache
+        _cache_staleness(options, take("max_integrated_cache_staleness_in_ms", "maxIntegratedCacheStaleness"),
+                         operation)
         allowed = _COMMON | ({"availabilityStrategy", "correlatedActivityId"} if operation == "query_items" else set())
         _reject_options(operation, (options.keys() - allowed) | (kwargs.keys() - _COMMON_KEYWORDS))
         kwargs["request_options"] = options
@@ -251,7 +261,8 @@ class FeedConfig:
         bucket_header = "x-ms-cosmos-throughput-bucket"
         if bucket_header in defaults:
             defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=operation)
+        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=operation,
+                                            client_headers=self.client._config["headers"])
         count = _page_size(operation, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
         self.prepared = PreparedFeed(operation, proxy.container_link, body, key, scope, headers,

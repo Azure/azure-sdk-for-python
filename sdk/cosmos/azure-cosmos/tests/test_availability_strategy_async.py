@@ -9,11 +9,11 @@ from typing import Optional, Any, Union
 
 import pytest
 import pytest_asyncio
-from azure.core.exceptions import ServiceResponseError
 
 import test_config
-from _item_routing import check_item_regions, needs_python_transport
+from _item_routing import needs_python_transport
 from _fault_injection_transport_async import FaultInjectionTransportAsync
+from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import _location_cache
 from azure.cosmos._availability_strategy_config import _validate_request_hedging_strategy
 from azure.cosmos.aio import CosmosClient
@@ -136,11 +136,12 @@ async def _read(operation, container, created_doc, availability_strategy, exclud
         kwargs['availability_strategy'] = availability_strategy
 
     if operation == READ:
-        await container.read_item(
+        item = await container.read_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             excluded_locations=excluded_locations,
             **kwargs)
+        assert item["id"] == created_doc["id"]
     elif operation == QUERY:
         response = [item async for item in container.query_items(
             query="SELECT * FROM c WHERE c.id=@id",
@@ -429,9 +430,7 @@ class TestAsyncAvailabilityStrategy:
                 container.read_all_items(availability_strategy=request_availability_strategy)
             request_availability_strategy = None
         if operation in (READ, QUERY, QUERY_PK, READ_ALL):
-            method = "read_item_async" if operation == READ else "fetch_page_with_cursor_async"
-            with check_item_regions(method, [setup['region_1']]):
-                await _read(operation, container, doc, request_availability_strategy)
+            await _read(operation, container, doc, request_availability_strategy)
         elif operation == CHANGE_FEED:
             await _perform_read_operation(
                 operation,

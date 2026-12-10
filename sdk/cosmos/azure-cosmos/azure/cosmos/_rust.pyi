@@ -1,6 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Type declarations for the item read and write functions in the compiled extension module."""
+# pylint: disable=unused-argument
 
 from typing import Any, Awaitable
 
@@ -9,12 +10,9 @@ from ._backend._read_many import PreparedReadMany
 from ._backend._write_request import PreparedWrite
 from ._helpers._feed_request import PreparedFeed
 
-_Response = tuple[int, int, dict[str, str], bytes, str | None]
-_Result = _Response | tuple[_Response, dict[str, Any] | None]
+_Result = tuple[int, int, dict[str, str], bytes, str | None]
 
 class _CosmosRuntime:
-    @property
-    def id(self) -> int: ...
     @property
     def timeouts(self) -> tuple[float, float, float]: ...
 
@@ -33,31 +31,29 @@ class _ItemFeedCursor:
 
 def fetch_page_with_cursor(
     driver_handle: _DriverHandle, prepared: PreparedFeed, cursor: _ItemFeedCursor, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def fetch_page_with_cursor_async(
     driver_handle: _DriverHandle, prepared: PreparedFeed, cursor: _ItemFeedCursor, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 
 _ReadItemsPage = tuple[_ReadItemsCursor | None, list[str] | None, _Result | None]
 
 def read_items(
     driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _ReadItemsPage: ...
 def read_items_async(
     driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_ReadItemsPage]: ...
 
 def execute_item_batch(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def execute_item_batch_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 
 def _request_settings_schema() -> dict[str, list[str]]: ...
@@ -80,49 +76,37 @@ def refresh_container_if_recreated_async(
 ) -> Awaitable[bool]: ...
 def read_item(
     driver_handle: _DriverHandle, prepared: PreparedRead, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def read_item_async(
     driver_handle: _DriverHandle, prepared: PreparedRead, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def create_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def create_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def replace_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def replace_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def upsert_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def upsert_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def patch_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def patch_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def delete_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def delete_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...

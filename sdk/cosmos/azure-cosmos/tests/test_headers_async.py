@@ -2,13 +2,14 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import uuid
 
 
 import test_config
+from _failover_test_gateway import failover_gateway
 from _write_settings_assertions import expect_write_settings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import _rust
@@ -32,11 +33,6 @@ def request_raw_response_hook(response):
 def client_priority_raw_response_hook(response):
     assert (response.http_request.headers[http_constants.HttpHeaders.PriorityLevel]
             == client_priority)
-
-
-class ClientIDVerificationError(Exception):
-    """Custom exception for client ID verification errors."""
-    pass
 
 
 @pytest.mark.cosmosEmulator
@@ -231,25 +227,19 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
             assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
     """
 
-    async def side_effect_client_id(self, *args, **kwargs):
-        # This is a side effect to verify that the client ID is sent in the request headers
-        assert args[2].get(http_constants.HttpHeaders.ClientId) is not None
-        raise ClientIDVerificationError("Client ID verification complete")
-
-    @pytest.mark.skip(reason="The driver adds the client ID to each request it sends, so this test "
-                             "can't see it from the SDK.")
     async def test_client_id(self):
-        # Client ID should be sent on every request, Verify it is sent on a read_item request
-        cosmos_client_connection = self.data_container.client_connection
-        original_connection_get = cosmos_client_connection._CosmosClientConnection__Get
-        cosmos_client_connection._CosmosClientConnection__Get = MagicMock(
-            side_effect=self.side_effect_client_id)
-        try:
-            await self.data_container.read_item(item="id-1", partition_key="pk-1")
-        except ClientIDVerificationError:
-            pass
-        finally:
-            cosmos_client_connection._CosmosClientConnection__Get = original_connection_get
+        # The client ID should be sent on every request, including retries. A local test server fails the
+        # first read with 503 so the read is retried, and keeps the headers of both attempts.
+        headers = []
+        with failover_gateway(503, read_headers=headers) as (options, _, item):
+            async with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                assert await container.read_item(item["id"], item["pk"]) == item
+        client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
+        assert len(client_ids) == 2
+        assert all(client_ids)
+        # Both attempts come from the same client, so they carry the same ID.
+        assert client_ids[0] == client_ids[1]
 
     async def test_partition_merge_support_header(self):
         # This test only runs read API to verify if the header was set correctly, because all APIs are using the same

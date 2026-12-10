@@ -15,7 +15,7 @@ mod request;
 mod response;
 pub(crate) mod settings;
 pub(crate) use container_metadata::{
-    driver_setup_error, forget_used_containers, refresh_container_if_recreated,
+    forget_used_containers, metadata_error, refresh_container_if_recreated,
     refresh_container_if_recreated_async,
 };
 pub use errors::{_DriverResponseError, _DriverTransportError, _UnsupportedQueryFeatureError};

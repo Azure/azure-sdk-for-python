@@ -181,7 +181,7 @@ def test_bookmark_property_is_explicitly_unsupported(feed):
     ({"feed_options": {"maxItemCount": 2**64}}, ValueError),
     ({"max_integrated_cache_staleness_in_ms": False}, TypeError),
     ({"max_integrated_cache_staleness_in_ms": -1}, ValueError),
-    ({"timeout": float("nan")}, ValueError), ({"timeout": 0}, ValueError),
+    ({"timeout": float("nan")}, ValueError), ({"timeout": -1}, ValueError),
     ({"timeout": True}, TypeError), ({"response_hook": 4}, TypeError),
     ({"availability_strategy": True}, TypeError),
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 100}}}, TypeError),

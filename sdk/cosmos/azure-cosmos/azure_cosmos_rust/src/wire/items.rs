@@ -9,7 +9,7 @@ use super::partition_key_input::BindingPartitionKey;
 use std::future::Future;
 use std::sync::Arc;
 
-use pyo3::exceptions::{PyTimeoutError, PyValueError};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -19,17 +19,16 @@ use azure_data_cosmos_driver::{
     models::{ContainerReference, CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
 };
 
-use super::container_metadata::{
-    metadata_error, metadata_error_with_attempts, remember_used_container,
-};
-use super::deadline::with_operation_timeout;
+use super::container_metadata::{metadata_error, remember_used_container};
+use super::deadline::{check_before_send, deadline_error, driver_time_limit, with_deadline};
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
 };
 use super::request::{
     build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
-use super::response::resolved_response_converter;
+use super::response::tuple_from_result;
+
 /// Which item to use: by id, or by its `_self` link.
 #[derive(Clone)]
 pub(crate) enum ItemTarget {
@@ -81,6 +80,7 @@ type ItemResult = PyResult<Result<CosmosResponse, CosmosError>>;
 
 /// Reads the container link and partition key, and returns the item operation
 /// with the call's time limit applied. Shared by the sync and async versions.
+#[allow(clippy::too_many_arguments)]
 fn timed_item_future(
     driver: Arc<CosmosDriver>,
     container_link: &str,
@@ -89,13 +89,15 @@ fn timed_item_future(
     body_bytes: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
     honor_content_response: bool,
-    include_attempts: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
-) -> PyResult<impl Future<Output = PyResult<ItemResult>> + Send> {
+) -> PyResult<impl Future<Output = ItemResult> + Send> {
+    let deadline = modifiers
+        .remaining_binding_timeout
+        .map(|timeout| tokio::time::Instant::now() + timeout);
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key = partition_key_input.into_item_key()?;
-    Ok(with_operation_timeout(
-        modifiers.remaining_binding_timeout,
+    let timed = with_deadline(
+        deadline,
         execute_item_on_driver(
             driver,
             database_name,
@@ -105,15 +107,17 @@ fn timed_item_future(
             body_bytes,
             modifiers,
             honor_content_response,
-            include_attempts,
             build_op,
+            deadline,
         ),
-    ))
+    );
+    Ok(async move { timed.await.map_err(deadline_error)? })
 }
 
 /// Runs one item operation and waits for the result. The container lookup and
 /// the request share one time limit. Python's global interpreter lock (GIL) is
 /// released while waiting.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_item_operation_sync<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -124,16 +128,14 @@ pub(crate) fn execute_item_operation_sync<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     honor_content_response: bool,
-    include_attempts: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_sync(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            let future = timed_item_future(
+            timed_item_future(
                 driver,
                 container_link,
                 partition_key_input,
@@ -141,12 +143,10 @@ pub(crate) fn execute_item_operation_sync<'py>(
                 body_bytes,
                 modifiers,
                 honor_content_response,
-                include_attempts,
                 build_op,
-            )?;
-            Ok(async move { future.await? })
+            )
         },
-        convert_response,
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -154,6 +154,7 @@ pub(crate) fn execute_item_operation_sync<'py>(
 /// errors are raised right away. If the awaitable is cancelled, the operation
 /// is cancelled too. A request already sent to the service backend may still
 /// complete there.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_item_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -164,16 +165,14 @@ pub(crate) fn execute_item_operation_async<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     honor_content_response: bool,
-    include_attempts: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let convert_response = resolved_response_converter(include_attempts);
     run_prepared_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            let future = timed_item_future(
+            timed_item_future(
                 driver,
                 container_link,
                 partition_key_input,
@@ -181,12 +180,10 @@ pub(crate) fn execute_item_operation_async<'py>(
                 body_bytes,
                 modifiers,
                 honor_content_response,
-                include_attempts,
                 build_op,
-            )?;
-            Ok(async move { future.await? })
+            )
         },
-        convert_response,
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -199,6 +196,7 @@ pub(crate) fn execute_item_operation_async<'py>(
 /// For example, `orders` used `/PK` and now uses `/partkey`. In that case the
 /// container is looked up again, and if it really was recreated, the key is
 /// read from the body again and the request is sent once more.
+#[allow(clippy::too_many_arguments)]
 fn execute_item_on_driver(
     driver: Arc<CosmosDriver>,
     database_name: String,
@@ -208,18 +206,15 @@ fn execute_item_on_driver(
     body_bytes: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
     honor_content_response: bool,
-    include_attempts: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
+    deadline: Option<tokio::time::Instant>,
 ) -> impl Future<Output = ItemResult> + Send {
-    let deadline = modifiers
-        .remaining_binding_timeout
-        .map(|timeout| tokio::time::Instant::now() + timeout);
-    // Boxed so the timeout future stays small.
+    // Box the future so it stays small. The large_futures lint rejects large futures.
     Box::pin(async move {
-        let resolution_options = build_operation_options(
+        let mut resolution_options = build_operation_options(
             None,
             modifiers.excluded_regions_value.clone(),
-            modifiers.configured_driver_timeout_policy.clone(),
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone()),
             None,
             None,
             modifiers.utf8_decoding_mode,
@@ -251,15 +246,7 @@ fn execute_item_on_driver(
                     .await
             }
         }
-        .map_err(|error| {
-            Python::with_gil(|py| {
-                if include_attempts {
-                    metadata_error_with_attempts(py, error)
-                } else {
-                    metadata_error(py, error)
-                }
-            })
-        })?;
+        .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?;
         let used_names = match &item_target {
             ItemTarget::Name(_) => Some((database_name, container_name)),
             ItemTarget::SelfLink {
@@ -295,11 +282,7 @@ fn execute_item_on_driver(
         };
         // Stop if the time ran out during the lookup or while reading the key
         // from the body, so a request is not started late.
-        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
-            return Err(PyTimeoutError::new_err(
-                "The operation timed out before the request was sent.",
-            ));
-        }
+        check_before_send(deadline)?;
         // Kept only when the key came from the body, in case the request must be sent again.
         let retry = key_from_body.then(|| {
             (
@@ -330,10 +313,12 @@ fn execute_item_on_driver(
         } else {
             None
         };
+        // Give the driver only the time that is left, so it stops first and can
+        // report its retries.
         let mut options = build_operation_options(
             content_response,
             modifiers.excluded_regions_value,
-            modifiers.configured_driver_timeout_policy,
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone()),
             modifiers.availability_strategy,
             modifiers.throughput_control,
             modifiers.utf8_decoding_mode,
@@ -351,6 +336,11 @@ fn execute_item_on_driver(
         if !is_partition_key_mismatch(&result) {
             return Ok(result);
         }
+        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Ok(result);
+        }
+        resolution_options.end_to_end_latency_policy =
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
         let Ok(Some(replacement)) = driver
             .refresh_container_if_recreated(&container, resolution_options)
             .await
@@ -369,6 +359,9 @@ fn execute_item_on_driver(
         if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
             return Ok(result);
         }
+        // The first attempt used part of the time, so give the driver only what is left.
+        options.end_to_end_latency_policy =
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy);
         let op = with_request_ids(
             build_op(
                 item_reference(&replacement, partition_key, item_target),

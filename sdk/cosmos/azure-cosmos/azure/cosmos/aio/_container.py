@@ -39,7 +39,6 @@ from ._cosmos_client_connection_async import CosmosClientConnection
 from ._scripts import ScriptsProxy
 from .. import _utils as utils
 from .._availability_strategy_config import _validate_request_hedging_strategy
-from .._backend._item_telemetry import capture_item_caller
 from .._base import (_build_properties_cache, _deserialize_throughput, _replace_throughput,
                      build_options as _build_options)
 from .._change_feed.feed_range_internal import FeedRangeInternalEpk
@@ -222,8 +221,6 @@ class ContainerProxy:
         await self.client_connection.item_client.refresh_recreated_container_async(
             self.container_link, container.get("_rid"), refresh_options)
         return container
-
-    @capture_item_caller
     @distributed_trace_async
     async def create_item(
         self,
@@ -276,8 +273,7 @@ class ContainerProxy:
             sending response payloads. When not specified explicitly here, the default value will be determined from
             client-level options.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword float timeout: One time limit for the container lookup and the write; finite and at
-            least one second.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
             response hook was supplied, or an unsupported retry setting, connection timeout,
             or write-hedging strategy was supplied.
@@ -295,7 +291,6 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace_async
     async def read_item(
         self,
@@ -326,10 +321,9 @@ class ContainerProxy:
         :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
-        :keyword float timeout: Operation deadline in seconds (at least one).
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword bool logging_enable: Log response diagnostics at DEBUG, or INFO when the client
-            enables diagnostics logging. When tracing records this operation, completed attempts are
-            reported as ``cosmosdb.request`` child spans.
+            enables diagnostics logging.
         :keyword ~logging.Logger logger: Logger to use for this read's diagnostics instead of the client's logger.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
             It verifies the server certificate even when ``connection_verify=False``.
@@ -349,7 +343,8 @@ class ContainerProxy:
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's configured strategy.
+            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
+            not set either, hedging is on when the account has two or more regions it can read from.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
         :returns: A CosmosDict representing the retrieved item.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
@@ -443,7 +438,6 @@ class ContainerProxy:
             kwargs["max_integrated_cache_staleness_in_ms"] = max_integrated_cache_staleness_in_ms
         return feed_pager(self, kwargs, "read_all_items")
 
-    @capture_item_caller
     @distributed_trace_async
     async def read_items(
             self,
@@ -1187,8 +1181,6 @@ class ContainerProxy:
             self.container_link, options=feed_options, response_hook=response_hook, **kwargs
         )
         return result
-
-    @capture_item_caller
     @distributed_trace_async
     async def upsert_item(
         self,
@@ -1225,6 +1217,7 @@ class ContainerProxy:
             sending response payloads. When not specified explicitly here, the default value will be determined from
             client-level options.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1288,8 +1281,6 @@ class ContainerProxy:
         )
 
         return result
-
-    @capture_item_caller
     @distributed_trace_async
     async def replace_item(
         self,
@@ -1330,6 +1321,7 @@ class ContainerProxy:
             sending response payloads. When not specified explicitly here, the default value will be determined from
             client-level options.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1350,8 +1342,6 @@ class ContainerProxy:
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
-
-    @capture_item_caller
     @distributed_trace_async
     async def patch_item(
         self,
@@ -1399,6 +1389,7 @@ class ContainerProxy:
             sending response payloads. When not specified explicitly here, the default value will be determined from
             client-level options.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1418,8 +1409,6 @@ class ContainerProxy:
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
-
-    @capture_item_caller
     @distributed_trace_async
     async def delete_item(
         self,
@@ -1459,6 +1448,7 @@ class ContainerProxy:
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :raises TypeError: An option is not supported for delete, such as ``retry_write`` (even ``None``)
             or ``availability_strategy`` (even ``None`` or ``False``).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
@@ -1747,7 +1737,6 @@ class ContainerProxy:
         await self.client_connection.DeleteAllItemsByPartitionKey(collection_link=self.container_link,
                                                                   options=request_options, **kwargs)
 
-    @capture_item_caller
     @distributed_trace_async
     async def execute_item_batch(
         self,

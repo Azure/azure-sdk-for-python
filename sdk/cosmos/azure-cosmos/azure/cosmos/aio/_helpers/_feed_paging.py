@@ -4,7 +4,6 @@ from azure.core.async_paging import AsyncList
 from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.utils import CaseInsensitiveDict
 
-from ..._backend._item_telemetry import capture_item_caller
 from ..._cosmos_responses import CosmosAsyncItemPaged
 from ..._helpers._feed_paging import FeedPageState
 from ..._helpers._feed_request import FeedConfig
@@ -15,7 +14,7 @@ async def _fetch(state, deadline, **_tracing_options):
     return state.consume(response, deadline)
 
 
-_FETCH = {op: capture_item_caller(distributed_trace_async(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch))
+_FETCH = {op: distributed_trace_async(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch)
           for op in ("query_items", "read_all_items")}
 
 
