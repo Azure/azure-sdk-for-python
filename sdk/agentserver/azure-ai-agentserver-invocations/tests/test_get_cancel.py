@@ -303,3 +303,60 @@ async def test_cancel_without_env_var_or_query_param_yields_empty_session_id(mon
         resp = await client.post("/invocations/some-id/cancel")
     assert resp.status_code == 200
     assert captured["session_id"] == ""
+
+
+@pytest.mark.asyncio
+async def test_i2_get_and_cancel_use_public_header_for_log_session_only(monkeypatch, caplog):
+    """I2: GET/cancel keep native request.state.session_id and request context while
+    log-record session_id carries the platform public session."""
+    import logging
+    from azure.ai.agentserver.core import get_request_context
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    app = InvocationAgentServerHost(configure_observability=None)
+    inv_logger = logging.getLogger("azure.ai.agentserver")
+    captured: dict[str, dict[str, str | None]] = {}
+
+    @app.invoke_handler
+    async def handle(request: Request) -> Response:
+        return Response(content=b"ok")
+
+    @app.get_invocation_handler
+    async def get_handler(request: Request) -> Response:
+        inv_logger.info("i2-get-handler-log")
+        captured["get"] = {
+            "state": request.state.session_id,
+            "ctx": get_request_context().session_id,
+        }
+        return JSONResponse({"status": "running"})
+
+    @app.cancel_invocation_handler
+    async def cancel_handler(request: Request) -> Response:
+        inv_logger.info("i2-cancel-handler-log")
+        captured["cancel"] = {
+            "state": request.state.session_id,
+            "ctx": get_request_context().session_id,
+        }
+        return JSONResponse({"status": "cancelled"})
+
+    transport = ASGITransport(app=app)
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+            r_get = await client.get(
+                "/invocations/inv-1",
+                headers={"x-agent-session-id": "cust-public-01"},
+            )
+            r_cancel = await client.post(
+                "/invocations/inv-1/cancel",
+                headers={"x-agent-session-id": "cust-public-01"},
+            )
+
+    assert r_get.status_code == 200
+    assert r_cancel.status_code == 200
+    assert captured["get"] == {"state": "wp-native-01", "ctx": "wp-native-01"}
+    assert captured["cancel"] == {"state": "wp-native-01", "ctx": "wp-native-01"}
+
+    get_recs = [r for r in caplog.records if "i2-get-handler-log" in r.getMessage()]
+    cancel_recs = [r for r in caplog.records if "i2-cancel-handler-log" in r.getMessage()]
+    assert get_recs and getattr(get_recs[0], "session_id", None) == "cust-public-01"
+    assert cancel_recs and getattr(cancel_recs[0], "session_id", None) == "cust-public-01"
