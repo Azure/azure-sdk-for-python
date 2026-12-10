@@ -8,7 +8,7 @@ import pytest
 from azure.ai.ml import Input, load_component, load_data, load_job
 from azure.ai.ml._artifacts._artifact_utilities import _check_and_upload_path, _get_snapshot_path_info
 from azure.ai.ml._internal.entities.component import InternalComponent
-from azure.ai.ml._utils._asset_utils import get_upload_files_from_folder
+from azure.ai.ml._utils._asset_utils import get_object_hash, get_upload_files_from_folder
 from azure.ai.ml._utils._path_containment import (
     ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR,
     LocalPathContainmentError,
@@ -346,6 +346,24 @@ class TestCodeHashSymlinkRoot:
                 InternalComponent._get_snapshot_id(src, ComponentIgnoreFile(src))
             validate.assert_called_once_with(str(src / "main.py"), src)
             hash_file.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "rules",
+        ["/extras/\n!/main.py\n", "/extras/\n!other/**/*.py\n", "!/extras/external.txt\n/extras/\n"],
+        ids=["anchored-sibling", "disjoint-subtree", "later-exclusion"],
+    )
+    def test_hashes_skip_ignored_directory_with_negation(self, spec_project: Path, rules: str) -> None:
+        src = spec_project / "src"
+        (src / ".amlignore").write_text(rules)
+        expected_snapshot = InternalComponent._get_snapshot_id(src, ComponentIgnoreFile(src))
+        linked_directory = src / "extras"
+        linked_directory.mkdir()
+        expected_hash = get_object_hash(src, ComponentIgnoreFile(src))
+        linked_directory.rmdir()
+        _symlink_or_skip(spec_project.parent / "outside", linked_directory)
+
+        assert InternalComponent._get_snapshot_id(src, ComponentIgnoreFile(src)) == expected_snapshot
+        assert get_object_hash(src, ComponentIgnoreFile(src)) == expected_hash
 
     def test_load_code_rejects_out_of_repo_symlink(self, spec_project: Path) -> None:
         _symlink_or_skip(spec_project.parent / "outside" / "external.txt", spec_project / "src" / "linked.txt")

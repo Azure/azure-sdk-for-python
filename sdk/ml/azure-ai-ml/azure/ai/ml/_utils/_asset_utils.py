@@ -90,6 +90,31 @@ class AssetNotChangedError(Exception):
     pass
 
 
+class _IgnorePattern(GitWildMatchPattern):
+    """Keep the literal root prefix used to rule out disjoint negations."""
+
+    __slots__ = ("_root_prefix",)
+
+    def __init__(self, rule: str) -> None:
+        super().__init__(rule)
+        prefix = []
+        if self.include is False:
+            glob = rule.strip()[1:]
+            segments = glob.removeprefix("/").removesuffix("/").split("/")
+            # Basename patterns can match anywhere. For anchored rules, only
+            # complete literal segments prove that two subtrees are disjoint.
+            if glob.startswith("/") or len(segments) > 1:
+                for segment in segments:
+                    if not segment or any(char in segment for char in ("*", "?", "[", "\\")):
+                        break
+                    prefix.append(segment)
+        self._root_prefix = tuple(prefix)
+
+    def may_match_below(self, directory: Tuple[str, ...]) -> bool:
+        common_length = min(len(self._root_prefix), len(directory))
+        return self._root_prefix[:common_length] == directory[:common_length]
+
+
 class IgnoreFile(object):
     def __init__(self, file_path: Optional[Union[str, os.PathLike]] = None):
         """Base class for handling .gitignore and .amlignore files.
@@ -127,13 +152,13 @@ class IgnoreFile(object):
                 return [line.rstrip() for line in fh if line]
         return []
 
-    def _create_pathspec(self) -> List[GitWildMatchPattern]:
+    def _create_pathspec(self) -> List[_IgnorePattern]:
         """Creates path specification based on ignore list.
 
         :return: Path specification
-        :rtype: List[GitWildMatchPattern]
+        :rtype: List[_IgnorePattern]
         """
-        return [GitWildMatchPattern(ignore) for ignore in self._get_ignore_list()]
+        return [_IgnorePattern(rule) for rule in self._get_ignore_list()]
 
     def _get_rel_path(self, file_path: Union[str, os.PathLike]) -> Optional[str]:
         """Get relative path of given file_path.
@@ -199,13 +224,19 @@ class IgnoreFile(object):
         """
         if self._path_spec is None:
             self._path_spec = self._create_pathspec()
-        if not self._path_spec or any(pattern.include is False for pattern in self._path_spec):
+        if not self._path_spec:
             return False
-        rel_path = self._get_rel_path(dir_path)
-        if rel_path is None:
-            return False
-        norm_dir = normalize_file(rel_path).rstrip("/") + "/"
-        return any(pattern.include and pattern.match_file(norm_dir) is not None for pattern in self._path_spec)
+        for rel_path in self._get_rel_paths(dir_path):
+            if rel_path is None or rel_path == "." or Path(rel_path).parts[:1] == (os.pardir,):
+                continue
+            norm_dir = normalize_file(rel_path).rstrip("/")
+            directory = tuple(norm_dir.split("/"))
+            for pattern in reversed(self._path_spec):
+                if pattern.include is False and pattern.may_match_below(directory):
+                    break
+                if pattern.include and pattern.match_file(norm_dir + "/") is not None:
+                    return True
+        return False
 
     @property
     def path(self) -> Union[Path, str]:

@@ -358,11 +358,18 @@ class TestAssetUtils:
         assert sorted(remote_path for _, remote_path in upload_paths) == [".amlignore", "main.py"]
 
     @pytest.mark.parametrize("through_linked_parent", [False, True], ids=["direct", "linked_parent"])
+    @pytest.mark.parametrize(
+        "create_ignore_file", [get_ignore_file, ComponentIgnoreFile], ids=["ignore_file", "component_ignore_file"]
+    )
     def test_object_hash_skips_ignored_files_inside_symlinked_folder(
-        self, tmp_path: Path, through_linked_parent: bool, monkeypatch: pytest.MonkeyPatch
+        self,
+        tmp_path: Path,
+        through_linked_parent: bool,
+        create_ignore_file: Callable[[Path], IgnoreFile],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         code_dir, outside_dir = _create_code_with_symlinked_secrets(tmp_path, through_linked_parent)
-        ignore_file = get_ignore_file(code_dir)
+        ignore_file = create_ignore_file(code_dir)
         object_hash = get_object_hash(code_dir, ignore_file)
 
         # Uploads made while the ignored files were included used this identity, so they can't be reused.
@@ -408,7 +415,10 @@ class TestAssetUtils:
         remote_paths = sorted(remote for _, remote in get_upload_files_from_folder(tmp_path))
         assert remote_paths == ["link.txt", "target.txt"]
 
-    def test_amlignore_prunes_excluded_symlinked_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    @pytest.mark.parametrize("negation", ["/data/external.txt", "external.txt", "/dat*/external.txt"])
+    def test_amlignore_prunes_excluded_symlinked_dir(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, negation: str
+    ) -> None:
         monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
         outside = tmp_path / "outside"
         outside.mkdir()
@@ -426,7 +436,7 @@ class TestAssetUtils:
         assert remote_paths == [".amlignore", "main.py"]
 
         # a negation pattern may re-include files below the dir, so it must not be pruned
-        (src / ".amlignore").write_text("data/\n!data/external.txt\n")
+        (src / ".amlignore").write_text(f"data/\n!{negation}\n")
         with pytest.raises(LocalPathContainmentError):
             get_upload_files_from_folder(src, ignore_file=get_ignore_file(src))
 
