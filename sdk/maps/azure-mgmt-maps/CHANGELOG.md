@@ -45,8 +45,6 @@
   - Deleted or renamed enum value `Name.S0`
   - Deleted or renamed enum value `Name.S1`
   - Deleted or renamed model `Creator`
-  - Deleted or renamed model `CreatorProperties`
-  - Deleted or renamed model `CreatorUpdateParameters`
   - Deleted or renamed model `Dimension`
   - Deleted or renamed model `MetricSpecification`
   - Deleted or renamed model `ServiceSpecification`
@@ -116,7 +114,7 @@
 
 ### Other Changes
 
-  - Deleted model `CreatorList`/`MapsAccounts`/`MapsOperations` which actually were not used by SDK users
+  - Deleted model `CreatorList`/`CreatorProperties`/`CreatorUpdateParameters`/`MapsAccounts`/`MapsOperations` which actually were not used by SDK users
 
 ## 3.0.0b1 (2026-04-03)
 
