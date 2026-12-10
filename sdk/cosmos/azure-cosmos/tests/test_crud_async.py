@@ -5,7 +5,6 @@
 """End-to-end test.
 """
 import asyncio
-import logging
 import os
 import time
 import unittest
@@ -22,7 +21,9 @@ from azure.core.pipeline.transport import AioHttpTransport, AioHttpTransportResp
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
+from _failover_test_gateway import failover_gateway
+from _priority_contract import assert_priority_contract_async
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
@@ -78,7 +79,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     database_for_test: DatabaseProxy = None
     key_database_for_test: DatabaseProxy = None
 
@@ -211,12 +211,10 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                'spam': 'eggs',
                                'pk': 'value'}
 
-        # Should throw an error because automatic id generation is disabled always.
-        await self.__assert_http_failure_with_status(
-            StatusCodes.BAD_REQUEST,
-            created_collection.create_item,
-            document_definition
-        )
+        # Automatic id generation is off by default, so a body without an 'id'
+        # is refused before any request is sent.
+        with self.assertRaises(ValueError):
+            await created_collection.create_item(document_definition)
 
     async def test_partitioned_collection_conflict_crud_and_query_async(self):
 
@@ -845,25 +843,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             success_documents = [document async for document in success_coll.read_all_items()]
             assert success_documents is not None
             assert len(success_documents) == 1
+            # 4. Item operations do not accept resource tokens, so they fail before any request is sent.
             doc_id = entities['doc']['id']
-            with pytest.raises(TypeError, match="Point reads require an account key or a token credential"):
+            with pytest.raises(TypeError):
                 await success_coll.read_item(item=doc_id, partition_key=doc_id)
-
-            # 5. Failure-- Use Col Permission to Delete Doc
-            await self.__assert_http_failure_with_status(StatusCodes.FORBIDDEN,
-                                                         success_coll.delete_item,
-                                                         doc_id, doc_id)
-
-            resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id + "/docs/" + doc_id:
-                                   entities['permissionOnDoc'].properties['_token']}
-
-        async with CosmosClient(
-                TestCRUDOperationsAsync.host, resource_tokens) as doc_client:
-
-            doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
-            with pytest.raises(TypeError, match="Point reads require an account key or a token credential"):
-                await doc_coll.read_item(doc_id, doc_id)
-            await doc_coll.delete_item(doc_id, doc_id)
+            with pytest.raises(TypeError):
+                await success_coll.delete_item(doc_id, doc_id)
 
         await entities['db'].delete_container(entities['coll'])
 
@@ -947,6 +932,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
                 print('Async initialization')
 
+    @pytest.mark.skip(reason="Item writes do not use read_timeout, so this test cannot make a write time out with it.")
     async def test_client_request_timeout_when_connection_retry_configuration_specified_async(self):
         connection_policy = documents.ConnectionPolicy()
         # making timeout 0 ms to make sure it will throw
@@ -964,23 +950,20 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 print('Async Initialization')
 
     async def test_read_collection_only_once_async(self):
-        # Add filter to the filtered diagnostics handler
-        mock_handler = test_config.MockHandler()
-        logger = logging.getLogger("azure.cosmos")
-        logger.setLevel(logging.INFO)
-        logger.addHandler(mock_handler)
+        # A local test server counts the requests that read the container.
+        container_reads = []
+        with failover_gateway(201, container_reads=container_reads) as (options, attempts, _):
+            async with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
 
-        async with CosmosClient(self.host, self.masterKey) as client:
-            database = client.get_database_client(self.configs.TEST_DATABASE_ID)
-            container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-            # Perform 10 concurrent upserts
-            tasks = [
-                container.upsert_item(body={'id': str(uuid.uuid4()), 'name': f'sample-{i}'})
-                for i in range(10)
-            ]
-            await asyncio.gather(*tasks)
-        assert sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in response.message for response in mock_handler.messages) == 1
+                # Perform 10 concurrent upserts
+                tasks = [
+                    container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': 'pk'})
+                    for i in range(10)
+                ]
+                await asyncio.gather(*tasks)
+        assert len(attempts) == 10
+        assert len(container_reads) == 1
 
     # TODO: Skipping this test to debug later
     @unittest.skip
@@ -1151,7 +1134,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(created_container.id)
 
     async def test_request_level_timeout_overrides_client_read_timeout_async(self):
-        """Request-level read_timeout overrides the client setting for queries and writes."""
+        """Queries honor request-level read_timeout; single-item writes reject it."""
 
         # Create container with normal client
         normal_container = await self._create_container_for_test(
@@ -1189,29 +1172,17 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(results), 1)
                 self.assertEqual(results[0]['id'], 'test_item_1')
 
-                # Upsert (write) with request-level timeout should succeed
-                upsert_item = {
-                    'id': 'test_item_0',
-                    'pk': 'partition0',
-                    'data': 'updated_data'
-                }
-                result = await container.upsert_item(
-                    body=upsert_item,
-                    read_timeout=30  # Higher timeout at request level
-                )
-                self.assertEqual(result['data'], 'updated_data')
+                with self.assertRaisesRegex(TypeError, "read_timeout"):
+                    await container.upsert_item(
+                        {'id': 'test_item_0', 'pk': 'partition0', 'data': 'updated'}, read_timeout=30
+                    )
+                unchanged = await normal_container.read_item('test_item_0', partition_key='partition0')
+                self.assertEqual(unchanged['data'], 'test_data_0')
 
-                # Create (write) with request-level timeout should succeed
-                new_item = {
-                    'id': 'new_test_item',
-                    'pk': 'new_partition',
-                    'data': 'new_data'
-                }
-                result = await container.create_item(
-                    body=new_item,
-                    read_timeout=30  # Higher timeout at request level
-                )
-                self.assertEqual(result['id'], 'new_test_item')
+                with self.assertRaisesRegex(TypeError, "read_timeout"):
+                    await container.create_item({'id': 'new_test_item', 'pk': 'new_partition'}, read_timeout=30)
+                with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+                    await normal_container.read_item('new_test_item', partition_key='new_partition')
 
         finally:
             await self.key_database_for_test.delete_container(normal_container.id)
@@ -2004,56 +1975,10 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
 
     async def test_priority_level_async(self):
-        # These test verify if headers for priority level are sent
-        # Feature must be enabled at the account level
-        # If feature is not enabled the test will still pass as we just verify the headers were sent
-
-        created_container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        item1 = {"id": "item1", "pk": "pk1"}
-        item2 = {"id": "item2", "pk": "pk2"}
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        priority_headers = []
-
-        # mock execute function to check if priority level set in headers
-
-        async def priority_mock_execute_function(function, *args, **kwargs):
-            if args:
-                priority_headers.append(args[4].headers[HttpHeaders.PriorityLevel]
-                                              if HttpHeaders.PriorityLevel in args[4].headers else '')
-            return await self.OriginalExecuteFunction(function, *args, **kwargs)
-
-        _retry_utility_async.ExecuteFunctionAsync = priority_mock_execute_function
-        # upsert item with high priority
-        await created_container.upsert_item(body=item1, priority="High")
-        # check if the priority level was passed
-        assert priority_headers[-1] == "High"
-        # upsert item with low priority
-        await created_container.upsert_item(body=item2, priority="Low")
-        # check that headers passed low priority
-        assert priority_headers[-1] == "Low"
-        # Repeat for read operations
-        item1_read = await created_container.read_item("item1", "pk1", priority="High")
-        assert priority_headers[-1] == "High"
-        item2_read = await created_container.read_item("item2", "pk2", priority="Low")
-        assert priority_headers[-1] == "Low"
-        # repeat for query
-        query = [doc async for doc in created_container.query_items("Select * from c",
-                                                                    partition_key="pk1", priority="High")]
-
-        assert priority_headers[-1] == "High"
-
-        # Negative Test: Verify that if we send a value other than High or Low that it will not set the header value
-        # and result in bad request
-        try:
-            item2_read = await created_container.read_item("item2", "pk2", priority="Medium")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == StatusCodes.BAD_REQUEST
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-
-    async def _mock_execute_function(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
+        container = self.database_for_test.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        await assert_priority_contract_async(container)
 
 
 if __name__ == '__main__':

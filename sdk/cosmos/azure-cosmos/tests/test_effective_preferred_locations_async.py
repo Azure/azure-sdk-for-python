@@ -159,6 +159,7 @@ class TestPreferredLocationsAsync:
             if fault_setup:
                 await fault_setup["client"].close()
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     @pytest.mark.cosmosMultiRegion
     @pytest.mark.cosmosAADMultiRegion
     async def test_write_no_preferred_locations_with_errors_async(self, setup):

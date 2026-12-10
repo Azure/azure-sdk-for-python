@@ -31,6 +31,7 @@ words:
   - Docoptype
   - esac
   - falsey
+  - fffd
   - formattableorderbyquery
   - globaldb
   - hdrh
@@ -50,6 +51,7 @@ words:
   - mypk
   - mytext
   - myval
+  - nocapture
   - noconftest
   - opqrs
   - paas
@@ -64,6 +66,7 @@ words:
   - pymodule
   - qlist
   - RDFE
+  - reencoding
   - referer
   - reindexing
   - rerank
@@ -78,6 +81,7 @@ words:
   - testdb
   - toctou
   - Tohost
+  - udfff
   - ufffd
   - unconfigure
   - undoc

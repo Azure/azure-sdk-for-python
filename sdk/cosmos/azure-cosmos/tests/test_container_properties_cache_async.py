@@ -87,8 +87,8 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         assert client.client_connection._container_properties_cache == {}
         await client.get_database_client(database_name).get_container_client(container_name).create_item(
             body={'id': 'item1', container_pk: 'value'})
-        # Since the cache was empty, it should have called a container read to get properties. So now Cache should
-        # be populated and available even when we don't have a container instance
+        # Item writes no longer fill this cache, so get the container's properties, which fills it.
+        await created_db.get_container_client(container_name)._get_properties()
         assert client.client_connection._container_properties_cache != {}
         # We can test if the cache properties are correct by comparing them to a fresh read.
         # First lets save the old cache values
@@ -98,6 +98,22 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         # Now we can compare the RID and Partition Key Definition
         assert cached_properties.get("_rid") == fresh_container_read.get("_rid")
         assert cached_properties.get("partitionKey") == fresh_container_read.get("partitionKey")
+        await self._delete_container_for_test_async(container_name)
+
+    async def test_write_after_recreate_with_new_partition_key_path_async(self):
+        container_name = "Recreate New Key Path Test " + str(uuid.uuid4())
+        container = await self._create_container_for_test_async(
+            id=container_name, partition_key=PartitionKey(path="/PK"))
+        # The key is read from the item, so this write makes the SDK keep the "/PK" path.
+        await container.create_item({"id": "first", "PK": "A"})
+        await self._delete_container_for_test_async(container_name)
+        await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(path="/partkey"))
+
+        # No container.read() first: the write must still use the new "/partkey" path.
+        created = await container.create_item({"id": "second", "partkey": "B"})
+
+        assert created["id"] == "second"
+        assert (await container.read_item("second", partition_key="B"))["partkey"] == "B"
         await self._delete_container_for_test_async(container_name)
 
     async def test_container_recreate_create_upsert_replace_item_async(self):
