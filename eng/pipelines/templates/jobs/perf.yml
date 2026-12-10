@@ -8,6 +8,9 @@ parameters:
 - name: ServiceDirectory
   type: string
   default: ''
+- name: SkipEnvironmentSetup
+  type: boolean
+  default: false
 - name: PackageVersions
   type: string
   default: '.*'
@@ -43,6 +46,7 @@ extends:
       inputs:
         versionSpec: $(PythonVersion)
     ServiceDirectory: ${{ parameters.ServiceDirectory }}
+    SkipEnvironmentSetup: ${{ parameters.SkipEnvironmentSetup }}
     PackageVersions: ${{ parameters.PackageVersions }}
     Tests: ${{ parameters.Tests }}
     Arguments: ${{ parameters.Arguments }}
