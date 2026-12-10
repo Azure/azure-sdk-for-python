@@ -13,7 +13,9 @@
   ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
 
 ### Other Changes
-- Wait for OneSettings before initializing SDKStats
+- Wait for the initial OneSettings response before setting up SDKStats and exporting
+  metrics. Honor remote disablement and destinations, falling back to the built-in
+  destination when the request fails or provides no valid destination.
   ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
 
 ## 1.0.0b60 (2026-12-01)
@@ -45,10 +47,6 @@
   ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
 - Allowed ingestion redirects across trusted Azure Monitor domain suffixes within the same cloud.
   ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
-- Wait for the initial OneSettings response before setting up SDKStats and exporting
-  metrics. Honor remote disablement and destinations, falling back to the built-in
-  destination when the request fails or provides no valid destination.
-  ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
 
 ### Other Changes
 - Isolate multi-endpoint Microsoft Entra authentication from the host connection
