@@ -25,9 +25,9 @@ def _remove_padding(encoded_string):
     return encoded_string
 
 
-def get_test_item(num):
+def get_test_item(num, partition_key='pk'):
     test_item = {
-        'pk': 'pk',
+        'pk': partition_key,
         'id': 'Item_' + str(num),
         'test_object': True,
         'lastName': 'Smith'
@@ -112,12 +112,16 @@ class TestAAD(unittest.TestCase):
     @_skip_on_non_emulator
     def test_aad_credentials(self):
         print("Container info: " + str(self.container.read()))
-        self.container.create_item(get_test_item(0))
-        print("Point read result: " + str(self.container.read_item(item='Item_0', partition_key='pk')))
-        query_results = list(self.container.query_items(query='select * from c', partition_key='pk'))
-        assert len(query_results) == 1
-        print("Query result: " + str(query_results[0]))
-        self.container.delete_item(item='Item_0', partition_key='pk')
+        # The container is shared, so this run uses its own partition key for the exact count.
+        partition_key = 'aad-' + uuid.uuid4().hex
+        self.container.create_item(get_test_item(0, partition_key))
+        try:
+            print("Point read result: " + str(self.container.read_item(item='Item_0', partition_key=partition_key)))
+            query_results = list(self.container.query_items(query='select * from c', partition_key=partition_key))
+            assert len(query_results) == 1
+            print("Query result: " + str(query_results[0]))
+        finally:
+            self.container.delete_item(item='Item_0', partition_key=partition_key)
 
     @_skip_on_non_emulator
     def test_compact_utf8_item_write_with_aad(self):
