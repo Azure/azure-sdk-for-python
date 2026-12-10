@@ -47,6 +47,9 @@ def validate_write_options(op, kwargs):
     """Check feed_options even when request_options is given.
 
     This way an unsupported option or a conflicting condition is not missed.
+
+    :param str op: The name of the write operation, such as ``create_item``.
+    :param dict kwargs: The keyword arguments passed to the write operation.
     """
     conditions = []
 
@@ -116,7 +119,7 @@ def validate_write_options(op, kwargs):
         kwargs["if_match"] = condition
 
 
-def prepare_write(container, op, kwargs, hook, default_timeout):
+def prepare_write(container, op, kwargs, hook, default_timeout, client_headers=None):  # pylint: disable=too-many-locals,too-many-statements
     started = time.monotonic()
     connection = container.client_connection
     validate_write_options(op, kwargs)
@@ -161,16 +164,20 @@ def prepare_write(container, op, kwargs, hook, default_timeout):
             predicate = nested_predicate
     headers, settings, deadline = item_settings(
         kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        client_headers=client_headers,
     )
-    if indexing:
+    if indexing is not None:
+        # The option wins over a raw header. 0 (Default) sends no header, as in earlier versions.
         headers.pop("x-ms-indexing-directive", None)
-    cached = connection._container_properties_cache.get(container.container_link, {})
+    cached = connection._container_properties_cache.get(  # pylint: disable=protected-access
+        container.container_link, {}
+    )
     settings = replace(
         settings, no_response=no_response,
         resource=replace(settings.resource, container_rid=cached.get("_rid")),
         item=replace(settings.item, indexing_directive=indexing or None),
     )
-    compact = connection._enable_compact_utf8_item_writes
+    compact = connection._enable_compact_utf8_item_writes  # pylint: disable=protected-access
     body_bytes = b""
     if op == "patch_item":
         payload = build_patch_operations_payload(operations, filter_predicate=predicate)

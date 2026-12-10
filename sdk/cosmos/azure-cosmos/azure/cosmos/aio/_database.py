@@ -35,7 +35,6 @@ from .._backend._resource_request import resource_options, request_async as reso
 from .._helpers._resource_paging import resource_pager
 from .._helpers._resource_create import create_if_absent_async as create_if_absent, parse_container_create_args
 from .._helpers._resource_throughput import throughput_operation_async as throughput_operation
-from .._backend._item_telemetry import capture_item_caller
 from ._cosmos_client_connection_async import CosmosClientConnection
 from .._base import build_options as _build_options, _set_throughput_options
 from ._container import ContainerProxy
@@ -132,7 +131,6 @@ class DatabaseProxy(object):
             self._properties = await self.read()
         return self._properties
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions(IF_NONE_MATCH)
     async def read(
@@ -353,7 +351,6 @@ class DatabaseProxy(object):
         """
         ...
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions()
     async def create_container( # pylint:disable=docstring-should-be-keyword, too-many-statements
@@ -724,7 +721,6 @@ class DatabaseProxy(object):
         """
         ...
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions()
     async def create_container_if_not_exists( # pylint:disable=docstring-should-be-keyword
@@ -914,6 +910,7 @@ class DatabaseProxy(object):
         :param global_secondary_index: The GSI definition object or raw dict.
         :type global_secondary_index:
             ~azure.cosmos.GlobalSecondaryIndexDefinition or dict[str, Any]
+        :param dict read_options: Options for reading the source container.
         :returns: The serialized GSI definition including ``sourceCollectionRid``.
         :rtype: dict[str, Any]
         """
@@ -1068,11 +1065,8 @@ class DatabaseProxy(object):
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
-        if query is None and parameters is not None:
-            raise ValueError("Query parameters require a query.")
-        query = query if parameters is None or query is None else {"query": query, "parameters": parameters}
         return resource_pager(self.client_connection, "query_containers", self.database_link,
-                              query, kwargs, response_hook, asynchronous=True)
+                              query, kwargs, response_hook, asynchronous=True, parameters=parameters)
 
     @overload
     async def replace_container(
@@ -1209,7 +1203,6 @@ class DatabaseProxy(object):
         """
         ...
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions(IF_MATCH)
     async def replace_container( # pylint:disable=docstring-should-be-keyword
@@ -1332,7 +1325,6 @@ class DatabaseProxy(object):
             container_properties["id"],
             properties=container_properties), container_properties
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions(IF_MATCH)
     async def delete_container(
@@ -1588,7 +1580,6 @@ class DatabaseProxy(object):
             user_link=self._get_user_link(user), options=request_options, **kwargs
         )
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions()
     async def get_throughput(
@@ -1618,7 +1609,6 @@ class DatabaseProxy(object):
         """
         return await throughput_operation(self, None, response_hook, kwargs)
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions()
     async def replace_throughput(

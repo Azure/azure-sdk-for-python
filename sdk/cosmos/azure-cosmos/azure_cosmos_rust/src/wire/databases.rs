@@ -19,14 +19,10 @@ use azure_data_cosmos_driver::{
 };
 
 use super::deadline::{parse_remaining_timeout, with_page_timeout, with_timeout_error};
-use super::driver_runner::{
-    run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
-};
+use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
 use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
 use super::response::{
-    response_converter, tuple_from_database_feed_result,
-    tuple_from_database_feed_result_with_attempts, tuple_from_query_databases_result,
-    tuple_from_query_databases_result_with_attempts,
+    tuple_from_database_feed_result, tuple_from_query_databases_result, tuple_from_result,
 };
 
 /// Create a database. Used by `CosmosClient.create_database` and
@@ -38,7 +34,6 @@ pub(crate) fn run_create_database_operation<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -52,7 +47,7 @@ pub(crate) fn run_create_database_operation<'py>(
                 "Database creation timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -65,7 +60,6 @@ pub(crate) fn run_create_database_operation_async<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -79,7 +73,7 @@ pub(crate) fn run_create_database_operation_async<'py>(
                 "Database creation timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -92,7 +86,6 @@ pub(crate) fn run_read_database_operation<'py>(
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -106,7 +99,7 @@ pub(crate) fn run_read_database_operation<'py>(
                 "Database read timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -119,7 +112,6 @@ pub(crate) fn run_read_database_operation_async<'py>(
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -133,7 +125,7 @@ pub(crate) fn run_read_database_operation_async<'py>(
                 "Database read timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -145,7 +137,6 @@ pub(crate) fn run_delete_database_operation<'py>(
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -159,7 +150,7 @@ pub(crate) fn run_delete_database_operation<'py>(
                 "Database deletion timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -172,7 +163,6 @@ pub(crate) fn run_delete_database_operation_async<'py>(
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -186,7 +176,7 @@ pub(crate) fn run_delete_database_operation_async<'py>(
                 "Database deletion timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -198,7 +188,6 @@ pub(crate) fn run_list_databases_operation<'py>(
     modifiers: RequestHeadersAndOptions,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -214,7 +203,7 @@ pub(crate) fn run_list_databases_operation<'py>(
             )
             .await
         },
-        database_list_converter(include_attempts),
+        |py, result| tuple_from_database_feed_result(py, result?),
     )
 }
 
@@ -226,7 +215,6 @@ pub(crate) fn run_list_databases_operation_async<'py>(
     modifiers: RequestHeadersAndOptions,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -242,7 +230,7 @@ pub(crate) fn run_list_databases_operation_async<'py>(
             )
             .await
         },
-        database_list_converter(include_attempts),
+        |py, result| tuple_from_database_feed_result(py, result?),
     )
 }
 
@@ -255,7 +243,6 @@ pub(crate) fn run_query_databases_operation<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -268,7 +255,7 @@ pub(crate) fn run_query_databases_operation<'py>(
                 run_query_databases_future(driver, modifiers, body_bytes),
             )
         },
-        database_query_converter(include_attempts),
+        |py, result| tuple_from_query_databases_result(py, result?),
     )
 }
 
@@ -281,7 +268,6 @@ pub(crate) fn run_query_databases_operation_async<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -294,32 +280,8 @@ pub(crate) fn run_query_databases_operation_async<'py>(
                 run_query_databases_future(driver, modifiers, body_bytes),
             )
         },
-        database_query_converter(include_attempts),
+        |py, result| tuple_from_query_databases_result(py, result?),
     )
-}
-
-/// Pick the response builder for a database list page, with or without attempt
-/// details.
-fn database_list_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
-    if include_attempts {
-        |py, result| tuple_from_database_feed_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_database_feed_result(py, result?)
-    }
-}
-
-/// Pick the response builder for a database query page, with or without attempt
-/// details.
-fn database_query_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
-    if include_attempts {
-        |py, result| tuple_from_query_databases_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_query_databases_result(py, result?)
-    }
 }
 
 /// Add the activity ID and session token when given, and build the request

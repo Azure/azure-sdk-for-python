@@ -3,6 +3,8 @@
 import:
   - ../../.vscode/cspell.json
 words:
+  - AAAAAAEAAAA
+  - AAAAAAEAAAABAAAAAAAAAA
   - AAAAABA
   - AACAAAAAAAAAA
   - aad
@@ -12,8 +14,13 @@ words:
   - activityid
   - appidacr
   - AQAAAA
+  - AQAAAIABAAA
+  - AQAAAIABAAABAAAAAAAAAA
   - AQAAAJ
   - cdfg
+  - cdylib
+  - cfgs
+  - clippy
   - colls
   - DBA's
   - dedup
@@ -22,6 +29,9 @@ words:
   - deduping
   - dedups
   - Docoptype
+  - esac
+  - falsey
+  - fffd
   - formattableorderbyquery
   - globaldb
   - hdrh
@@ -30,6 +40,10 @@ words:
   - iscontinuationexpected
   - isquery
   - llsn
+  - msrust
+  - msrustup
+  - msvc
+  - MSYS
   - mycoll
   - mycontainer
   - mydb
@@ -37,6 +51,7 @@ words:
   - mypk
   - mytext
   - myval
+  - nocapture
   - noconftest
   - opqrs
   - paas
@@ -46,13 +61,18 @@ words:
   - pkranges
   - ppcb
   - prange
+  - pyclass
+  - pyfunction
+  - pymodule
   - qlist
   - RDFE
+  - reencoding
   - referer
   - reindexing
   - rerank
   - reranker
   - responsecontinuationtokenlimitinkb
+  - serde
   - sessionlsn
   - sproc
   - sprocs
@@ -61,9 +81,12 @@ words:
   - testdb
   - toctou
   - Tohost
+  - udfff
   - ufffd
   - unconfigure
   - undoc
+  - uninlined
+  - unraisable
   - unreachability
   - Upserts
   - vals

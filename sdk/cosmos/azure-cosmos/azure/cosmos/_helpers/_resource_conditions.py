@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import time
 from typing import Any, Callable, Mapping, TypeVar
 
 from azure.core import MatchConditions
@@ -303,6 +304,7 @@ def _prepare_call(operation: str, kwargs: dict[str, Any], supported: tuple[str, 
     :return: None.
     :rtype: None
     """
+    kwargs["_resource_started_at"] = time.monotonic()
     found = check_conditions_for_call(operation, kwargs, supported, hint)
     _drop_unset(kwargs)
     _keep_one_condition(kwargs, found)

@@ -7,8 +7,8 @@ name = "azure-cosmos"
 version = "4.17.2"
 description = "Microsoft Azure Cosmos Client Library for Python"
 readme = "README.md"
-# Target Python 3.10 now because the V5 Python code being migrated in later PRs
-# uses the dataclass options kw_only and slots, both introduced in Python 3.10.
+# Python 3.10 is the minimum because the SDK needs the dataclass option kw_only,
+# added in Python 3.10.
 requires-python = ">=3.10"
 license = { text = "MIT License" }
 authors = [{ name = "Microsoft Corporation", email = "askdocdb@microsoft.com" }]
@@ -40,16 +40,23 @@ manifest-path = "azure_cosmos_rust/Cargo.toml"
 module-name = "azure.cosmos._rust"
 python-source = "."
 locked = true
+# The scripts folder is left out of the source archive on purpose. The Linux
+# wheel build runs those scripts from the repository checkout, not from the archive.
 include = [
     { path = "LICENSE", format = "sdist" },
     { path = "rust-toolchain.toml", format = "sdist" },
-    { path = "scripts/*.sh", format = "sdist" },
-    { path = "samples/**/*", format = "sdist" },
-    { path = "tests/**/*", format = "sdist" },
+    { path = "samples/**/*.py", format = "sdist" },
+    { path = "samples/**/*.md", format = "sdist" },
+    { path = "tests/**/*.py", format = "sdist" },
+    { path = "tests/BaselineTest.PathParser.json", format = "sdist" },
+    { path = "tests/workloads/**/*.sh", format = "sdist" },
+    { path = "tests/workloads/envoy/*.md", format = "sdist" },
+    { path = "tests/workloads/envoy/templates/*.yaml", format = "sdist" },
     { path = "doc/**/*.rst", format = "sdist" },
     { path = "*.md", format = "sdist" },
 ]
 exclude = [
+    "tests/workloads/**/artifacts/**",
     { path = "azure/__init__.py", format = "wheel" },
     "**/__pycache__/**",
     "**/*.py[co]",

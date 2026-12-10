@@ -18,21 +18,20 @@ use azure_data_cosmos_driver::{
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 
 use super::{
-    container_metadata::{metadata_error, metadata_error_with_attempts, remember_used_container},
-    deadline::{parse_remaining_timeout, with_operation_timeout},
-    driver_runner::{
-        run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
-        ResponseTupleConverter,
+    container_metadata::{metadata_error, remember_used_container},
+    deadline::{
+        check_before_send, deadline_error, driver_time_limit, parse_remaining_timeout,
+        with_deadline,
     },
+    driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     request::{
         build_operation_options, extract_body_bytes, extract_item_operation_inputs,
         parse_container_link, with_request_ids, RequestHeadersAndOptions,
     },
-    response::resolved_response_converter,
+    response::tuple_from_result,
 };
 
 /// How a batch call ended.
-#[derive(Clone)]
 enum BatchResult {
     /// The container lookup failed, so the batch was not sent.
     ContainerLookupFailed(CosmosError),
@@ -43,33 +42,14 @@ enum BatchResult {
     Executed(Result<CosmosResponse, CosmosError>),
 }
 
-/// Turns a batch result into the Python response or error. With
-/// `include_attempts`, also attaches attempt diagnostics. They are always
-/// marked incomplete because the container lookup's diagnostics are not
-/// included.
-fn finish_batch<'py>(
-    py: Python<'py>,
-    result: BatchResult,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyTuple>> {
+/// Turns a batch result into the Python response or error.
+fn finish_batch<'py>(py: Python<'py>, result: BatchResult) -> PyResult<Bound<'py, PyTuple>> {
     let response = match result {
-        BatchResult::ContainerLookupFailed(error) if include_attempts => {
-            return Err(metadata_error_with_attempts(py, error));
-        }
         BatchResult::ContainerLookupFailed(error) => return Err(metadata_error(py, error)),
         BatchResult::PartitionKeyMismatch(error) => Err(error),
         BatchResult::Executed(result) => result,
     };
-    resolved_response_converter(include_attempts)(py, Ok(response))
-}
-
-/// Picks the response builder for a batch call, with or without attempt details.
-fn batch_converter(include_attempts: bool) -> ResponseTupleConverter<PyResult<BatchResult>> {
-    if include_attempts {
-        |py, result| finish_batch(py, result?, true)
-    } else {
-        |py, result| finish_batch(py, result?, false)
-    }
+    tuple_from_result(py, response)
 }
 
 /// For a hierarchical partition key, checks that a batch key has a value for
@@ -135,41 +115,50 @@ impl BatchRequest {
         self,
         driver: Arc<CosmosDriver>,
     ) -> impl std::future::Future<Output = PyResult<BatchResult>> + Send {
-        let timeout = self.modifiers.remaining_binding_timeout;
-        with_operation_timeout(timeout, async move {
-            let resolution = build_operation_options(
-                None,
-                self.modifiers.excluded_regions_value.clone(),
-                self.modifiers.configured_driver_timeout_policy.clone(),
-                None,
-                None,
-                self.modifiers.utf8_decoding_mode,
-                None,
-                Default::default(),
-            );
+        let deadline = self
+            .modifiers
+            .remaining_binding_timeout
+            .map(|t| tokio::time::Instant::now() + t);
+        let work = async move {
+            let resolution = || {
+                build_operation_options(
+                    None,
+                    self.modifiers.excluded_regions_value.clone(),
+                    driver_time_limit(
+                        deadline,
+                        self.modifiers.configured_driver_timeout_policy.clone(),
+                    ),
+                    None,
+                    None,
+                    self.modifiers.utf8_decoding_mode,
+                    None,
+                    Default::default(),
+                )
+            };
             let mut container = match driver
-                .resolve_container(&self.database, &self.container, resolution.clone())
+                .resolve_container(&self.database, &self.container, resolution())
                 .await
             {
                 Ok(container) => container,
-                Err(error) => return BatchResult::ContainerLookupFailed(error),
+                Err(error) => return Ok(BatchResult::ContainerLookupFailed(error)),
             };
             if self.key.len() != container.partition_key_definition().paths().len() {
                 // A recreated container can have a different key definition.
+                check_before_send(deadline)?;
                 match driver
-                    .refresh_container_if_recreated(&container, resolution)
+                    .refresh_container_if_recreated(&container, resolution())
                     .await
                 {
                     Ok(Some(replacement)) => container = replacement,
                     Ok(None) => {}
-                    Err(error) => return BatchResult::ContainerLookupFailed(error),
+                    Err(error) => return Ok(BatchResult::ContainerLookupFailed(error)),
                 }
             }
             remember_used_container(&driver, &self.database, &self.container, &container);
             if let Err(error) =
                 validate_batch_partition_key(container.partition_key_definition(), &self.key)
             {
-                return BatchResult::PartitionKeyMismatch(error);
+                return Ok(BatchResult::PartitionKeyMismatch(error));
             }
             let operation = with_request_ids(
                 CosmosOperation::batch(container, self.key).with_body(self.body),
@@ -179,29 +168,35 @@ impl BatchRequest {
             let options = build_operation_options(
                 Some(ContentResponseOnWrite::Enabled),
                 self.modifiers.excluded_regions_value,
-                self.modifiers.configured_driver_timeout_policy,
+                driver_time_limit(deadline, self.modifiers.configured_driver_timeout_policy),
                 self.modifiers.availability_strategy,
                 self.modifiers.throughput_control,
                 self.modifiers.utf8_decoding_mode,
                 None,
                 self.modifiers.custom_headers,
             );
-            BatchResult::Executed(driver.execute_singleton_operation(operation, options).await)
-        })
+            check_before_send(deadline)?;
+            Ok(BatchResult::Executed(
+                driver.execute_singleton_operation(operation, options).await,
+            ))
+        };
+        async move {
+            with_deadline(deadline, work)
+                .await
+                .map_err(deadline_error)?
+        }
     }
 }
 
 /// Runs a batch and waits for the result. `timeout_seconds` is the time left
-/// for the whole call. With `include_attempts`, returns a pair (response,
-/// attempt diagnostics).
+/// for the whole call.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn execute_item_batch<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'_, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let request = BatchRequest::extract(prepared, timeout_seconds)?;
     run_prepared_driver_operation_sync(
@@ -209,20 +204,19 @@ pub(crate) fn execute_item_batch<'py>(
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         "execute_item_batch",
         move |driver| Ok(request.execute(driver)),
-        batch_converter(include_attempts),
+        |py, result| finish_batch(py, result?),
     )
 }
 
 /// Same as `execute_item_batch`, but returns an awaitable. Input errors are
 /// raised right away.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn execute_item_batch_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'_, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let request = BatchRequest::extract(prepared, timeout_seconds)?;
     run_prepared_driver_operation_async(
@@ -230,7 +224,7 @@ pub(crate) fn execute_item_batch_async<'py>(
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         "execute_item_batch",
         move |driver| Ok(request.execute(driver)),
-        batch_converter(include_attempts),
+        |py, result| finish_batch(py, result?),
     )
 }
 
@@ -239,6 +233,10 @@ mod tests {
     use super::*;
     use azure_core::http::Url;
     use azure_data_cosmos_driver::{
+        fault_injection::{
+            FaultInjectionConditionBuilder, FaultInjectionErrorType, FaultInjectionResultBuilder,
+            FaultInjectionRule, FaultInjectionRuleBuilder, FaultOperationType,
+        },
         in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
         models::{AccountReference, ItemReference, PartitionKeyValue, PartitionKeyVersion},
         options::DriverOptions,
@@ -295,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn batch_key_rejection_preserves_400_with_and_without_attempts() {
+    fn batch_key_rejection_preserves_400_and_substatus() {
         pyo3::prepare_freethreaded_python();
         let definition = PartitionKeyDefinition::new(vec!["/state".into(), "/city".into()])
             .with_kind(PartitionKeyKind::MultiHash);
@@ -303,7 +301,7 @@ mod tests {
             validate_batch_partition_key(&definition, &PartitionKey::from("WA")).unwrap_err();
         Python::with_gil(|py| {
             let result = BatchResult::PartitionKeyMismatch(error);
-            let ordinary = finish_batch(py, result.clone(), false).unwrap();
+            let ordinary = finish_batch(py, result).unwrap();
             assert_eq!(ordinary.get_item(0).unwrap().extract::<u16>().unwrap(), 400);
             assert_eq!(
                 ordinary.get_item(1).unwrap().extract::<u16>().unwrap(),
@@ -324,9 +322,6 @@ mod tests {
                 "Partition key provided either doesn't correspond to definition in the collection \
                  or doesn't match partition key field values specified in the document."
             ));
-            let traced = finish_batch(py, result, true).unwrap();
-            assert!(traced.get_item(0).unwrap().eq(ordinary).unwrap());
-            assert!(traced.get_item(1).unwrap().is_none());
         });
     }
 
@@ -348,38 +343,19 @@ mod tests {
         (response, error)
     }
 
-    fn assert_incomplete(payload: Bound<'_, PyAny>) {
-        assert!(!payload
-            .get_item("complete")
-            .unwrap()
-            .extract::<bool>()
-            .unwrap());
-        assert!(
-            payload
-                .get_item("request_count")
-                .unwrap()
-                .extract::<usize>()
-                .unwrap()
-                > 0
-        );
-    }
-
     #[tokio::test]
-    async fn batch_completion_preserves_responses_and_marks_details_incomplete() {
+    async fn batch_completion_preserves_responses() {
         let (response, _) = response_and_metadata_error().await;
         let diagnostics = response.diagnostics();
         Python::with_gil(|py| {
             let result = BatchResult::Executed(Ok(response));
-            let ordinary = finish_batch(py, result.clone(), false).unwrap();
+            let ordinary = finish_batch(py, result).unwrap();
             let bytes = ordinary.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
             let operations: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(operations.len(), 2);
             assert_eq!(operations[0]["statusCode"], 201);
             assert_eq!(operations[1]["statusCode"], 200);
             assert_eq!(operations[1]["resourceBody"]["id"], "order-1");
-            let traced = finish_batch(py, result, true).unwrap();
-            assert!(traced.get_item(0).unwrap().eq(ordinary).unwrap());
-            assert_incomplete(traced.get_item(1).unwrap());
 
             let error = CosmosError::builder()
                 .with_status(CosmosStatus::new(StatusCode::BadRequest))
@@ -387,10 +363,8 @@ mod tests {
                 .with_message("request rejected")
                 .build();
             let result = BatchResult::Executed(Err(error));
-            let ordinary = finish_batch(py, result.clone(), false).unwrap();
-            let traced = finish_batch(py, result, true).unwrap();
-            assert!(traced.get_item(0).unwrap().eq(ordinary).unwrap());
-            assert_incomplete(traced.get_item(1).unwrap());
+            let ordinary = finish_batch(py, result).unwrap();
+            assert_eq!(ordinary.get_item(0).unwrap().extract::<u16>().unwrap(), 400);
         });
     }
 
@@ -414,27 +388,11 @@ mod tests {
                 .build())),
         ];
         Python::with_gil(|py| {
-            for result in errors {
-                let ordinary = finish_batch(py, result.clone(), false).unwrap_err();
-                let traced = finish_batch(py, result, true).unwrap_err();
-                assert!(ordinary.get_type_bound(py).is(&traced.get_type_bound(py)));
-                assert!(ordinary
-                    .value_bound(py)
-                    .getattr("args")
-                    .unwrap()
-                    .eq(traced.value_bound(py).getattr("args").unwrap())
-                    .unwrap());
-                assert!(!ordinary
-                    .value_bound(py)
-                    .hasattr("_cosmos_attempt_payload")
-                    .unwrap());
-                assert_incomplete(
-                    traced
-                        .value_bound(py)
-                        .getattr("_cosmos_attempt_payload")
-                        .unwrap(),
-                );
-            }
+            let [metadata, transport, timeout] =
+                errors.map(|result| finish_batch(py, result).unwrap_err());
+            assert!(metadata.is_instance_of::<crate::wire::errors::_DriverResponseError>(py));
+            assert!(transport.is_instance_of::<crate::wire::errors::_DriverTransportError>(py));
+            assert!(timeout.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
         });
     }
 
@@ -464,7 +422,7 @@ mod tests {
         emulator: Arc<InMemoryEmulatorHttpClient>,
         url: Url,
         driver: Arc<CosmosDriver>,
-        container_reads: Arc<azure_data_cosmos_driver::fault_injection::FaultInjectionRule>,
+        container_reads: Arc<FaultInjectionRule>,
     }
 
     async fn new_driver(
@@ -490,10 +448,10 @@ mod tests {
     impl Account {
         /// Creates the container and a client that has already looked it up.
         async fn new(paths: usize) -> Self {
-            use azure_data_cosmos_driver::fault_injection::{
-                FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
-                FaultInjectionRuleBuilder, FaultOperationType,
-            };
+            Self::with_rules(paths, Vec::new()).await
+        }
+
+        async fn with_rules(paths: usize, mut rules: Vec<Arc<FaultInjectionRule>>) -> Self {
             pyo3::prepare_freethreaded_python();
             let url = Url::parse("https://recreate.emulator.local").unwrap();
             let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
@@ -520,8 +478,9 @@ mod tests {
                 )
                 .build(),
             );
+            rules.push(container_reads.clone());
             let driver = emulator
-                .runtime_builder_with_fault_rules(vec![container_reads.clone()])
+                .runtime_builder_with_fault_rules(rules)
                 .build()
                 .await
                 .unwrap()
@@ -625,6 +584,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn batch_waiting_to_start_uses_the_same_deadline() {
+        let account = Account::new(2).await;
+        let mut modifiers = RequestHeadersAndOptions::for_tests();
+        let budget = std::time::Duration::from_secs(2);
+        modifiers.remaining_binding_timeout = Some(budget);
+        tokio::time::pause();
+        let batch = BatchRequest {
+            database: "sales".into(),
+            container: "orders".into(),
+            key: key(2),
+            body: format!(r#"[{{"operationType":"Create","resourceBody":{ORDER}}}]"#).into_bytes(),
+            modifiers,
+        }
+        .execute(account.driver.clone());
+        tokio::time::advance(budget).await;
+        let Err(error) = Box::pin(batch).await else {
+            panic!("expired batch was executed")
+        };
+        Python::with_gil(
+            |py| assert!(error.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py)),
+        );
+        assert_eq!(
+            account.order(2).await.unwrap_err().status().status_code(),
+            StatusCode::NotFound
+        );
+    }
+
+    #[tokio::test]
     async fn container_read_refreshes_a_container_used_only_for_batches() {
         let account = Account::new(2).await;
         succeeded(account.run(2).await);
@@ -684,6 +671,36 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "driver-gap: the Rust driver can replay a committed write batch if its response is lost; re-enable when the pinned driver prevents that replay"]
+    async fn batch_is_not_replayed_when_the_commit_response_is_lost() {
+        let lost_response = Arc::new(
+            FaultInjectionRuleBuilder::new(
+                "lose-committed-batch-response",
+                FaultInjectionResultBuilder::new()
+                    .with_error(FaultInjectionErrorType::ResponseTimeoutAfterService)
+                    .with_probability(1.0)
+                    .build(),
+            )
+            .with_condition(
+                FaultInjectionConditionBuilder::new()
+                    .with_operation_type(FaultOperationType::BatchItem)
+                    .build(),
+            )
+            .build(),
+        );
+        let account = Account::with_rules(2, vec![lost_response.clone()]).await;
+        // Every replay of this upsert can commit again, changing the item's ETag.
+        let body = format!(r#"[{{"operationType":"Upsert","resourceBody":{ORDER}}}]"#);
+        let result = account.send(2, body).await;
+        assert!(
+            account.order(2).await.is_ok(),
+            "the first batch must commit"
+        );
+        assert_eq!(lost_response.hit_count(), 1, "committed batch was replayed");
+        assert!(matches!(result, BatchResult::Executed(Err(_))));
+    }
+
+    #[tokio::test]
     async fn failed_batch_returns_ordered_results_and_rolls_back() {
         let account = Account::new(2).await;
         let body = format!(
@@ -691,7 +708,7 @@ mod tests {
         );
         let result = account.send(2, body).await;
         Python::with_gil(|py| {
-            let response = finish_batch(py, result, false).unwrap();
+            let response = finish_batch(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 207);
             let bytes = response.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
             let operations: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();

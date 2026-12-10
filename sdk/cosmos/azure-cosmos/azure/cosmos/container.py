@@ -37,7 +37,6 @@ from ._helpers._resource_throughput import throughput_operation
 from . import _utils as utils
 from ._helpers._feed_paging import feed_pager
 from ._availability_strategy_config import _validate_request_hedging_strategy
-from ._backend._item_telemetry import capture_item_caller
 from ._base import _build_properties_cache, build_options
 from ._change_feed.feed_range_internal import FeedRangeInternalEpk
 from ._constants import _Constants as Constants
@@ -161,7 +160,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
         return self.client_connection._container_properties_cache
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions(IF_NONE_MATCH)
     def read(  # pylint:disable=docstring-missing-param
@@ -230,7 +228,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             self.container_link, container.get("_rid"), refresh_options)
         return container
 
-    @capture_item_caller
     @distributed_trace
     def read_item(  # pylint:disable=docstring-missing-param
         self,
@@ -261,10 +258,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
-        :keyword float timeout: Operation deadline in seconds (at least one).
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword bool logging_enable: Log response diagnostics at DEBUG, or INFO when the client
-            enables diagnostics logging. When tracing records this operation, completed attempts are
-            reported as ``cosmosdb.request`` child spans.
+            enables diagnostics logging.
         :keyword ~logging.Logger logger: Logger to use for this read's diagnostics instead of the client's logger.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
             It verifies the server certificate even when ``connection_verify=False``.
@@ -284,7 +280,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's configured strategy.
+            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
+            not set either, hedging is on when the account has two or more regions it can read from.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :returns: A CosmosDict representing the item to be retrieved.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
@@ -307,7 +304,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             read_consistency_strategy=read_consistency_strategy, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def read_items(
             self,
@@ -1084,8 +1080,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         )
 
         return result
-
-    @capture_item_caller
     @distributed_trace
     def replace_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1125,6 +1119,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             sending response payloads. When not specified explicitly here, the default value will be determined from
             kwargs or when also not specified there from client-level kwargs.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1145,8 +1140,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
-
-    @capture_item_caller
     @distributed_trace
     def upsert_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1183,6 +1176,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1201,8 +1195,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
-
-    @capture_item_caller
     @distributed_trace
     def create_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1256,8 +1248,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword float timeout: One time limit for the container lookup and the write; finite and at
-            least one second.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
             response hook was supplied, or an unsupported retry setting, connection timeout,
             or write-hedging strategy was supplied.
@@ -1274,8 +1265,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             initial_headers=initial_headers, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
-
-    @capture_item_caller
     @distributed_trace
     def patch_item(
         self,
@@ -1323,6 +1312,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1343,7 +1333,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def execute_item_batch(
         self,
@@ -1391,7 +1380,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key=partition_key, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def delete_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1424,6 +1412,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1461,7 +1450,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         )
         return self.get_throughput(**kwargs)
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def get_throughput(
@@ -1490,7 +1478,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         return throughput_operation(self, None, response_hook, kwargs)
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def replace_throughput(

@@ -180,6 +180,7 @@ pub(super) fn with_request_ids(
 ///
 /// Callers pass `content_response` only for writes (including patch); `None`
 /// leaves that option unset.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_operation_options(
     content_response: Option<ContentResponseOnWrite>,
     excluded_regions: Option<ExcludedRegions>,

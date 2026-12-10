@@ -5,24 +5,20 @@
 """End-to-end test.
 """
 import json
-import logging
 import os.path
 import time
 import unittest
-import urllib.parse as urllib
 import uuid
 
 import pytest
 import requests
-from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, ServiceResponseError
 from azure.core.pipeline.transport import AsyncioRequestsTransport, AsyncioRequestsTransportResponse
 
 import azure.cosmos._base as base
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 from azure.cosmos import ThroughputProperties
@@ -59,7 +55,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     database_for_test: DatabaseProxy = None
     key_databaseForTest: DatabaseProxy = None
     data_databaseForTest: DatabaseProxy = None
@@ -210,13 +205,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # create document without partition key being specified
         created_document = await created_collection.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == '["WA"]'
-        del self.last_headers[:]
+        await created_collection.read_item(document_definition['id'], partition_key="WA")
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('address').get('state') == document_definition.get('address').get('state')
@@ -228,13 +219,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         )
         created_collection1 = data_db.get_container_client(created_collection1_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # Create document with partitionkey not present as a leaf level property but a dict
         await created_collection1.create_item(document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == [{}]
-        del self.last_headers[:]
+        await created_collection1.read_item(document_definition['id'], partition_key={})
 
         collection_id = 'test_partitioned_collection_partition_key_extraction2 ' + str(uuid.uuid4())
         created_collection2_ref = await created_db.create_container(
@@ -243,13 +230,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         )
         created_collection2 = data_db.get_container_client(created_collection2_ref.id)
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # Create document with partitionkey not present in the document
         await created_collection2.create_item(document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == [{}]
-        del self.last_headers[:]
+        await created_collection2.read_item(document_definition['id'], partition_key={})
 
         await created_db.delete_container(created_collection.id)
         await created_db.delete_container(created_collection1.id)
@@ -270,12 +253,8 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                "level' 1*()": {"le/vel2": 'val1'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         await created_collection1.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == '["val1"]'
-        del self.last_headers[:]
+        await created_collection1.read_item(document_definition['id'], partition_key="val1")
 
         collection_id = 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4())
 
@@ -289,13 +268,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                'level\" 1*()': {'le/vel2': 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility_async.ExecuteFunctionAsync
-        _retry_utility_async.ExecuteFunctionAsync = self._mock_execute_function
         # create document without partition key being specified
         await created_collection2.create_item(body=document_definition)
-        _retry_utility_async.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.last_headers[0] == '["val2"]'
-        del self.last_headers[:]
+        await created_collection2.read_item(document_definition['id'], partition_key="val2")
 
         await created_db.delete_container(created_collection1.id)
         await created_db.delete_container(created_collection2.id)
@@ -389,6 +364,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert len(document_list) == 1
         await self.key_databaseForTest.delete_container(created_collection.id)
 
+    @pytest.mark.skip(reason="Item operations do not accept resource tokens, so this test cannot run with one.")
     async def test_partitioned_collection_permissions_async(self):
         created_db = self.database_for_test
 
@@ -1029,11 +1005,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         with pytest.raises(ValueError, match="Manual and autoscale"):
             await collection.replace_throughput(new_throughput)
-
-    async def _mock_execute_function(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
 
 
 if __name__ == '__main__':

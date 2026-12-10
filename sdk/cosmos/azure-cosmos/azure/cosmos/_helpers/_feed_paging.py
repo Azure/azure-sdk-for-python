@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import dataclass, field
 import inspect
 import json
 import math
@@ -16,7 +17,6 @@ from azure.core.tracing.decorator import distributed_trace
 from azure.core.utils import CaseInsensitiveDict
 
 from .. import _utils
-from .._backend._item_telemetry import capture_item_caller
 from .._backend.item_client import _remaining
 from .._cosmos_responses import CosmosDict, CosmosItemPaged
 from .._query_advisor import get_query_advice_info
@@ -26,24 +26,35 @@ from ..http_constants import HttpHeaders
 from ._feed_request import FeedConfig, validate_token
 
 
+@dataclass
+class _PageResponses:
+    headers: CaseInsensitiveDict = field(default_factory=CaseInsensitiveDict)
+    charge: float | None = None
+    last_body: dict | None = None
+
+
 class FeedPageState:
     def __init__(self, config, headers, token):
         validate_token(config.operation, token)
         self.config = config
         self.headers = headers
-        self.is_query = config.operation == "query_items"
         self.token = self.delivered = token
         self.resumable = True
         self.cursor = None
         self.failed = self.done = False
         self.lock = Lock()
+        self.page = _PageResponses()
+
+    @property
+    def is_query(self):
+        return self.config.operation == "query_items"
 
     def ensure_cursor(self, binding):
         if self.cursor is None:
-            cursor = binding._ItemFeedCursor()
+            cursor = binding._ItemFeedCursor()  # pylint: disable=protected-access
             if not hasattr(cursor, "can_retry_setup"):
-                raise RuntimeError("The installed azure-cosmos package is missing a component needed to read item pages. "
-                                   "Reinstall the package and try again.")
+                raise RuntimeError("The installed azure-cosmos package is missing a component needed to read "
+                                   "item pages. Reinstall the package and try again.")
             self.cursor = cursor
         return self.cursor
 
@@ -52,15 +63,13 @@ class FeedPageState:
         if self.failed:
             if self.is_query:
                 raise RuntimeError("Query pager failed. Run the same query again. If you saved a continuation token "
-                                   "after processing a page, resume from that token. Otherwise, restart from the beginning.")
+                                   "after processing a page, resume from that token. Otherwise, restart "
+                                   "from the beginning.")
             raise RuntimeError("read_all_items pager failed; call read_all_items again to start from the beginning.")
         if not self.lock.acquire(blocking=False):
             raise RuntimeError(f"Concurrent use of a {self.config.operation} pager is not supported.")
         try:
-            self.combined = CaseInsensitiveDict()
-            self.charge = None
-            self.diagnostics = []
-            self.last_body = None
+            self.page = _PageResponses()
             yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
         except BaseException as error:
             if self.is_query and isinstance(error, AzureError) and not error.continuation_token:
@@ -99,16 +108,13 @@ class FeedPageState:
                 if name in headers:
                     headers[name] = decode(headers[name])
         self.config.connection.last_response_headers = deepcopy(headers)
-        self.combined.update(headers)
-        self.last_body = body
+        self.page.headers.update(headers)
+        self.page.last_body = body
         if "x-ms-request-charge" in headers:
-            self.charge = (self.charge or 0) + float(headers["x-ms-request-charge"])
-            if not math.isfinite(self.charge):
+            self.page.charge = (self.page.charge or 0) + float(headers["x-ms-request-charge"])
+            if not math.isfinite(self.page.charge):
                 raise ValueError("The service returned a non-finite request charge.")
-            self.combined["x-ms-request-charge"] = str(self.charge)
-        if "x-ms-cosmos-sdk-diagnostics" in headers:
-            self.diagnostics.append(headers["x-ms-cosmos-sdk-diagnostics"])
-            self.combined["x-ms-cosmos-sdk-diagnostics"] = "; ".join(self.diagnostics)
+            self.page.headers["x-ms-request-charge"] = str(self.page.charge)
         if self.is_query:
             self.notify(headers, body)
 
@@ -137,17 +143,17 @@ class FeedPageState:
         if not rows and more:
             return None
         _remaining(deadline)
-        final = self.combined if self.last_body is not None else self.headers.copy()
+        final = self.page.headers if self.page.last_body is not None else self.headers.copy()
         if token is None:
             final.pop("x-ms-continuation", None)
-        if not self.is_query and self.last_body is not None:
-            envelope = dict(self.last_body, Documents=rows)
+        if not self.is_query and self.page.last_body is not None:
+            envelope = dict(self.page.last_body, Documents=rows)
             if "_count" in envelope:
                 envelope["_count"] = len(rows)
             self.notify(final, envelope)
         self.headers.clear()
         self.headers.update(final)
-        if self.last_body is not None:
+        if self.page.last_body is not None:
             self.config.connection.last_response_headers = deepcopy(final)
         self.delivered = token
         self.done = not more
@@ -161,7 +167,7 @@ def _fetch(state, deadline, **_tracing_options):
     return state.consume(response, deadline)
 
 
-_FETCH = {op: capture_item_caller(distributed_trace(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch))
+_FETCH = {op: distributed_trace(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch)
           for op in ("query_items", "read_all_items")}
 
 

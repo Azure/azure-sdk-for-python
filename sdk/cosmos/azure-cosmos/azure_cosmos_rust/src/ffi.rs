@@ -368,18 +368,16 @@ mod tests {
                 let headers = PyDict::new_bound(py);
                 headers.set_item("IF-NONE-MATCH", "*").unwrap();
                 let prepared = patch_request(py, &headers, body);
-                for include_attempts in [false, true] {
-                    for error in [
-                        patch_item(py, handle.as_any(), &prepared, None, include_attempts)
-                            .map(|_| ())
-                            .unwrap_err(),
-                        patch_item_async(py, handle.as_any(), &prepared, None, include_attempts)
-                            .map(|_| ())
-                            .unwrap_err(),
-                    ] {
-                        assert!(error.is_instance_of::<PyTypeError>(py));
-                        assert!(error.to_string().contains("If-None-Match"), "{error}");
-                    }
+                for error in [
+                    patch_item(py, handle.as_any(), &prepared, None)
+                        .map(|_| ())
+                        .unwrap_err(),
+                    patch_item_async(py, handle.as_any(), &prepared, None)
+                        .map(|_| ())
+                        .unwrap_err(),
+                ] {
+                    assert!(error.is_instance_of::<PyTypeError>(py));
+                    assert!(error.to_string().contains("If-None-Match"), "{error}");
                 }
             }
         });
@@ -393,13 +391,12 @@ mod tests {
             let prepared = patch_request(py, &PyDict::new_bound(py), b"{}");
             let handle = handle.as_any();
             for error in [
-                read_item(py, handle, &prepared, None, false).map(|_| ()),
-                read_item_async(py, handle, &prepared, None, false).map(|_| ()),
-                delete_item(py, handle, &prepared, None, false).map(|_| ()),
-                create_item(py, handle, &prepared, None, false).map(|_| ()),
-                crate::wire::batch::execute_item_batch(py, handle, &prepared, None, false)
-                    .map(|_| ()),
-                crate::wire::batch::execute_item_batch_async(py, handle, &prepared, None, false)
+                read_item(py, handle, &prepared, None).map(|_| ()),
+                read_item_async(py, handle, &prepared, None).map(|_| ()),
+                delete_item(py, handle, &prepared, None).map(|_| ()),
+                create_item(py, handle, &prepared, None).map(|_| ()),
+                crate::wire::batch::execute_item_batch(py, handle, &prepared, None).map(|_| ()),
+                crate::wire::batch::execute_item_batch_async(py, handle, &prepared, None)
                     .map(|_| ()),
             ]
             .map(Result::unwrap_err)
@@ -529,13 +526,12 @@ mod tests {
 /// already exists. The id comes from `item_id`; if that is None or empty, it is
 /// read from the `"id"` field of the body.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn create_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     validate_prepared_operation(prepared, "create_item")?;
     let ItemBodyInputs {
@@ -558,7 +554,6 @@ pub(crate) fn create_item<'py>(
         body_bytes,
         "create_item",
         true,
-        include_attempts,
         |item_ref, body| CosmosOperation::create_item(item_ref).with_body(body),
     )
 }
@@ -566,13 +561,12 @@ pub(crate) fn create_item<'py>(
 /// Create the item, or replace it if an item with the same id and partition key
 /// already exists. If-Match and If-None-Match headers are sent unchanged.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn upsert_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     validate_prepared_operation(prepared, "upsert_item")?;
     let ItemBodyInputs {
@@ -595,7 +589,6 @@ pub(crate) fn upsert_item<'py>(
         body_bytes,
         "upsert_item",
         true,
-        include_attempts,
         |item_ref, body| CosmosOperation::upsert_item(item_ref).with_body(body),
     )
 }
@@ -610,13 +603,12 @@ pub(crate) fn upsert_item<'py>(
 /// Returns the saved item unless the customer set `no_response=True`. If-Match
 /// and If-None-Match headers are sent unchanged.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn replace_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     validate_prepared_operation(prepared, "replace_item")?;
     let BodyInputs {
@@ -641,7 +633,6 @@ pub(crate) fn replace_item<'py>(
         body_bytes,
         "replace_item",
         true,
-        include_attempts,
         |item_ref, body| CosmosOperation::replace_item(item_ref).with_body(body),
     )
 }
@@ -649,13 +640,12 @@ pub(crate) fn replace_item<'py>(
 /// Delete an item by its `_self` link or id. Needs an explicit partition key.
 /// Sends no body.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn delete_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     validate_prepared_operation(prepared, "delete_item")?;
     let ItemInputs {
@@ -681,7 +671,6 @@ pub(crate) fn delete_item<'py>(
         Vec::new(),
         "delete_item",
         false,
-        include_attempts,
         |item_ref, _| CosmosOperation::delete_item(item_ref),
     )
 }
@@ -689,13 +678,12 @@ pub(crate) fn delete_item<'py>(
 /// Read an item by its `_self` link or id. Needs an explicit partition key.
 /// Sends no body. If-None-Match is sent as given.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     validate_prepared_operation(prepared, "read_item")?;
     let ItemInputs {
@@ -717,7 +705,6 @@ pub(crate) fn read_item<'py>(
         Vec::new(),
         "read_item",
         false,
-        include_attempts,
         |item_ref, _| CosmosOperation::read_item(item_ref),
     )
 }
@@ -728,13 +715,12 @@ pub(crate) fn read_item<'py>(
 /// If-Match, but not If-None-Match. A patch with a condition always runs on
 /// the service backend; without one, the driver chooses how to run it.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn patch_item<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     validate_prepared_operation(prepared, "patch_item")?;
     let BodyInputs {
@@ -765,20 +751,18 @@ pub(crate) fn patch_item<'py>(
         body_bytes,
         "patch_item",
         true,
-        include_attempts,
         move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
     )
 }
 
 /// Async form of `create_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn create_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     validate_prepared_operation(prepared, "create_item")?;
     let ItemBodyInputs {
@@ -801,20 +785,18 @@ pub(crate) fn create_item_async<'py>(
         body_bytes,
         "create_item",
         true,
-        include_attempts,
         |item_ref, body| CosmosOperation::create_item(item_ref).with_body(body),
     )
 }
 
 /// Async form of `upsert_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn upsert_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     validate_prepared_operation(prepared, "upsert_item")?;
     let ItemBodyInputs {
@@ -837,20 +819,18 @@ pub(crate) fn upsert_item_async<'py>(
         body_bytes,
         "upsert_item",
         true,
-        include_attempts,
         |item_ref, body| CosmosOperation::upsert_item(item_ref).with_body(body),
     )
 }
 
 /// Async form of `replace_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn replace_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     validate_prepared_operation(prepared, "replace_item")?;
     let BodyInputs {
@@ -875,20 +855,18 @@ pub(crate) fn replace_item_async<'py>(
         body_bytes,
         "replace_item",
         true,
-        include_attempts,
         |item_ref, body| CosmosOperation::replace_item(item_ref).with_body(body),
     )
 }
 
 /// Async form of `delete_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn delete_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     validate_prepared_operation(prepared, "delete_item")?;
     let ItemInputs {
@@ -914,20 +892,18 @@ pub(crate) fn delete_item_async<'py>(
         Vec::new(),
         "delete_item",
         false,
-        include_attempts,
         |item_ref, _| CosmosOperation::delete_item(item_ref),
     )
 }
 
 /// Async form of `read_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     validate_prepared_operation(prepared, "read_item")?;
     let ItemInputs {
@@ -949,20 +925,18 @@ pub(crate) fn read_item_async<'py>(
         Vec::new(),
         "read_item",
         false,
-        include_attempts,
         |item_ref, _| CosmosOperation::read_item(item_ref),
     )
 }
 
 /// Async form of `patch_item`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn patch_item_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     validate_prepared_operation(prepared, "patch_item")?;
     let BodyInputs {
@@ -993,7 +967,6 @@ pub(crate) fn patch_item_async<'py>(
         body_bytes,
         "patch_item",
         true,
-        include_attempts,
         move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
     )
 }

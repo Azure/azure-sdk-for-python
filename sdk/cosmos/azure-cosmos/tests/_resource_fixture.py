@@ -55,7 +55,7 @@ class ResourceCase:
         self.replies.append((status, substatus, {"etag": '"v1"', **(headers or {})},
                              b"" if body is None else json.dumps(body).encode(), "summary"))
 
-    def _dispatch(self, handle, prepared, *, timeout_seconds=None, include_attempts=False):
+    def _dispatch(self, handle, prepared, *, timeout_seconds=None):
         self.requests.append((prepared, timeout_seconds))
         assert self.replies, f"Unexpected {prepared.op} call"
         return self.replies.pop(0)

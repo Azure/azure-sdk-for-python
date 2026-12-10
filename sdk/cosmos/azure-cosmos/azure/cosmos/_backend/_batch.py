@@ -13,7 +13,7 @@ from ._write_body import serialize_body_to_bytes
 from ._write_request import PreparedWrite, validate_write_options
 
 
-def prepare_batch(container, operations, partition_key, kwargs, hook, default_timeout):
+def prepare_batch(container, operations, partition_key, kwargs, hook, default_timeout, client_headers=None):
     started = time.monotonic()
     op = "execute_item_batch"
     for key in ("etag", "match_condition"):
@@ -25,10 +25,13 @@ def prepare_batch(container, operations, partition_key, kwargs, hook, default_ti
         kwargs["timeout"] = default_timeout
     connection = container.client_connection
     headers, settings, deadline = item_settings(
-        kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started
+        kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        client_headers=client_headers,
     )
     body = _format_batch_operations(list(operations))
-    compact = connection._enable_compact_utf8_item_writes and any("resourceBody" in entry for entry in body)
+    compact = connection._enable_compact_utf8_item_writes and any(  # pylint: disable=protected-access
+        "resourceBody" in entry for entry in body
+    )
     pk = normalized_key(partition_key)
     return PreparedWrite(
         op, container.container_link, None, None, binding_partition_key(pk),
@@ -39,7 +42,10 @@ def prepare_batch(container, operations, partition_key, kwargs, hook, default_ti
 def check_batch_results(results, headers):
     if not isinstance(results, list) or any(not isinstance(row, dict) or "statusCode" not in row for row in results):
         raise RuntimeError("Transactional batch response must contain per-operation status codes.")
-    if results and all(type(row["statusCode"]) is int and row["statusCode"] == -1 for row in results):
+    if results and all(
+            type(row["statusCode"]) is int  # pylint: disable=unidiomatic-typecheck
+            and row["statusCode"] == -1 for row in results
+    ):
         error = CosmosHttpResponseError(
             status_code=400, message="The service rejected the whole transactional batch without running any operation."
             " Check the call's options; a malformed session_token can cause this."
@@ -50,7 +56,7 @@ def check_batch_results(results, headers):
     failed = False
     for index, row in enumerate(results):
         status = row["statusCode"]
-        if type(status) is not int or not 200 <= status < 600:
+        if type(status) is not int or not 200 <= status < 600:  # pylint: disable=unidiomatic-typecheck
             raise RuntimeError(f"Transactional batch response has an invalid statusCode at index {index}.")
         if status >= 400:
             failed = True

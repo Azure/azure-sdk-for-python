@@ -26,14 +26,11 @@ use super::deadline::{
     parse_remaining_timeout, with_deadline, with_operation_timeout, with_page_timeout,
     with_timeout_error,
 };
-use super::driver_runner::{
-    run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
-};
+use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
 use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
 use super::response::{
-    resolved_response_converter, response_converter, tuple_from_container_feed_result,
-    tuple_from_container_feed_result_with_attempts, tuple_from_query_containers_result,
-    tuple_from_query_containers_result_with_attempts,
+    tuple_from_container_feed_result, tuple_from_container_read_result,
+    tuple_from_query_containers_result, tuple_from_result,
 };
 
 /// Create a container. Used by `DatabaseProxy.create_container` and
@@ -46,7 +43,6 @@ pub(crate) fn run_create_container_operation<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -60,7 +56,7 @@ pub(crate) fn run_create_container_operation<'py>(
                 "Container creation timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -74,7 +70,6 @@ pub(crate) fn run_create_container_operation_async<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -88,7 +83,7 @@ pub(crate) fn run_create_container_operation_async<'py>(
                 "Container creation timed out",
             )
         },
-        response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -102,7 +97,6 @@ pub(crate) fn run_read_container_operation<'py>(
     container_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -110,7 +104,7 @@ pub(crate) fn run_read_container_operation<'py>(
         driver_handle,
         operation_name,
         move |driver| read_container(driver, modifiers, database_id, container_id, timeout),
-        response_converter(include_attempts),
+        |py, result| tuple_from_container_read_result(py, result?),
     )
 }
 
@@ -124,7 +118,6 @@ pub(crate) fn run_read_container_operation_async<'py>(
     container_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -132,7 +125,7 @@ pub(crate) fn run_read_container_operation_async<'py>(
         driver_handle,
         operation_name,
         move |driver| read_container(driver, modifiers, database_id, container_id, timeout),
-        response_converter(include_attempts),
+        |py, result| tuple_from_container_read_result(py, result?),
     )
 }
 
@@ -144,14 +137,13 @@ pub(crate) fn run_delete_container_operation<'py>(
     database_id: String,
     container_id: String,
     operation_name: &str,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     run_driver_operation_sync(
         py,
         driver_handle,
         operation_name,
         move |driver| delete_container(driver, modifiers, database_id, container_id),
-        resolved_response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -164,14 +156,13 @@ pub(crate) fn run_delete_container_operation_async<'py>(
     database_id: String,
     container_id: String,
     operation_name: &str,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     run_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| delete_container(driver, modifiers, database_id, container_id),
-        resolved_response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -184,14 +175,13 @@ pub(crate) fn run_replace_container_operation<'py>(
     container_id: String,
     body_bytes: Vec<u8>,
     operation_name: &str,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     run_driver_operation_sync(
         py,
         driver_handle,
         operation_name,
         move |driver| replace_container(driver, modifiers, database_id, container_id, body_bytes),
-        resolved_response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -205,14 +195,13 @@ pub(crate) fn run_replace_container_operation_async<'py>(
     container_id: String,
     body_bytes: Vec<u8>,
     operation_name: &str,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     run_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| replace_container(driver, modifiers, database_id, container_id, body_bytes),
-        resolved_response_converter(include_attempts),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -225,7 +214,6 @@ pub(crate) fn run_list_containers_operation<'py>(
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -238,7 +226,7 @@ pub(crate) fn run_list_containers_operation<'py>(
                 list_containers_page(driver, modifiers, database_id),
             )
         },
-        container_list_converter(include_attempts),
+        |py, result| tuple_from_container_feed_result(py, result?),
     )
 }
 
@@ -251,7 +239,6 @@ pub(crate) fn run_list_containers_operation_async<'py>(
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -264,7 +251,7 @@ pub(crate) fn run_list_containers_operation_async<'py>(
                 list_containers_page(driver, modifiers, database_id),
             )
         },
-        container_list_converter(include_attempts),
+        |py, result| tuple_from_container_feed_result(py, result?),
     )
 }
 
@@ -278,7 +265,6 @@ pub(crate) fn run_query_containers_operation<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
@@ -291,7 +277,7 @@ pub(crate) fn run_query_containers_operation<'py>(
                 query_containers_page(driver, modifiers, database_id, body_bytes),
             )
         },
-        container_query_converter(include_attempts),
+        |py, result| tuple_from_query_containers_result(py, result?),
     )
 }
 
@@ -305,7 +291,6 @@ pub(crate) fn run_query_containers_operation_async<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
@@ -318,32 +303,8 @@ pub(crate) fn run_query_containers_operation_async<'py>(
                 query_containers_page(driver, modifiers, database_id, body_bytes),
             )
         },
-        container_query_converter(include_attempts),
+        |py, result| tuple_from_query_containers_result(py, result?),
     )
-}
-
-/// Pick the response builder for a container list page, with or without
-/// attempt details.
-fn container_list_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
-    if include_attempts {
-        |py, result| tuple_from_container_feed_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_container_feed_result(py, result?)
-    }
-}
-
-/// Pick the response builder for a container query page, with or without
-/// attempt details.
-fn container_query_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
-    if include_attempts {
-        |py, result| tuple_from_query_containers_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_query_containers_result(py, result?)
-    }
 }
 
 /// Add the activity ID and session token when given, and build the request
@@ -950,5 +911,10 @@ mod tests {
         .unwrap();
         assert_eq!(u16::from(response.status().status_code()), 200);
         assert!(slow_ranges.hit_count() >= 1);
+        Python::with_gil(|py| {
+            let result = tuple_from_container_read_result(py, Ok(response)).unwrap();
+            let diagnostics = result.get_item(4).unwrap().extract::<String>().unwrap();
+            assert!(diagnostics.contains("complete=false metadata_refresh_included=false"));
+        });
     }
 }

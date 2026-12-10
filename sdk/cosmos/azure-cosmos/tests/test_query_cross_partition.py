@@ -61,6 +61,51 @@ class TestCrossPartitionQuery(unittest.TestCase):
         except exceptions.CosmosHttpResponseError:
             pass
 
+    def test_read_all_items_pages_across_partitions(self):
+        self.assertEqual(list(self.created_container.read_all_items()), [])
+        ids = [str(n) for n in range(76)]
+        for item_id in ids:
+            self.created_container.create_item({"id": item_id, "pk": item_id})
+
+        hook_pages = []
+
+        def capture(headers, body):
+            self.assertNotIn("x-ms-continuation", headers)
+            hook_pages.append([row["id"] for row in body["Documents"]])
+
+        result = self.created_container.read_all_items(max_item_count=7, response_hook=capture)
+        pages = result.by_page()
+        observed = [[row["id"] for row in page] for page in pages]
+        self.assertCountEqual([row for page in observed for row in page], ids)
+        self.assertGreater(len(hook_pages), 1)
+        self.assertEqual(hook_pages, observed)
+        self.assertNotIn("x-ms-continuation", result.get_response_headers())
+        with self.assertRaisesRegex(ValueError, "cannot be resumed"):
+            _ = pages.continuation_token
+
+    def test_ordered_pages_resume_on_a_new_pager(self):
+        container = self.created_container
+        for i in range(5):
+            container.create_item({"id": str(i), "pk": "a"})
+        query = "SELECT * FROM c ORDER BY c.id"
+        pages = container.query_items(query, partition_key="a", max_item_count=2).by_page()
+        assert [row["id"] for row in next(pages)] == ["0", "1"]
+        token = pages.continuation_token
+        assert token
+        resumed = container.query_items(query, partition_key="a", max_item_count=2).by_page(token)
+        assert [[row["id"] for row in page] for page in resumed] == [["2", "3"], ["4"]]
+
+    def test_cross_partition_order_count_and_offset(self):
+        container = self.created_container
+        for i in range(6):
+            container.create_item({"id": str(i), "pk": "a" if i < 3 else "b", "n": i})
+        ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC", enable_cross_partition_query=True)
+        assert [row["n"] for row in ordered] == [5, 4, 3, 2, 1, 0]
+        assert list(container.query_items("SELECT VALUE COUNT(1) FROM c", enable_cross_partition_query=True)) == [6]
+        window = container.query_items(
+            "SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2", enable_cross_partition_query=True)
+        assert [row["n"] for row in window] == [1, 2]
+
     def test_first_and_last_slashes_trimmed_for_query_string(self):
         doc_id = 'myId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}

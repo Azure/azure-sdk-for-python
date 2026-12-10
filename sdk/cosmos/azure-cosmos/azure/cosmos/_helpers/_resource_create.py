@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 """Read or create a resource using one shared deadline and one success callback."""
 
-import asyncio
+import asyncio  # pylint: disable=do-not-import-asyncio
 from copy import deepcopy
 import time
 from typing import Any
@@ -30,7 +30,7 @@ def _options(proxy, kwargs, throughput):
     container = hasattr(proxy, "container_link")
     op = "create_container" if container else "create_database"
     link = proxy.container_link.rsplit("/colls/", 1)[0] if container else ""
-    log = ResourceLog(proxy.client_connection, kwargs, link, op + "_if_not_exists")
+    log = ResourceLog(proxy.client_connection, kwargs, op + "_if_not_exists")
     kwargs["_resource_log"] = log
     working = dict(kwargs)
     options = resource_options(working)

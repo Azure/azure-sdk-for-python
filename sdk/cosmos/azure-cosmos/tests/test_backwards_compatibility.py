@@ -28,10 +28,12 @@ class TestBackwardsCompatibility(unittest.TestCase):
                 "tests.")
         # Key-auth client is used for control-plane operations in this test.
         cls.client = CosmosClient(cls.host, cls.masterKey)
+        cls.addClassCleanup(cls.client.__exit__, None, None, None)
         cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.containerForTest = cls.databaseForTest.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         # AAD (or key) client for data-plane operations
         cls.data_client = test_config.TestConfig.create_data_client()
+        cls.addClassCleanup(cls.data_client.__exit__, None, None, None)
         cls.data_database = cls.data_client.get_database_client(cls.configs.TEST_DATABASE_ID)
 
     def test_offer_methods(self):
