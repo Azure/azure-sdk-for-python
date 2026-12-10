@@ -20,8 +20,8 @@ import config
 #
 # 1. An Azure Cosmos account in fabric environment and database and container created.
 #    https://learn.microsoft.com/en-us/fabric/database/cosmos-db/overview
-# 2. Python packages (preview + identity) and login:
-#    pip install "azure-cosmos==4.14.0b3" azure-identity
+# 2. Install the SDK wheel built from this checkout, then install Azure Identity and sign in:
+#    pip install azure-identity
 #    az login
 # ----------------------------------------------------------------------------------------------------------
 # Sample - demonstrates how to authenticate and use your database account using AAD credentials with Fabric.

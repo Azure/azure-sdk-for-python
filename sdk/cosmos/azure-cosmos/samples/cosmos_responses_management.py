@@ -26,16 +26,14 @@ import config
 # 1. Create Database
 #    1.1 - Basic Create Database
 #    1.2 - Create Database if not previously existing
-#    1.3 - Create Database if not previously existing
-#    1.4 - Database Read
-#    1.5 - Database Replace Throughput
+#    1.3 - Database Read
+#    1.4 - Database Replace Throughput
 #
 # 2. Create Container
 #    2.1 - Basic Create Container
 #    2.2 - Create container if not previously existing
-#    2.3 - Create container if not previously existing
-#    2.4 - Container Read
-#    2.5 - Container Replace Throughput
+#    2.3 - Container Read
+#    2.4 - Container Replace Throughput
 #
 # ----------------------------------------------------------------------------------------------------------
 # Note -
@@ -51,18 +49,6 @@ DATABASE_ID = config.settings['database_id'] + str(uuid.uuid4())
 CONTAINER_ID = config.settings['container_id'] + str(uuid.uuid4())
 
 
-def create_db(client, id):
-    # create database with return properties parameter set to true
-    print("\n1.1 Create Database")
-
-    try:
-        response_properties = client.create_database(id=id, return_properties=True)
-        print('Database with id \'{0}\' created'.format(id))
-        print(response_properties[1].get_response_headers())
-    except exceptions.CosmosResourceExistsError:
-        print('A database with id \'{0}\' already exists'.format(id))
-
-
 def create_db_if_not_exists(client, id):
     print("\n1.2 Create Database if not exists")
 
@@ -72,43 +58,39 @@ def create_db_if_not_exists(client, id):
         print(response_properties[1].get_response_headers())
     except exceptions.CosmosHttpResponseError as e:
         print('Error creating database: {0}'.format(e.message))
-
-
-def create_db_if_exists(client, id):
-    print("\n1.3 Get Database if exists")
-
-    try:
-        response_properties = client.create_database_if_not_exists(id=id, return_properties=True)
-        print('Database with id \'{0}\' found'.format(id))
-        print(response_properties[1].get_response_headers())
-    except exceptions.CosmosResourceNotFoundError:
-        print('Database with id \'{0}\' does not exist'.format(id))
+        raise
 
 
 def read_db(client, id):
-    print("\n1.4 Read Database")
+    print("\n1.3 Read Database")
 
     try:
         database = client.get_database_client(id)
         properties = database.read()
         print('Database with id \'{0}\' was found'.format(id))
+        print(properties.get_response_headers())
     except exceptions.CosmosResourceNotFoundError:
         print('A database with id \'{0}\' does not exist'.format(id))
 
 
 def replace_throughput_db(client, id):
-    print("\n1.5 Replace Database Throughput")
+    print("\n1.4 Replace Database Throughput")
 
+    database = None
     try:
         database = client.create_database(id=id+"1", offer_throughput=400)
         replace_throughput_value = 500
         properties = database.replace_throughput(replace_throughput_value)
-        print('Database throughput changed to 800 RU/s')
+        print('Database throughput changed to {0} RU/s'.format(properties.offer_throughput))
         print(properties.get_response_headers())
     except exceptions.CosmosResourceNotFoundError:
         print('Database with id \'{0}\' does not exist'.format(id))
     except exceptions.CosmosHttpResponseError as e:
         print('Error changing database throughput: {0}'.format(e.message))
+        raise
+    finally:
+        if database is not None:
+            client.delete_database(database.id)
 
 
 def create_container(db, id):
@@ -136,21 +118,11 @@ def create_container_if_not_exists(db, id):
         print(response_properties[1].get_response_headers())
     except exceptions.CosmosHttpResponseError as e:
         print('Error creating container: {0}'.format(e.message))
-
-
-def create_container_if_exists(db, id):
-    print("\n2.3 Get Container if exists")
-
-    try:
-        response_properties = db.create_container_if_not_exists(id=id, return_properties=True)
-        print('Container with id \'{0}\' found'.format(id))
-        print(response_properties[1].get_response_headers())
-    except exceptions.CosmosResourceNotFoundError:
-        print('Container with id \'{0}\' does not exist'.format(id))
+        raise
 
 
 def read_container(db, id):
-    print("\n2.4 Get a Container by id")
+    print("\n2.3 Get a Container by id")
 
     try:
         container = db.get_container_client(id)
@@ -161,78 +133,67 @@ def read_container(db, id):
 
 
 def replace_throughput_container(db, id):
-    print("\n2.5 Replace Container Throughput")
+    print("\n2.4 Replace Container Throughput")
 
+    container = None
     try:
         container = db.create_container(id=id,  partition_key=PartitionKey(path="/company"), offer_throughput=400)
         replace_throughput_value = 500
         properties = container.replace_throughput(replace_throughput_value)
-        # Set new throughput to 600 RU/s
-        new_throughput = ThroughputProperties(offer_throughput=600)
-        print('Container throughput changed to 600 RU/s')
+        print('Container throughput changed to {0} RU/s'.format(properties.offer_throughput))
         print(properties.get_response_headers())
     except exceptions.CosmosResourceNotFoundError:
         print('Container with id \'{0}\' does not exist'.format(id))
     except exceptions.CosmosHttpResponseError as e:
         print('Error changing container throughput: {0}'.format(e.message))
+        raise
+    finally:
+        if container is not None:
+            db.delete_container(container.id)
 
 
 def run_sample():
-    client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
-    try:
-        # setup database for this sample
-        try:
-            throughput_properties = ThroughputProperties(500)
-            db = client.create_database(id=DATABASE_ID, offer_throughput=throughput_properties)
-
-        except exceptions.CosmosResourceExistsError:
-            db = client.get_database_client(DATABASE_ID)
-
-        # demonstrate database operations
+    with cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        throughput_properties = ThroughputProperties(500)
         print("\n=== Database Operations ===")
-
-        # create a database
-        create_db(client, DATABASE_ID + "_demo1")
-
-        # create a database if it doesn't exist already
-        create_db_if_not_exists(client, DATABASE_ID + "_demo2")
-
-        # read database information if the database already exists
-        create_db_if_exists(client, DATABASE_ID)
-
-        # read from database
-        read_db(client, DATABASE_ID)
-
-        # replace throughput for database
-        replace_throughput_db(client, DATABASE_ID)
-
-        # demonstrate container operations
-        print("\n=== Container Operations ===")
-
-        # create a container
-        create_container(db, CONTAINER_ID)
-
-        # create container if not exists
-        create_container_if_not_exists(db, CONTAINER_ID + "_demo")
-
-        # get a container using its id
-        read_container(db, CONTAINER_ID)
-
-        # replace container throughput
-        replace_throughput_container(db, CONTAINER_ID + "demo")
-
-        # cleanup database after sample
+        print("\n1.1 Create Database")
+        db, properties = client.create_database(
+            id=DATABASE_ID, offer_throughput=throughput_properties, return_properties=True
+        )
         try:
-            client.delete_database(db)
+            print(f"Database with id '{db.id}' created")
+            print(properties.get_response_headers())
 
-        except exceptions.CosmosResourceNotFoundError:
-            pass
+            # Retrieve the database this run just created.
+            create_db_if_not_exists(client, db.id)
 
-    except exceptions.CosmosHttpResponseError as e:
-        print('\nrun_sample has caught an error. {0}'.format(e.message))
+            # read from database
+            read_db(client, DATABASE_ID)
 
-    finally:
-        print("\nrun_sample done")
+            # replace throughput for database
+            replace_throughput_db(client, DATABASE_ID)
+
+            # demonstrate container operations
+            print("\n=== Container Operations ===")
+
+            # create a container
+            create_container(db, CONTAINER_ID)
+
+            # create container if not exists
+            create_container_if_not_exists(db, CONTAINER_ID + "_demo")
+
+            # get a container using its id
+            read_container(db, CONTAINER_ID)
+
+            # replace container throughput
+            replace_throughput_container(db, CONTAINER_ID + "demo")
+        finally:
+            try:
+                client.delete_database(db)
+            except exceptions.CosmosResourceNotFoundError:
+                pass
+
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

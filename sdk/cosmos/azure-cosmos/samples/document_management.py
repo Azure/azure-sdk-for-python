@@ -3,6 +3,8 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import json
+
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
@@ -59,9 +61,9 @@ def read_item(container, doc_id):
 def read_items(container):
     print('\n1.3 - Reading all items in a container\n')
 
-    # NOTE: Use MaxItemCount on Options to control how many items come back per trip to the server
-    #       Important to handle throttles whenever you are doing operations such as this that might
-    #       result in a 429 (throttled request)
+    # max_item_count sets the most items in each page; it does not limit the total.
+    # read_all_items cannot continue from a saved continuation token.
+    # To save your place and continue later, use query_items instead.
     item_list = list(container.read_all_items(max_item_count=10))
 
     print('Found {0} items'.format(item_list.__len__()))
@@ -96,17 +98,21 @@ def query_items_with_continuation_token(container):
     )
 
     item_pages = query_iterable.by_page()
-    first_page = item_pages.next()
+    first_page = next(item_pages, None)
+    if first_page is None:
+        return
+    for item in first_page:
+        print(f"First page item: {item['id']}")
+
     continuation_token = item_pages.continuation_token
+    if not continuation_token:
+        return
 
-    # Other code logic where you only need the first page of results would go here
-
-    # Now we use the continuation token from the first page to pick up where we left off and
-    # access the second page of items
     items_from_continuation = query_iterable.by_page(continuation_token)
-    second_page_items_with_continuation = list(items_from_continuation.next())
-
-    print('The single items in the second page are {}.'.format(second_page_items_with_continuation[0].get("id")))
+    second_page = next(items_from_continuation, None)
+    if second_page is not None:
+        for item in second_page:
+            print(f"Second page item: {item['id']}")
 
 
 def query_items_single_partition_with_pagination(container):
@@ -274,12 +280,13 @@ def conditional_patch_item(container, doc_id):
     ]
     filter_predicate = "from c where c.tax_amount = 10"
 
-    print("Filter predicate match failure will result in BadRequestException.")
+    print("If the item does not match the filter, the service returns HTTP 412 and does not apply the patch.")
     try:
         container.patch_item(item=doc_id, partition_key=doc_id,
                              patch_operations=operations, filter_predicate=filter_predicate)
     except exceptions.CosmosHttpResponseError as e:
-        assert (e.status_code == StatusCodes.PRECONDITION_FAILED)
+        if e.status_code != StatusCodes.PRECONDITION_FAILED:
+            raise
         print("Failed as expected.")
 
 
@@ -304,7 +311,7 @@ def patch_item(container, doc_id):
                                                  response["service_addition"]))
 
 
-def execute_item_batch(database):
+def execute_item_batch(database, *, file_path=None):
     print('\n1.11 Executing Batch Item operations\n')
     container = database.create_container_if_not_exists(id="batch_container",
                                                         partition_key=PartitionKey(path='/account_number'))
@@ -318,16 +325,10 @@ def execute_item_batch(database):
     upsert_item_operation = ("upsert", (get_sales_order("upsert_item"),))
     read_item_operation = ("read", ("read_item",))
     delete_item_operation = ("delete", ("delete_item",))
-    replace_item_operation = ("replace", ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
-                                                           "message": "item was replaced"}))
     replace_item_if_match_operation = ("replace",
                                        ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                          "message": "item was replaced"}),
-                                       {"if_match_etag": create_response.get_response_headers().get("etag")})
-    replace_item_if_none_match_operation = ("replace",
-                                            ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
-                                                              "message": "item was replaced"}),
-                                            {"if_none_match_etag": create_response.get_response_headers().get("etag")})
+                                       {"if_match_etag": create_response.get_response_headers()["etag"]})
 
     # Put our operations into a list
     batch_operations = [
@@ -335,9 +336,7 @@ def execute_item_batch(database):
         upsert_item_operation,
         read_item_operation,
         delete_item_operation,
-        replace_item_operation,
-        replace_item_if_match_operation,
-        replace_item_if_none_match_operation]
+        replace_item_if_match_operation]
 
     # Run that list of operations
     batch_results = container.execute_item_batch(batch_operations=batch_operations, partition_key="Account1")
@@ -345,9 +344,12 @@ def execute_item_batch(database):
     # one of the operations failed within your batch request.
     print("\nResults for the batch operations: {}\n".format(batch_results))
 
-    # You can also use this logic to read directly from a file into the batch you'd like to create:
-    with open("file_name.txt", "r") as data_file:
-        container.execute_item_batch([("upsert", (t,)) for t in data_file.readlines()])
+    # Each line of the file must be one JSON item with account_number "Account1".
+    # The whole file is sent as one batch, so it must stay within the batch size limits.
+    if file_path is not None:
+        with open(file_path, "r", encoding="utf-8") as data_file:
+            operations = [("upsert", (json.loads(line),)) for line in data_file]
+        container.execute_item_batch(operations, partition_key="Account1")
 
     # For error handling, you should use try/ except with CosmosBatchOperationError and use the information in the
     # error returned for your application debugging, making it easy to pinpoint the failing operation
@@ -356,6 +358,8 @@ def execute_item_batch(database):
     try:
         container.execute_item_batch(batch_operations, partition_key="Account1")
     except exceptions.CosmosBatchOperationError as e:
+        if e.status_code != 409:
+            raise
         error_operation_index = e.error_index
         error_operation_response = e.operation_responses[error_operation_index]
         error_operation = batch_operations[error_operation_index]
@@ -371,46 +375,6 @@ def delete_item(container, doc_id):
     print('Deleted item\'s Id is {0}'.format(doc_id))
 
 
-def delete_all_items_by_partition_key(db, partitionkey):
-    print('\n1.13 Deleting all Items by Partition Key\n')
-
-    # A container with a partition key that is different from id is needed
-    container = db.create_container_if_not_exists(id="Partition Key Delete Container",
-                                                  partition_key=PartitionKey(path='/company'))
-    sales_order_company_A1 = get_sales_order("SalesOrderCompanyA1")
-    sales_order_company_A1["company"] = partitionkey
-    container.upsert_item(sales_order_company_A1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A1["id"], partitionkey))
-
-    sales_order_company_A2 = get_sales_order("SalesOrderCompanyA2")
-    sales_order_company_A2["company"] = partitionkey
-    container.upsert_item(sales_order_company_A2)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A2["id"], partitionkey))
-
-    sales_order_company_B1 = get_sales_order("SalesOrderCompanyB1")
-    sales_order_company_B1["company"] = "companyB"
-    container.upsert_item(sales_order_company_B1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_B1["id"], "companyB"))
-
-    item_list = list(container.read_all_items(max_item_count=10))
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
-
-    print("\nDelete all items for Partition Key: {}\n".format(partitionkey))
-
-    container.delete_all_items_by_partition_key(partitionkey)
-    item_list = list(container.read_all_items())
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
 
 
 def create_mh_items(container):
@@ -506,47 +470,6 @@ def delete_mh_item(container, doc_id, pk):
     print('Deleted item\'s Account Number is {0} Purchase Order Number is {1}'.format(pk[0], pk[1]))
 
 
-def delete_all_items_by_partition_key_mh(db, partitionkey):
-    print('\n2.8 Deleting all Items by Partition Key Multi Hash\n')
-
-    # A container with a partition key that is different from id is needed
-    container = db.create_container_if_not_exists(id="Partition Key Delete Container Multi Hash",
-                                                  partition_key=PartitionKey(path=['/id', '/company'],
-                                                                             kind='MultiHash'))
-    sales_order_company_A1 = get_sales_order(partitionkey[0])
-    sales_order_company_A1["company"] = partitionkey[1]
-    container.upsert_item(sales_order_company_A1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A1["id"], partitionkey))
-
-    sales_order_company_A2 = get_sales_order(partitionkey[0])
-    sales_order_company_A2["company"] = partitionkey[1]
-    container.upsert_item(sales_order_company_A2)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A2["id"], partitionkey))
-
-    sales_order_company_B1 = get_sales_order("SalesOrderCompanyB1")
-    sales_order_company_B1["company"] = "companyB"
-    container.upsert_item(sales_order_company_B1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_B1["id"], "companyB"))
-
-    item_list = list(container.read_all_items(max_item_count=10))
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
-
-    print("\nDelete all items for Partition Key: {}\n".format(partitionkey))
-
-    container.delete_all_items_by_partition_key(partitionkey)
-    item_list = list(container.read_all_items())
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
 
 
 def query_items_with_continuation_token_size_limit(container, doc_id):
@@ -618,58 +541,49 @@ def get_sales_order_v2(item_id):
 
 
 def run_sample():
-    client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
-    try:
-        # setup database for this sample
-        db = client.create_database_if_not_exists(id=DATABASE_ID)
-        # setup container for this sample
-        container = db.create_container_if_not_exists(id=CONTAINER_ID,
-                                                      partition_key=PartitionKey(path='/id', kind='Hash'))
-
-        create_items(container)
-        read_item(container, 'SalesOrder1')
-        read_items(container)
-        query_items(container, 'SalesOrder1')
-        query_items_with_continuation_token(container)
-        query_items_with_feed_ranges_and_pagination(container)
-        query_items_single_partition_with_pagination(container)
-        query_items_cross_partition_with_pagination(container)
-        replace_item(container, 'SalesOrder1')
-        replace_item_using_etags(container, 'SalesOrder1')
-        upsert_item(container, 'SalesOrder1')
-        conditional_patch_item(container, 'SalesOrder1')
-        patch_item(container, 'SalesOrder1')
-        execute_item_batch(db)
-        delete_item(container, 'SalesOrder1')
-        delete_all_items_by_partition_key(db, "CompanyA")
-        query_items_with_continuation_token_size_limit(container, 'SalesOrder1')
-
-        # setup MultiHash samples
-        container_multi_hash = db.create_container_if_not_exists(
-            id=CONTAINER_MH_ID,
-            partition_key=PartitionKey(path=['/account_number', '/purchase_order_number'], kind="MultiHash"))
-
-        create_mh_items(container_multi_hash)
-        read_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
-        query_mh_items(container_multi_hash, ['Account1', 'PO18009186470'])
-        replace_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
-        upsert_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
-        patch_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
-        delete_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
-        delete_all_items_by_partition_key_mh(db, ["SalesOrderCompany", "CompanyA"])
-
-        # cleanup database after sample
+    with cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        db = client.create_database(id=DATABASE_ID)
         try:
-            client.delete_database(db)
+            # setup container for this sample
+            container = db.create_container_if_not_exists(id=CONTAINER_ID,
+                                                          partition_key=PartitionKey(path='/id', kind='Hash'))
 
-        except exceptions.CosmosResourceNotFoundError:
-            pass
+            create_items(container)
+            read_item(container, 'SalesOrder1')
+            read_items(container)
+            query_items(container, 'SalesOrder1')
+            query_items_with_continuation_token(container)
+            query_items_with_feed_ranges_and_pagination(container)
+            query_items_single_partition_with_pagination(container)
+            query_items_cross_partition_with_pagination(container)
+            replace_item(container, 'SalesOrder1')
+            replace_item_using_etags(container, 'SalesOrder1')
+            upsert_item(container, 'SalesOrder1')
+            conditional_patch_item(container, 'SalesOrder1')
+            patch_item(container, 'SalesOrder1')
+            execute_item_batch(db)
+            delete_item(container, 'SalesOrder1')
+            query_items_with_continuation_token_size_limit(container, 'SalesOrder1')
 
-    except exceptions.CosmosHttpResponseError as e:
-        print('\nrun_sample has caught an error. {0}'.format(e.message))
+            # setup MultiHash samples
+            container_multi_hash = db.create_container_if_not_exists(
+                id=CONTAINER_MH_ID,
+                partition_key=PartitionKey(path=['/account_number', '/purchase_order_number'], kind="MultiHash"))
 
-    finally:
-        print("\nrun_sample done")
+            create_mh_items(container_multi_hash)
+            read_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
+            query_mh_items(container_multi_hash, ['Account1', 'PO18009186470'])
+            replace_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
+            upsert_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
+            patch_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
+            delete_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
+        finally:
+            try:
+                client.delete_database(db)
+            except exceptions.CosmosResourceNotFoundError:
+                pass
+
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

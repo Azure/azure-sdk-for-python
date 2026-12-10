@@ -67,7 +67,9 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2023-04-15' = {
       defaultConsistencyLevel: defaultConsistencyLevel
     }
     capabilities: [
-        {name: 'EnableNoSQLVectorSearch'}, {name: 'EnableNoSQLFullTextSearch'}
+      {name: 'EnableNoSQLVectorSearch'}
+      {name: 'EnableNoSQLFullTextSearch'}
+      {name: 'DeleteAllItemsByPartitionKey'}
     ]
     locations: locationsConfiguration
   }
@@ -105,5 +107,7 @@ resource accountName_roleAssignmentId 'Microsoft.DocumentDB/databaseAccounts/sql
 }
 
 output AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER string = circuitBreakerEnabled
+output WRITE_LOCATION string = locationsConfiguration[0].locationName
+output READ_LOCATION string = enableMultipleRegions ? multiRegionConfiguration[1].locationName : ''
 output ACCOUNT_HOST string = reference(resourceId, apiVersion).documentEndpoint
 output ACCOUNT_KEY string = listKeys(resourceId, apiVersion).primaryMasterKey

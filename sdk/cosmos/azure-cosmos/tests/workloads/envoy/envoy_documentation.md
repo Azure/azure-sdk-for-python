@@ -1,6 +1,9 @@
 <!-- cspell:disable -->
 # Envoy Configuration Documentation
 
+This configuration is retained for historical reference. The Rust workload client
+does not support the custom aiohttp transport that previously routed requests here.
+
 **Purpose:**  
 This Envoy proxy configuration manages traffic routing to internal and external services, such as Azure Cosmos DB endpoints, while exposing local admin metrics. It enforces strict retry logic, TLS encryption, and structured access logging.
 

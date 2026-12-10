@@ -47,9 +47,8 @@ import config
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
-# Running this sample will create (and delete) multiple Containers on your account.
-# Each time a Container is created the account will be billed for 1 hour of usage based on
-# the provisioned throughput (RU/s) of that account.
+# Running this sample creates (and deletes) one database and one container on your account.
+# Both have their own autoscale throughput, which is billed for at least 1 hour.
 # ----------------------------------------------------------------------------------------------------------
 
 HOST = config.settings['host']
@@ -93,8 +92,8 @@ async def create_database_with_autoscale(client, database_id):
         return database
         
     except exceptions.CosmosResourceExistsError:
-        print(f"Database '{database_id}' already exists")
-        return client.get_database_client(database_id)
+        print(f"Stopping: database '{database_id}' already exists. Choose an unused database ID.")
+        raise
 
 
 async def create_container_with_autoscale(database, container_id):
@@ -113,7 +112,7 @@ async def create_container_with_autoscale(database, container_id):
     
     try:
         # Create container with autoscale - max throughput of 5000 RU/s
-        # auto_scale_increment_percent=0 means default scaling behavior
+        # auto_scale_increment_percent is optional. This sample sets it to 0.
         container = await database.create_container(
             id=container_id,
             partition_key=PartitionKey(path='/id'),
@@ -139,10 +138,8 @@ async def read_autoscale_throughput(database, container):
     """
     Read and display autoscale throughput settings for database and container asynchronously.
     
-    The throughput properties reveal:
-    - Whether autoscale is enabled
-    - Maximum throughput setting
-    - Current throughput (if available)
+    For autoscale, show the configured maximum, the minimum calculated from it,
+    and the increment percentage. For manual throughput, show the configured RU/s.
     
     Args:
         database: DatabaseProxy instance
@@ -156,39 +153,38 @@ async def read_autoscale_throughput(database, container):
         db_offer = await database.get_throughput()
         print(f"\nDatabase '{database.id}' throughput:")
         
-        autopilot_settings = db_offer.properties.get('content', {}).get('offerAutopilotSettings')
-        if autopilot_settings:
-            max_throughput = autopilot_settings.get('maxThroughput')
+        max_throughput = db_offer.auto_scale_max_throughput
+        if max_throughput is not None:
             print(f"  - Autoscale enabled: Yes")
             print(f"  - Maximum throughput: {max_throughput} RU/s")
             print(f"  - Minimum throughput: {max_throughput // 10} RU/s")
-            print(f"  - Increment percent: {autopilot_settings.get('autoUpgradePolicy', {}).get('throughputPolicy', {}).get('incrementPercent', 0)}")
+            print(f"  - Increment percent: {db_offer.auto_scale_increment_percent}")
         else:
-            throughput = db_offer.properties.get('content', {}).get('offerThroughput')
             print(f"  - Autoscale enabled: No")
-            print(f"  - Manual throughput: {throughput} RU/s")
+            print(f"  - Manual throughput: {db_offer.offer_throughput} RU/s")
             
     except exceptions.CosmosHttpResponseError as e:
         print(f"Database throughput error: {e.message}")
+        raise
     
     try:
         # Read container throughput
         container_offer = await container.get_throughput()
         print(f"\nContainer '{container.id}' throughput:")
         
-        autopilot_settings = container_offer.properties.get('content', {}).get('offerAutopilotSettings')
-        if autopilot_settings:
-            max_throughput = autopilot_settings.get('maxThroughput')
+        max_throughput = container_offer.auto_scale_max_throughput
+        if max_throughput is not None:
             print(f"  - Autoscale enabled: Yes")
             print(f"  - Maximum throughput: {max_throughput} RU/s")
             print(f"  - Minimum throughput: {max_throughput // 10} RU/s")
+            print(f"  - Increment percent: {container_offer.auto_scale_increment_percent}")
         else:
-            throughput = container_offer.properties.get('content', {}).get('offerThroughput')
             print(f"  - Autoscale enabled: No")
-            print(f"  - Manual throughput: {throughput} RU/s")
+            print(f"  - Manual throughput: {container_offer.offer_throughput} RU/s")
             
     except exceptions.CosmosHttpResponseError as e:
         print(f"Container throughput error: {e.message}")
+        raise
 
 
 async def update_autoscale_max_throughput(container, new_max_throughput):
@@ -214,18 +210,19 @@ async def update_autoscale_max_throughput(container, new_max_throughput):
         
         updated_offer = await container.replace_throughput(new_throughput)
         
-        autopilot_settings = updated_offer.properties.get('content', {}).get('offerAutopilotSettings')
-        if autopilot_settings:
-            max_throughput = autopilot_settings.get('maxThroughput')
+        max_throughput = updated_offer.auto_scale_max_throughput
+        if max_throughput is not None:
             print(f"Container '{container.id}' autoscale updated:")
             print(f"  - New maximum throughput: {max_throughput} RU/s")
             print(f"  - New minimum throughput: {max_throughput // 10} RU/s")
+            print(f"  - Increment percent: {updated_offer.auto_scale_increment_percent}")
             print(f"  - Autoscale will now scale within this new range")
         else:
             print(f"Warning: Updated offer does not contain autoscale settings")
         
     except exceptions.CosmosHttpResponseError as e:
         print(f"Error updating autoscale throughput: {e.message}")
+        raise
 
 async def run_sample():
     """
@@ -237,6 +234,7 @@ async def run_sample():
     
     # Initialize async client
     async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        database = None
         try:
             # 1. Create database with autoscale
             database = await create_database_with_autoscale(client, DATABASE_ID + '_autoscale_async')
@@ -253,19 +251,10 @@ async def run_sample():
             # 5. Read updated settings
             await read_autoscale_throughput(database, container)
 
-            # Cleanup
-            print("\n" + "=" * 70)
-            print("Cleaning up resources...")
-            print("=" * 70)
-            
-            await database.delete_container(container.id)
-            print(f"Deleted container: {container.id}")
-            
-            await client.delete_database(database.id)
-            print(f"Deleted database: {database.id}")
-            
-        except exceptions.CosmosHttpResponseError as e:
-            print(f"\nError: {e.message}")
+        finally:
+            if database is not None:
+                await client.delete_database(database.id)
+                print(f"Deleted database: {database.id}")
     
     print('\n' + '=' * 70)
     print('Sample completed!')
