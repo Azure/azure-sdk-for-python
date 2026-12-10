@@ -17,7 +17,7 @@ authors = [
 description = "Microsoft Corporation Azure Storage File Datalake Client Library for Python"
 license = "MIT"
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3",
@@ -34,7 +34,7 @@ dependencies = [
     "isodate>=0.6.1",
     "azure-core>=1.38.3",
     "typing-extensions>=4.6.0",
-    "azure-storage-blob>=12.33.0b1",
+    "azure-storage-blob>=12.32.1",
 ]
 dynamic = [
 "version", "readme"

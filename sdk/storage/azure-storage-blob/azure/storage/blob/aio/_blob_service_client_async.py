@@ -19,7 +19,6 @@ from azure.core.tracing.decorator_async import distributed_trace_async
 from ._blob_client_async import BlobClient
 from ._container_client_async import ContainerClient
 from ._models import ContainerPropertiesPaged, FilteredBlobPaged
-from ._session_async import _configure_session
 from .._blob_service_client_helpers import _parse_url
 from ._session_async import _configure_session
 from .._deserialize import service_properties_deserialize, service_stats_deserialize

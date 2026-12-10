@@ -1,8 +1,9 @@
 # Release History
 
-## 12.20.0b1 (Unreleased)
+## 12.19.0 (Unreleased)
 
 ### Features Added
+- Stable release of features from 12.19.0b1
 
 ### Bugs Fixed
 

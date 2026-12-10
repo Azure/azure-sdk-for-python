@@ -1,8 +1,9 @@
 # Release History
 
-## 12.33.0b1 (Unreleased)
+## 12.32.1 (Unreleased)
 
 ### Features Added
+- Stable release of features from 12.32.0b1
 - Added `disable_etag_lock` keyword to `download_blob` to allow downloading a blob that is being modified during the download, such as an append blob that is actively being written to. Set `disable_etag_lock=True` to enable this behavior (defaults to `False`).
 - Added `streaming_retry_total` and `streaming_retry_backoff` keywords to `download_blob` to configure how many times, and how many seconds apart, a failed read of the download response body is retried (defaults to 2 retries, 1 second apart).
 
