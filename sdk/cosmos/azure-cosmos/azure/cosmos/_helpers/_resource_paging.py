@@ -11,8 +11,9 @@ from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_telemetry import capture_item_caller
-from .._backend._resource_request import finish, notify, prepare, resource_options, ResourceTelemetry, validate_hook
+from .._backend._resource_request import (
+    finish, notify, prepare, resource_options, ResourceDiagnosticsLog, validate_hook,
+)
 from .._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged
 from ._feed_request import _query_body
 
@@ -41,13 +42,13 @@ class MetadataPages:
         prepared = cfg.prepared
         query = replace(prepared.settings.query, continuation=self.continuation_token)
         prepared = replace(prepared, settings=replace(prepared.settings, query=query))
-        telemetry = ResourceTelemetry(cfg.connection, cfg.tracing, prepared.container_link, prepared.op)
-        return cfg.connection, prepared, deadline, None, telemetry, prepared.container_link
+        diagnostics_log = ResourceDiagnosticsLog(cfg.connection, cfg.tracing, prepared.op)
+        return cfg.connection, prepared, deadline, None, diagnostics_log, prepared.container_link
 
     def consume(self, raw, args):
         cfg = self.config
-        _, prepared, deadline, _, telemetry, _ = args
-        body = finish(raw, prepared, deadline, telemetry, None)
+        _, prepared, deadline, _, diagnostics_log, _ = args
+        body = finish(raw, prepared, deadline, diagnostics_log, None)
         rows = body.get(cfg.key)
         if not isinstance(rows, list) or (
             prepared.op.startswith("list_") and not all(isinstance(row, dict) for row in rows)
@@ -92,29 +93,28 @@ class MetadataPages:
 
 def _fetch(pages, deadline, **_tracing_options):
     args = pages.arguments(deadline)
-    return pages.consume(pages.config.connection.item_client._send_raw(*args), args)
+    return pages.consume(pages.config.connection.item_client._send_raw(*args), args)  # pylint: disable=protected-access
 
 
 async def _fetch_async(pages, deadline, **_tracing_options):
     args = pages.arguments(deadline)
-    raw = await pages.config.connection.item_client._send_raw_async(*args, enforce_timeout=True)
+    raw = await pages.config.connection.item_client._send_raw_async(*args, enforce_timeout=True)  # pylint: disable=protected-access
     return pages.consume(raw, args)
 
 
 _OPS = {f"{verb}_{kind}": f"{owner}.{verb}_{kind}.fetch" for verb in ("list", "query")
         for kind, owner in (("databases", "CosmosClient"), ("containers", "DatabaseProxy"))}
-_FETCH = {op: capture_item_caller(distributed_trace(name_of_span=span)(_fetch)) for op, span in _OPS.items()}
-_FETCH_ASYNC = {op: capture_item_caller(distributed_trace_async(name_of_span=span)(_fetch_async))
+_FETCH = {op: distributed_trace(name_of_span=span)(_fetch) for op, span in _OPS.items()}
+_FETCH_ASYNC = {op: distributed_trace_async(name_of_span=span)(_fetch_async)
                 for op, span in _OPS.items()}
 
 
 class MetadataFeed:
-    def __init__(self, connection, op, link, query, kwargs, hook, asynchronous):
-        started_at = time.monotonic()
-        options = resource_options(kwargs)
-        if op == "query_databases" and "contentType" in options:
-            raise TypeError("query_databases does not support content_type.")
+    def __init__(self, connection, op, link, query, kwargs, hook, asynchronous, parameters):
+        options = resource_options(kwargs, feed_operation=op)
         if query is None and op.startswith("query_"):
+            if parameters is not None:
+                raise ValueError("Query parameters require a query.")
             op = "list_" + op.removeprefix("query_")
         self.connection = connection
         self.hook = hook
@@ -123,17 +123,16 @@ class MetadataFeed:
         if scope not in ("page", "operation"):
             raise ValueError("timeout_scope must be 'page' or 'operation'.")
         self.key = "Databases" if op.endswith("databases") else "DocumentCollections"
-        body = None if query is None else _query_body(query, None)
+        body = None if query is None else _query_body(query, parameters, op)
         self.tracing = {key: deepcopy(kwargs[key]) if key.startswith("tracing_") else kwargs[key]
                         for key in ("logger", "logging_enable", "tracing_attributes", "tracing_options")
                         if key in kwargs}
-        self.prepared, self.deadline, _ = prepare(connection, op, link, body, deepcopy(options), kwargs,
-                                                 started_at=started_at)
+        self.prepared, self.deadline, _ = prepare(connection, op, link, body, deepcopy(options), kwargs)
         self.page_timeout = self.prepared.settings.timeout_seconds if scope == "page" else None
         self.headers = CaseInsensitiveDict()
         pager_class = CosmosAsyncItemPaged if asynchronous else CosmosItemPaged
         self.pager = pager_class(self, page_iterator_class=MetadataPages, response_headers=self.headers)
 
 
-def resource_pager(connection, op, link, query, kwargs, hook, *, asynchronous=False):
-    return MetadataFeed(connection, op, link, query, kwargs, hook, asynchronous).pager
+def resource_pager(connection, op, link, query, kwargs, hook, *, asynchronous=False, parameters=None):
+    return MetadataFeed(connection, op, link, query, kwargs, hook, asynchronous, parameters).pager

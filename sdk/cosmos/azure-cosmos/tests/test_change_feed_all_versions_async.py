@@ -138,7 +138,7 @@ class TestAllVersionsChangeFeedAsync:
 
         ## Test change_feed for deleted items
         for item in created_items:
-            await created_collection.delete_item(item=item, partition_key=item['pk'])
+            await test_config.delete_change_feed_test_item_async(created_collection, item, item['pk'])
         query_iterable = created_collection.query_items_change_feed(
             continuation=cont_token2,
             mode=mode,

@@ -35,7 +35,7 @@ def recording(monkeypatch, request):
     return trace, provider, exporter
 
 
-def scripted_feed(operation, async_mode, monkeypatch):
+def scripted_feed(operation, async_mode, monkeypatch, **client_options):
     is_query = operation == "query_items"
     clock = SimpleNamespace(now=100.0)
     clock.monotonic = lambda: clock.now
@@ -48,7 +48,7 @@ def scripted_feed(operation, async_mode, monkeypatch):
                None if is_query else []],
     )
 
-    def page(handle, prepared, state, *, timeout_seconds=None, include_attempts=False):
+    def page(_handle, prepared, state, *, timeout_seconds=None):
         context.calls.append((prepared, state, timeout_seconds))
         assert prepared.op == operation
         token = prepared.settings.query.continuation
@@ -85,7 +85,7 @@ def scripted_feed(operation, async_mode, monkeypatch):
         fetch_page_with_cursor=Mock(side_effect=page),
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
-    backend = ItemOperationClient({})
+    backend = ItemOperationClient(client_options)
     connection = SimpleNamespace(item_client=backend, default_headers={}, last_response_headers={})
     handle = Future()
     handle.set_result(object())

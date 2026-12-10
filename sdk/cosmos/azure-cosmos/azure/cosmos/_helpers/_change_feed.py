@@ -19,7 +19,7 @@ import warnings
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import _scalar, item_settings
+from .._backend._item_request import item_settings, normalize_key_component
 from .._backend.item_client import _remaining
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings
@@ -60,7 +60,11 @@ _UNSUPPORTED = {
 
 
 def _caller_stacklevel():
-    """Return the warnings stack level of the first caller outside the SDK and azure-core."""
+    """Find the application code that should receive the deprecation warning.
+
+    :return: Stack level of the first caller outside the SDK and azure-core.
+    :rtype: int
+    """
     frame, level = sys._getframe(1), 1  # pylint: disable=protected-access
     while frame is not None and frame.f_globals.get("__name__", "").startswith(("azure.cosmos.", "azure.core.")):
         frame, level = frame.f_back, level + 1
@@ -78,6 +82,10 @@ def _key_components(key):
     """Check a partition key and return it as a list that can be saved in a token.
 
     An empty dict in the list stands for a missing value.
+
+    :param object key: The caller's partition key.
+    :return: Its components in order.
+    :rtype: list
     """
     if key is NullPartitionKeyValue:
         key = None
@@ -106,6 +114,10 @@ def _settings(values):
     3. At most one of ``partition_key``, ``feed_range`` and ``partition_key_range_id`` is given.
        ``partition_key=None`` counts: it reads the items whose partition key is null.
     4. AllVersionsAndDeletes starts from "Now" and does not use ``partition_key_range_id``.
+
+    :param dict values: The caller's feed settings.
+    :return: Settings that can be saved in the continuation token.
+    :rtype: dict
     """
     mode = values.get("mode")
     if mode is None:
@@ -155,7 +167,10 @@ def _settings(values):
 
 def _decode_token(text):
     try:
-        value = json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)))
+        decoded = base64.b64decode(text + "=" * (-len(text) % 4), altchars=b"-_", validate=True)
+        if base64.urlsafe_b64encode(decoded).rstrip(b"=") != text.encode("ascii"):
+            raise ValueError("Invalid change-feed continuation.")
+        value = json.loads(decoded)
     except (ValueError, UnicodeError, binascii.Error) as error:
         raise ValueError("Invalid change-feed continuation.") from error
     if not isinstance(value, dict):
@@ -168,6 +183,9 @@ class ChangeFeedConfig:
 
     Every argument and any continuation token is checked when the call is made,
     so a wrong argument fails before any request is sent.
+
+    :param ~azure.cosmos.ContainerProxy proxy: The container to read.
+    :param dict kwargs: The options passed to the public method.
     """
 
     operation = OPERATION
@@ -180,16 +198,13 @@ class ChangeFeedConfig:
         self.client = getattr(self.connection, "item_client", None)
         if self.client is None:
             raise RuntimeError(f"{OPERATION} requires a container client created from a CosmosClient.")
-        for name in ("request_options", "feed_options"):
-            options = kwargs.get(name)
-            if options is not None and "partitionKey" in options:
-                if "partition_key" in kwargs:
-                    raise TypeError(f"{OPERATION} partition key supplied more than once; use partition_key once.")
-                options = dict(options)
-                kwargs["partition_key"] = options.pop("partitionKey")
-                kwargs[name] = options
         for options in supplied:
             _reject_options(OPERATION, options.keys() - _OPTIONS - {"maxItemCount", "continuation", "partitionKey"})
+        options = deepcopy(dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {}))
+        if "partitionKey" in options:
+            if "partition_key" in kwargs:
+                raise TypeError(f"{OPERATION} partition key supplied more than once; use partition_key once.")
+            kwargs["partition_key"] = options.pop("partitionKey")
         self.requested = {key: deepcopy(kwargs.pop(key)) for key in _SETTINGS if key in kwargs}
         for key, replacement in (("partition_key_range_id", "feed_range"), ("is_start_from_beginning", "start_time")):
             if key in self.requested:
@@ -200,7 +215,6 @@ class ChangeFeedConfig:
             for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable") if key in kwargs
         }
         self.hook = kwargs.pop("response_hook", None)
-        options = deepcopy(dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {}))
 
         def take(public, internal):
             nested, explicit = options.pop(internal, None), kwargs.pop(public, None)
@@ -218,7 +232,8 @@ class ChangeFeedConfig:
         bucket_header = "x-ms-cosmos-throughput-bucket"
         if bucket_header in defaults:
             defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=OPERATION)
+        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=OPERATION,
+                                            client_headers=self.client._config["headers"])
         count = _page_size(OPERATION, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
         self.prepared = PreparedFeed(
@@ -236,6 +251,10 @@ class ChangeFeedConfig:
         Without a token, the call's keywords define the feed. A token returned by
         this method for the same container restores its saved settings, and any
         keywords passed with it are ignored. Any other token raises ValueError.
+
+        :param str token: A saved continuation token, or None for a new feed.
+        :return: The feed settings and saved position, if any.
+        :rtype: tuple
         """
         if token is None:
             return _settings(self.requested), None
@@ -281,7 +300,12 @@ class ChangeFeedConfig:
 
 
 class ChangeFeedPageState(FeedPageState):
-    """Keep the settings and the position of one change-feed page iterator."""
+    """Keep the settings and the position of one change-feed page iterator.
+
+    :param ChangeFeedConfig config: The settings supplied when the pager was created.
+    :param CaseInsensitiveDict headers: Where to store the latest page's response headers.
+    :param str token: A saved continuation token, or None for a new feed.
+    """
 
     def __init__(self, config, headers, token):
         super().__init__(config, headers, None)
@@ -293,7 +317,7 @@ class ChangeFeedPageState(FeedPageState):
             config.prepared,
             body_bytes=json.dumps(body, separators=(",", ":")).encode("utf-8"),
             partition_key=BindingPartitionKey("cross_partition") if key is None
-            else BindingPartitionKey("components", tuple(map(_scalar, key))),
+            else BindingPartitionKey("components", tuple(map(normalize_key_component, key))),
         )
         # A new feed that starts at a given time can return an empty first page;
         # the SDK reads once more before returning the page.
@@ -343,7 +367,7 @@ class ChangeFeedPageState(FeedPageState):
             self.poll_again = False
             if not rows:
                 return None
-        final = self.combined
+        final = self.page.headers
         # An ETag describes one response, so keep it only if the last response had one.
         if "etag" not in headers:
             final.pop("etag", None)

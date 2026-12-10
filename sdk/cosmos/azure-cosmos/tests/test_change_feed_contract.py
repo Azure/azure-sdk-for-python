@@ -120,6 +120,16 @@ def test_no_new_changes_returns_an_empty_page_then_stops(feed):
     assert len(feed.calls) == 1
 
 
+def test_corrupt_continuation_fails_before_reading_another_page(feed):
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(start_time="Beginning"))
+    read()
+    token = iterator.continuation_token
+    for damaged in (token + "!!!!", token[:6] + "!!!!" + token[6:], token + "="):
+        with pytest.raises(ValueError, match="Invalid change-feed continuation"):
+            feed.proxy.query_items_change_feed(continuation=damaged)
+    assert len(feed.calls) == 1
+
+
 def test_continuation_token_resumes_with_its_saved_settings(feed):
     pager = feed.proxy.query_items_change_feed(partition_key="p1", start_time="Beginning")
     iterator, read = feed.page_iterator(pager)
@@ -186,6 +196,7 @@ def test_all_versions_and_deletes_returns_change_records(feed):
     ({"mode": 1}, TypeError, "mode must be"),
     ({"start_time": "Yesterday"}, ValueError, "start_time must be"),
     ({"start_time": 5}, TypeError, "start_time must be"),
+    ({"start_time": 1.2}, TypeError, "start_time must be"),
     ({"is_start_from_beginning": True, "start_time": "Now"}, ValueError, "exclusive"),
     ({"partition_key": "p1", "partition_key_range_id": "0"}, ValueError, "exclusive"),
     ({"mode": "AllVersionsAndDeletes", "start_time": "Beginning"}, ValueError, "must start from 'Now'"),
@@ -222,6 +233,7 @@ def test_deprecated_keywords_warn_at_the_caller(feed, name, replacement):
 
 @pytest.mark.parametrize("kwargs,limit", [
     ({"request_options": {"timeout": 5}}, 5),
+    ({"feed_options": {"timeout": 3}}, 3),
     ({"request_options": {"timeout": 5}, "timeout": 7}, 7),
 ])
 def test_time_limit_comes_from_the_keyword_or_the_options(feed, kwargs, limit):
@@ -230,6 +242,17 @@ def test_time_limit_comes_from_the_keyword_or_the_options(feed, kwargs, limit):
     sent = feed.calls[0][0].settings.timeout_seconds
     assert 0 < sent <= limit
     assert sent > limit - 1
+
+
+@pytest.mark.parametrize("request_options,expected", [
+    ({}, BindingPartitionKey("cross_partition")),
+    ({"partitionKey": "chosen"}, BindingPartitionKey("components", ("chosen",))),
+])
+def test_only_selected_options_supply_the_partition_key(feed, request_options, expected):
+    pager = feed.proxy.query_items_change_feed(request_options=request_options, feed_options={"partitionKey": "other"})
+    feed.read_pages(pager)
+    assert all(prepared.partition_key == expected for prepared, _ in feed.calls)
+    assert feed.calls
 
 
 def test_timeout_none_uses_the_client_default_not_the_options(feed):
@@ -313,11 +336,13 @@ def test_invalid_feed_range_fails_before_any_request(feed, feed_range, error, me
 
 
 def test_custom_headers_are_sent_but_not_saved_in_the_token(feed):
+    feed.connection.item_client._config["headers"] = {"x-client": "2"}
     pager = feed.proxy.query_items_change_feed(initial_headers={"x-custom": "1"})
     iterator, read = feed.page_iterator(pager)
     read()
-    assert feed.calls[0][0].headers == {"x-custom": "1"}
-    assert "x-custom" not in json.dumps(_saved(iterator.continuation_token))
+    assert feed.calls[0][0].headers == {"x-client": "2", "x-custom": "1"}
+    checkpoint = json.dumps(_saved(iterator.continuation_token))
+    assert "x-client" not in checkpoint and "x-custom" not in checkpoint
 
 
 def test_failed_page_keeps_the_last_token_and_the_pager_stops(feed):

@@ -173,7 +173,7 @@ def test_replace_with_no_response_keeps_headers_and_calls_hook_once(writes):
     assert hook.call_args.args[1] == {}
 
 
-@pytest.mark.parametrize("timeout", [0, -1, 0.5, NOT_A_NUMBER, float("inf"), 2**64, "1", True])
+@pytest.mark.parametrize("timeout", [-1, NOT_A_NUMBER, float("inf"), 2**64, "1", True])
 @pytest.mark.parametrize("nested", [False, True], ids=["keyword", "request_options"])
 def test_patch_rejects_invalid_timeout_before_sending(writes, timeout, nested):
     kwargs = {"request_options": {"timeout": timeout}} if nested else {"timeout": timeout}
@@ -391,7 +391,7 @@ def test_options_for_other_operations_are_rejected_before_sending(writes, operat
 @pytest.mark.parametrize("operation,header", [
     (operation, header)
     for operation in _ALL_WRITES
-    for header in ("X-MS-MAX-ITEM-COUNT", "x-ms-documentdb-populatequerymetrics", "If-None-Match", "If-Match")
+    for header in ("If-None-Match", "If-Match")
     if not (header == "If-Match" and operation != "create_item")
 ])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
@@ -402,6 +402,31 @@ def test_headers_for_other_operations_are_rejected_before_sending(writes, operat
         writes.call(operation, *_args(operation), **kwargs)
     assert headers == {header: "1"}
     assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation", _ALL_WRITES)
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_timeout_below_one_second_is_raised_to_one_second(writes, operation, timeout):
+    """A timeout of zero or a fraction of a second is used as one second."""
+    writes.call(operation, *_args(operation), timeout=timeout)
+    [(prepared, _)] = writes.sent
+    assert prepared.settings.timeout_seconds == 1
+
+
+@pytest.mark.parametrize("operation", _ALL_WRITES)
+@pytest.mark.parametrize("header", ["x-ms-documentdb-populatequerymetrics", "X-MS-MAX-ITEM-COUNT"])
+@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
+def test_query_headers_are_not_rejected(writes, operation, header, source):
+    """A write accepts headers that are usually sent with queries, so callers can share one set of headers.
+
+    The write sends the header on, wherever the caller passed it.
+    """
+    headers = {header: "true"}
+    kwargs = {"request_options": {"initialHeaders": headers}} if source == "nested_headers" else {source: headers}
+    writes.call(operation, *_args(operation), **kwargs)
+    [(prepared, _)] = writes.sent
+    assert prepared.headers[header.lower()] == "true"
+    assert headers == {header: "true"}
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -462,6 +487,52 @@ def test_standard_and_custom_headers_are_sent(writes, operation, header, source)
     assert headers == {header: "custom"}
 
 
+@pytest.mark.parametrize("operation", _ALL_WRITES)
+@pytest.mark.parametrize("client_headers,request_headers,expected", [
+    ({"X-Client": "client", "X-Shared": "client"}, None, {"x-client": "client", "x-shared": "client"}),
+    ({"X-Client": "client", "X-Shared": "client"}, {"X-Shared": "request"},
+     {"x-client": "client", "x-shared": "request"}),
+    # The cache age applies only to reads, so a write leaves it out.
+    ({"X-Client": "client", "x-ms-dedicatedgateway-max-age": "700"}, None, {"x-client": "client"}),
+])
+def test_client_headers_are_kept_next_to_request_headers(writes, operation, client_headers, request_headers, expected):
+    writes.client._config["headers"] = client_headers
+    writes.call(operation, *_args(operation), initial_headers=request_headers)
+    [(prepared, _)] = writes.sent
+    assert prepared.headers == expected
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_create_headers_on_wire(asynchronous):
+    """A create leaves out the client's cache age, and the indexing option wins over a raw header."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    raw = {"initial_headers": {"x-ms-indexing-directive": "Exclude"}}
+    requests = [{}, {**raw, "indexing_directive": 0}, {**raw, "indexing_directive": "Include"}, raw]
+    client_headers = {"x-ms-dedicatedgateway-max-age": "700", "x-custom-client-header": "kept"}
+    received = []
+    with failover_gateway(201, write_headers=received) as (options, _, _item):
+        if asynchronous:
+            async def create():
+                async with AsyncClient(**options, headers=client_headers) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    for number, kwargs in enumerate(requests):
+                        await container.create_item({"id": f"item{number}", "pk": "pk"}, **kwargs)
+
+            asyncio.run(create())
+        else:
+            with CosmosClient(**options, headers=client_headers) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for number, kwargs in enumerate(requests):
+                    container.create_item({"id": f"item{number}", "pk": "pk"}, **kwargs)
+    assert [headers.get("x-ms-dedicatedgateway-max-age") for headers in received] == [None] * 4
+    assert [headers.get("x-custom-client-header") for headers in received] == ["kept"] * 4
+    # 0 means the container's default, which is sent as no header.
+    assert [headers.get("x-ms-indexing-directive") for headers in received] == [None, None, "Include", "Exclude"]
+
+
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 def test_supported_nested_create_options_are_sent(writes, source):
     options = MappingProxyType({
@@ -509,7 +580,7 @@ def test_supported_create_request_and_logging_options_are_sent(writes):
     ({"priority": "High", "throughput_bucket": 5}, "High", 5),
     ({"request_options": {"priorityLevel": "High", "throughputBucket": 5}}, "High", 5),
     ({"priority": "High", "request_options": {"priorityLevel": "Low"}}, "High", 3),
-    ({"priority": None, "throughput_bucket": 0}, "Low", 3),
+    ({"priority": None, "throughput_bucket": 0}, "Low", 0),
 ])
 def test_call_settings_win_over_client_priority_and_bucket(writes, operation, kwargs, priority, bucket):
     writes.connection.default_headers = {"x-ms-cosmos-priority-level": "Low", "x-ms-cosmos-throughput-bucket": 3}
@@ -1077,10 +1148,10 @@ def test_invalid_partition_keys_are_rejected_before_sending(writes, value):
     ("upsert_item", 200, b'{"id":"order"}', {"id": "order"}),
 ])
 def test_acknowledged_write_returns_result_and_calls_hook(operation, status, body, expected):
-    telemetry = Mock(operation=operation, response=lambda raw: raw)
+    diagnostics_log = Mock(operation=operation)
     callback = Mock(return_value=None)
     result = _finish((status, 0, {"etag": "saved"}, body, None), SimpleNamespace(),
-                     callback, time.monotonic() - 1, None, telemetry, "dbs/db/colls/orders")
+                     callback, time.monotonic() - 1, None, diagnostics_log, "dbs/db/colls/orders")
     assert result == expected
     callback.assert_called_once_with({"etag": "saved"}, expected)
 

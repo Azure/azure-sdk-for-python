@@ -1,9 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Prepare and dispatch database, container and offer requests on the shared driver handle."""
+"""Prepare and send database, container, and offer requests."""
 from __future__ import annotations
 
-import asyncio
+import asyncio  # pylint: disable=do-not-import-asyncio
 from collections.abc import Mapping
 from contextlib import asynccontextmanager, contextmanager
 from copy import deepcopy
@@ -19,7 +19,7 @@ from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
 from ..exceptions import CosmosClientTimeoutError
 from ._item_request import _hedging
-from ._item_telemetry import ItemTelemetry
+from ._item_logging import ItemDiagnosticsLog
 from .item_client import _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
 
@@ -52,25 +52,34 @@ def notify(hook, *args):
             raise TypeError("response_hook must be synchronous.")
 
 
-def budget(connection, kwargs, options=None, *, started_at=None):
+def budget(connection, kwargs, options=None):
     if options is None:
         options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
     timeout = kwargs.get("timeout", options.get("timeout"))
     if timeout is None:
-        timeout = connection.item_client._default_timeout
+        timeout = connection.item_client._default_timeout  # pylint: disable=protected-access
     if timeout is not None:
         if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
             raise TypeError("timeout must be a number of seconds.")
-        if not 1 <= timeout < 2**64:
+        # A large integer below the limit can round up to it when sent as seconds.
+        if not 1 <= timeout < 2**64 or float(timeout) >= 2**64:
             raise ValueError("timeout must be finite, >= 1 and < 2**64 seconds.")
     deadline = kwargs.get("_resource_deadline")
     if deadline is None and timeout is not None:
+        started_at = kwargs.get("_resource_started_at")
         deadline = (time.monotonic() if started_at is None else started_at) + timeout
     return timeout, deadline
 
 
 def nested_options(connection, kwargs):
-    """Keep the original timeout in settings and pass the shared deadline to every leg."""
+    """Build options for internal calls that share the public call's deadline.
+
+    :param connection: The connection that supplies the default timeout.
+    :type connection: CosmosClientConnection or CosmosClientConnectionAsync
+    :param dict kwargs: Options from the public call.
+    :return: Options for the internal request.
+    :rtype: dict
+    """
     timeout, deadline = budget(connection, kwargs)
     opts = kwargs.get("request_options", kwargs.get("feed_options")) or {}
     nested = {"timeout": timeout, "_resource_deadline": deadline, "_resource_quiet": True}
@@ -112,11 +121,16 @@ async def locked_async(lock, deadline):
         lock.release()
 
 
-def resource_options(kwargs):
+def resource_options(kwargs, *, feed_operation=None):
     retired = {"session_token", "sessionToken", "populate_query_metrics", "populateQueryMetrics",
                "no_response", "responsePayloadOnWriteDisabled", "retry_write", "read_timeout",
                "enable_cross_partition_query", "enableCrossPartitionQuery"}
     for source in (kwargs, kwargs.get("request_options") or {}, kwargs.get("feed_options") or {}):
+        if feed_operation:
+            if "availability_strategy" in source or "availabilityStrategy" in source:
+                raise TypeError(f"{feed_operation} does not support availability_strategy.")
+            if feed_operation.startswith("query_") and ("content_type" in source or "contentType" in source):
+                raise TypeError(f"{feed_operation} does not support content_type.")
         forbidden = retired.intersection(source)
         if forbidden:
             raise TypeError(f"Management operations do not support {sorted(forbidden)[0]!r}.")
@@ -142,22 +156,7 @@ _COMMON_FIELDS = {"priorityLevel": "priority", "throughputBucket": "throughput_b
                   "read_consistency_strategy": "read_consistency_strategy"}
 
 
-def prepare(connection, op, link, body, options, kwargs, *, started_at=None):
-    validate_hook(kwargs.get("response_hook"))
-    timeout, deadline = budget(connection, kwargs, options, started_at=started_at)
-    unknown = kwargs.keys() - {
-        "timeout", "response_hook", "logger", "logging_enable", "tracing_attributes", "tracing_options",
-        "_resource_deadline", "_resource_quiet", "_resource_log", _Constants.OperationStartTime, "timeout_scope",
-    }
-    if unknown:
-        raise TypeError(f"{op} does not support option {sorted(unknown)[0]!r}.")
-    options = dict(options)
-    read = op.startswith(("list_", "query_", "read_"))
-    if "read_consistency_strategy" in options and not read:
-        raise TypeError(f"{op} does not accept a per-call read_consistency_strategy.")
-    if "availabilityStrategy" in options and op.startswith(("list_", "query_")):
-        raise TypeError(f"{op} does not support availability_strategy.")
-    hedging = _hedging(options.pop("availabilityStrategy", None))
+def _request_headers(options):
     headers = {}
     initial = options.pop("initialHeaders", None)
     if initial is not None and not isinstance(initial, Mapping):
@@ -174,6 +173,10 @@ def prepare(connection, op, link, body, options, kwargs, *, started_at=None):
             headers[name.lower()] = str(options.pop(name))
     for name in ("timeout", "timeoutScope", _Constants.OperationStartTime):
         options.pop(name, None)
+    return headers
+
+
+def _resource_fields(op, options):
     allowed = {"contentType"}
     if op in ("create_database", "create_container"):
         allowed.update(("offerThroughput", "autoUpgradePolicy", "offerType", "offerEnableRUPerMinuteThroughput",
@@ -183,31 +186,39 @@ def prepare(connection, op, link, body, options, kwargs, *, started_at=None):
     if op in ("get_throughput", "replace_throughput"):
         allowed.add("containerRID")
     resource = {_RESOURCE_FIELDS[k]: options.pop(k) for k in allowed if k in options}
-    if resource.get("offer_throughput") is not None and type(resource["offer_throughput"]) is int:
+    if isinstance(resource.get("offer_throughput"), int):
         if not -(2**63) <= resource["offer_throughput"] < 2**63:
             raise ValueError("offer_throughput must fit a signed 64-bit integer.")
+    return resource
+
+
+def _query_fields(op, options, headers, default_headers):
     query = {field: options.pop(k) for k, field in _QUERY_FIELDS.items() if k in options}
     if query and not op.startswith(("list_", "query_")):
         raise TypeError(f"{op} does not support feed paging options.")
     size = query.get("max_item_count")
-    if read and op.startswith(("list_", "query_")):
-        raw_count = headers.pop("x-ms-max-item-count", connection.default_headers.get("x-ms-max-item-count"))
+    if op.startswith(("list_", "query_")):
+        raw_count = headers.pop("x-ms-max-item-count", default_headers.get("x-ms-max-item-count"))
         if size is None and raw_count is not None:
             size = query["max_item_count"] = int(raw_count)
     if size is not None:
-        if type(size) is not int:
+        if type(size) is not int:  # pylint: disable=unidiomatic-typecheck
             raise TypeError("max_item_count must be an integer.")
         if size == 0 or not -1 <= size < 2**31:
             raise ValueError("max_item_count must be -1 or a positive signed 32-bit integer.")
+    return query
+
+
+def _common_fields(op, options, headers, default_headers):
     common = {field: options.pop(k) for k, field in _COMMON_FIELDS.items() if k in options}
     for field, header in (
         ("priority", "x-ms-cosmos-priority-level"),
         ("throughput_bucket", "x-ms-cosmos-throughput-bucket"),
     ):
-        if not common.get(field) and header not in headers and op not in ("get_throughput", "replace_throughput"):
-            common[field] = connection.default_headers.get(header)
-        elif common.get(field):
+        if common.get(field) is not None:
             headers.pop(header, None)
+        elif header not in headers and op not in ("get_throughput", "replace_throughput"):
+            common[field] = default_headers.get(header)
     if common.get("priority") is not None:
         if not isinstance(common["priority"], str):
             raise TypeError("priority must be High or Low.")
@@ -216,6 +227,13 @@ def prepare(connection, op, link, body, options, kwargs, *, started_at=None):
         if isinstance(common["excluded_locations"], str):
             raise TypeError("excluded_locations must be a sequence of regions.")
         common["excluded_locations"] = tuple(common["excluded_locations"])
+    return common
+
+
+def _settings(op, options, headers, default_headers, timeout, hedging):
+    resource = _resource_fields(op, options)
+    query = _query_fields(op, options, headers, default_headers)
+    common = _common_fields(op, options, headers, default_headers)
     condition = options.pop("accessCondition", None)
     item = {}
     if condition:
@@ -226,8 +244,26 @@ def prepare(connection, op, link, body, options, kwargs, *, started_at=None):
         headers.pop(name.replace("_", "-"), None)
     if options:
         raise TypeError(f"{op} does not support request option {next(iter(options))!r}.")
-    settings = RequestSettings(timeout_seconds=timeout, hedging=hedging, item=ItemSettings(**item),
-                               resource=ResourceSettings(**resource), query=QuerySettings(**query), **common)
+    return RequestSettings(timeout_seconds=timeout, hedging=hedging, item=ItemSettings(**item),
+                           resource=ResourceSettings(**resource), query=QuerySettings(**query), **common)
+
+
+def prepare(connection, op, link, body, options, kwargs):
+    validate_hook(kwargs.get("response_hook"))
+    timeout, deadline = budget(connection, kwargs, options)
+    unknown = kwargs.keys() - {
+        "timeout", "response_hook", "logger", "logging_enable", "tracing_attributes", "tracing_options",
+        "_resource_deadline", "_resource_started_at", "_resource_quiet", "_resource_log",
+        _Constants.OperationStartTime, "timeout_scope",
+    }
+    if unknown:
+        raise TypeError(f"{op} does not support option {sorted(unknown)[0]!r}.")
+    options = dict(options)
+    if "read_consistency_strategy" in options and not op.startswith(("list_", "query_", "read_")):
+        raise TypeError(f"{op} does not accept a per-call read_consistency_strategy.")
+    hedging = _hedging(options.pop("availabilityStrategy", None))
+    headers = _request_headers(options)
+    settings = _settings(op, options, headers, connection.default_headers, timeout, hedging)
     if body is not None and op in ("create_database", "create_container", "replace_container"):
         _validate_resource(body)
     if op in ("read_database", "delete_database", "create_container", "list_containers", "query_containers"):
@@ -243,13 +279,12 @@ def prepare(connection, op, link, body, options, kwargs, *, started_at=None):
     payload = (body if isinstance(body, bytes) else
                json.dumps(body, separators=(",", ":"), allow_nan=False).encode() if body is not None else b"")
     prepared = PreparedResource(op, link, item_id, payload, headers, settings)
-    telemetry = ResourceTelemetry(connection, kwargs, link, op)
-    return prepared, deadline, telemetry
+    return prepared, deadline, ResourceDiagnosticsLog(connection, kwargs, op)
 
 
-class ResourceTelemetry(ItemTelemetry):
-    def __init__(self, connection, kwargs, link, operation):
-        super().__init__(connection.item_client._telemetry, kwargs, link, operation)
+class ResourceDiagnosticsLog(ItemDiagnosticsLog):
+    def __init__(self, connection, kwargs, operation):
+        super().__init__(connection.item_client._log_options, kwargs, operation)
         self.connection = connection
         self.quiet = kwargs.get("_resource_quiet")
         self.logical_log = kwargs.get("_resource_log")
@@ -264,10 +299,10 @@ class ResourceTelemetry(ItemTelemetry):
 
 
 class ResourceLog:
-    """Log the terminal service response, not each leg of a compound public call."""
+    """Log only the final response when one call makes several requests."""
 
-    def __init__(self, connection, kwargs, link, operation):
-        self.telemetry = ItemTelemetry(connection.item_client._telemetry, kwargs, link, operation)
+    def __init__(self, connection, kwargs, operation):
+        self.diagnostics_log = ItemDiagnosticsLog(connection.item_client._log_options, kwargs, operation)
         self.response = None
 
     def capture(self, response):
@@ -278,12 +313,12 @@ class ResourceLog:
 
     def __exit__(self, *_):
         if self.response is not None:
-            self.telemetry.log(self.response)
+            self.diagnostics_log.log(self.response)
 
 
-def finish(raw, prepared, deadline, telemetry, hook):
-    response = _Response(telemetry.response(raw))
-    telemetry.log(response)
+def finish(raw, prepared, deadline, diagnostics_log, hook):
+    response = _Response(raw)
+    diagnostics_log.log(response)
     headers = response.headers
     conditional = response.status_code == 304 and prepared.op in ("read_container", "read_database")
     if not 200 <= response.status_code < 300 and not conditional:
@@ -299,13 +334,14 @@ def finish(raw, prepared, deadline, telemetry, hook):
 
 
 def request(connection, op, link, body, options, kwargs):
-    prepared, deadline, telemetry = prepare(connection, op, link, body, options, kwargs)
-    raw = connection.item_client._send_raw(connection, prepared, deadline, None, telemetry, link)
-    return finish(raw, prepared, deadline, telemetry, kwargs.get("response_hook"))
+    prepared, deadline, diagnostics_log = prepare(connection, op, link, body, options, kwargs)
+    raw = connection.item_client._send_raw(  # pylint: disable=protected-access
+        connection, prepared, deadline, None, diagnostics_log, link)
+    return finish(raw, prepared, deadline, diagnostics_log, kwargs.get("response_hook"))
 
 
 async def request_async(connection, op, link, body, options, kwargs):
-    prepared, deadline, telemetry = prepare(connection, op, link, body, options, kwargs)
-    raw = await connection.item_client._send_raw_async(connection, prepared, deadline, None, telemetry, link,
-                                                      enforce_timeout=True)
-    return finish(raw, prepared, deadline, telemetry, kwargs.get("response_hook"))
+    prepared, deadline, diagnostics_log = prepare(connection, op, link, body, options, kwargs)
+    raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
+        connection, prepared, deadline, None, diagnostics_log, link, enforce_timeout=True)
+    return finish(raw, prepared, deadline, diagnostics_log, kwargs.get("response_hook"))

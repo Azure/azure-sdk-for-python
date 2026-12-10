@@ -110,7 +110,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
     _DefaultStringHashPrecision = 3
     _DefaultStringRangePrecision = -1
 
-    def __init__( # pylint: disable=too-many-statements
+    def __init__( # pylint: disable=too-many-statements, too-many-locals
             self,
             url_connection: str,
             auth: CredentialDict,
@@ -176,7 +176,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         }
 
         throughput_bucket = kwargs.pop('throughput_bucket', None)
-        if throughput_bucket:
+        if throughput_bucket is not None:
             self.default_headers[http_constants.HttpHeaders.ThroughputBucket] = throughput_bucket
 
         priority = kwargs.pop('priority', None)

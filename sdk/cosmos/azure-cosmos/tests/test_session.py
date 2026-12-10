@@ -482,34 +482,9 @@ class TestSession(unittest.TestCase):
             raw_response_hook=test_config.no_token_response_hook)
         db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
 
-        # The single-item checks below are turned off. Single-item reads and writes do not accept a
-        # custom transport, so they cannot reach this fake multi-write account.
-        # These commented-out lines will be cleaned up in the last pull request of this change.
-        # # Session token should be sent for all document requests since we have mwr configuration
-        # # First write request won't have since tokens need to be populated on the client first
-        # container.upsert_item(body={'id': '0' + str(uuid.uuid4()), 'pk': 'mypk'},
-        #                       raw_response_hook=test_config.no_token_response_hook)
-        # up_item = container.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-        #                                 raw_response_hook=test_config.token_response_hook)
-        # replaced_item = container.replace_item(item=up_item['id'], body={'id': up_item['id'], 'song': 'song',
-        #                                                                     'pk': 'mypk'},
-        #                                        raw_response_hook=test_config.token_response_hook)
-        # created_document = container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-        #                                          raw_response_hook=test_config.token_response_hook)
-        # response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
-        # read_item = container.read_item(item=created_document['id'], partition_key='mypk',
-        #                                 raw_response_hook=test_config.token_response_hook)
-        # read_item2 = container.read_item(item=created_document['id'], partition_key='mypk',
-        #                                  raw_response_hook=test_config.token_response_hook)
-        #
-        # # Since the session hasn't been updated (no write requests have happened) verify session is still the same
-        # assert (read_item.get_response_headers().get(HttpHeaders.SessionToken) ==
-        #         read_item2.get_response_headers().get(HttpHeaders.SessionToken) ==
-        #         response_session_token)
-
-        # Session token should be sent for all document requests since we have mwr configuration.
-        # The first batch creates the items the next batch uses. It has no token yet, because tokens
-        # need to be populated on the client first.
+        # Check session tokens for batches on an account that accepts writes in multiple regions.
+        # The first batch creates the items the next batch uses. It has no token yet, because the client
+        # has not received one.
         upserted_id = '1' + str(uuid.uuid4())
         created_id = '1' + str(uuid.uuid4())
         with expect_write_settings("execute_item_batch", session_token=None):
@@ -529,12 +504,6 @@ class TestSession(unittest.TestCase):
         batch_response_token = batch_result.get_response_headers()[HttpHeaders.SessionToken]
         assert batch_response_token != response_session_token
 
-        # The single-item delete check is turned off for the same reason.
-        # # Should get sent now that we have mwr configuration
-        # container.delete_item(replaced_item['id'], replaced_item['pk'],
-        #                       raw_response_hook=test_config.token_response_hook)
-        # assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) is not None
-        # assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) != batch_response_token
 
     def test_clear_session_token(self):
         from azure.cosmos import _rust

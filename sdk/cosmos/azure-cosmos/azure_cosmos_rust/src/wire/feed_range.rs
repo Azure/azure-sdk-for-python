@@ -7,7 +7,7 @@
 
 use super::partition_key_input::BindingPartitionKey;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -20,21 +20,12 @@ use azure_data_cosmos_driver::{
     models::{FeedRange, PartitionKey, PartitionKeyDefinition, PartitionKeyKind},
 };
 
-use super::deadline::{with_local_deadline, with_operation_timeout};
-use super::driver_runner::{
-    async_task_error, run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
-};
-use super::errors::catch_operation_panic;
+use super::deadline::with_operation_timeout;
+use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
 use super::request::parse_container_link;
 use super::response::{
-    tuple_from_feed_range_from_partition_key_result,
-    tuple_from_feed_range_from_partition_key_result_with_attempts,
-    tuple_from_is_feed_range_subset_result, tuple_from_partition_key_ranges_result,
-    tuple_from_partition_key_ranges_result_with_attempts, with_attempt_diagnostics,
+    tuple_from_feed_range_from_partition_key_result, tuple_from_partition_key_ranges_result,
 };
-use super::AbortOnDrop;
-use crate::feed_range_subset::compute_is_feed_range_subset;
-use crate::runtime::require_runtime_context;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Describes which Python partition-key form produced the parsed key.
@@ -128,7 +119,6 @@ pub(crate) fn run_read_feed_ranges_operation<'py>(
     force_refresh: bool,
     operation_name: &str,
     timeout: Option<Duration>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let (database_name, container_name) = parse_container_link(container_link)?;
     run_driver_operation_sync(
@@ -141,7 +131,7 @@ pub(crate) fn run_read_feed_ranges_operation<'py>(
                 read_feed_ranges(driver, database_name, container_name, force_refresh),
             )
         },
-        feed_ranges_converter(include_attempts),
+        |py, result| tuple_from_partition_key_ranges_result(py, result?),
     )
 }
 
@@ -154,7 +144,6 @@ pub(crate) fn run_read_feed_ranges_operation_async<'py>(
     force_refresh: bool,
     operation_name: &str,
     timeout: Option<Duration>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (database_name, container_name) = parse_container_link(container_link)?;
     run_driver_operation_async(
@@ -167,7 +156,7 @@ pub(crate) fn run_read_feed_ranges_operation_async<'py>(
                 read_feed_ranges(driver, database_name, container_name, force_refresh),
             )
         },
-        feed_ranges_converter(include_attempts),
+        |py, result| tuple_from_partition_key_ranges_result(py, result?),
     )
 }
 
@@ -180,7 +169,6 @@ pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
     partition_key_input: BindingPartitionKey,
     operation_name: &str,
     timeout: Option<Duration>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key_input = partition_key_input.into_feed_range_key()?;
@@ -199,7 +187,7 @@ pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
                 ),
             )
         },
-        partition_key_range_converter(include_attempts),
+        |py, result| tuple_from_feed_range_from_partition_key_result(py, result?),
     )
 }
 
@@ -212,7 +200,6 @@ pub(crate) fn run_feed_range_from_partition_key_operation_async<'py>(
     partition_key_input: BindingPartitionKey,
     operation_name: &str,
     timeout: Option<Duration>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key_input = partition_key_input.into_feed_range_key()?;
@@ -231,41 +218,8 @@ pub(crate) fn run_feed_range_from_partition_key_operation_async<'py>(
                 ),
             )
         },
-        partition_key_range_converter(include_attempts),
+        |py, result| tuple_from_feed_range_from_partition_key_result(py, result?),
     )
-}
-
-/// Pick the response builder for `read_feed_ranges`, with or without attempt
-/// details.
-fn feed_ranges_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<
-    PyResult<
-        Result<
-            Option<Vec<azure_data_cosmos_driver::models::partition_key_range::PartitionKeyRange>>,
-            CosmosError,
-        >,
-    >,
-> {
-    if include_attempts {
-        |py, result| tuple_from_partition_key_ranges_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_partition_key_ranges_result(py, result?)
-    }
-}
-
-/// Pick the response builder for `feed_range_from_partition_key`, with or
-/// without attempt details.
-fn partition_key_range_converter(
-    include_attempts: bool,
-) -> ResponseTupleConverter<
-    PyResult<Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>>,
-> {
-    if include_attempts {
-        |py, result| tuple_from_feed_range_from_partition_key_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_feed_range_from_partition_key_result(py, result?)
-    }
 }
 
 /// Look up the container, then ask the driver for all of its partition-key
@@ -351,69 +305,6 @@ async fn compute_feed_range_for_partition_key(
     })
 }
 
-/// Check whether the child range in the request body is inside the parent range.
-/// This is worked out locally and does not call the service backend.
-pub(crate) fn run_is_feed_range_subset_operation<'py>(
-    py: Python<'py>,
-    body_bytes: Vec<u8>,
-    timeout: Option<Duration>,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyTuple>> {
-    let deadline = timeout.map(|duration| Instant::now() + duration);
-    let result = catch_operation_panic(|| {
-        with_local_deadline(deadline, || compute_is_feed_range_subset(&body_bytes))
-    })?;
-    catch_operation_panic(|| subset_response(py, result, include_attempts))
-}
-
-/// Build the response tuple for a subset check. Adds attempt details when
-/// `include_attempts` is true.
-fn subset_response<'py>(
-    py: Python<'py>,
-    result: Result<bool, String>,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyTuple>> {
-    let response = tuple_from_is_feed_range_subset_result(py, result);
-    if include_attempts {
-        with_attempt_diagnostics(
-            py,
-            response,
-            None,
-            super::response::AttemptCoverage::Complete,
-        )
-    } else {
-        response
-    }
-}
-
-/// Async form of `run_is_feed_range_subset_operation`. Returns an awaitable that
-/// gives the same result. The SDK must be set up first, but no request is sent
-/// to the service backend.
-pub(crate) fn run_is_feed_range_subset_operation_async<'py>(
-    py: Python<'py>,
-    body_bytes: Vec<u8>,
-    operation_name: &str,
-    timeout: Option<Duration>,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyAny>> {
-    let deadline = timeout.map(|duration| Instant::now() + duration);
-    let runtime_ctx = require_runtime_context(operation_name)?;
-
-    let join = runtime_ctx.tokio_rt.spawn(async move {
-        with_local_deadline(deadline, || compute_is_feed_range_subset(&body_bytes))
-    });
-    let abort_guard = AbortOnDrop(join.abort_handle());
-
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
-        let _abort_guard = abort_guard;
-        let result = join.await.map_err(async_task_error)??;
-        Python::with_gil(|py| {
-            catch_operation_panic(|| subset_response(py, result, include_attempts))
-                .map(|tuple| tuple.into_any().unbind())
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
@@ -423,6 +314,36 @@ mod tests {
     use azure_data_cosmos_driver::models::{
         PartitionKeyDefinition, PartitionKeyKind, PartitionKeyVersion,
     };
+
+    #[tokio::test]
+    async fn failed_feed_range_refresh_uses_cached_ranges_only_if_available() {
+        use super::{read_feed_ranges, tuple_from_partition_key_ranges_result};
+        use crate::wire::{errors::_DriverTransportError, item_feed::tests::setup_fault};
+        use pyo3::Python;
+        use std::time::Duration;
+
+        let (driver, rule) = setup_fault("MetadataPartitionKeyRanges", Duration::ZERO).await;
+        let read = |refresh| read_feed_ranges(driver.clone(), "db".into(), "other".into(), refresh);
+        let cold = read(true).await;
+        assert!(rule.hit_count() > 0);
+        assert!(matches!(cold, Ok(None)));
+        Python::with_gil(|py| {
+            let err = tuple_from_partition_key_ranges_result(py, cold).unwrap_err();
+            assert!(err.is_instance_of::<_DriverTransportError>(py));
+        });
+
+        rule.disable();
+        let cached = read(false).await.unwrap().unwrap();
+        assert_eq!(cached.len(), 3);
+        rule.enable();
+        let previous_hits = rule.hit_count();
+        let fallback = read(true).await.unwrap().unwrap();
+        assert!(rule.hit_count() > previous_hits);
+        assert_eq!(
+            serde_json::to_value(fallback).unwrap(),
+            serde_json::to_value(cached).unwrap()
+        );
+    }
 
     #[test]
     fn hierarchical_key_may_have_up_to_as_many_values_as_paths() {

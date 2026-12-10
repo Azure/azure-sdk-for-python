@@ -16,7 +16,7 @@ use std::{
     num::NonZeroU32,
     sync::{
         atomic::{AtomicU8, Ordering},
-        Arc,
+        Arc, Weak,
     },
 };
 
@@ -41,17 +41,14 @@ use tokio::sync::Mutex;
 use super::partition_key_input::partition_key_from_json;
 use super::partition_key_input::BindingPartitionKey;
 use super::{
-    deadline::{parse_remaining_timeout, with_timeout_error},
-    driver_runner::{async_task_error, block_on_with_signals},
-    errors::catch_operation_panic,
+    deadline::{deadline_error, parse_remaining_timeout, with_deadline},
+    driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     request::{
         build_operation_options, extract_item_operation_inputs, parse_container_link,
         with_request_ids, RequestHeadersAndOptions,
     },
-    response::{feed_result_diagnostics, tuple_from_item_feed_result, with_attempt_diagnostics},
-    AbortOnDrop,
+    response::tuple_from_item_feed_result,
 };
-use crate::runtime::require_runtime_context;
 
 /// What a cursor keeps between pages once its plan is built.
 struct FeedProgress {
@@ -59,9 +56,8 @@ struct FeedProgress {
     plan: OperationPlan,
     /// The container the plan was built for.
     container: ContainerReference,
-    /// The client cache key and the container link. Every later page must
-    /// pass the same pair.
-    identity: (String, String),
+    driver: Weak<CosmosDriver>,
+    container_link: String,
     /// The continuation token returned with the last page. The next page must
     /// pass the same token.
     continuation: Option<String>,
@@ -608,13 +604,8 @@ impl ItemFeedCursor {
 }
 
 /// The outcome of one page fetch: the result (`Ok(None)` means there are no
-/// more pages), the continuation token to return, and whether the result's
-/// diagnostics describe every attempt of the fetch.
-type PageResult = (
-    Result<Option<CosmosResponse>, CosmosError>,
-    Option<String>,
-    bool,
-);
+/// more pages) and the continuation token to return.
+type PageResult = (Result<Option<CosmosResponse>, CosmosError>, Option<String>);
 
 /// Test builds only. Fetches the next `read_all_items` page with a plan from
 /// the service backend.
@@ -622,14 +613,14 @@ type PageResult = (
 async fn fetch_next_read_all_page(
     driver: Arc<CosmosDriver>,
     state: Arc<Mutex<CursorState>>,
-    identity: (String, String),
+    container_link: String,
     continuation: Option<String>,
     modifiers: RequestHeadersAndOptions,
 ) -> PyResult<PageResult> {
     fetch_next_page(
         driver,
         state,
-        identity,
+        container_link,
         continuation,
         modifiers,
         FeedRequest::ReadAll,
@@ -654,7 +645,7 @@ async fn fetch_next_read_all_page(
 async fn fetch_next_page(
     driver: Arc<CosmosDriver>,
     state: Arc<Mutex<CursorState>>,
-    identity: (String, String),
+    container_link: String,
     continuation: Option<String>,
     mut modifiers: RequestHeadersAndOptions,
     mut request: FeedRequest,
@@ -675,11 +666,6 @@ async fn fetch_next_page(
     // Take ownership before awaiting. A cancelled/failed fetch must not leave a
     // partly advanced plan available for another fetch to skip undelivered rows.
     let progress = state.progress.take();
-    // Successful resolution and planning do not return diagnostics through this
-    // path, so the first execution cannot describe the complete fetch.
-    // Change-feed scope checks also leave out diagnostics on later fetches.
-    let diagnostics_complete =
-        progress.is_some() && !matches!(&request, FeedRequest::ChangeFeed(_));
     if state.started && progress.is_none() {
         return Err(PyRuntimeError::new_err(if state.continuation_unsupported {
             "Feed cursor failed; start a new operation from the beginning"
@@ -703,14 +689,17 @@ async fn fetch_next_page(
         modifiers.custom_headers,
     );
     let container = if let Some(progress) = &progress {
-        if progress.identity != identity || progress.continuation != continuation {
+        if !progress.driver.ptr_eq(&Arc::downgrade(&driver))
+            || progress.container_link != container_link
+            || progress.continuation != continuation
+        {
             return Err(PyValueError::new_err(
                 "Feed cursor does not match the client, container, query, scope, or continuation",
             ));
         }
         progress.container.clone()
     } else {
-        let (database, name) = parse_container_link(&identity.1)?;
+        let (database, name) = parse_container_link(&container_link)?;
         match driver
             .resolve_container(&database, &name, Default::default())
             .await
@@ -721,12 +710,12 @@ async fn fetch_next_page(
                 );
                 container
             }
-            Err(error) => return Ok((Err(error), None, false)),
+            Err(error) => return Ok((Err(error), None)),
         }
     };
     if let FeedRequest::ChangeFeed(request) = &mut request {
         if let Err(error) = request.resolve_range_id(&driver, &container).await? {
-            return Ok((Err(error), None, false));
+            return Ok((Err(error), None));
         }
     }
     let mut progress = if let Some(progress) = progress {
@@ -740,7 +729,7 @@ async fn fetch_next_page(
         if let FeedRequest::ChangeFeed(request) = &request {
             let width = match request.scope_width(&driver, &container).await? {
                 Ok(width) => width,
-                Err(error) => return Ok((Err(error), None, false)),
+                Err(error) => return Ok((Err(error), None)),
             };
             ChangeFeedRequest::validate_width(width)?;
         }
@@ -748,7 +737,7 @@ async fn fetch_next_page(
             FeedRequest::ChangeFeed(request) => request.operation(container.clone())?,
             FeedRequest::Query(request) => {
                 if let Some(error) = request.partition_key_error(&container) {
-                    return Ok((Err(error), None, false));
+                    return Ok((Err(error), None));
                 }
                 request.operation(container.clone())?
             }
@@ -782,7 +771,7 @@ async fn fetch_next_page(
                         .await
                     {
                         Ok(plan) => plan,
-                        Err(error) => return Ok((Err(error), None, false)),
+                        Err(error) => return Ok((Err(error), None)),
                     };
                 if query.needs_cross_partition_admission() && !admission.targets_one_partition_key()
                 {
@@ -834,7 +823,7 @@ async fn fetch_next_page(
                                             "Could not resolve the query scope",
                                         ))
                                     }
-                                    Err(error) => return Ok((Err(error), None, false)),
+                                    Err(error) => return Ok((Err(error), None)),
                                 };
                             if width > 1 {
                                 return Err(PyValueError::new_err(
@@ -851,17 +840,14 @@ async fn fetch_next_page(
                 } else {
                     buffer_window
                 };
-                return Ok((
-                    Err(query_planning_error(error, vector_maximum)?),
-                    None,
-                    false,
-                ));
+                return Ok((Err(query_planning_error(error, vector_maximum)?), None));
             }
         };
         FeedProgress {
             plan,
+            driver: Arc::downgrade(&driver),
             container,
-            identity,
+            container_link,
             continuation: None,
             request,
             service_continuation,
@@ -883,7 +869,7 @@ async fn fetch_next_page(
         .await
     {
         Ok(response) => response,
-        Err(error) => return Ok((Err(error), None, diagnostics_complete)),
+        Err(error) => return Ok((Err(error), None)),
     };
     // After a partition split the same scope may now cover more than one
     // partition. Don't return a continuation token or an empty page for only
@@ -891,7 +877,7 @@ async fn fetch_next_page(
     if let FeedRequest::ChangeFeed(request) = &progress.request {
         let width = match request.scope_width(&driver, &progress.container).await? {
             Ok(width) => width,
-            Err(error) => return Ok((Err(error), None, false)),
+            Err(error) => return Ok((Err(error), None)),
         };
         ChangeFeedRequest::validate_width(width)?;
     }
@@ -911,7 +897,7 @@ async fn fetch_next_page(
                 progress.service_continuation = false;
                 None
             }
-            Err(error) => return Ok((Err(error), None, false)),
+            Err(error) => return Ok((Err(error), None)),
         }
     } else {
         None
@@ -933,7 +919,7 @@ async fn fetch_next_page(
             }),
         Ordering::Release,
     );
-    Ok((Ok(response), token, diagnostics_complete))
+    Ok((Ok(response), token))
 }
 
 /// Reads the inputs that define the paged read from the prepared request.
@@ -1013,39 +999,21 @@ fn extract_feed_request(
 
 /// Turns a page result into the response tuple returned to Python. The
 /// `x-ms-continuation` header is set to the cursor's token, or removed when
-/// there is none. With `include_attempts`, the attempt diagnostics are added.
+/// there is none.
 fn finish_page<'py>(
     py: Python<'py>,
-    result: PageResult,
-    include_attempts: bool,
+    result: PyResult<PageResult>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let (result, continuation, complete) = result;
-    let diagnostics = if include_attempts {
-        feed_result_diagnostics(&result)
-    } else {
-        None
-    };
-    let response = (|| {
-        let tuple = tuple_from_item_feed_result(py, result)?;
-        let headers = tuple.get_item(2)?;
-        let headers = headers.downcast::<PyDict>()?;
-        if let Some(token) = continuation {
-            headers.set_item("x-ms-continuation", token)?;
-        } else if headers.contains("x-ms-continuation")? {
-            headers.del_item("x-ms-continuation")?;
-        }
-        Ok(tuple)
-    })();
-    if include_attempts {
-        let coverage = if complete {
-            super::response::AttemptCoverage::Complete
-        } else {
-            super::response::AttemptCoverage::Incomplete("feed_preparation_diagnostics_unavailable")
-        };
-        with_attempt_diagnostics(py, response, diagnostics, coverage)
-    } else {
-        response
+    let (result, continuation) = result?;
+    let tuple = tuple_from_item_feed_result(py, result)?;
+    let headers = tuple.get_item(2)?;
+    let headers = headers.downcast::<PyDict>()?;
+    if let Some(token) = continuation {
+        headers.set_item("x-ms-continuation", token)?;
+    } else if headers.contains("x-ms-continuation")? {
+        headers.del_item("x-ms-continuation")?;
     }
+    Ok(tuple)
 }
 
 /// Reads the container link, request settings, continuation token and
@@ -1091,63 +1059,50 @@ fn extract_cursor_inputs(
 }
 
 /// Checks the inputs and builds the future that fetches the cursor's next
-/// page within the time limit. `name` is used in the error raised when the
-/// SDK's runtime is not available.
+/// page within the time limit.
 fn prepare_page(
-    driver_handle: &crate::runtime::DriverHandle,
+    driver: Arc<CosmosDriver>,
     prepared: &Bound<'_, PyAny>,
     cursor: &ItemFeedCursor,
     timeout_seconds: Option<f64>,
-    name: &'static str,
-) -> PyResult<(
-    &'static crate::runtime::RuntimeContext,
-    impl Future<Output = PyResult<PyResult<PageResult>>> + Send + 'static,
-)> {
+) -> PyResult<impl Future<Output = PyResult<PageResult>> + Send + 'static> {
+    let deadline =
+        parse_remaining_timeout(timeout_seconds)?.map(|t| tokio::time::Instant::now() + t);
     let (link, modifiers, token, scope) = extract_cursor_inputs(prepared)?;
-    let timeout = parse_remaining_timeout(timeout_seconds)?;
     let request = extract_feed_request(prepared, scope)?;
-    let identity = (driver_handle.cache_key().to_owned(), link);
-    let runtime = require_runtime_context(name)?;
-    let future = with_timeout_error(
-        timeout,
-        fetch_next_page(
-            driver_handle.driver(),
-            cursor.state.clone(),
-            identity,
-            token,
-            modifiers,
-            request,
-            PlanOptions::default(),
-        ),
-        "Feed page timed out during metadata, planning, or execution",
+    let page = fetch_next_page(
+        driver,
+        cursor.state.clone(),
+        link,
+        token,
+        modifiers,
+        request,
+        PlanOptions::default(),
     );
-    Ok((runtime, future))
+    Ok(async move {
+        Box::pin(with_deadline(deadline, page))
+            .await
+            .map_err(deadline_error)?
+    })
 }
 
-/// Fetches the cursor's next page and returns the response tuple, with
-/// attempt diagnostics when `include_attempts` is set. On the first page the
-/// plan is built and kept in the cursor. Python's global interpreter lock
-/// (GIL) is released while waiting. A second fetch on the same cursor while
-/// one is running fails.
+/// Fetches one page with the GIL released, retaining the plan for the next fetch.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, cursor, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, cursor, *, timeout_seconds=None))]
 pub(crate) fn fetch_page_with_cursor<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     prepared: &Bound<'py, PyAny>,
     cursor: PyRef<'py, ItemFeedCursor>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let (runtime, future) = prepare_page(
+    run_prepared_driver_operation_sync(
+        py,
         driver_handle,
-        prepared,
-        &cursor,
-        timeout_seconds,
         "fetch_page_with_cursor",
-    )?;
-    let result = catch_operation_panic(|| block_on_with_signals(py, runtime.tokio_rt, future))???;
-    catch_operation_panic(|| finish_page(py, result, include_attempts))
+        |driver| prepare_page(driver, prepared, &cursor, timeout_seconds),
+        finish_page,
+    )
 }
 
 /// Async version of `fetch_page_with_cursor`. Checks the inputs right away
@@ -1156,47 +1111,41 @@ pub(crate) fn fetch_page_with_cursor<'py>(
 /// already sent. Dropping the awaitable without cancelling it does not stop the
 /// fetch, so it can still finish and move the cursor forward.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, cursor, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, cursor, *, timeout_seconds=None))]
 pub(crate) fn fetch_page_with_cursor_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     prepared: &Bound<'py, PyAny>,
     cursor: PyRef<'py, ItemFeedCursor>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let (runtime, future) = prepare_page(
+    run_prepared_driver_operation_async(
+        py,
         driver_handle,
-        prepared,
-        &cursor,
-        timeout_seconds,
         "fetch_page_with_cursor_async",
-    )?;
-    let join = runtime.tokio_rt.spawn(future);
-    let abort = AbortOnDrop(join.abort_handle());
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
-        let _abort = abort;
-        let result = join.await.map_err(async_task_error)???;
-        Python::with_gil(|py| {
-            catch_operation_panic(|| finish_page(py, result, include_attempts))
-                .map(|value| value.into_any().unbind())
-        })
-    })
+        |driver| prepare_page(driver, prepared, &cursor, timeout_seconds),
+        finish_page,
+    )
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use azure_core::http::{
         headers::{HeaderName, HeaderValue},
-        Url,
+        Method, Request, Url,
     };
     use azure_data_cosmos_driver::{
+        fault_injection::{
+            CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+            FaultInjectionRule, FaultInjectionRuleBuilder,
+        },
         in_memory_emulator::{
-            ContainerConfig, InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+            ContainerConfig, InMemoryEmulatorHttpClient, RequestObserver, VirtualAccountConfig,
+            VirtualRegion,
         },
         models::{AccountReference, ItemReference, PartitionKey, PartitionKeyDefinition},
-        options::{DriverOptions, EndToEndOperationLatencyPolicy, QueryPlanMode},
+        options::{DriverOptions, EndToEndOperationLatencyPolicy, QueryPlanMode, Region},
     };
     use std::{
         borrow::Cow,
@@ -1276,21 +1225,44 @@ mod tests {
         count: usize,
         definition: PartitionKeyDefinition,
     ) -> (Arc<InMemoryEmulatorHttpClient>, Arc<CosmosDriver>) {
+        setup_with_fault_rules(count, definition, Vec::new()).await
+    }
+
+    /// Like `setup_with_definition`, with fault injection rules.
+    async fn setup_with_fault_rules(
+        count: usize,
+        definition: PartitionKeyDefinition,
+        rules: Vec<Arc<FaultInjectionRule>>,
+    ) -> (Arc<InMemoryEmulatorHttpClient>, Arc<CosmosDriver>) {
+        setup_with_partition_count(count, definition, rules, 3).await
+    }
+
+    /// Builds the emulator with containers `c` and `other`, adds `count` items
+    /// to `c`, and returns the emulator and driver. For a two-part partition
+    /// key, items are spread over two tenants.
+    async fn setup_with_partition_count(
+        count: usize,
+        definition: PartitionKeyDefinition,
+        rules: Vec<Arc<FaultInjectionRule>>,
+        partition_count: u32,
+    ) -> (Arc<InMemoryEmulatorHttpClient>, Arc<CosmosDriver>) {
         pyo3::prepare_freethreaded_python();
         let url = Url::parse("https://read-all.emulator.local").unwrap();
         let config =
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
         emulator.store().create_database("db");
-        emulator.store().create_container_with_config(
-            "db",
-            "c",
-            definition.clone(),
-            ContainerConfig::new()
-                .with_partition_count(3)
-                .build()
-                .unwrap(),
-        );
+        for name in ["c", "other"] {
+            emulator.store().create_container_with_config(
+                "db",
+                name,
+                definition.clone(),
+                ContainerConfig::new()
+                    .with_partition_count(partition_count)
+                    .build()
+                    .unwrap(),
+            );
+        }
         let runtime = emulator.runtime_builder().build().await.unwrap();
         let account = AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5");
         let driver = runtime
@@ -1299,6 +1271,8 @@ mod tests {
                     .with_partition_failover_options(
                         crate::runtime::partition_failover_options().unwrap(),
                     )
+                    .with_fault_injection_rules(rules)
+                    .unwrap()
                     .build(),
             )
             .await
@@ -1350,7 +1324,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn retained_fetch_diagnostics_preserve_pages_and_mark_initial_setup_incomplete() {
+    async fn read_all_pages_return_response_tuple_without_continuation() {
         let (_emulator, driver) = setup(7).await;
         let cursor = ItemFeedCursor::default();
         let mut token = None;
@@ -1359,44 +1333,18 @@ mod tests {
             let result = fetch_next_read_all_page(
                 driver.clone(),
                 cursor.state.clone(),
-                ("test".into(), "dbs/db/colls/c".into()),
+                "dbs/db/colls/c".into(),
                 token,
                 two_item_page_settings(),
             )
             .await
             .unwrap();
-            assert_eq!(result.2, fetches != 0);
             let exhausted = result.0.as_ref().unwrap().is_none();
             token = result.1.clone();
             assert!(token.is_none());
             Python::with_gil(|py| {
-                let ordinary = finish_page(py, result.clone(), false).unwrap();
-                let envelope = finish_page(py, result, true).unwrap();
-                assert_eq!(envelope.len(), 2);
-                assert!(envelope.get_item(0).unwrap().eq(&ordinary).unwrap());
-                let payload = envelope.get_item(1).unwrap();
-                assert_eq!(payload.is_none(), exhausted);
-                if !exhausted {
-                    if fetches == 0 {
-                        assert!(!payload
-                            .get_item("complete")
-                            .unwrap()
-                            .extract::<bool>()
-                            .unwrap());
-                    } else {
-                        assert!(payload
-                            .get_item("complete")
-                            .unwrap()
-                            .extract::<bool>()
-                            .unwrap());
-                        assert!(payload
-                            .get_item("incomplete_reasons")
-                            .unwrap()
-                            .extract::<Vec<String>>()
-                            .unwrap()
-                            .is_empty());
-                    }
-                }
+                let ordinary = finish_page(py, Ok(result)).unwrap();
+                assert_eq!(ordinary.len(), 5);
                 assert!(!ordinary
                     .get_item(2)
                     .unwrap()
@@ -1455,10 +1403,10 @@ mod tests {
         state: &Arc<Mutex<CursorState>>,
         token: Option<String>,
     ) -> (Option<Vec<String>>, Option<String>) {
-        let (response, token, _) = fetch_next_read_all_page(
+        let (response, token) = fetch_next_read_all_page(
             driver.clone(),
             state.clone(),
-            ("test".into(), "dbs/db/colls/c".into()),
+            "dbs/db/colls/c".into(),
             token,
             two_item_page_settings(),
         )
@@ -1561,31 +1509,110 @@ mod tests {
     }
 
     #[test]
-    fn hybrid_limit_checks_take_and_buffers_skipped_rows() {
+    fn hybrid_limit_checks_take_against_maximum_and_buffers_skip_plus_take() {
         pyo3::prepare_freethreaded_python();
-        let window = HybridLimitWindow {
-            skip: Some(10),
-            take: Some(5),
-        };
-        assert_eq!(window.admitted_window("5").unwrap(), 15);
-        assert!(window.admitted_window("4").is_err());
-        assert!(HybridLimitWindow {
-            skip: None,
-            take: None
+        for body in [
+            br#"{"queryInfo":{"top":1}}"#.as_slice(),
+            br#"{"queryInfo":{"top":1,"hasNonStreamingOrderBy":true}}"#,
+            br#"{"hybridSearchQueryInfo":null}"#,
+        ] {
+            assert!(decode_query_admission_plan(body)
+                .unwrap()
+                .hybrid_search_query_info
+                .is_none());
         }
-        .admitted_window("5")
-        .is_err());
+        let plan =
+            decode_query_admission_plan(br#"{"hybridSearchQueryInfo":{"skip":1000,"take":5}}"#)
+                .unwrap()
+                .hybrid_search_query_info
+                .unwrap();
+        for maximum in ["5", "  +5 ", "5_000", "1267650600228229401496703205376"] {
+            assert_eq!(plan.admitted_window(maximum).unwrap(), 1005);
+        }
+        for maximum in ["0", "4", "-1"] {
+            let error = plan.admitted_window(maximum).unwrap_err();
+            Python::with_gil(|py| {
+                assert!(error.is_instance_of::<PyValueError>(py));
+                assert_eq!(
+                    error
+                        .value_bound(py)
+                        .getattr("args")
+                        .unwrap()
+                        .get_item(0)
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "Executing a hybrid search query with more items than the max is not allowed. \
+                     Please ensure you are using a limit smaller than the max, or change the max."
+                );
+            });
+        }
+        for maximum in ["", "invalid", "1.5"] {
+            let error = plan.admitted_window(maximum).unwrap_err();
+            Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py)));
+        }
+        for take in [None, Some(0)] {
+            let error = HybridLimitWindow { skip: None, take }
+                .admitted_window("10")
+                .unwrap_err();
+            assert!(error.to_string().contains("without TOP or LIMIT"));
+        }
+        assert!(HybridLimitWindow {
+            skip: Some(u64::MAX),
+            take: Some(1)
+        }
+        .admitted_window("1")
+        .unwrap_err()
+        .to_string()
+        .contains("exceeds u64"));
+        for body in [
+            b"not json".as_slice(),
+            br#"{"hybridSearchQueryInfo":{"take":"5"}}"#,
+        ] {
+            assert_eq!(
+                decode_query_admission_plan(body).err().unwrap().status(),
+                status_codes::SERIALIZATION_RESPONSE_BODY_INVALID,
+            );
+        }
     }
 
     #[test]
-    fn vector_limit_only_applies_to_non_streaming_plans() {
+    fn vector_buffer_limit_is_parsed_only_for_non_streaming_plans() {
         pyo3::prepare_freethreaded_python();
-        let ordinary = decode_query_admission_plan(br#"{"queryInfo":{"top":2}}"#).unwrap();
-        assert_eq!(ordinary.vector_buffer_limit(Some("invalid")).unwrap(), None);
-        let vector =
-            decode_query_admission_plan(br#"{"queryInfo":{"hasNonStreamingOrderBy":1}}"#).unwrap();
-        assert_eq!(vector.vector_buffer_limit(Some("5")).unwrap(), Some(5));
-        assert!(vector.vector_buffer_limit(Some("-1")).is_err());
+        for body in [
+            br#"{}"#.as_slice(),
+            br#"{"queryInfo":{"top":2}}"#,
+            br#"{"queryInfo":{"hasNonStreamingOrderBy":false}}"#,
+            br#"{"queryInfo":{"hasNonStreamingOrderBy":0}}"#,
+            br#"{"hybridSearchQueryInfo":{"skip":0,"take":2}}"#,
+        ] {
+            let plan = decode_query_admission_plan(body).unwrap();
+            for value in ["invalid", "-1", "18446744073709551616", "0", "1"] {
+                assert_eq!(plan.vector_buffer_limit(Some(value)).unwrap(), None);
+            }
+        }
+        for body in [
+            br#"{"queryInfo":{"hasNonStreamingOrderBy":true}}"#.as_slice(),
+            br#"{"queryInfo":{"hasNonStreamingOrderBy":1}}"#,
+        ] {
+            let plan = decode_query_admission_plan(body).unwrap();
+            assert_eq!(plan.vector_buffer_limit(None).unwrap(), None);
+            for (value, expected) in [
+                ("0", 0),
+                ("  +5 ", 5),
+                ("50_000", 50_000),
+                ("18446744073709551615", u64::MAX),
+            ] {
+                assert_eq!(
+                    plan.vector_buffer_limit(Some(value)).unwrap(),
+                    Some(expected)
+                );
+            }
+            for value in ["", "invalid", "1.5", "-1", "18446744073709551616"] {
+                let error = plan.vector_buffer_limit(Some(value)).unwrap_err();
+                Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py)));
+            }
+        }
     }
 
     #[test]
@@ -1638,7 +1665,7 @@ mod tests {
             let error = fetch_next_page(
                 driver.clone(),
                 state.clone(),
-                ("query-test".into(), "dbs/db/colls/c".into()),
+                "dbs/db/colls/c".into(),
                 token.clone(),
                 two_item_page_settings(),
                 changed,
@@ -1655,7 +1682,7 @@ mod tests {
             let error = fetch_next_page(
                 driver.clone(),
                 state.clone(),
-                ("query-test".into(), "dbs/db/colls/c".into()),
+                "dbs/db/colls/c".into(),
                 token,
                 two_item_page_settings(),
                 original.clone(),
@@ -1686,10 +1713,10 @@ mod tests {
                 );
             }
         }
-        let (response, token, _) = fetch_next_page(
+        let (response, token) = fetch_next_page(
             driver.clone(),
             state.clone(),
-            ("query-test".into(), "dbs/db/colls/c".into()),
+            "dbs/db/colls/c".into(),
             token,
             options,
             request.clone(),
@@ -1873,10 +1900,10 @@ mod tests {
             HeaderValue::from_static("1"),
         );
         let state = Arc::new(Mutex::new(CursorState::default()));
-        let (response, token, _) = fetch_next_page(
+        let (response, token) = fetch_next_page(
             driver.clone(),
             state.clone(),
-            ("query-test".into(), "dbs/db/colls/c".into()),
+            "dbs/db/colls/c".into(),
             None,
             options,
             request.clone(),
@@ -1934,10 +1961,10 @@ mod tests {
             "SELECT DISTINCT VALUE c.id FROM c OFFSET 1000 LIMIT 1",
         ] {
             let cursor = ItemFeedCursor::default();
-            let (result, token, _) = fetch_next_page(
+            let (result, token) = fetch_next_page(
                 driver.clone(),
                 cursor.state.clone(),
-                ("test".into(), "dbs/db/colls/c".into()),
+                "dbs/db/colls/c".into(),
                 None,
                 two_item_page_settings(),
                 query_request(query),
@@ -2049,7 +2076,7 @@ mod tests {
         assert!(fetch_next_read_all_page(
             driver.clone(),
             state.clone(),
-            ("test".into(), "dbs/db/colls/c".into()),
+            "dbs/db/colls/c".into(),
             None,
             two_item_page_settings(),
         )
@@ -2057,11 +2084,12 @@ mod tests {
         .is_err());
         drop(guard);
         let (_first, token) = fetch_read_all_ids(&driver, &state, None).await;
-        for client in ["other-client", "test"] {
+        let (_other_emulator, other_driver) = setup(0).await;
+        for client in [other_driver, driver.clone()] {
             assert!(fetch_next_read_all_page(
-                driver.clone(),
+                client,
                 state.clone(),
-                (client.into(), "dbs/db/colls/c".into()),
+                "dbs/db/colls/c".into(),
                 token.clone(),
                 two_item_page_settings(),
             )
@@ -2105,6 +2133,968 @@ mod tests {
         );
     }
 
+    pub(in crate::wire) async fn setup_fault(
+        operation: &str,
+        delay: Duration,
+    ) -> (Arc<CosmosDriver>, Arc<FaultInjectionRule>) {
+        let rule = Arc::new(
+            FaultInjectionRuleBuilder::new(
+                "cursor-phase",
+                FaultInjectionResultBuilder::new()
+                    .with_custom_response(
+                        CustomResponseBuilder::new(azure_core::http::StatusCode::BadRequest)
+                            .build(),
+                    )
+                    .with_delay(delay)
+                    .build(),
+            )
+            .with_condition(
+                FaultInjectionConditionBuilder::new()
+                    .with_operation_type(operation.parse().unwrap())
+                    .build(),
+            )
+            .build(),
+        );
+        rule.disable();
+        let (_emulator, driver) = setup_with_fault_rules(
+            0,
+            PartitionKeyDefinition::new(vec![Cow::Borrowed("/pk")]),
+            vec![rule.clone()],
+        )
+        .await;
+        rule.enable();
+        (driver, rule)
+    }
+
+    #[tokio::test]
+    async fn setup_errors_can_retry_but_execution_errors_invalidate() {
+        for operation in ["MetadataReadContainer", "QueryItem"] {
+            let (driver, rule) = setup_fault(operation, Duration::ZERO).await;
+            let cursor = ItemFeedCursor::default();
+            let identity = String::from("dbs/db/colls/other");
+            let (result, token) = fetch_next_read_all_page(
+                driver.clone(),
+                cursor.state.clone(),
+                identity.clone(),
+                None,
+                two_item_page_settings(),
+            )
+            .await
+            .unwrap();
+            assert!(result.is_err(), "{operation}");
+
+            assert!(token.is_none(), "{operation}");
+            assert!(rule.hit_count() > 0, "{operation}");
+            let setup_failed = operation != "QueryItem";
+            if !setup_failed {
+                let service = result.unwrap_err();
+                let attached = CosmosError::builder()
+                    .with_status(status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW)
+                    .with_response(service.response().unwrap().clone())
+                    .build();
+                Python::with_gil(|py| {
+                    let expected = tuple_from_item_feed_result(py, Err(service)).unwrap();
+                    let actual = tuple_from_item_feed_result(py, Err(attached)).unwrap();
+                    assert!(actual.eq(expected).unwrap());
+                });
+            }
+            assert_eq!(cursor.can_retry_setup(), setup_failed, "{operation}");
+            {
+                let state = cursor.state.lock().await;
+                assert_eq!(state.started, !setup_failed, "{operation}");
+                assert!(state.progress.is_none(), "{operation}");
+            }
+            rule.disable();
+            let retry = fetch_next_read_all_page(
+                driver,
+                cursor.state.clone(),
+                identity,
+                None,
+                two_item_page_settings(),
+            )
+            .await;
+            if setup_failed {
+                assert!(retry.unwrap().0.is_ok(), "{operation}");
+                assert!(!cursor.can_retry_setup(), "{operation}");
+            } else {
+                let error = retry.err().expect("execution failure must remain terminal");
+                assert!(error
+                    .to_string()
+                    .contains("Feed cursor failed; start a new operation from the beginning"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cancellation_before_execution_does_not_start_cursor() {
+        for operation in ["MetadataReadContainer", "QueryItem"] {
+            let (driver, rule) = setup_fault(operation, Duration::from_secs(60)).await;
+            let cursor = ItemFeedCursor::default();
+            let mut options = two_item_page_settings();
+            options.configured_driver_timeout_policy = None;
+            let fetch = tokio::spawn(fetch_next_read_all_page(
+                driver.clone(),
+                cursor.state.clone(),
+                String::from("dbs/db/colls/other"),
+                None,
+                options,
+            ));
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while rule.hit_count() == 0 {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .expect("fetch did not reach the injected delay");
+            assert!(!cursor.can_retry_setup());
+            fetch.abort();
+            assert!(fetch.await.unwrap_err().is_cancelled());
+            let setup_cancelled = operation != "QueryItem";
+            assert_eq!(cursor.can_retry_setup(), setup_cancelled, "{operation}");
+            assert_eq!(cursor.state.lock().await.started, !setup_cancelled);
+            rule.disable();
+            let retry = fetch_next_read_all_page(
+                driver,
+                cursor.state.clone(),
+                String::from("dbs/db/colls/other"),
+                None,
+                two_item_page_settings(),
+            )
+            .await;
+            if setup_cancelled {
+                assert!(retry.unwrap().0.is_ok(), "{operation}");
+            } else {
+                assert!(retry
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .contains("Feed cursor failed"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn queries_and_read_all_cover_more_than_one_hundred_partitions() {
+        let expected: BTreeSet<_> = (0..150).map(|i| i.to_string()).collect();
+        for partition_count in [100, 101, 150] {
+            let (_emulator, driver) = setup_with_partition_count(
+                expected.len(),
+                PartitionKeyDefinition::new(vec![Cow::Borrowed("/pk")]),
+                Vec::new(),
+                partition_count,
+            )
+            .await;
+            let container = driver
+                .resolve_container("db", "c", Default::default())
+                .await
+                .unwrap();
+            let ranges = driver
+                .resolve_all_partition_key_ranges(&container, false)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(ranges.len(), partition_count as usize);
+            let plan_options =
+                PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly);
+            let direct = driver
+                .plan_operation(
+                    CosmosOperation::query_items(container, Some(FeedRange::full()))
+                        .with_body(br#"{"query":"SELECT * FROM c"}"#.to_vec()),
+                    &Default::default(),
+                    None,
+                    &plan_options,
+                )
+                .await;
+            if partition_count == 100 {
+                assert!(direct.is_ok());
+            } else {
+                assert_eq!(
+                    direct
+                        .err()
+                        .expect("driver default must retain its cap")
+                        .status(),
+                    status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED,
+                );
+            }
+
+            let state = Arc::new(Mutex::new(CursorState::default()));
+            let mut ids = Vec::new();
+            let mut exhausted = false;
+            for _ in 0..partition_count as usize + expected.len() + 1 {
+                let (rows, token) = fetch_read_all_ids(&driver, &state, None).await;
+                assert!(token.is_none());
+                let Some(rows) = rows else {
+                    exhausted = true;
+                    break;
+                };
+                ids.extend(rows);
+            }
+            assert!(
+                exhausted,
+                "read-all did not finish across {partition_count} partitions"
+            );
+            assert_eq!(ids.len(), expected.len());
+            assert_eq!(ids.into_iter().collect::<BTreeSet<_>>(), expected);
+
+            for explicit_range in [false, true] {
+                let mut request = query_request("SELECT * FROM c");
+                if let FeedRequest::Query(ref mut query) = request {
+                    if explicit_range {
+                        query.feed_range = Some(("".into(), "FF".into()));
+                    }
+                }
+                let mut state = Arc::new(Mutex::new(CursorState::default()));
+                let mut token = None;
+                let mut ids = Vec::new();
+                let mut responses = 0;
+                let mut exhausted = false;
+                for _ in 0..partition_count as usize + expected.len() + 1 {
+                    let (rows, next) = fetch_feed_rows(&driver, &state, &request, token).await;
+                    token = next;
+                    let Some(rows) = rows else {
+                        exhausted = true;
+                        assert!(!state.lock().await.has_more);
+                        break;
+                    };
+                    responses += 1;
+                    ids.extend(
+                        rows.iter()
+                            .map(|row| row["id"].as_str().unwrap().to_owned()),
+                    );
+                    if explicit_range && responses == 10 {
+                        assert!(token.is_some(), "resuming must not restart the query");
+                        state = Arc::new(Mutex::new(CursorState::default()));
+                    }
+                }
+                assert!(
+                    exhausted,
+                    "{partition_count}, explicit_range={explicit_range}"
+                );
+                assert!(responses >= partition_count as usize);
+                assert_eq!(ids.len(), expected.len(), "no missing or duplicate items");
+                assert_eq!(ids.into_iter().collect::<BTreeSet<_>>(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn configured_buffer_guard_maps_only_its_typed_planning_error() {
+        pyo3::prepare_freethreaded_python();
+        for maximum in [None, Some(0), Some(1), Some(50_000)] {
+            for status in [
+                status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW,
+                status_codes::CLIENT_BUFFERED_QUERY_CONTINUATION_UNSUPPORTED,
+            ] {
+                let error = CosmosError::builder()
+                    .with_status(status)
+                    .with_message("original driver message")
+                    .build();
+                let result = query_planning_error(error, maximum);
+                if maximum.is_some()
+                    && status == status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW
+                {
+                    let error = result.unwrap_err();
+                    Python::with_gil(|py| {
+                        assert!(error.is_instance_of::<PyValueError>(py));
+                        assert_eq!(
+                            error.value_bound(py).getattr("args").unwrap().get_item(0).unwrap().extract::<String>().unwrap(),
+                            "Executing a vector search query with more items than the max is not allowed. \
+                             Please ensure you are using a limit smaller than the max, or change the max."
+                        );
+                    });
+                } else {
+                    assert_eq!(result.unwrap().status(), status);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn aggregate_admission_allows_supported_range_queries() {
+        let (_emulator, driver) = setup(12).await;
+        for (scope, sql, expected) in [
+            (
+                Some(("".into(), "FF".into())),
+                "SELECT VALUE AVG(1) FROM c",
+                1.0,
+            ),
+            (None, "SELECT VALUE AVG(1) FROM c", 1.0),
+            (
+                Some(("".into(), "FF".into())),
+                "SELECT VALUE SUM(1) FROM c",
+                12.0,
+            ),
+        ] {
+            let mut request = query_request(sql);
+            if let FeedRequest::Query(ref mut query) = request {
+                query.feed_range = scope;
+            }
+            let rows = drain_feed_rows(&driver, &request, None).await;
+            assert_eq!(rows.len(), 1, "{sql}");
+            assert_eq!(rows[0].as_f64(), Some(expected), "{sql}");
+        }
+    }
+
+    #[tokio::test]
+    async fn vector_buffer_limit_does_not_restrict_other_query_plans() {
+        let (_emulator, driver) = setup(12).await;
+        for (sql, expected) in [
+            ("SELECT * FROM c", 12),
+            ("SELECT TOP 2 c.pk FROM c ORDER BY c.pk", 2),
+            ("SELECT DISTINCT TOP 2 c.pk FROM c", 2),
+        ] {
+            for value in ["invalid", "-1", "18446744073709551616", "0", "1"] {
+                let mut request = query_request(sql);
+                if let FeedRequest::Query(ref mut query) = request {
+                    query.vector_search_max_items = Some(value.into());
+                }
+                assert_eq!(
+                    drain_feed_rows(&driver, &request, None).await.len(),
+                    expected
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn hybrid_limit_does_not_restrict_other_queries_or_replace_their_buffer_guard() {
+        let (_emulator, driver) = setup(12).await;
+        for maximum in ["0", "invalid"] {
+            let mut request = query_request("SELECT * FROM c");
+            if let FeedRequest::Query(ref mut query) = request {
+                query.hybrid_search_max_items = Some(maximum.into());
+            }
+            assert_eq!(drain_feed_rows(&driver, &request, None).await.len(), 12);
+        }
+        let mut request = query_request("SELECT TOP 2 c.pk FROM c ORDER BY c.pk");
+        if let FeedRequest::Query(ref mut query) = request {
+            query.hybrid_search_max_items = Some("0".into());
+        }
+        assert_eq!(drain_feed_rows(&driver, &request, None).await.len(), 2);
+
+        let mut request = query_request("SELECT DISTINCT TOP 2 c.pk FROM c");
+        if let FeedRequest::Query(ref mut query) = request {
+            query.hybrid_search_max_items = Some("invalid".into());
+            query.max_buffered_query_window = Some(1);
+        }
+        let error = fetch_next_page(
+            driver,
+            Arc::new(Mutex::new(CursorState::default())),
+            String::from("dbs/db/colls/c"),
+            None,
+            two_item_page_settings(),
+            request,
+            PlanOptions::default(),
+        )
+        .await
+        .unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("Executing a vector search query with more items"));
+    }
+
+    #[tokio::test]
+    async fn complete_key_bypasses_hybrid_limit_metadata_request() {
+        let (driver, rule) = setup_fault("MetadataQueryPlan", Duration::ZERO).await;
+        let mut request = query_request("SELECT * FROM c");
+        if let FeedRequest::Query(ref mut query) = request {
+            query.partition_key = Some(PartitionKey::from("customer-501"));
+            query.hybrid_search_max_items = Some("0".into());
+        }
+        let (result, _) = fetch_next_page(
+            driver,
+            Arc::new(Mutex::new(CursorState::default())),
+            String::from("dbs/db/colls/c"),
+            None,
+            two_item_page_settings(),
+            request,
+            PlanOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_ok());
+        assert_eq!(rule.hit_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn hybrid_limit_plan_failure_is_not_ignored_and_can_retry_setup() {
+        let (driver, rule) = setup_fault("MetadataQueryPlan", Duration::ZERO).await;
+        let cursor = ItemFeedCursor::default();
+        let mut request = query_request("SELECT * FROM c");
+        if let FeedRequest::Query(ref mut query) = request {
+            query.hybrid_search_max_items = Some("0".into());
+        }
+        let (result, token) = fetch_next_page(
+            driver.clone(),
+            cursor.state.clone(),
+            String::from("dbs/db/colls/c"),
+            None,
+            two_item_page_settings(),
+            request.clone(),
+            PlanOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_err());
+        assert!(token.is_none());
+
+        assert!(rule.hit_count() > 0);
+        assert!(cursor.can_retry_setup());
+        rule.disable();
+        assert!(fetch_feed_rows(&driver, &cursor.state, &request, None)
+            .await
+            .0
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn query_inputs_preserve_body_bytes_and_read_scope_separately() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let namespace = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap();
+            let prepared = super::super::settings::tests::prepared(py, "query_items");
+            let scope = namespace.call0().unwrap();
+            let body = br#"{ "parameters": [{"name":"@p","value":[null,true,9007199254740993,1e+02,"\u0041"]}], "query": "SELECT VALUE @p" }"#;
+            prepared
+                .setattr("body_bytes", pyo3::types::PyBytes::new_bound(py, body))
+                .unwrap();
+            prepared.setattr("query_scope", &scope).unwrap();
+            let settings = prepared.getattr("settings").unwrap();
+            settings
+                .getattr("query")
+                .unwrap()
+                .setattr("max_buffered_query_window", 1u64)
+                .unwrap();
+            settings
+                .getattr("query")
+                .unwrap()
+                .setattr("full_text_score_scope", "Local")
+                .unwrap();
+            settings
+                .getattr("query")
+                .unwrap()
+                .setattr("hybrid_search_max_items", "0")
+                .unwrap();
+            settings
+                .getattr("query")
+                .unwrap()
+                .setattr("max_item_count", 5)
+                .unwrap();
+            scope.setattr("feed_range", ("00", "AA")).unwrap();
+            scope.setattr("allow_cross_partition", false).unwrap();
+            let FeedRequest::Query(query) =
+                extract_feed_request(&prepared, BindingPartitionKey::CrossPartition).unwrap()
+            else {
+                panic!("expected retained query");
+            };
+            assert_eq!(query.body, body);
+            assert_eq!(query.feed_range, Some(("00".into(), "AA".into())));
+            assert!(!query.allow_cross_partition);
+            assert!(query.partition_key.is_none());
+            assert_eq!(query.max_buffered_query_window, Some(1));
+            assert_eq!(query.full_text_score_scope, FullTextScoreScope::Local);
+            assert_eq!(query.hybrid_search_max_items.as_deref(), Some("0"));
+            assert_eq!(
+                query.max_item_count,
+                Some(MaxItemCountHint::Limit(NonZeroU32::new(5).unwrap()))
+            );
+
+            prepared.setattr("query_scope", py.None()).unwrap();
+            prepared
+                .setattr(
+                    "body_bytes",
+                    pyo3::types::PyBytes::new_bound(
+                        py,
+                        br#"{"query":"SELECT * FROM c","partition_key":"[\"tenant\"]"}"#,
+                    ),
+                )
+                .unwrap();
+            let error = match extract_feed_request(&prepared, BindingPartitionKey::CrossPartition) {
+                Err(error) => error,
+                Ok(_) => panic!("query without typed scope was accepted"),
+            };
+            assert!(error.is_instance_of::<PyTypeError>(py));
+            assert!(error.to_string().contains("query_scope"));
+        });
+    }
+
+    #[test]
+    fn retained_read_all_rejects_untyped_components_before_execution() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let namespace = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap();
+            let key = namespace.call0().unwrap();
+            key.setattr("kind", "components").unwrap();
+            key.setattr("values", PyTuple::new_bound(py, [PyDict::new_bound(py)]))
+                .unwrap();
+            let prepared = super::super::settings::tests::prepared(py, "read_all_items");
+            prepared.setattr("container_link", "dbs/d/colls/c").unwrap();
+            prepared.setattr("partition_key", key).unwrap();
+            let error = match extract_cursor_inputs(&prepared) {
+                Err(error) => error,
+                Ok(_) => panic!("read-all accepted an untyped partition-key component"),
+            };
+            assert!(error.is_instance_of::<PyTypeError>(py));
+            assert!(error
+                .to_string()
+                .contains("Unsupported partition-key component"));
+        });
+    }
+
+    #[tokio::test]
+    async fn query_preserves_service_token_larger_than_requested_limit() {
+        let expected_token = "opaque-service-token-".repeat(100);
+        let rule = Arc::new(
+            FaultInjectionRuleBuilder::new(
+                "oversized-query-token",
+                FaultInjectionResultBuilder::new()
+                    .with_custom_response(
+                        CustomResponseBuilder::new(azure_core::http::StatusCode::Ok)
+                            .with_header("x-ms-continuation", expected_token.clone())
+                            .with_header("content-type", "application/json")
+                            .with_body(br#"{"Documents":[{"id":"order-1"}],"_count":1}"#.to_vec())
+                            .build(),
+                    )
+                    .build(),
+            )
+            .with_condition(
+                FaultInjectionConditionBuilder::new()
+                    .with_operation_type("QueryItem".parse().unwrap())
+                    .build(),
+            )
+            .build(),
+        );
+        let (_emulator, driver) = setup_with_fault_rules(
+            0,
+            PartitionKeyDefinition::new(vec![Cow::Borrowed("/pk")]),
+            vec![rule.clone()],
+        )
+        .await;
+        let mut request = query_request("SELECT * FROM c");
+        if let FeedRequest::Query(ref mut query) = request {
+            query.partition_key = Some(PartitionKey::from("customer-501"));
+            query.continuation_limit_kb = Some(1);
+        }
+        let (rows, token) = fetch_feed_rows(
+            &driver,
+            &Arc::new(Mutex::new(CursorState::default())),
+            &request,
+            None,
+        )
+        .await;
+        assert!(expected_token.len() > 1024);
+        assert_eq!(token.as_deref(), Some(expected_token.as_str()));
+        assert_eq!(rows.unwrap(), vec![serde_json::json!({"id":"order-1"})]);
+        assert_eq!(rule.hit_count(), 1);
+    }
+
+    #[tokio::test]
+    async fn query_scopes_and_disabled_cross_partition_are_not_ignored() {
+        let (_emulator, driver) = setup(12).await;
+        let container = driver
+            .resolve_container("db", "c", Default::default())
+            .await
+            .unwrap();
+        let mut request = QueryRequest {
+            body: br#"{"query":"SELECT * FROM c"}"#.to_vec(),
+            partition_key: Some(partition_key_from_json(r#"["key-5"]"#).unwrap()),
+            feed_range: None,
+            allow_cross_partition: false,
+            continuation_limit_kb: None,
+            max_buffered_query_window: None,
+            full_text_score_scope: FullTextScoreScope::Global,
+            max_item_count: Some(MaxItemCountHint::Limit(NonZeroU32::new(5).unwrap())),
+            hybrid_search_max_items: None,
+            vector_search_max_items: None,
+        };
+        let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        assert_eq!(
+            request
+                .operation(container.clone())
+                .unwrap()
+                .request_headers()
+                .max_item_count,
+            request.max_item_count
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], "5");
+        request.partition_key = None;
+        assert!(request.needs_cross_partition_admission());
+        request.feed_range = Some(("".into(), "FF".into()));
+        assert!(!request.needs_cross_partition_admission());
+        request.feed_range = None;
+        request.allow_cross_partition = true;
+        request.continuation_limit_kb = Some(1);
+        let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        assert_eq!(rows.len(), 12);
+        request.feed_range = Some(("".into(), "FF".into()));
+        let ranged_rows =
+            drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        assert_eq!(ranged_rows, rows);
+        let ranges = driver
+            .resolve_all_partition_key_ranges(&container, false)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut all = Vec::new();
+        for range in ranges {
+            request.feed_range = Some((range.min_inclusive.to_hex(), range.max_exclusive.to_hex()));
+            all.extend(drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await);
+        }
+        assert_eq!(all.len(), 12);
+        let ids: BTreeSet<_> = all.iter().map(|row| row["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), 12);
+    }
+
+    #[tokio::test]
+    async fn retained_reads_preserve_consistency_choices_across_pages() {
+        use azure_data_cosmos_driver::{
+            in_memory_emulator::ConsistencyLevel,
+            options::{OperationOptionsBuilder, ReadConsistencyStrategy},
+        };
+
+        #[derive(Debug, Default)]
+        struct Requests(std::sync::Mutex<Vec<(Option<String>, bool)>>);
+        impl RequestObserver for Requests {
+            fn on_request(&self, request: &Request) {
+                if request
+                    .url()
+                    .path()
+                    .trim_end_matches('/')
+                    .ends_with("/docs")
+                    && request
+                        .headers()
+                        .get_optional_str(&HeaderName::from_static(
+                            "x-ms-cosmos-is-query-plan-request",
+                        ))
+                        .is_none()
+                {
+                    assert!(request
+                        .headers()
+                        .get_optional_str(&HeaderName::from_static("x-ms-consistency-level"),)
+                        .is_none());
+                    self.0.lock().unwrap().push((
+                        request
+                            .headers()
+                            .get_optional_str(&HeaderName::from_static(
+                                "x-ms-cosmos-read-consistency-strategy",
+                            ))
+                            .map(str::to_owned),
+                        request
+                            .headers()
+                            .get_optional_str(&HeaderName::from_static("x-ms-session-token"))
+                            .is_some(),
+                    ));
+                }
+            }
+        }
+
+        pyo3::prepare_freethreaded_python();
+        for client_strategy in [None, Some(ReadConsistencyStrategy::Session)] {
+            let url = Url::parse("https://feed-consistency.emulator.local").unwrap();
+            let observed = Arc::new(Requests::default());
+            let emulator = Arc::new(
+                InMemoryEmulatorHttpClient::new(
+                    VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                        .unwrap()
+                        .with_consistency(ConsistencyLevel::Session),
+                )
+                .with_request_observer(observed.clone()),
+            );
+            emulator.store().create_database("db");
+            emulator.store().create_container_with_config(
+                "db",
+                "c",
+                PartitionKeyDefinition::from("/pk"),
+                ContainerConfig::new()
+                    .with_partition_count(1)
+                    .build()
+                    .unwrap(),
+            );
+            let runtime = emulator.runtime_builder().build().await.unwrap();
+            let mut defaults = OperationOptionsBuilder::new().build();
+            defaults.read_consistency_strategy = client_strategy;
+            let driver = runtime
+                .create_driver(
+                    DriverOptions::builder(AccountReference::with_account_key(
+                        url,
+                        "ZW11bGF0b3Ita2V5",
+                    ))
+                    .with_operation_options(defaults)
+                    .build(),
+                )
+                .await
+                .unwrap();
+            let container = driver
+                .resolve_container("db", "c", Default::default())
+                .await
+                .unwrap();
+            for id in ["0", "1", "2"] {
+                driver
+                    .execute_singleton_operation(
+                        CosmosOperation::create_item(ItemReference::from_name(
+                            &container,
+                            PartitionKey::from("A"),
+                            id,
+                        ))
+                        .with_body(
+                            serde_json::to_vec(&serde_json::json!({"id": id, "pk": "A"})).unwrap(),
+                        ),
+                        Default::default(),
+                    )
+                    .await
+                    .unwrap();
+            }
+            for operation in ["query_items", "read_all_items"] {
+                for strategy in [None, Some("Default"), Some("Eventual"), Some("Session")] {
+                    observed.0.lock().unwrap().clear();
+                    let request = if operation == "query_items" {
+                        query_request("SELECT * FROM c")
+                    } else {
+                        FeedRequest::ReadAll
+                    };
+                    let state = Arc::new(Mutex::new(CursorState::default()));
+                    let mut continuation = None;
+                    let mut finished = false;
+                    for _ in 0..10 {
+                        let settings = Python::with_gil(|py| {
+                            let prepared = super::super::settings::tests::prepared(py, operation);
+                            let settings = prepared.getattr("settings").unwrap();
+                            settings
+                                .setattr("read_consistency_strategy", strategy)
+                                .unwrap();
+                            settings
+                                .getattr("query")
+                                .unwrap()
+                                .setattr("max_item_count", 1)
+                                .unwrap();
+                            super::super::settings::extract_settings(&prepared).unwrap()
+                        });
+                        let result = fetch_next_page(
+                            driver.clone(),
+                            state.clone(),
+                            String::from("dbs/db/colls/c"),
+                            continuation,
+                            settings,
+                            request.clone(),
+                            PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
+                        )
+                        .await
+                        .unwrap();
+                        continuation = result.1;
+                        match result.0.unwrap() {
+                            None => {
+                                finished = true;
+                                break;
+                            }
+                            Some(_) => {}
+                        }
+                    }
+                    assert!(finished, "{operation}: {strategy:?}");
+                    let requests = observed.0.lock().unwrap();
+                    assert!(!requests.is_empty(), "{operation}");
+                    let expected = strategy
+                        .or(client_strategy.map(|s| s.as_str()))
+                        .filter(|s| *s != "Default");
+                    for (observed_strategy, has_token) in requests.iter() {
+                        assert_eq!(
+                            observed_strategy.as_deref(),
+                            expected,
+                            "{operation}: {strategy:?}"
+                        );
+                        if strategy == Some("Eventual") {
+                            assert!(
+                                !has_token,
+                                "{operation}: Eventual must not select a cached session token"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn read_all_sends_throughput_bucket_and_honors_excluded_regions() {
+        #[derive(Debug, Default)]
+        struct Requests(std::sync::Mutex<Vec<(String, Option<String>)>>);
+        impl RequestObserver for Requests {
+            fn on_request(&self, request: &Request) {
+                if request.method() == Method::Post
+                    && request
+                        .url()
+                        .path()
+                        .trim_end_matches('/')
+                        .ends_with("/docs")
+                {
+                    self.0.lock().unwrap().push((
+                        request.url().host_str().unwrap().to_owned(),
+                        request
+                            .headers()
+                            .get_optional_str(&HeaderName::from_static(
+                                "x-ms-cosmos-throughput-bucket",
+                            ))
+                            .map(str::to_owned),
+                    ));
+                }
+            }
+        }
+
+        pyo3::prepare_freethreaded_python();
+        let w = "West US";
+        let r = "East US";
+        let third = "East US 2";
+        // Each case: regions excluded on the client, regions excluded on the
+        // request (replaces the client list when given), and the region
+        // expected to serve every read.
+        let cases = [
+            (vec![], None, "westus"),
+            (vec![w], None, "eastus"),
+            (vec![w, r], None, "westus"),
+            (vec![third], None, "westus"),
+            (vec![], Some(vec![w]), "eastus"),
+            (vec![w], Some(vec![w]), "eastus"),
+            (vec![w, r], Some(vec![w]), "eastus"),
+            (vec![w], Some(vec![w, r]), "westus"),
+            (vec![w, r], Some(vec![w, r]), "westus"),
+            (vec![w], Some(vec![r]), "westus"),
+            (vec![w, r], Some(vec![third]), "westus"),
+            (vec![w, r], Some(vec![]), "westus"),
+        ];
+        for (index, (client, request, expected)) in cases.into_iter().enumerate() {
+            let url = Url::parse("https://westus.emulator.local").unwrap();
+            let observed = Arc::new(Requests::default());
+            let emulator = Arc::new(
+                InMemoryEmulatorHttpClient::new(
+                    VirtualAccountConfig::new(vec![
+                        VirtualRegion::new(w, url.clone()),
+                        VirtualRegion::new(r, Url::parse("https://eastus.emulator.local").unwrap()),
+                    ])
+                    .unwrap(),
+                )
+                .with_request_observer(observed.clone()),
+            );
+            emulator.store().create_database("db");
+            emulator.store().create_container_with_config(
+                "db",
+                "c",
+                PartitionKeyDefinition::from("/pk"),
+                ContainerConfig::new()
+                    .with_partition_count(3)
+                    .build()
+                    .unwrap(),
+            );
+            let runtime = emulator.runtime_builder().build().await.unwrap();
+            let driver = runtime
+                .create_driver(
+                    DriverOptions::builder(AccountReference::with_account_key(
+                        url,
+                        "ZW11bGF0b3Ita2V5",
+                    ))
+                    .with_preferred_regions(vec![Region::WEST_US, Region::EAST_US])
+                    .build(),
+                )
+                .await
+                .unwrap();
+            let container = driver
+                .resolve_container("db", "c", Default::default())
+                .await
+                .unwrap();
+            for i in 0..10 {
+                driver
+                    .execute_operation(
+                        CosmosOperation::create_item(ItemReference::from_name(
+                            &container,
+                            PartitionKey::from("mypk"),
+                            i.to_string(),
+                        ))
+                        .with_body(
+                            serde_json::to_vec(
+                                &serde_json::json!({"id": i.to_string(), "pk": "mypk"}),
+                            )
+                            .unwrap(),
+                        ),
+                        Default::default(),
+                    )
+                    .await
+                    .unwrap();
+            }
+            emulator.store().drain_pending_replications().await;
+            observed.0.lock().unwrap().clear();
+            let exclusions = request.unwrap_or(client);
+            let state = Arc::new(Mutex::new(CursorState::default()));
+            let mut rows = Vec::new();
+            let mut exhausted = false;
+            for _ in 0..30 {
+                let options = Python::with_gil(|py| {
+                    let prepared = super::super::settings::tests::prepared(py, "read_all_items");
+                    prepared
+                        .getattr("headers")
+                        .unwrap()
+                        .set_item("x-ms-cosmos-throughput-bucket", "2")
+                        .unwrap();
+                    let settings = prepared.getattr("settings").unwrap();
+                    settings.setattr("throughput_bucket", 3).unwrap();
+                    settings.setattr("excluded_locations", &exclusions).unwrap();
+                    settings
+                        .getattr("query")
+                        .unwrap()
+                        .setattr("max_item_count", 2)
+                        .unwrap();
+                    super::super::settings::extract_settings(&prepared).unwrap()
+                });
+                let (response, token) = fetch_next_read_all_page(
+                    driver.clone(),
+                    state.clone(),
+                    String::from("dbs/db/colls/c"),
+                    None,
+                    options,
+                )
+                .await
+                .unwrap();
+                assert!(token.is_none());
+                let Some(response) = response.unwrap() else {
+                    exhausted = true;
+                    break;
+                };
+                rows.extend(
+                    response
+                        .body()
+                        .clone()
+                        .into_items::<serde_json::Value>()
+                        .unwrap(),
+                );
+            }
+            assert!(exhausted, "case {index}");
+            assert_eq!(rows.len(), 10, "case {index}");
+            assert_eq!(
+                rows.iter()
+                    .map(|row| row["id"].as_str().unwrap().to_owned())
+                    .collect::<BTreeSet<_>>(),
+                (0..10).map(|i| i.to_string()).collect()
+            );
+            let calls = observed.0.lock().unwrap();
+            assert!(calls.len() > 1, "case {index}");
+            for (host, bucket) in calls.iter() {
+                assert_eq!(
+                    host,
+                    &format!("{expected}.emulator.local"),
+                    "case {index}; requests: {calls:?}"
+                );
+                assert_eq!(bucket.as_deref(), Some("3"), "case {index}");
+            }
+        }
+    }
+
     /// A change-feed request over the whole container.
     fn change_request(mode: &str, start: &str) -> ChangeFeedRequest {
         ChangeFeedRequest {
@@ -2125,7 +3115,7 @@ mod tests {
         fetch_next_page(
             driver.clone(),
             Arc::new(Mutex::new(CursorState::default())),
-            ("test".into(), "dbs/db/colls/c".into()),
+            "dbs/db/colls/c".into(),
             token,
             two_item_page_settings(),
             FeedRequest::ChangeFeed(request.clone()),
@@ -2200,7 +3190,7 @@ mod tests {
                 let error = fetch_next_page(
                     driver.clone(),
                     state.clone(),
-                    ("test".into(), "dbs/missing/colls/missing".into()),
+                    "dbs/missing/colls/missing".into(),
                     Some(token.to_owned()),
                     two_item_page_settings(),
                     FeedRequest::ChangeFeed(change_request(mode, "Now")),
@@ -2359,10 +3349,10 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (_, token, _) = fetch_next_page(
+        let (_, token) = fetch_next_page(
             driver.clone(),
             Arc::new(Mutex::new(CursorState::default())),
-            ("header-test".into(), "dbs/db/colls/c".into()),
+            "dbs/db/colls/c".into(),
             None,
             options,
             FeedRequest::ChangeFeed(request),
@@ -2398,6 +3388,95 @@ mod tests {
             headers[1].get_optional_str(&HeaderName::from_static("if-none-match")),
             Some("customer-position")
         );
+    }
+
+    #[tokio::test]
+    async fn change_feed_honors_client_and_per_call_excluded_regions() {
+        #[derive(Debug, Default)]
+        struct ChangeFeedHosts(std::sync::Mutex<Vec<String>>);
+        impl RequestObserver for ChangeFeedHosts {
+            fn on_request(&self, request: &Request) {
+                if request
+                    .url()
+                    .path()
+                    .trim_end_matches('/')
+                    .ends_with("/docs")
+                    && request
+                        .headers()
+                        .get_optional_str(&HeaderName::from_static("a-im"))
+                        .is_some()
+                {
+                    self.0
+                        .lock()
+                        .unwrap()
+                        .push(request.url().host_str().unwrap().to_owned());
+                }
+            }
+        }
+
+        pyo3::prepare_freethreaded_python();
+        let west = Url::parse("https://westus.emulator.local").unwrap();
+        let east = Url::parse("https://eastus.emulator.local").unwrap();
+        let hosts = Arc::new(ChangeFeedHosts::default());
+        let emulator = Arc::new(
+            InMemoryEmulatorHttpClient::new(
+                VirtualAccountConfig::new(vec![
+                    VirtualRegion::new("West US", west.clone()),
+                    VirtualRegion::new("East US", east),
+                ])
+                .unwrap(),
+            )
+            .with_request_observer(hosts.clone()),
+        );
+        emulator.store().create_database("db");
+        emulator.store().create_container_with_config(
+            "db",
+            "c",
+            PartitionKeyDefinition::from("/pk"),
+            ContainerConfig::new()
+                .with_partition_count(1)
+                .build()
+                .unwrap(),
+        );
+        let runtime = emulator.runtime_builder().build().await.unwrap();
+        let driver = runtime
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(
+                    west,
+                    "ZW11bGF0b3Ita2V5",
+                ))
+                .with_preferred_regions(vec![Region::WEST_US, Region::EAST_US])
+                .with_operation_options(
+                    azure_data_cosmos_driver::options::OperationOptionsBuilder::new()
+                        .with_excluded_regions(["West US".to_owned()].into_iter().collect())
+                        .build(),
+                )
+                .build(),
+            )
+            .await
+            .unwrap();
+        for (excluded, expected) in [
+            (None, "eastus.emulator.local"),
+            (Some("East US"), "westus.emulator.local"),
+        ] {
+            let mut options = two_item_page_settings();
+            options.excluded_regions_value = excluded.map(|r| [r.to_owned()].into_iter().collect());
+            let (page, _) = fetch_next_page(
+                driver.clone(),
+                Arc::new(Mutex::new(CursorState::default())),
+                "dbs/db/colls/c".into(),
+                None,
+                options,
+                FeedRequest::ChangeFeed(change_request("LatestVersion", "Now")),
+                PlanOptions::default(),
+            )
+            .await
+            .unwrap();
+            assert!(page.unwrap().is_some());
+            let requests = std::mem::take(&mut *hosts.0.lock().unwrap());
+            assert!(!requests.is_empty());
+            assert!(requests.iter().all(|host| host == expected), "{requests:?}");
+        }
     }
 
     #[tokio::test]
@@ -2490,7 +3569,7 @@ mod tests {
             let error = fetch_next_page(
                 driver.clone(),
                 state.clone(),
-                ("test".into(), "dbs/db/colls/c".into()),
+                "dbs/db/colls/c".into(),
                 None,
                 two_item_page_settings(),
                 FeedRequest::ChangeFeed(change_request(mode, "Now")),
@@ -2503,47 +3582,6 @@ mod tests {
                 .to_string()
                 .contains("can't yet read more than one partition"));
             assert!(state.lock().await.progress.is_none());
-        }
-    }
-
-    #[tokio::test]
-    async fn change_feed_pages_mark_their_diagnostics_incomplete() {
-        let (_emulator, driver) = setup(7).await;
-        for mode in ["LatestVersion", "AllVersionsAndDeletes"] {
-            let mut request = change_request(mode, "Now");
-            request.partition_key = Some(partition_key_from_json(r#"["key-5"]"#).unwrap());
-            let state = Arc::new(Mutex::new(CursorState::default()));
-            let mut token = None;
-            for _ in 0..2 {
-                let result = fetch_next_page(
-                    driver.clone(),
-                    state.clone(),
-                    ("test".into(), "dbs/db/colls/c".into()),
-                    token,
-                    two_item_page_settings(),
-                    FeedRequest::ChangeFeed(request.clone()),
-                    PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
-                )
-                .await
-                .unwrap();
-                assert!(!result.2);
-                assert!(result.0.as_ref().unwrap().is_some());
-                token = result.1.clone();
-                assert!(token.is_some());
-                assert!(state.lock().await.progress.is_some());
-                Python::with_gil(|py| {
-                    let ordinary = finish_page(py, result.clone(), false).unwrap();
-                    let envelope = finish_page(py, result, true).unwrap();
-                    assert!(envelope.get_item(0).unwrap().eq(&ordinary).unwrap());
-                    assert!(!envelope
-                        .get_item(1)
-                        .unwrap()
-                        .get_item("complete")
-                        .unwrap()
-                        .extract::<bool>()
-                        .unwrap());
-                });
-            }
         }
     }
 

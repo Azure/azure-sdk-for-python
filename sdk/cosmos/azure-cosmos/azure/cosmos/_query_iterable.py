@@ -32,7 +32,13 @@ from azure.cosmos import exceptions
 
 
 class QueryIterable(PageIterator):
-    """Fetch pages of databases, containers, and other metadata."""
+    """Fetch pages of databases, containers, and other metadata.
+
+    :param CosmosClientConnection client: Connection used to fetch the pages.
+    :param dict options: Request options for each page.
+    :param Callable fetch_function: Fetches a page of resources.
+    :param str continuation_token: Token for resuming the listing, if supplied.
+    """
 
     def __init__(self, client, options, fetch_function, continuation_token=None):
         self._client = client

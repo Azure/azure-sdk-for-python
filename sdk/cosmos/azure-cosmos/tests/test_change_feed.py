@@ -65,6 +65,7 @@ class TestChangeFeed:
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
         # Read change feed without passing any options
+        test_config.wait_for_change_feed_access(setup["data_db"].id, created_collection_ref.id)
         query_iterable = created_collection.query_items_change_feed()
         iter_list = list(query_iterable)
         assert len(iter_list) == 0

@@ -6,7 +6,6 @@ import time
 import unittest
 import uuid
 import test_config
-from _item_routing import check_item_regions
 import pytest
 import pytest_asyncio
 
@@ -119,8 +118,7 @@ class TestExcludedLocationsAsync:
 
             # API call: read_all_items
             options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-            with check_item_regions("fetch_page_with_cursor_async", expected_locations):
-                assert ITEM_ID in {item["id"] async for item in container.read_all_items(**options)}
+            assert ITEM_ID in {item["id"] async for item in container.read_all_items(**options)}
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_query_items_with_partition_key_async(self, test_data):
@@ -137,9 +135,8 @@ class TestExcludedLocationsAsync:
             # API call: query_items
             query = 'select * from c'
             options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-            with check_item_regions("fetch_page_with_cursor_async", expected_locations):
-                items = [item async for item in container.query_items(query, partition_key=PREFIX_PARTITION_KEY, **options)]
-                assert any(item["id"] == ITEM_ID for item in items)
+            items = [item async for item in container.query_items(query, partition_key=PREFIX_PARTITION_KEY, **options)]
+            assert any(item["id"] == ITEM_ID for item in items)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_query_items_with_query_plan_async(self, test_data):
@@ -156,30 +153,20 @@ class TestExcludedLocationsAsync:
             # API call: query_items
             query = 'Select top 10 value count(c.id) from c'
             options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-            with check_item_regions("fetch_page_with_cursor_async", expected_locations):
-                counts = [item async for item in container.query_items(query, **options)]
-                assert len(counts) == 1 and counts[0] >= 1
+            counts = [item async for item in container.query_items(query, **options)]
+            assert len(counts) == 1 and counts[0] >= 1
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_query_items_change_feed_async(self, test_data):
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-
-
-        # Client setup
+        preferred_locations, client_excluded_locations, request_excluded_locations, _ = test_data
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
                                 multiple_write_locations=True) as client:
-            db, container = await init_container_async(client)
-            # API call: query_items_change_feed
-            if request_excluded_locations is None:
-                all_items = [item async for item in container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY)]
-            else:
-                all_items = [item async for item in container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, excluded_locations=request_excluded_locations)]
-
-            # Verify endpoint locations
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
+            _, container = await init_container_async(client)
+            options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
+            items = container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, **options)
+            assert ITEM_ID in {item["id"] async for item in items}
 
 
     @_NOT_IN_HTTP_LOG

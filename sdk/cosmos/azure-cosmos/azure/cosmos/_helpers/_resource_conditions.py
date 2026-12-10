@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import time
 from typing import Any, Callable, Mapping, TypeVar
 
 from azure.core import MatchConditions
@@ -309,7 +310,7 @@ def _prepare_call(operation: str, kwargs: dict[str, Any], supported: tuple[str, 
 
 
 def check_conditions(*supported: str, hint: str = "") -> Callable[[_Func], _Func]:
-    """Check a public method's conditions before the method runs.
+    """Start a management call's deadline and check its conditions before the method runs.
 
     Works for plain methods, async methods and methods that return an
     iterator, so a rejected condition never reaches the service. Condition
@@ -321,18 +322,38 @@ def check_conditions(*supported: str, hint: str = "") -> Callable[[_Func], _Func
     :return: A decorator for the method.
     :rtype: callable
     """
+    return _condition_decorator(supported, hint, resource_call=True)
+
+
+def reject_item_conditions(*, hint: str = "") -> Callable[[_Func], _Func]:
+    """Reject conditions without starting a management deadline on an item or feed call.
+
+    :keyword str hint: Extra guidance added to the error for an unsupported condition.
+    :return: A decorator for the method.
+    :rtype: callable
+    """
+    return _condition_decorator((), hint, resource_call=False)
+
+
+def _condition_decorator(supported: tuple[str, ...], hint: str, *, resource_call: bool) -> Callable[[_Func], _Func]:
     def decorate(func: _Func) -> _Func:
         operation = func.__name__
+
+        def prepare(kwargs: dict[str, Any]) -> None:
+            if resource_call:
+                kwargs["_resource_started_at"] = time.monotonic()
+            _prepare_call(operation, kwargs, supported, hint)
+
         if inspect.iscoroutinefunction(func):
             @functools.wraps(func)
             async def check_then_await(*args: Any, **kwargs: Any) -> Any:
-                _prepare_call(operation, kwargs, supported, hint)
+                prepare(kwargs)
                 return await func(*args, **kwargs)
             return check_then_await  # type: ignore[return-value]
 
         @functools.wraps(func)
         def check_then_call(*args: Any, **kwargs: Any) -> Any:
-            _prepare_call(operation, kwargs, supported, hint)
+            prepare(kwargs)
             return func(*args, **kwargs)
         return check_then_call  # type: ignore[return-value]
     return decorate
