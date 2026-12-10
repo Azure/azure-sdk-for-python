@@ -23,6 +23,7 @@ Breaking changes in beta methods:
 
 ### Sample updates
 
+* Added `sample_agent_connection_authorization.py` demonstrating how to authorize the signed-in user's OAuth2 project connection for an agent with `.agents.get_authorization()`, `.agents.grant_authorization()`, and `.agents.revoke_authorization()`, using a client that requests tokens for the agent's Blueprint.
 * Fixed Realtime Voice Agent samples to defer tool execution until responses succeed, surface microphone send failures, clean up audio devices after startup failures, and report unsuccessful responses or failed conversation persistence.
 * Updated the Skills samples, and the toolbox samples that create skills, to use `.skills`.
 
