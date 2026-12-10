@@ -41,6 +41,21 @@
 
   - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
   - Deleted or renamed client operation group `AzureMapsManagementClient.creators`
+  - Deleted or renamed enum value `Kind.GEN1`
+  - Deleted or renamed enum value `Name.S0`
+  - Deleted or renamed enum value `Name.S1`
+  - Deleted or renamed model `Creator`
+  - Deleted or renamed model `CreatorProperties`
+  - Deleted or renamed model `CreatorUpdateParameters`
+  - Deleted or renamed model `Dimension`
+  - Deleted or renamed model `MetricSpecification`
+  - Deleted or renamed model `ServiceSpecification`
+  - Renamed model `OperationDetail` to `Operation`
+  - Renamed method `AccountsOperations.create_or_update` to `begin_create_or_update`
+  - Renamed method `AccountsOperations.delete` to `begin_delete`
+  - Renamed method `AccountsOperations.update` to `begin_update`
+  - Deleted or renamed method `MapsOperations.list_subscription_operations`
+  - Deleted or renamed operation group `CreatorsOperations`
   - Model `AccountSasParameters` changed type of property `regions` from `list[str]` to `Optional[list[str]]`
   - Model `CorsRules` changed type of property `cors_rules` from `list[CorsRule]` to `Optional[list[CorsRule]]`
   - Model `CustomerManagedKeyEncryption` changed type of property `key_encryption_key_identity` from `CustomerManagedKeyEncryptionKeyIdentity` to `Optional[CustomerManagedKeyEncryptionKeyIdentity]`
@@ -58,7 +73,6 @@
   - Model `ErrorDetail` changed type of property `message` from `str` to `Optional[str]`
   - Model `ErrorDetail` changed type of property `target` from `str` to `Optional[str]`
   - Model `ErrorResponse` changed type of property `error` from `ErrorDetail` to `Optional[ErrorDetail]`
-  - Deleted or renamed enum value `Kind.GEN1`
   - Model `ManagedServiceIdentity` changed type of property `principal_id` from `str` to `Optional[str]`
   - Model `ManagedServiceIdentity` changed type of property `tenant_id` from `str` to `Optional[str]`
   - Model `ManagedServiceIdentity` changed type of property `user_assigned_identities` from `dict[str, UserAssignedIdentity]` to `Optional[dict[str, UserAssignedIdentity]]`
@@ -81,8 +95,6 @@
   - Model `MapsAccountUpdateParameters` changed type of property `kind` from `Union[str, Kind]` to `Optional[Union[str, Kind]]`
   - Model `MapsAccountUpdateParameters` changed type of property `sku` from `Sku` to `Optional[SkuUpdate]`
   - Model `MapsAccountUpdateParameters` changed type of property `tags` from `dict[str, str]` to `Optional[dict[str, str]]`
-  - Deleted or renamed enum value `Name.S0`
-  - Deleted or renamed enum value `Name.S1`
   - Model `OperationDisplay` changed type of property `description` from `str` to `Optional[str]`
   - Model `OperationDisplay` changed type of property `operation` from `str` to `Optional[str]`
   - Model `OperationDisplay` changed type of property `provider` from `str` to `Optional[str]`
@@ -100,18 +112,6 @@
   - Model `TrackedResource` changed type of property `tags` from `dict[str, str]` to `Optional[dict[str, str]]`
   - Model `UserAssignedIdentity` changed type of property `client_id` from `str` to `Optional[str]`
   - Model `UserAssignedIdentity` changed type of property `principal_id` from `str` to `Optional[str]`
-  - Deleted or renamed model `Creator`
-  - Deleted or renamed model `CreatorProperties`
-  - Deleted or renamed model `CreatorUpdateParameters`
-  - Deleted or renamed model `Dimension`
-  - Deleted or renamed model `MetricSpecification`
-  - Renamed model `OperationDetail` to `Operation`
-  - Deleted or renamed model `ServiceSpecification`
-  - Renamed method `AccountsOperations.create_or_update` to `begin_create_or_update`
-  - Renamed method `AccountsOperations.delete` to `begin_delete`
-  - Renamed method `AccountsOperations.update` to `begin_update`
-  - Deleted or renamed method `MapsOperations.list_subscription_operations`
-  - Deleted or renamed operation group `CreatorsOperations`
   - Method `MapsOperations.list_operations` changed return type from `Iterable[OperationDetail]` to `ItemPaged[Operation]`
 
 ### Other Changes
