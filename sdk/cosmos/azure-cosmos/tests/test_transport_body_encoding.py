@@ -42,7 +42,7 @@ from azure.core.pipeline.transport import (  # pylint: disable=no-name-in-module
 )
 
 from azure.cosmos import _base, http_constants
-from azure.cosmos._synchronized_request import _request_body_from_data
+from azure.cosmos._backend._write_body import serialize_body_to_bytes
 from azure.cosmos.documents import _OperationType
 
 # One payload that cannot be represented in Latin-1 at all, and one that can be
@@ -110,7 +110,7 @@ def _compact_body(document):
     :returns: The serialized body and its UTF-8 byte length.
     :rtype: tuple
     """
-    body = _request_body_from_data(document, ensure_ascii=False)
+    body = serialize_body_to_bytes(document, ensure_ascii=False)
     return body, len(body)
 
 

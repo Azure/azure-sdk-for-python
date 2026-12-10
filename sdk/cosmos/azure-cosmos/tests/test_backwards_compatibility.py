@@ -185,10 +185,10 @@ class TestBackwardsCompatibility(unittest.TestCase):
             ("read", (item['id'],)),
             ("upsert", ({"id": str(uuid.uuid4()), "pk": 0},)),
         ]
-        batch_results = data_container.execute_item_batch(batch_operations, partition_key=0, etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
-        assert len(batch_results) == 4
-        for result in batch_results:
-            assert result['statusCode'] in (200, 201)
+        # A condition applies to one item, so a batch rejects etag and match_condition for the whole batch.
+        with pytest.raises(TypeError, match="does not support batch-wide etag"):
+            data_container.execute_item_batch(
+                batch_operations, partition_key=0, etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
 
         self.client.delete_database(database.id)
 

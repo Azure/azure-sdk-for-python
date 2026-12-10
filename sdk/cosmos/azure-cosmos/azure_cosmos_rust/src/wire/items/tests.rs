@@ -21,6 +21,7 @@ use azure_data_cosmos_driver::{
         OperationOptionsBuilder, ReadConsistencyStrategy, Region, ThroughputControlOptionsBuilder,
     },
 };
+use pyo3::exceptions::PyTimeoutError;
 use std::sync::Mutex;
 
 #[derive(Debug)]
@@ -2495,4 +2496,80 @@ async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
 
     assert_eq!(key_mismatch.hit_count(), 1);
     assert_eq!(status_of(&second), 201);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refreshing_after_a_key_mismatch_uses_only_the_time_left() {
+    use azure_data_cosmos_driver::fault_injection::{
+        CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+        FaultInjectionRuleBuilder, FaultOperationType,
+    };
+    use std::time::Duration;
+
+    pyo3::prepare_freethreaded_python();
+    let (emulator, url) = single_region_emulator("refresh-deadline.emulator.local", None);
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
+    let mismatch = Arc::new(
+        FaultInjectionRuleBuilder::new(
+            "delayed key mismatch",
+            FaultInjectionResultBuilder::new()
+                .with_delay(Duration::from_millis(600))
+                .with_custom_response(
+                    CustomResponseBuilder::new(azure_core::http::StatusCode::BadRequest)
+                        .with_sub_status(1001)
+                        .build(),
+                )
+                .build(),
+        )
+        .with_condition(
+            FaultInjectionConditionBuilder::new()
+                .with_operation_type(FaultOperationType::CreateItem)
+                .build(),
+        )
+        .with_hit_limit(1)
+        .build(),
+    );
+    let refresh = delay_rule(
+        "slow metadata refresh",
+        FaultOperationType::MetadataReadContainer,
+        Duration::from_secs(3),
+    );
+    refresh.disable();
+    mismatch.disable();
+    let driver = connect(
+        emulator.runtime_builder_with_fault_rules(vec![refresh.clone(), mismatch.clone()]),
+        account(url),
+    )
+    .await;
+    let seed = create_order(
+        &driver,
+        "seed",
+        br#"{"id":"seed","pk":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&seed), 201);
+    refresh.enable();
+    mismatch.enable();
+
+    let mut settings = RequestHeadersAndOptions::for_tests();
+    settings.remaining_binding_timeout = Some(Duration::from_secs(2));
+    let result = timed_item_future(
+        driver,
+        "dbs/db/colls/orders",
+        BindingPartitionKey::Extract,
+        "next".into(),
+        br#"{"id":"next","pk":"B"}"#.to_vec(),
+        settings,
+        true,
+        |item, body| CosmosOperation::create_item(item).with_body(body),
+    )
+    .unwrap()
+    .await
+    .expect("a failed refresh should preserve the original write response");
+    assert!(is_partition_key_mismatch(&result));
+    assert_eq!(mismatch.hit_count(), 1);
+    assert_eq!(refresh.hit_count(), 1);
 }

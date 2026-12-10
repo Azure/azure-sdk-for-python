@@ -9,7 +9,7 @@ use super::partition_key_input::BindingPartitionKey;
 use std::future::Future;
 use std::sync::Arc;
 
-use pyo3::exceptions::{PyTimeoutError, PyValueError};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -20,7 +20,7 @@ use azure_data_cosmos_driver::{
 };
 
 use super::container_metadata::{metadata_error, remember_used_container};
-use super::deadline::{driver_time_limit, with_deadline};
+use super::deadline::{check_before_send, deadline_error, driver_time_limit, with_deadline};
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
 };
@@ -111,13 +111,7 @@ fn timed_item_future(
             deadline,
         ),
     );
-    Ok(async move {
-        timed.await.map_err(|_| {
-            PyTimeoutError::new_err(
-                "The operation deadline expired before the driver returned diagnostics.",
-            )
-        })?
-    })
+    Ok(async move { timed.await.map_err(deadline_error)? })
 }
 
 /// Runs one item operation and waits for the result. The container lookup and
@@ -217,7 +211,7 @@ fn execute_item_on_driver(
 ) -> impl Future<Output = ItemResult> + Send {
     // Box the future so it stays small. The large_futures lint rejects large futures.
     Box::pin(async move {
-        let resolution_options = build_operation_options(
+        let mut resolution_options = build_operation_options(
             None,
             modifiers.excluded_regions_value.clone(),
             driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone()),
@@ -288,11 +282,7 @@ fn execute_item_on_driver(
         };
         // Stop if the time ran out during the lookup or while reading the key
         // from the body, so a request is not started late.
-        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
-            return Err(PyTimeoutError::new_err(
-                "The operation timed out before the request was sent.",
-            ));
-        }
+        check_before_send(deadline)?;
         // Kept only when the key came from the body, in case the request must be sent again.
         let retry = key_from_body.then(|| {
             (
@@ -346,6 +336,11 @@ fn execute_item_on_driver(
         if !is_partition_key_mismatch(&result) {
             return Ok(result);
         }
+        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Ok(result);
+        }
+        resolution_options.end_to_end_latency_policy =
+            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
         let Ok(Some(replacement)) = driver
             .refresh_container_if_recreated(&container, resolution_options)
             .await

@@ -5,7 +5,6 @@
 # -------------------------------------------------------------------------
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
-from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 import datetime
 
@@ -35,7 +34,7 @@ def execute_item_batch(database, container):
     # We create three items to use for the sample. These are not part of the batch operations
     container.create_item(get_sales_order("read_item"))
     container.create_item(get_sales_order("delete_item"))
-    container.create_item(get_sales_order("replace_item"))
+    replace_item = container.create_item(get_sales_order("replace_item"))
 
     # We create our batch operations
     create_item_operation = ("create", (get_sales_order("create_item"),))
@@ -47,12 +46,7 @@ def execute_item_batch(database, container):
     replace_item_if_match_operation = ("replace",
                                        ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                          "message": "item was replaced"}),
-                                       {"if_match_etag": container.client_connection.last_response_headers.get("etag")})
-    replace_item_if_none_match_operation = ("replace",
-                                            ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
-                                                              "message": "item was replaced"}),
-                                            {"if_none_match_etag":
-                                                 container.client_connection.last_response_headers.get("etag")})
+                                       {"if_match_etag": replace_item["_etag"]})
 
     # Put our operations into a list
     batch_operations = [
@@ -61,9 +55,9 @@ def execute_item_batch(database, container):
         read_item_operation,
         delete_item_operation,
         replace_item_operation,
-        # This below operation fails with status code 412, causing batch to fail and all operations to roll back
-        replace_item_if_match_operation, # -> Comment this line out to see batch operations succeeding.
-        replace_item_if_none_match_operation]
+        # The previous replace changed the ETag. This stale ETag makes the whole batch roll back.
+        replace_item_if_match_operation,
+    ]
 
     # Run that list of operations
     try:
@@ -75,16 +69,14 @@ def execute_item_batch(database, container):
     # For error handling, use try/ except with CosmosBatchOperationError and use the information in the
     # error returned for your application debugging, making it easy to pinpoint the failing operation
     except exceptions.CosmosBatchOperationError as e:
+        if e.status_code != 412:
+            raise
         error_operation_index = e.error_index
         error_operation_response = e.operation_responses[error_operation_index]
         error_operation = batch_operations[error_operation_index]
         print("\nError operation: {}, error operation response: {}\n".format(error_operation, error_operation_response))
         print("\nAn error occurred in the batch operation. All operations have been rolled back.\n")
 
-    
-    # You can also use this logic to read directly from a file into the batch you'd like to create:
-    # with open("file_name.txt", "r") as data_file:
-    #    container.execute_item_batch([("upsert", (t,)) for t in data_file.readlines()])
 
 
 def get_sales_order(item_id):
@@ -110,27 +102,20 @@ def get_sales_order(item_id):
 
 
 def run_sample():
-    client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
-    try:
-        # setup database for this sample
-        db = client.create_database_if_not_exists(id=DATABASE_ID)
-        # setup container for this sample
-        container = db.create_container_if_not_exists(id=CONTAINER_ID,
-                                                        partition_key=PartitionKey(path='/account_number'))
-        execute_item_batch(db, container)
-
-        # cleanup database after sample
+    with cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        db = client.create_database(id=DATABASE_ID)
         try:
-            client.delete_database(db)
+            # setup container for this sample
+            container = db.create_container_if_not_exists(id=CONTAINER_ID,
+                                                            partition_key=PartitionKey(path='/account_number'))
+            execute_item_batch(db, container)
+        finally:
+            try:
+                client.delete_database(db)
+            except exceptions.CosmosResourceNotFoundError:
+                pass
 
-        except exceptions.CosmosResourceNotFoundError:
-            pass
-
-    except exceptions.CosmosHttpResponseError as e:
-        print('\nrun_sample has caught an error. {0}'.format(e.message))
-
-    finally:
-        print("\nrun_sample done")
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

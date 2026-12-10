@@ -73,7 +73,7 @@ from ..documents import ConnectionPolicy, DatabaseAccount
 from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
 from .._query_advisor import get_query_advice_info
-from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
+from .._cosmos_responses import CosmosDict, CosmosAsyncItemPaged
 from .. import http_constants, exceptions
 from . import _query_iterable_async as query_iterable
 from .. import _runtime_constants as runtime_constants
@@ -94,7 +94,6 @@ from ..partition_key import (
 )
 from ._auth_policy_async import AsyncCosmosBearerTokenCredentialPolicy
 from .._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
-from ._read_items_helper_async import ReadItemsHelperAsync
 from .._user_agent_policy import CosmosUserAgentPolicy
 
 _LOGGER = logging.getLogger(__name__)
@@ -1823,99 +1822,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             **kwargs
         )
 
-    async def Batch(
-        self,
-        collection_link: str,
-        batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosList:
-        """Executes the given operations in transactional batch.
-
-        :param str collection_link: The link to the collection
-        :param list batch_operations: The batch of operations for the batch request.
-        :param dict options: The request options for the request.
-
-        :return:
-            The result of the batch operation.
-        :rtype:
-            CosmosList
-
-        """
-        response_hook = kwargs.pop("response_hook", None)
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(collection_link, http_constants.ResourceType.Document)
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-
-        formatted_operations = base._format_batch_operations(batch_operations)
-
-        results, last_response_headers = await self._Batch(
-            formatted_operations,
-            path,
-            collection_id,
-            options,
-            **kwargs)
-        self.last_response_headers = last_response_headers
-
-        final_responses = []
-        is_error = False
-        error_status = 0
-        error_index = 0
-        for i, result in enumerate(results):
-            final_responses.append(result)
-            status_code = int(result["statusCode"])
-            if status_code >= 400:
-                is_error = True
-                if status_code != 424:  # Find the operation that had the error
-                    error_status = status_code
-                    error_index = i
-        if is_error:
-            raise exceptions.CosmosBatchOperationError(
-                error_index=error_index,
-                headers=self.last_response_headers,
-                status_code=error_status,
-                message="There was an error in the transactional batch on" +
-                        " index {}. Error message: {}".format(
-                            str(error_index),
-                            Constants.ERROR_TRANSLATIONS.get(error_status)
-                ),
-                operation_responses=final_responses
-            )
-        if response_hook:
-            response_hook(last_response_headers, final_responses)
-        return CosmosList(final_responses,
-                                  response_headers=last_response_headers)
-
-    async def _Batch(
-        self,
-        batch_operations: list[dict[str, Any]],
-        path: str,
-        collection_id: Optional[str],
-        options: Mapping[str, Any],
-        **kwargs: Any
-    ) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-        initial_headers = self.default_headers.copy()
-        base._populate_batch_headers(initial_headers)
-        headers = base.GetHeaders(self, initial_headers, "post", path, collection_id,
-                                  http_constants.ResourceType.Document,
-                                  documents._OperationType.Batch, options)
-        request_params = _request_object.RequestObject(http_constants.ResourceType.Document,
-                                                       documents._OperationType.Batch,
-                                                       headers,
-                                                       options.get("partitionKey", None))
-        request_params.set_excluded_location_from_options(options)
-        await base.set_session_token_header_async(self, headers, path, request_params, options)
-        # Match sync _Batch and the other async write paths: without this,
-        # request_params.retry_write stays at 0 and write-retry / failover is
-        # silently disabled for async batch only.
-        request_params.set_retry_write(options, self.connection_policy.RetryNonIdempotentWrites)
-        request_params.set_availability_strategy(options, self.availability_strategy)
-        request_params.availability_strategy_max_concurrency = self.availability_strategy_max_concurrency
-        result = await self.__Post(path, request_params, batch_operations, headers, **kwargs)
-        return cast(Tuple[list[dict[str, Any]], CaseInsensitiveDict], result)
-
     def _ReadPartitionKeyRanges(
         self,
         collection_link: str,
@@ -2091,42 +1997,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             self, query, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
-    async def read_items(
-            self,
-            collection_link: str,
-            items: Sequence[Tuple[str, PartitionKeyType]],
-            options: Optional[Mapping[str, Any]] = None,
-            **kwargs: Any
-     ) -> CosmosList:
-        """Reads many items.
-
-        :param str collection_link: The link to the document collection.
-        :param items: A list of tuples, where each tuple contains an item's ID and partition key.
-        :type items: Sequence[Tuple[str, _PartitionKeyType]]
-        :param dict options: The request options for the request.
-        :return: The list of read items.
-        :rtype: CosmosList
-        """
-        if options is None:
-            options = {}
-        if not items:
-            return CosmosList([], response_headers=CaseInsensitiveDict())
-
-        partition_key_definition = await self._get_partition_key_definition(collection_link, options)
-        if not partition_key_definition:
-            raise ValueError("Could not find partition key definition for collection.")
-
-        # Extract and remove max_concurrency from kwargs
-        max_concurrency = kwargs.pop('max_concurrency', None)
-        helper = ReadItemsHelperAsync(
-            client=self,
-            collection_link=collection_link,
-            items=items,
-            options=options,
-            partition_key_definition=partition_key_definition,
-            max_concurrency=max_concurrency,
-            **kwargs)
-        return await helper.read_items()
 
 
 

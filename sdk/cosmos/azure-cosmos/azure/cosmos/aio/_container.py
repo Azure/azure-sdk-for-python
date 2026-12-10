@@ -44,7 +44,7 @@ from .._change_feed.feed_range_internal import FeedRangeInternalEpk
 
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .._global_secondary_index import _normalize_gsi_container_properties
-from .._constants import _Constants as Constants, TimeoutScope
+from .._constants import _Constants as Constants
 from .._routing.routing_range import Range
 from .._session_token_helpers import get_latest_session_token
 from ..exceptions import CosmosHttpResponseError
@@ -439,27 +439,24 @@ class ContainerProxy:
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
             *,
-            max_concurrency: Optional[int] = None,
-            consistency_level: Optional[str] = None,
+            read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
             excluded_locations: Optional[list[str]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             throughput_bucket: Optional[int] = None,
+            max_integrated_cache_staleness_in_ms: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             **kwargs: Any
     ) -> CosmosList:
         """Reads multiple items from the container.
 
-        This method is a batched point-read operation. It is more efficient than
-        issuing multiple individual point reads.
+        Reads the items with the given ID and partition key pairs.
+        Request count and RU cost depend on partition placement and grouping.
 
         :param items: A list of tuples, where each tuple contains an item's ID and partition key.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
-        :keyword int max_concurrency: Specifies the maximum number of concurrent operations for the
-            `read_items` request. If not provided or set to None, defaults to 5 concurrent operations,
-            enforced using `asyncio.Semaphore`.
-        :keyword str consistency_level: The consistency level to use for the request.
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations.
@@ -467,46 +464,39 @@ class ContainerProxy:
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int max_integrated_cache_staleness_in_ms: The oldest cached result, in milliseconds, that the
+            integrated cache may return. It applies only when the request goes through a dedicated gateway with
+            Session or Eventual consistency; a cache miss still reads from the service backend. ``0`` and ``None``
+            send no limit.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
+            Only an item that is the sole requested item in its physical partition is hedged. Items that
+            share a physical partition with other requested items are read together and are not hedged.
+            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
+            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
+        :keyword response_hook: Optional synchronous callback receiving independent header and CosmosList snapshots once
+            after success if any items were requested, even if none were found. Empty input skips the callback.
+        :keyword float timeout: Time limit in seconds for the whole operation, including the container
+            lookup and all result pages.
+            Outstanding async work is cancelled and drained on failure or cancellation.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
         :returns: A CosmosList containing the retrieved items. Items that were not found are omitted from the list.
-            The returned items have no guaranteed ordering.
+            The items that are returned preserve their relative order from the input ``items`` sequence. Because
+            missing items are omitted, the result may contain fewer entries than were requested, so callers should
+            not index the result positionally against the input; match on ID and partition key.
+            Repeated pairs produce one result per occurrence. Empty input performs no network calls.
         :rtype: ~azure.cosmos.CosmosList
         """
-
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if consistency_level is not None:
-            kwargs['consistencyLevel'] = consistency_level
-        if excluded_locations is not None:
-            kwargs['excludedLocations'] = excluded_locations
-        if priority is not None:
-            kwargs['priority'] = priority
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-
-        kwargs['max_concurrency'] = max_concurrency
-        kwargs["containerProperties"] = self._get_properties_with_options
-        query_options = _build_options(kwargs)
-        await self._get_properties_with_options(query_options)
-        query_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        query_options["enableCrossPartitionQuery"] = True
-        query_options[Constants.TimeoutScope] = TimeoutScope.OPERATION
-
-        item_tuples = [(item_id, await self._set_partition_key(pk)) for item_id, pk in items]
-        return await self.client_connection.read_items(
-            collection_link=self.container_link,
-            items=item_tuples,
-            options= query_options,
-            **kwargs)
+        client = getattr(self.client_connection, "item_client", None)
+        if client is None:
+            raise RuntimeError("read_items requires a container client created from a CosmosClient.")
+        return await client.read_many_async(
+            self, items, session_token=session_token, initial_headers=initial_headers, priority=priority,
+            throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
+            excluded_locations=excluded_locations, max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
+            read_consistency_strategy=read_consistency_strategy, **kwargs,
+        )
 
     @overload
     def query_items(
@@ -1776,26 +1766,18 @@ class ContainerProxy:
         batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
         partition_key: PartitionKeyType,
         *,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = None,
         **kwargs: Any
     ) -> CosmosList:
         """ Executes the transactional batch for the specified partition key.
 
         :param batch_operations: The batch of operations to be executed.
         :type batch_operations: list[Tuple[Any]]
-        :param partition_key: The partition key value of the batch operations. If the partition key is set to None, it
-            will try to execute batch on an item with a partition key value of null. To learn more about using partition
-            keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :keyword str post_trigger_include: trigger id to be used as post operation trigger.
         :keyword str session_token: Token for use with Session consistency.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
@@ -1804,56 +1786,26 @@ class ContainerProxy:
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
+        :keyword Callable response_hook: A synchronous callback that receives the headers and results of a
+            successful batch.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
+            (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosList representing the items after the batch operations went through.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-
-        if pre_trigger_include is not None:
-            kwargs['pre_trigger_include'] = pre_trigger_include
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
         if session_token is not None:
             kwargs['session_token'] = session_token
         if priority is not None:
             kwargs['priority'] = priority
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        request_options = _build_options(kwargs)
-        request_options["partitionKey"] = await self._set_partition_key(partition_key)
-        request_options["disableAutomaticIdGeneration"] = True
-        await self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        return await self.client_connection.Batch(
-            collection_link=self.container_link, batch_operations=batch_operations, options=request_options, **kwargs)
+        return await self.client_connection.item_client.write_async(
+            self, "execute_item_batch", response_hook, batch_operations=batch_operations,
+            partition_key=partition_key, **kwargs,
+        )
 
     @distributed_trace
     def read_feed_ranges(
