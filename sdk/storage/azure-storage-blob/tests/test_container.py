@@ -35,7 +35,7 @@ from azure.storage.blob import (
     ResourceTypes,
     StandardBlobTier,
 )
-from azure.storage.blob._session import ContainerSessionProvider
+from azure.storage.blob._session import TokenCredentialSessionCache
 
 # ------------------------------------------------------------------------------
 TEST_CONTAINER_PREFIX = "container"
@@ -2774,7 +2774,7 @@ class TestStorageContainer(StorageRecordedTestCase):
             credential=credential,
             use_session=True,
         )
-        cache = _find_session_policy(service._pipeline)._session_provider._cache._entry
+        cache = _find_session_policy(service._pipeline)._session_cache._entries
         container1_name = self.get_resource_name("utcontainer1")
         container1 = service.get_container_client(container1_name)
         try:
@@ -2893,23 +2893,23 @@ class TestStorageContainer(StorageRecordedTestCase):
         capture_auth_header = CaptureAuthHeader()
         account_url = self.account_url(storage_account_name, "blob")
 
-        session_provider = ContainerSessionProvider(account_url, credential, api_version="2026-10-06")
-        cache = session_provider._cache._entry
+        session_cache = TokenCredentialSessionCache(account_url, credential, api_version="2026-10-06")
+        cache = session_cache._entries
         service1 = BlobServiceClient(
             account_url,
             credential=credential,
             use_session=True,
-            session_provider=session_provider,
+            session_cache=session_cache,
         )
         service2 = BlobServiceClient(
             account_url,
             credential=credential,
             use_session=True,
-            session_provider=session_provider,
+            session_cache=session_cache,
         )
 
-        assert _find_session_policy(service1._pipeline)._session_provider is session_provider
-        assert _find_session_policy(service2._pipeline)._session_provider is session_provider
+        assert _find_session_policy(service1._pipeline)._session_cache is session_cache
+        assert _find_session_policy(service2._pipeline)._session_cache is session_cache
 
         container_name = self.get_resource_name("utcontainer")
         container1 = service1.get_container_client(container_name)
@@ -2941,7 +2941,7 @@ class TestStorageContainer(StorageRecordedTestCase):
 
     def test_session_provider_disables_body_logging(self):
         credential = self.get_credential(BlobServiceClient)
-        provider = ContainerSessionProvider(
+        session_cache = TokenCredentialSessionCache(
             "https://account.blob.core.windows.net", credential, logging_enable=True, logging_body=True
         )
-        assert provider._client._config.logging_policy.logging_body is False
+        assert session_cache._client._config.logging_policy.logging_body is False
