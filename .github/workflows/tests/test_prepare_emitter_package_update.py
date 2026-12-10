@@ -1,4 +1,5 @@
 import copy
+import contextlib
 import importlib.util
 import json
 import os
@@ -62,7 +63,8 @@ class PrepareEmitterPackageUpdateTests(unittest.TestCase):
             (directory / name).write_text(json.dumps(value), encoding="utf-8")
 
     def prepare(self):
-        return MODULE.prepare_update(self.artifact, self.repository)
+        manifest, lock = MODULE.parse_artifact(self.artifact)
+        return MODULE.prepare_update(manifest, lock, self.repository)
 
     def assert_rejected(self):
         with self.assertRaises(ValueError):
@@ -227,6 +229,94 @@ class PrepareEmitterPackageUpdateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 MODULE.main()
         self.assertEqual(output.read_text(), "")
+
+    def test_cli_emits_and_consumes_handoff_payload(self):
+        output = Path(self.directory.name) / "output"
+        self.write(self.eng, self.manifest, self.lock)
+        output.write_text("")
+        with mock.patch.object(
+            Path, "cwd", return_value=self.repository
+        ), mock.patch.object(
+            sys, "argv", [str(SCRIPT), "--emit-handoff"]
+        ), mock.patch.dict(
+            os.environ, {"GITHUB_OUTPUT": str(output)}
+        ):
+            MODULE.main()
+        handoff = {}
+        for line in output.read_text().splitlines():
+            key, value = line.split("=", 1)
+            handoff[key] = value
+        self.assertIn("manifest_b64", handoff)
+        self.assertIn("lock_b64", handoff)
+
+        self.write(self.eng, self.original, self.original_lock)
+        output.write_text("")
+        env = {
+            "GITHUB_OUTPUT": str(output),
+            "UPDATE_MANIFEST_B64": handoff["manifest_b64"],
+            "UPDATE_LOCK_B64": handoff["lock_b64"],
+        }
+        with mock.patch.object(
+            Path, "cwd", return_value=self.repository
+        ), mock.patch.object(
+            sys, "argv", [str(SCRIPT), "--from-env"]
+        ), mock.patch.dict(os.environ, env):
+            MODULE.main()
+        self.assertEqual(output.read_text(), "available=true\n")
+        self.assertEqual(
+            json.loads((self.eng / MODULE.FILES[0]).read_text()), self.manifest
+        )
+        self.assertEqual(
+            json.loads((self.eng / MODULE.FILES[1]).read_text()), self.lock
+        )
+
+    def test_cli_rejects_missing_malformed_or_oversized_handoff_payload(self):
+        output = Path(self.directory.name) / "output"
+        output.write_text("")
+        cases = [
+            ({"UPDATE_MANIFEST_B64": "", "UPDATE_LOCK_B64": ""}, None),
+            (
+                {
+                    "UPDATE_MANIFEST_B64": "%%%not-base64%%%",
+                    "UPDATE_LOCK_B64": "aGVsbG8=",
+                },
+                None,
+            ),
+        ]
+        cases.append(
+            (
+                {
+                "UPDATE_MANIFEST_B64": MODULE.base64.b64encode(
+                    json.dumps(self.manifest).encode("utf-8")
+                ).decode("ascii"),
+                "UPDATE_LOCK_B64": MODULE.base64.b64encode(
+                    json.dumps(self.lock).encode("utf-8")
+                ).decode("ascii"),
+                },
+                16,
+            )
+        )
+        for env_payload, payload_limit in cases:
+            with self.subTest(env_payload=env_payload, payload_limit=payload_limit):
+                with contextlib.ExitStack() as stack:
+                    stack.enter_context(
+                        mock.patch.object(Path, "cwd", return_value=self.repository)
+                    )
+                    stack.enter_context(
+                        mock.patch.object(sys, "argv", [str(SCRIPT), "--from-env"])
+                    )
+                    stack.enter_context(
+                        mock.patch.dict(
+                            os.environ,
+                            {"GITHUB_OUTPUT": str(output), **env_payload},
+                        )
+                    )
+                    if payload_limit is not None:
+                        stack.enter_context(
+                            mock.patch.object(MODULE, "MAX_HANDOFF_BYTES", payload_limit)
+                        )
+                    with self.assertRaises(ValueError):
+                        MODULE.main()
 
 
 if __name__ == "__main__":

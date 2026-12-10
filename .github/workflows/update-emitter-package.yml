@@ -28,6 +28,8 @@ jobs:
     outputs:
       available: ${{ steps.updates.outputs.available }}
       baseline: ${{ steps.checkout.outputs.commit }}
+      manifest_b64: ${{ steps.handoff.outputs.manifest_b64 }}
+      lock_b64: ${{ steps.handoff.outputs.lock_b64 }}
     steps:
       - name: Checkout repository
         id: checkout
@@ -65,16 +67,10 @@ jobs:
         if: steps.updates.outputs.available == 'true'
         run: tsp-client generate-lock-file
 
-      - name: Upload untrusted update files
+      - name: Prepare untrusted update payload for trusted handoff
+        id: handoff
         if: steps.updates.outputs.available == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: emitter-package-update
-          path: |
-            eng/emitter-package.json
-            eng/emitter-package-lock.json
-          if-no-files-found: error
-          retention-days: 1
+        run: python3 -I .github/workflows/scripts/prepare_emitter_package_update.py --emit-handoff
 
   publish-emitter-package:
     needs: update-emitter-package
@@ -92,23 +88,19 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Download untrusted update files
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: emitter-package-update
-          path: ${{ runner.temp }}/emitter-package-update
-
       - name: Validate and prepare update files
         id: validated
         env:
           EXPECTED_BASELINE: ${{ needs.update-emitter-package.outputs.baseline }}
+          UPDATE_MANIFEST_B64: ${{ needs.update-emitter-package.outputs.manifest_b64 }}
+          UPDATE_LOCK_B64: ${{ needs.update-emitter-package.outputs.lock_b64 }}
         run: |
           actual_baseline="$(git rev-parse HEAD)"
           if [ "$EXPECTED_BASELINE" != "$actual_baseline" ]; then
             echo "::error::main changed during update generation; rerun the workflow."
             exit 1
           fi
-          python3 -I .github/workflows/scripts/prepare_emitter_package_update.py "$RUNNER_TEMP/emitter-package-update"
+          python3 -I .github/workflows/scripts/prepare_emitter_package_update.py --from-env
 
       - name: Create or update draft pull request
         if: steps.validated.outputs.available == 'true'
