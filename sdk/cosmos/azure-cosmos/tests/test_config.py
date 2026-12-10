@@ -172,6 +172,12 @@ def create_change_feed_test_item(container, item, partition_key):
             if any(key not in stored or stored[key] != value for key, value in item.items()):
                 raise
             return stored
+        except ServiceResponseError as error:
+            # This transport timeout has no HTTP response or structured status code.
+            message = str(error)
+            if (not message.startswith("Request failed: 503/20003 (TransportGenerated503):")
+                    or not message.endswith("operation timed out") or delay == _CHANGE_FEED_RETRY_DELAYS[-1]):
+                raise
         except CosmosHttpResponseError as error:
             if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
                 raise
