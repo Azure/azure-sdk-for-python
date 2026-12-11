@@ -1,3 +1,5 @@
+trigger: none
+
 parameters:
   - name: release_msrest
     displayName: 'msrest'
