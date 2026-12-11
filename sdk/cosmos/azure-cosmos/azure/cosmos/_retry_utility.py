@@ -254,12 +254,11 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
             # throttle related response headers and re-throw the exception back arg[0]
             # is the request. It needs to be modified for write forbidden exception
             if not retry_policy.ShouldRetry(e):
-                if args:
-                    # Never mutate a previously published response: another
-                    # thread may be iterating it or retaining it for a page.
-                    e.headers = e.headers.copy()
-                    _set_throttle_response_headers(e.headers, resourceThrottle_retry_policy)
-                    client.last_response_headers = e.headers
+                # Never mutate a previously published response: another
+                # thread may be iterating it or retaining it for a page.
+                e.headers = e.headers.copy()
+                _set_throttle_response_headers(e.headers, resourceThrottle_retry_policy)
+                client.last_response_headers = e.headers
                 if args and args[0].should_clear_session_token_on_session_read_failure:
                     client.session.clear_session_token(e.headers)
                 raise

@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 """Response-header ownership tests using real service/emulator requests."""
+# cspell:ignore genexpr
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
