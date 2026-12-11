@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
-from azure.ai.ml._utils._asset_utils import get_object_hash
+from azure.ai.ml._utils._asset_utils import get_ignore_file, get_object_hash
 from azure.ai.ml._utils.utils import (
     ensure_private_directory,
     get_base_directory_for_cache,
@@ -213,7 +213,10 @@ class CachedNodeResolver(object):
             else:
                 code_path = code.path if os.path.isabs(code.path) else os.path.join(code.base_path, code.path)
                 if os.path.exists(code_path):
-                    content_hash = get_object_hash(code_path)
+                    ignore_file = getattr(code, "_ignore_file", None)
+                    if ignore_file is None:
+                        ignore_file = get_ignore_file(code_path)
+                    content_hash = get_object_hash(code_path, ignore_file, spec_root=getattr(code, "_spec_root", None))
                 else:
                     # this will be gated by schema validation, so it shouldn't happen except for mock tests
                     return in_memory_hash

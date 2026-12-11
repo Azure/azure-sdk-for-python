@@ -352,7 +352,7 @@ class PipelineComponent(Component):
                         ):
                             start_time = time.time()
                             component_interface_dict["jobs"][job_name]["inputs"][input_name]["content_hash"] = (
-                                get_object_hash(input_value.path)
+                                get_object_hash(input_value.path, spec_root=getattr(self, "_spec_root", None))
                             )
                             module_logger.debug(
                                 "Takes %s seconds to calculate the content hash of local input %s",
