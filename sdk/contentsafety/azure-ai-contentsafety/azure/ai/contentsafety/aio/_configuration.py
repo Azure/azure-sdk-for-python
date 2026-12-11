@@ -32,7 +32,7 @@ class ContentSafetyClientConfiguration:  # pylint: disable=too-many-instance-att
     :type credential: ~azure.core.credentials.AzureKeyCredential or
      ~azure.core.credentials_async.AsyncTokenCredential
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-09-01-preview" and None. Default value is None. If not set, the operation's default API
+     "2027-02-01-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -41,7 +41,7 @@ class ContentSafetyClientConfiguration:  # pylint: disable=too-many-instance-att
     def __init__(
         self, endpoint: str, credential: Union[AzureKeyCredential, "AsyncTokenCredential"], **kwargs: Any
     ) -> None:
-        api_version: str = kwargs.pop("api_version", "2026-09-01-preview")
+        api_version: str = kwargs.pop("api_version", "2027-02-01-preview")
 
         if endpoint is None:
             raise ValueError("Parameter 'endpoint' must not be None.")
@@ -90,22 +90,22 @@ class ContentProvenanceClientConfiguration:  # pylint: disable=too-many-instance
      credential type or a token credential type. Required.
     :type credential: ~azure.core.credentials.AzureKeyCredential or
      ~azure.core.credentials_async.AsyncTokenCredential
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2026-09-01-preview" and None. Default value is None. If not set, the operation's default API
-     version will be used. Note that overriding this default value may result in unsupported
-     behavior.
+    :keyword api_version: The API version to use for this operation. Required. Default value is
+     None. If not set, the operation's default API version will be used.
     :paramtype api_version: str
     """
 
     def __init__(
         self, endpoint: str, credential: Union[AzureKeyCredential, "AsyncTokenCredential"], **kwargs: Any
     ) -> None:
-        api_version: str = kwargs.pop("api_version", "2026-09-01-preview")
+        api_version: str = kwargs.pop("api_version", "2027-02-01-preview")
 
         if endpoint is None:
             raise ValueError("Parameter 'endpoint' must not be None.")
         if credential is None:
             raise ValueError("Parameter 'credential' must not be None.")
+        if api_version is None:
+            raise ValueError("Parameter 'api_version' must not be None.")
 
         self.endpoint = endpoint
         self.credential = credential
@@ -150,7 +150,7 @@ class BlocklistClientConfiguration:  # pylint: disable=too-many-instance-attribu
     :type credential: ~azure.core.credentials.AzureKeyCredential or
      ~azure.core.credentials_async.AsyncTokenCredential
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-09-01-preview" and None. Default value is None. If not set, the operation's default API
+     "2027-02-01-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -159,7 +159,7 @@ class BlocklistClientConfiguration:  # pylint: disable=too-many-instance-attribu
     def __init__(
         self, endpoint: str, credential: Union[AzureKeyCredential, "AsyncTokenCredential"], **kwargs: Any
     ) -> None:
-        api_version: str = kwargs.pop("api_version", "2026-09-01-preview")
+        api_version: str = kwargs.pop("api_version", "2027-02-01-preview")
 
         if endpoint is None:
             raise ValueError("Parameter 'endpoint' must not be None.")

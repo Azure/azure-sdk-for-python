@@ -27,6 +27,6 @@ def main():
     )
 
 
-# x-ms-original-file: 2026-09-01-preview/DeleteTextBlocklist.json
+# x-ms-original-file: 2027-02-01-preview/DeleteTextBlocklist.json
 if __name__ == "__main__":
     main()

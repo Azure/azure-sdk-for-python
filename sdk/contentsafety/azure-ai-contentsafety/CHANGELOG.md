@@ -1,5 +1,13 @@
 # Release History
 
+## 1.1.0b2 (2027-02-01)
+
+### Features Added
+
+- Added support for service API version `2027-02-01-preview`, which is now the default.
+- Added optional `include_category_descriptions` property to `AnalyzeTextOptions` to request a description for each analyzed category.
+- Added optional `description` property to `TextCategoriesAnalysis`.
+
 ## 1.1.0b1 (2026-09-14)
 
 ### Features Added

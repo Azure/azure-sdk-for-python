@@ -10,15 +10,143 @@ from enum import Enum
 from azure.core import CaseInsensitiveEnumMeta
 
 
-class AcsDecision(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The canonical decision returned by Agent Control Specification policy evaluation."""
+class AacsSubjectRole(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Classifier subject roles used by existing Azure AI Content Safety (AACS) and Azure OpenAI
+    (AOAI) flows. This is not actor identity or an authorization claim.
+    """
+
+    USER = "user"
+    """User-authored content."""
+    SYSTEM = "system"
+    """System-authored content."""
+    ASSISTANT = "assistant"
+    """Assistant-authored content."""
+    TOOL = "tool"
+    """Tool-authored content."""
+    FUNCTION = "function"
+    """Function-authored content."""
+
+
+class AgentActorKind(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The closed Agent Hooks actor-kind set."""
+
+    HUMAN = "human"
+    """A human actor."""
+    SERVICE = "service"
+    """A service actor."""
+    AGENT = "agent"
+    """An agent actor."""
+
+
+class AgentDecision(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The three canonical Agent Hooks decisions."""
 
     ALLOW = "allow"
-    """Allow the original content."""
+    """Permit the original target."""
     DENY = "deny"
-    """Deny the content."""
+    """Deny the action."""
     TRANSFORM = "transform"
-    """Apply an allowed canonical transform."""
+    """Permit after the host applies a transform."""
+
+
+class AgentEvaluationErrorCode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Known October Unified Moderate error codes. The standard Azure error response remains
+    extensible.
+    """
+
+    INVALID_REQUEST = "InvalidRequest"
+    """HTTP 400: the selector combination or AgentContext is invalid."""
+    SELECTED_POLICY_REVISION_REQUIRED = "SelectedPolicyRevisionRequired"
+    """HTTP 400: selectedPolicyId was supplied without both selectedPolicyRevision and
+    selectedPolicySemanticDigest."""
+    SELECTED_POLICY_REVISION_MISMATCH = "SelectedPolicyRevisionMismatch"
+    """HTTP 409: the selected Guardrail no longer matches the admitted revision or semantic digest."""
+    SELECTED_POLICY_REVISION_UNAVAILABLE = "SelectedPolicyRevisionUnavailable"
+    """HTTP 409: the exact selected Guardrail revision was deleted or is no longer resolvable."""
+    POLICY_FENCE_CHANGED = "PolicyFenceChanged"
+    """HTTP 409, project profile: the project identity or bound policy state changed before evaluation
+    completed."""
+    UNSUPPORTED_CAPABILITY = "UnsupportedCapability"
+    """HTTP 409: the host profile does not support a mandatory policy requirement."""
+    POLICY_LAYER_UNAVAILABLE = "PolicyLayerUnavailable"
+    """HTTP 503: a required policy layer is unavailable."""
+    NATIVE_ROUTE_DISABLED = "NativeRouteDisabled"
+    """HTTP 404: the native evaluation route is disabled for this target."""
+
+
+class AgentEvaluationProfile(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """How the request selected the policies to evaluate."""
+
+    FOUNDRY_PROJECT = "foundryProject"
+    """A governed Foundry project with one exact selected Guardrail and zero or more explicit
+    administrator hierarchy policies."""
+    NAMED_POLICY = "namedPolicy"
+    """An authorized named-policy gateway evaluation without a Foundry project target."""
+
+
+class AgentInputRole(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The closed Agent Hooks input-origin set."""
+
+    USER = "user"
+    """User-provided input."""
+    SYSTEM = "system"
+    """System input."""
+    EXTERNAL = "external"
+    """External input."""
+
+
+class AgentInterceptionPoint(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The eight interception points in Agent Hooks 0.1. The caller supplies the point explicitly."""
+
+    AGENT_STARTUP = "agent_startup"
+    """Before the execution session starts."""
+    INPUT = "input"
+    """Before accepting input."""
+    PRE_MODEL_CALL = "pre_model_call"
+    """Before dispatching a model request."""
+    POST_MODEL_CALL = "post_model_call"
+    """After receiving a model response."""
+    PRE_TOOL_CALL = "pre_tool_call"
+    """Before dispatching a tool invocation."""
+    POST_TOOL_CALL = "post_tool_call"
+    """After receiving a tool result."""
+    OUTPUT = "output"
+    """Before releasing output."""
+    AGENT_SHUTDOWN = "agent_shutdown"
+    """When the execution session shuts down."""
+
+
+class AgentPolicyLayerKind(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The policy layer evaluated by Azure AI Content Safety. Unknown future layer kinds are preserved
+    for forward compatibility and do not change the aggregate Verdict semantics.
+    """
+
+    PROJECT = "project"
+    """An administrator-authored policy resolved from targetResourceId through an explicit hierarchy
+    binding."""
+    SELECTED = "selected"
+    """The exact Guardrail selected by the Foundry agent version."""
+    NAMED_POLICY = "namedPolicy"
+    """An explicitly selected primary policy for a named-policy gateway evaluation."""
+    REQUIRED_POLICY = "requiredPolicy"
+    """An administrator-required policy evaluated alongside the selected policy."""
+    SUBSCRIPTION = "subscription"
+    """A mandatory subscription policy."""
+    HIERARCHY = "hierarchy"
+    """A policy inherited from an enrolled resource hierarchy."""
+    BUILT_IN = "builtIn"
+    """A service-owned built-in policy."""
+
+
+class AgentShutdownReason(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The closed Agent Hooks session-ending reasons."""
+
+    COMPLETED = "completed"
+    """The session completed."""
+    ERROR = "error"
+    """The session ended with an error."""
+    CANCELLED = "cancelled"
+    """The session was cancelled."""
 
 
 class AnalyzeImageOutputType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -44,16 +172,20 @@ class DetectedProvenanceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Provenance came from a C2PA Content Credential (manifest)."""
     WATERMARK = "Watermark"
     """Provenance came from an imperceptible watermark."""
+    METADATA = "Metadata"
+    """Provenance came from an AI declaration in metadata."""
 
 
 class DetectOutcome(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Top-level outcome of a Content Provenance Detection operation."""
 
     NO_PROVENANCE_DETECTED = "NoProvenanceDetected"
-    """No supported Microsoft-issued C2PA or imperceptible watermark signal was detected. This doesn't
-    necessarily mean the content wasn't AI-generated; it means no supported signal was found."""
+    """No supported Microsoft-issued C2PA, imperceptible watermark signal, or AI declaration in
+    metadata was detected. This doesn't necessarily mean the content wasn't AI-generated; it means
+    no supported signal was found."""
     PROVENANCE_DETECTED = "ProvenanceDetected"
-    """At least one supported Microsoft-issued C2PA or imperceptible watermark signal was detected."""
+    """At least one supported Microsoft-issued C2PA, imperceptible watermark signal, or AI declaration
+    in metadata was detected."""
 
 
 class ImageCategory(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -102,31 +234,3 @@ class TextCategory(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The harm category for Text - Sexual."""
     VIOLENCE = "Violence"
     """The harm category for Text - Violence."""
-
-
-class UnifiedModerateSource(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The workload event source evaluated by Unified Moderate."""
-
-    INPUT = "input"
-    """Input submitted to a model or agent. The content field must contain nonempty plain text. Tool
-    fields do not apply."""
-    OUTPUT = "output"
-    """Output produced by a model or agent. The content field must contain nonempty plain text. Tool
-    fields do not apply."""
-    PRE_TOOL_CALL = "pre_tool_call"
-    """A proposed tool invocation before it is executed. The content field must be a string containing
-    a JSON-encoded object with the proposed tool arguments. toolName is required; toolCallId is
-    optional; post-call fields do not apply."""
-    POST_TOOL_CALL = "post_tool_call"
-    """A tool result after the invocation completes. The content field must be a string containing the
-    JSON-encoded tool result. toolName is required; toolCallId, toolArguments, toolResultIsError,
-    and toolDurationMs are optional."""
-
-
-class UnifiedModerateVerdict(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The caller-facing enforcement result returned by Unified Moderate."""
-
-    ALLOWED = "allowed"
-    """The content is allowed, including content modified by an allowed policy transform."""
-    BLOCKED = "blocked"
-    """The content is blocked by policy."""

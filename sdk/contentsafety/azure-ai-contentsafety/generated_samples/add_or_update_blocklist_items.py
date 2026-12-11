@@ -24,13 +24,11 @@ def main():
 
     response = client.add_or_update_blocklist_items(
         blocklist_name="TestBlocklist",
-        options={
-            "blocklistItems": [{"text": "str", "description": "str", "isRegex": False}]
-        },
+        options={"blocklistItems": [{"blocklistItemId": "str", "text": "str", "description": "str", "isRegex": bool}]},
     )
     print(response)
 
 
-# x-ms-original-file: 2026-09-01-preview/AddOrUpdateBlocklistItems.json
+# x-ms-original-file: 2027-02-01-preview/AddOrUpdateBlocklistItems.json
 if __name__ == "__main__":
     main()

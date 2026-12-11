@@ -24,29 +24,39 @@ def main():
 
     response = client.unified_moderate(
         options={
-            "content": "str",
-            "source": "str",
-            "context": {
-                "agentId": "str",
-                "correlationId": "str",
-                "extensions": "str",
-                "sequence": 0,
-                "sessionId": "str",
-                "tenantId": "str",
-                "userId": "str",
+            "agent": {"framework": "str", "id": "str", "name": "str", "version": "str"},
+            "interception_point": "agent_shutdown",
+            "sequence": 0,
+            "session": {"id": "str", "started_at": "2020-02-20 00:00:00", "turn": 0},
+            "spec": "agent-hooks/0.1",
+            "summary": {"reason": "str", "duration_seconds": 0.0, "errors": 0, "tool_calls": 0},
+            "target": {},
+            "timestamp": "2020-02-20 00:00:00",
+            "actor": {"id": "str", "kind": "str"},
+            "agent_init": {"tools_registered": ["str"]},
+            "budgets": {"cost_usd": 0.0, "elapsed_seconds": 0.0, "token_count": 0.0, "tool_call_count": 0.0},
+            "extensions": {"aacs": {"role": "str"}},
+            "input": {"content": {}, "role": "str"},
+            "messages": [{"content": {}, "role": "str"}],
+            "model": {"id": "str", "params": {}, "vendor": "str"},
+            "output": {"content": {}},
+            "request_id": "str",
+            "response": {
+                "content": {},
+                "finish_reason": "str",
+                "tool_calls": [{"args": {}, "name": "str", "id": "str"}],
             },
-            "policyId": "str",
-            "targetResourceId": "str",
-            "toolArguments": "str",
-            "toolCallId": "str",
-            "toolDurationMs": 0.0,
-            "toolName": "str",
-            "toolResultIsError": False,
+            "tenant": {"id": "str", "name": "str"},
+            "tool_call": {"args": {}, "id": "str", "name": "str", "content_hash": "str"},
+            "tool_result": {"is_error": bool, "value": {}, "duration_ms": 0.0},
+            "tools": [{"name": "str", "description": "str", "schema": {}}],
+            "trace": {"span_id": "str", "trace_id": "str"},
+            "usage": {"completion_tokens": 0, "prompt_tokens": 0},
         },
     )
     print(response)
 
 
-# x-ms-original-file: 2026-09-01-preview/UnifiedModerate.json
+# x-ms-original-file: 2027-02-01-preview/UnifiedModerate.json
 if __name__ == "__main__":
     main()
