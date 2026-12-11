@@ -8,8 +8,10 @@ The primary visible effect of these release changes is that these packages will 
 
 Further details on ESRP release methods is available at [docs.opensource.microsoft.com](https://docs.opensource.microsoft.com/releasing/publish-binaries/python/).
 
-## Break Glass - Yanking/Deleting
+## Package Withdrawal - Yanking/Deleting
 
-For low priority yank requests, directly contact the `python` team via email @ `python@microsoft.com`. Ensure that the `package name`, the `version`, and the `yank reason` are readily available in the yank request email.
+For package yank or deletion requests, directly contact the `python` team via email @ `python@microsoft.com`. Include the `package name`, the `version`, and the `reason` in the request email. There is no Python-team IcM escalation route for package withdrawal.
 
-If an urgent yank or deletion request remains unanswered by email, follow the [ESRP escalation process](https://dev.azure.com/azure-sdk/internal/_wiki/wikis/internal.wiki/1035/ESRP-Release-Task?anchor=escalating-to-esrp) to file an ICM at severity 3, or severity 2 only if the request addresses a serious security issue.
+Yanking discourages installation of an affected release; [deprecation](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/deprecation_process.md) communicates that a package should no longer be used but leaves it available to install. These package-management actions are separate from security incident response. Neither yanking nor deletion makes published content private again or undoes publication: mirrors, caches, and scanners may already have copied the files.
+
+If a published package exposes credentials or sensitive information, prioritize revoking or rotating exposed credentials and remediating the exposure immediately. Do not wait for a yank or deletion request to be processed. File any security incident against the owning service team through that team's incident-response process, not against the Python team.
