@@ -171,7 +171,7 @@ def check_conditions(operation, conditions):
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
     for name, value in conditions:
-        if operation in ("create_item", "execute_item_batch") or name != allowed:
+        if operation in ("create_item", "execute_item_batch", "delete_all_items_by_partition_key") or name != allowed:
             raise TypeError(f"{operation}() does not support {name.title()} conditions.")
         if not isinstance(value, str):
             raise TypeError(f"An {name.title()} value must be a string.")
@@ -180,6 +180,48 @@ def check_conditions(operation, conditions):
         if value != conditions[0][1]:
             raise TypeError(f"{operation}() received conflicting {name.title()} values.")
     return conditions[0][1] if conditions else None
+
+
+def _operation_options(operation):
+    change_feed = operation == "query_items_change_feed"
+    feed = operation in ("query_items", "read_all_items") or change_feed
+    is_read = operation in ("read_item", "read_items") or feed
+    supported = _OPTIONS if is_read else {
+        key: value for key, value in _OPTIONS.items()
+        if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
+    }
+    unsupported_headers: frozenset[str] = frozenset()
+    if feed:
+        excluded = ("access_condition", "content_type")
+        if change_feed:
+            excluded += ("availability_strategy", "max_integrated_cache_staleness_in_ms")
+        supported = {k: v for k, v in supported.items() if k not in excluded}
+        unsupported_headers = _READ_ALL_HEADERS if operation == "read_all_items" else _RESERVED_FEED_HEADERS
+        if change_feed:
+            # The change feed sends the caller's own headers as given.
+            unsupported_headers = frozenset()
+    if operation == "read_items":
+        supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
+        unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
+    if not is_read:
+        # Neither a new item nor a partition-wide delete can match an individual item's ETag.
+        unsupported_headers = frozenset({"x-ms-dedicatedgateway-max-age"})
+        if operation in ("create_item", "delete_all_items_by_partition_key"):
+            unsupported_headers |= {"if-match", "if-none-match"}
+        if operation == "delete_all_items_by_partition_key":
+            # The partition_key argument picks the partition, so routing headers and headers for
+            # options that do not apply to this operation are rejected. The request has no body
+            # and returns none, so content type and text decoding options do not apply either.
+            supported = {
+                key: value for key, value in supported.items() if key not in ("content_type", "utf8_decoding_mode")
+            }
+            unsupported_headers |= _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+                "x-ms-max-item-count", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+                "content-type",
+            }
+        elif operation == "execute_item_batch":
+            unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
+    return is_read, supported, unsupported_headers
 
 
 def item_settings(  # pylint: disable=too-many-branches,too-many-statements
@@ -203,25 +245,7 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     """
     if started is None:
         started = time.monotonic()
-    is_read = operation in ("read_item", "read_items", "query_items", "read_all_items")
-    supported = _OPTIONS if is_read else {
-        key: value for key, value in _OPTIONS.items()
-        if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
-    }
-    unsupported_headers: frozenset[str] = frozenset()
-    if operation in ("query_items", "read_all_items"):
-        supported = {k: v for k, v in supported.items() if k not in ("access_condition", "content_type")}
-        unsupported_headers = _READ_ALL_HEADERS if operation == "read_all_items" else _RESERVED_FEED_HEADERS
-    if operation == "read_items":
-        supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
-        unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
-    if not is_read:
-        # The integrated cache applies only to reads, and a new item has no version to compare against.
-        unsupported_headers = frozenset({"x-ms-dedicatedgateway-max-age"})
-        if operation == "create_item":
-            unsupported_headers |= {"if-match", "if-none-match"}
-        elif operation == "execute_item_batch":
-            unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
+    is_read, supported, unsupported_headers = _operation_options(operation)
     if hook is not None:
         candidate = hook
         while isinstance(candidate, partial):

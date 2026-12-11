@@ -275,8 +275,7 @@ class TestPkRangeDrainSync(unittest.TestCase):
         Real-wire 304s never surface as exceptions in production -- the HTTP
         client only raises for ``status >= 400`` (see
         ``_synchronized_request.py:205``). The change-feed read pipeline
-        treats 304 as a success-path empty body + unchanged ETag header (see
-        ``change_feed_fetcher.py:155-194`` for the canonical pattern). That
+        treats 304 as a success-path empty body + unchanged ETag header. That
         empty page + matching ETag lands on the identity fast-path in
         ``_routing_map_provider_common.py:476-477`` and returns the previous
         map untouched.

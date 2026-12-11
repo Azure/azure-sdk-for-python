@@ -32,6 +32,13 @@ def test_read_all_inherits_client_defaults(feed, kwargs, priority, bucket):
     assert all(timeout == 10 for _, _, timeout in feed.calls)
 
 
+def test_read_all_timeout_none_uses_the_client_default_not_the_options(feed):
+    feed.backend._default_timeout = 10
+    feed.collect(feed.proxy.read_all_items(timeout=None, request_options={"timeout": 2}))
+    assert feed.calls
+    assert all(timeout == 10 for _, _, timeout in feed.calls)
+
+
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
 def test_read_all_retains_cache_staleness(feed, value, expected):
     feed.collect(feed.proxy.read_all_items(max_integrated_cache_staleness_in_ms=value))

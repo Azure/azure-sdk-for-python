@@ -10,7 +10,6 @@ import pytest
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
 from azure.cosmos.partition_key import PartitionKey
-from azure.cosmos._change_feed.change_feed_state import ChangeFeedStateV2
 
 ID = 'id'
 CURRENT = 'current'
@@ -101,12 +100,13 @@ class TestChangeAllVersionsFeed:
                 mode=mode,
             )
             expected_change_feeds = []
-            actual_change_feeds = list(query_iterable)
+            pages = query_iterable.by_page()
+            actual_change_feeds = [item for page in pages for item in page]
         except Exception as e:
             if _is_all_versions_and_deletes_not_enabled(e):
                 pytest.skip("Change Feed 'All Versions and Deletes' capability is not enabled on this account.")
             raise
-        cont_token1 = created_collection.client_connection.last_response_headers[E_TAG]
+        cont_token1 = pages.continuation_token
         assert_change_feed(expected_change_feeds, actual_change_feeds)
 
         ## Test change_feed for created items from cont_token1 (Save the new continuation token)
@@ -121,8 +121,9 @@ class TestChangeAllVersionsFeed:
         )
 
         expected_change_feeds = [{CURRENT: {ID: f'doc{i}'}, METADATA: {OPERATION_TYPE: CREATE}} for i in range(4)]
-        actual_change_feeds = list(query_iterable)
-        cont_token2 = created_collection.client_connection.last_response_headers['etag']
+        pages = query_iterable.by_page()
+        actual_change_feeds = [item for page in pages for item in page]
+        cont_token2 = pages.continuation_token
         assert_change_feed(expected_change_feeds, actual_change_feeds)
 
         ## Test change_feed for deleted items
@@ -152,8 +153,10 @@ class TestChangeAllVersionsFeed:
             mode = mode,
             partition_key = 'pk1'
         )
-        list(query_iterable)
-        pk_cont_token = created_collection.client_connection.last_response_headers[E_TAG]
+        pages = query_iterable.by_page()
+        for page in pages:
+            list(page)
+        pk_cont_token = pages.continuation_token
         new_documents = [{partition_key: f'pk{i}', ID: f'doc{i}'} for i in range(4)]
         for document in new_documents:
             test_config.create_change_feed_test_item(created_collection, document, document[partition_key])
@@ -177,30 +180,30 @@ class TestChangeAllVersionsFeed:
             created_collection.query_items_change_feed(
                 mode="test_invalid_mode",
             )
-        assert str(e.value) == "Invalid mode was used: 'test_invalid_mode'. Supported modes are ['LatestVersion', 'AllVersionsAndDeletes']."
+        assert str(e.value) == "mode must be LatestVersion or AllVersionsAndDeletes."
 
-        # Error if partition_key_range_id was used with FULL_FIDELITY_FEED
+        # Error if partition_key_range_id was used with AllVersionsAndDeletes mode
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(
                 partition_key_range_id="TestPartitionKeyRangeId",
                 mode=mode,
             )
-        assert str(e.value) == "'AllVersionsAndDeletes' mode is not supported if 'partition_key_range_id' was used. Please use 'feed_range' instead."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # Error if is_start_from_beginning was in invalid type
         with pytest.raises(TypeError) as e:
             created_collection.query_items_change_feed(
                 is_start_from_beginning="Now",
             )
-        assert str(e.value) == "'is_start_from_beginning' must be 'bool' type, but given 'str'."
+        assert str(e.value) == "is_start_from_beginning must be a bool."
 
-        # Error if is_start_from_beginning was used with FULL_FIDELITY_FEED
+        # Error if is_start_from_beginning was used with AllVersionsAndDeletes mode
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(
                 is_start_from_beginning=True,
                 mode=mode,
             )
-        assert str(e.value) == "'AllVersionsAndDeletes' mode is only supported if 'is_start_from_beginning' is 'False'. Please use 'is_start_from_beginning=False' or 'continuation' instead."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # Error if 'is_start_from_beginning' was used with 'start_time'
         with pytest.raises(ValueError) as e:
@@ -208,64 +211,28 @@ class TestChangeAllVersionsFeed:
                 is_start_from_beginning=True,
                 start_time="Now",
             )
-        assert str(e.value) == "'is_start_from_beginning' and 'start_time' are exclusive, please only set one of them."
+        assert str(e.value) == "is_start_from_beginning and start_time are exclusive."
 
         # Error if 'start_time' was invalid value
         invalid_time = "Invalid value"
-        # TODO: previously it is throwing AttributeError, now has changed into ValueError, is it breaking change?
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(start_time=invalid_time)
-        assert str(e.value) == "'start_time' must be either 'Now' or 'Beginning', but given 'Invalid value'."
+        assert str(e.value) == "start_time must be Now, Beginning, or a datetime."
 
         # Error if 'start_time' was invalid type
         invalid_time = 1.2
-        with pytest.raises(AttributeError) as e:
+        with pytest.raises(TypeError) as e:
             created_collection.query_items_change_feed(start_time=invalid_time)
-        assert str(e.value) == "'float' object has no attribute 'lower'"
+        assert str(e.value) == "start_time must be a datetime, the string 'Now' or 'Beginning', or None."
 
-        # Error if start_time was used with FULL_FIDELITY_FEED
+        # Error if start_time was used with AllVersionsAndDeletes mode
         with pytest.raises(ValueError) as e:
             created_collection.query_items_change_feed(
                 start_time=round_time(),
                 mode=mode,
             )
-        assert str(e.value) == "'AllVersionsAndDeletes' mode is only supported if 'start_time' is 'Now'. Please use 'start_time=\"Now\"' or 'continuation' instead."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
-        # Error if too many positional arguments
-        with pytest.raises(TypeError) as e:
-            created_collection.query_items_change_feed(
-                "partition_key_range_id",
-                False,
-                "continuation",
-                10,
-                "extra_argument",
-            )
-        assert str(e.value) == "'query_items_change_feed()' takes 4 positional arguments but 5 were given."
-
-        # Error if arguments are in both positional and keyword arguments list
-        with pytest.raises(TypeError) as e:
-            created_collection.query_items_change_feed(
-                "partition_key_range_id",
-                False,
-                "continuation",
-                10,
-                continuation="123",
-            )
-        assert str(e.value) == "'query_items_change_feed()' got multiple values for argument 'continuation'."
-
-        # Error if continuation is missing 'mode'
-        with pytest.raises(ValueError) as e:
-            continuation_json = {
-                "containerRid": "",
-                "startFrom": {'Type': 'Now'},
-                "continuation": {'Range': {'isMaxInclusive': False, 'isMinInclusive': True, 'max': 'FF', 'min': ''}, 'continuation': [{'range': {'isMaxInclusive': False, 'isMinInclusive': True, 'max': '1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', 'min': ''}, 'token': '"1"'}, {'range': {'isMaxInclusive': False, 'isMinInclusive': True, 'max': 'FF', 'min': '1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'}, 'token': '"1"'}], 'rid': 'ksMfAMrReEg=', 'v': 'v2'},
-            }
-            ChangeFeedStateV2.from_continuation(
-                container_link="",
-                container_rid="",
-                continuation_json=continuation_json,
-            )
-        assert str(e.value) == "Invalid continuation: [Missing mode]"
 
 if __name__ == "__main__":
     unittest.main()

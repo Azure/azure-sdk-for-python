@@ -317,9 +317,8 @@ def parallel_change_feed_processing(container):
         total_changes += worker_changes
 
     print('\nTotal changes across all workers: {}'.format(total_changes))
-    # NOTE: In production, save the continuation token (etag) from response headers
-    # after each batch to enable resumable processing. Without this, workers restart
-    # from the beginning on every run. See change_feed_management.py for examples.
+    # NOTE: In production, each worker saves its page iterator's continuation token after
+    # processing each page, so it can resume after a restart. See change_feed_management.py for examples.
     print('Each item was processed by exactly one worker (no duplicates, no gaps)')
 
 
@@ -359,8 +358,8 @@ def get_session_token_for_feed_range(container):
 def resumable_change_feed_with_continuation(container):
     """Demonstrates resumable change feed processing using continuation tokens with feed ranges.
 
-    In production, you should save the continuation token (etag) after processing each batch
-    of changes. If a worker crashes or restarts, it can resume from where it left off by
+    In production, you should save the page iterator's continuation token after processing each
+    page of changes. If a worker crashes or restarts, it can resume from where it left off by
     passing the saved continuation token to query_items_change_feed(). Without continuation
     tokens, a restarted worker must re-read from the beginning.
 
@@ -368,26 +367,26 @@ def resumable_change_feed_with_continuation(container):
     """
     print('\n--- 9. Resumable change feed with continuation tokens ---\n')
 
-    # Step 1: Pick a feed range to process
-    feed_ranges = list(container.read_feed_ranges())
-    target_feed_range = feed_ranges[0]
+    # Step 1: Pick the feed range for the partition key where this example writes new items
+    target_feed_range = container.feed_range_from_partition_key(PARTITION_KEY_VALUES[0])
     print('Processing change feed for feed range: {}'.format(
         (lambda s: s[:80] + '...' if len(s) > 80 else s)(json.dumps(target_feed_range))
     ))
 
     # Step 2: Read change feed from the beginning and save the continuation token
     print('\n[Pass 1] Reading all existing changes from the beginning...')
-    response = container.query_items_change_feed(
+    pages = container.query_items_change_feed(
         feed_range=target_feed_range,
         start_time="Beginning"
-    )
+    ).by_page()
 
     pass1_count = 0
-    for item in response:
-        pass1_count += 1
+    for page in pages:
+        for item in page:
+            pass1_count += 1
 
-    # Save the continuation token (etag) — this is your checkpoint
-    continuation_token = container.client_connection.last_response_headers['etag']
+    # Save the continuation token after every page is processed — this is your checkpoint
+    continuation_token = pages.continuation_token
     print('Processed {} changes'.format(pass1_count))
     print('Saved continuation token: {}...'.format(continuation_token[:60]))
 

@@ -77,7 +77,8 @@ class _Writes:
         self.fake_module = fake_module = SimpleNamespace(
             _DriverResponseError=_ResponseError, _DriverTransportError=ConnectionError,
         )
-        for op in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item"):
+        for op in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
+                   "delete_all_items_by_partition_key"):
             setattr(fake_module, op, self._send)
             setattr(fake_module, op + "_async", self._send_async)
         future = Future()
@@ -98,7 +99,7 @@ class _Writes:
             raise self.raise_on_send
         if self.reply is not None:
             return self.reply
-        if prepared.op == "delete_item":
+        if prepared.op in ("delete_item", "delete_all_items_by_partition_key"):
             return 204, 0, dict(HEADERS), b"", None
         body = b"" if prepared.settings.no_response else prepared.body_bytes
         if prepared.op == "patch_item" and body:
@@ -1153,3 +1154,148 @@ def test_acknowledged_write_returns_result_and_calls_hook(operation, status, bod
                      callback, time.monotonic() - 1, None, diagnostics_log, "dbs/db/colls/orders")
     assert result == expected
     callback.assert_called_once_with({"etag": "saved"}, expected)
+
+
+@pytest.mark.parametrize("partition_key,expected", [
+    ("pk1", BindingPartitionKey("components", ("pk1",))),
+    (["a", 1], BindingPartitionKey("components", ("a", 1))),
+    (None, BindingPartitionKey("components", (None,))),
+])
+def test_delete_all_sends_only_the_partition_key(writes, partition_key, expected):
+    hook = Mock()
+    result = writes.call("delete_all_items_by_partition_key", partition_key, response_hook=hook)
+    assert result is None
+    [(prepared, _)] = writes.sent
+    assert prepared.op == "delete_all_items_by_partition_key"
+    assert prepared.partition_key == expected
+    assert prepared.body_bytes == b""
+    hook.assert_called_once()
+    assert hook.call_args.args[0]["etag"] == '"v2"'
+    assert hook.call_args.args[1] is None
+
+
+def test_delete_all_passes_session_token_throughput_bucket_and_excluded_regions(writes):
+    writes.call("delete_all_items_by_partition_key", "pk1", session_token="0:1#5", throughput_bucket=3,
+                excluded_locations=["East US"])
+    [(prepared, _)] = writes.sent
+    assert prepared.settings.session_token == "0:1#5"
+    assert prepared.settings.throughput_bucket == 3
+    assert prepared.settings.excluded_locations == ("East US",)
+
+
+_DELETE_ALL_REJECTED_OPTIONS = [
+    {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
+    {"no_response": True},
+    {"pre_trigger_include": "trigger1"},
+    {"post_trigger_include": "trigger1"},
+    {"request_options": {"responsePayloadOnWriteDisabled": True}},
+    {"availability_strategy": {"threshold_ms": 100, "threshold_steps_ms": 50}},
+    {"raw_request_hook": lambda request: None},
+    {"raw_response_hook": lambda response: None},
+    {"transport": object()},
+    {"content_type": "application/json"},
+    {"utf8_decoding_mode": "Strict"},
+    {"request_options": {"contentType": "application/json"}},
+    {"feed_options": {"contentType": "application/json"}},
+    {"request_options": {"utf8DecodingMode": "Strict"}},
+]
+
+
+@pytest.mark.parametrize("kwargs", _DELETE_ALL_REJECTED_OPTIONS)
+def test_delete_all_rejects_options_that_do_not_apply(writes, kwargs):
+    with pytest.raises(TypeError):
+        writes.call("delete_all_items_by_partition_key", "pk1", **kwargs)
+    assert writes.nothing_sent
+
+
+def test_delete_all_requires_a_partition_key(writes):
+    with pytest.raises(TypeError):
+        writes.call("delete_all_items_by_partition_key")
+    assert writes.nothing_sent
+
+
+_DELETE_ALL_REJECTED_HEADERS = [
+    "x-ms-documentdb-partitionkey", "X-MS-DOCUMENTDB-PARTITIONKEYRANGEID", "x-ms-max-item-count",
+    "x-ms-documentdb-populatequerymetrics", "x-ms-continuation", "x-ms-dedicatedgateway-max-age", "Content-Type",
+]
+
+
+@pytest.mark.parametrize("header", _DELETE_ALL_REJECTED_HEADERS)
+@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
+def test_delete_all_rejects_headers_that_pick_a_partition_or_do_not_apply(writes, header, source):
+    """The partition_key argument alone picks the partition to delete, so headers that set a partition
+    key or range are rejected, as are headers for options that do not apply to this operation."""
+    headers = {header: "1"}
+    kwargs = {"request_options": {"initialHeaders": headers}} if source == "nested_headers" else {source: headers}
+    with pytest.raises(TypeError, match=f"(?i){header}"):
+        writes.call("delete_all_items_by_partition_key", "pk1", **kwargs)
+    assert headers == {header: "1"}
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("header", ["x-custom-header", "Accept"])
+def test_delete_all_sends_unrelated_headers(writes, header):
+    writes.call("delete_all_items_by_partition_key", "pk1", initial_headers={header: "1"})
+    [(prepared, _)] = writes.sent
+    assert prepared.headers[header.lower()] == "1"
+
+
+def test_delete_all_client_routing_header_is_not_sent(writes):
+    writes.connection.default_headers = {"x-ms-documentdb-partitionkey": '["other"]'}
+    writes.call("delete_all_items_by_partition_key", "pk1")
+    [(prepared, _)] = writes.sent
+    assert "x-ms-documentdb-partitionkey" not in prepared.headers
+    assert prepared.partition_key == BindingPartitionKey("components", ("pk1",))
+
+
+def _container_properties(writes, system_key):
+    properties = {"_rid": "rid1", "partitionKey": {"paths": ["/_partitionKey"], "kind": "Hash", "version": 2}}
+    if system_key:
+        properties["partitionKey"]["systemKey"] = True
+    lookup = AsyncMock(return_value=properties) if writes.asynchronous else Mock(return_value=properties)
+    writes.proxy._get_properties = lookup
+    return lookup
+
+
+def test_delete_all_without_a_key_is_rejected_for_a_container_without_a_partition_key(writes):
+    hook = Mock()
+    _container_properties(writes, system_key=True)
+    with pytest.raises(ValueError, match="does not support partitionless containers"):
+        writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue, response_hook=hook)
+    assert writes.sent == []
+    hook.assert_not_called()
+
+
+def test_delete_all_without_a_key_is_sent_as_undefined_for_a_partitioned_container(writes):
+    _container_properties(writes, system_key=False)
+    writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue)
+    [(prepared, _)] = writes.sent
+    assert prepared.partition_key == BindingPartitionKey("components", (Ellipsis,))
+
+
+@pytest.mark.parametrize("excluded", [None, ["East US"]])
+def test_container_lookup_for_a_missing_key_uses_the_delete_time_limit_and_regions(writes, excluded):
+    lookup = _container_properties(writes, system_key=False)
+    kwargs = {} if excluded is None else {"excluded_locations": excluded}
+    writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue, timeout=5, **kwargs)
+    expected = {"_resource_deadline": writes.now + 5}
+    if excluded is not None:
+        expected["excluded_locations"] = excluded
+    lookup.assert_called_once_with(**expected)
+
+
+@pytest.mark.parametrize("partition_key", ["pk1", None])
+def test_container_is_not_looked_up_for_other_keys(writes, partition_key):
+    lookup = _container_properties(writes, system_key=True)
+    writes.call("delete_all_items_by_partition_key", partition_key)
+    lookup.assert_not_called()
+    assert len(writes.sent) == 1
+
+
+@pytest.mark.parametrize("kwargs", _DELETE_ALL_REJECTED_OPTIONS)
+def test_delete_all_options_are_checked_before_the_container_lookup(writes, kwargs):
+    lookup = _container_properties(writes, system_key=True)
+    with pytest.raises(TypeError):
+        writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue, **kwargs)
+    lookup.assert_not_called()
+    assert writes.nothing_sent

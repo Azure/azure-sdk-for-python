@@ -12,18 +12,21 @@
 use std::{future::Future, time::Duration};
 
 use azure_data_cosmos_driver::options::EndToEndOperationLatencyPolicy;
-use pyo3::{exceptions::PyValueError, PyResult};
+use pyo3::{
+    exceptions::{PyTimeoutError, PyValueError},
+    PyResult,
+};
 use tokio::time::error::Elapsed;
 
 pub(super) fn deadline_error(_: Elapsed) -> pyo3::PyErr {
-    pyo3::exceptions::PyTimeoutError::new_err(
+    PyTimeoutError::new_err(
         "The operation deadline expired before the driver returned diagnostics.",
     )
 }
 
 pub(super) fn check_before_send(deadline: Option<tokio::time::Instant>) -> PyResult<()> {
     if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
-        return Err(pyo3::exceptions::PyTimeoutError::new_err(
+        return Err(PyTimeoutError::new_err(
             "The operation timed out before the request was sent.",
         ));
     }
@@ -119,9 +122,9 @@ pub(super) fn with_timeout_error<T>(
     let deadline = timeout.map(|duration| tokio::time::Instant::now() + duration);
     let timed = with_deadline(deadline, operation);
     async move {
-        timed.await.map_err(|error| {
-            pyo3::exceptions::PyTimeoutError::new_err(format!("{message}: {error}"))
-        })
+        timed
+            .await
+            .map_err(|error| PyTimeoutError::new_err(format!("{message}: {error}")))
     }
 }
 

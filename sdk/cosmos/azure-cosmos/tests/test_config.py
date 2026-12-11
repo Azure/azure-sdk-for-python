@@ -158,6 +158,26 @@ async def retry_control_plane_async(operation, *args, **kwargs):
 _CHANGE_FEED_RETRY_DELAYS = (0, 0.5, 1, 2, 4)
 
 
+def wait_for_change_feed_access(database_id, container_id):
+    """Wait for a new container to accept the test's data credential."""
+    if TestConfig.data_auth_mode != "aad" or TestConfig.is_emulator:
+        return
+    with TestConfig.create_data_client() as client:
+        container = client.get_database_client(database_id).get_container_client(container_id)
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                pages = container.query_items_change_feed(partition_key="aad-readiness", start_time="Beginning",
+                                                          max_item_count=1, timeout=5).by_page()
+                next(pages, None)
+                return
+            except CosmosHttpResponseError as error:
+                remaining = deadline - time.monotonic()
+                if (error.status_code, error.sub_status) not in ((403, 5302), (404, 1013)) or remaining <= 0:
+                    raise
+                time.sleep(min(2, remaining))
+
+
 def create_change_feed_test_item(container, item, partition_key):
     """Retry only timed-out creates. Never upsert: it would add another feed event."""
     for delay in _CHANGE_FEED_RETRY_DELAYS:

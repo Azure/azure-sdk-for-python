@@ -11,7 +11,8 @@
 
 use super::_UnsupportedQueryFeatureError;
 use pyo3::exceptions::{
-    PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError, PyValueError,
+    PyAttributeError, PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError,
+    PyValueError,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
@@ -21,11 +22,12 @@ use std::sync::Arc;
 use azure_data_cosmos_driver::{
     diagnostics::DiagnosticsContext,
     error::{status_codes, CosmosError, CosmosStatus},
-    models::{CosmosResponse, ResponseBody},
+    models::{partition_key_range::PartitionKeyRange, CosmosResponse, ResponseBody},
 };
 
 use super::diagnostics::record_diagnostics;
 use super::errors::_DriverTransportError;
+use super::feed_range::{FeedRangeFromPartitionKeyError, FeedRangeFromPartitionKeyPayload};
 
 enum SuccessKind {
     Point,
@@ -321,6 +323,9 @@ fn client_operation_timeout_error(py: Python<'_>, error: &CosmosError) -> PyResu
         && error.status().sub_status() == Some(status_codes::substatus::CLIENT_OPERATION_TIMEOUT)
     {
         let timeout = PyTimeoutError::new_err(format!("Request timed out: {error}"));
+        timeout
+            .value_bound(py)
+            .setattr("_cosmos_client_operation_timeout", true)?;
         if let Some(diagnostics) = error.diagnostics() {
             // When some request records were dropped, the last finished
             // request is not known.
@@ -639,6 +644,131 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
     }
 }
 
+/// Turn the partition key ranges of a container into a response tuple. The
+/// body is `{"PartitionKeyRanges":[{"id", "minInclusive", "maxExclusive"}, ...]}`.
+pub(super) fn tuple_from_partition_key_ranges_result<'py>(
+    py: Python<'py>,
+    response_result: Result<Option<Vec<PartitionKeyRange>>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match response_result {
+        Ok(Some(ranges)) => {
+            let body = partition_key_ranges_to_response_body(&ranges)?;
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
+        }
+        Ok(None) => Err(_DriverTransportError::new_err(
+            "Reading feed ranges failed: the container's partition ranges are not available",
+        )),
+        Err(cosmos_error) => {
+            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
+            {
+                Ok(raw_http_error)
+            } else if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
+                Err(timeout)
+            } else {
+                Err(transport_error(py, "Reading feed ranges", &cosmos_error)?)
+            }
+        }
+    }
+}
+
+/// Turn the feed range worked out for a partition key into a response tuple.
+/// The body is `{"Range":{"min", "max", "isMinInclusive", "isMaxInclusive"}}`.
+/// Input errors raise `ValueError` or `AttributeError`.
+pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
+    py: Python<'py>,
+    response_result: Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match response_result {
+        Ok(payload) => {
+            let body = feed_range_to_response_body(&payload)?;
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
+        }
+        Err(FeedRangeFromPartitionKeyError::Validation(message)) => {
+            Err(PyValueError::new_err(message))
+        }
+        Err(FeedRangeFromPartitionKeyError::Attribute(message)) => {
+            Err(PyAttributeError::new_err(message))
+        }
+        Err(FeedRangeFromPartitionKeyError::Cosmos(cosmos_error)) => {
+            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
+            {
+                Ok(raw_http_error)
+            } else if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
+                Err(timeout)
+            } else {
+                Err(transport_error(
+                    py,
+                    "Finding the feed range for the partition key",
+                    &cosmos_error,
+                )?)
+            }
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PartitionKeyRangesEnvelope {
+    #[serde(rename = "PartitionKeyRanges")]
+    partition_key_ranges: Vec<PartitionKeyRangeWire>,
+}
+
+#[derive(Serialize)]
+struct PartitionKeyRangeWire {
+    id: String,
+    #[serde(rename = "minInclusive")]
+    min_inclusive: String,
+    #[serde(rename = "maxExclusive")]
+    max_exclusive: String,
+}
+
+#[derive(Serialize)]
+struct FeedRangeEnvelope<'a> {
+    #[serde(rename = "Range")]
+    range: FeedRangeWire<'a>,
+}
+
+#[derive(Serialize)]
+struct FeedRangeWire<'a> {
+    min: &'a str,
+    max: &'a str,
+    #[serde(rename = "isMinInclusive")]
+    is_min_inclusive: bool,
+    #[serde(rename = "isMaxInclusive")]
+    is_max_inclusive: bool,
+}
+
+/// Write the partition key ranges as
+/// `{"PartitionKeyRanges":[{"id", "minInclusive", "maxExclusive"}, ...]}`,
+/// the body Python reads for `read_feed_ranges`.
+fn partition_key_ranges_to_response_body(ranges: &[PartitionKeyRange]) -> PyResult<Vec<u8>> {
+    let partition_key_ranges = ranges
+        .iter()
+        .map(|range| PartitionKeyRangeWire {
+            id: range.id.clone(),
+            min_inclusive: range.min_inclusive.to_hex(),
+            max_exclusive: range.max_exclusive.to_hex(),
+        })
+        .collect();
+    serde_json::to_vec(&PartitionKeyRangesEnvelope {
+        partition_key_ranges,
+    })
+    .map_err(|e| PyRuntimeError::new_err(format!("Could not write the feed ranges: {e}")))
+}
+
+/// Write a feed range as `{"Range":{"min", "max", "isMinInclusive",
+/// "isMaxInclusive"}}`. The start of the range is always included.
+fn feed_range_to_response_body(payload: &FeedRangeFromPartitionKeyPayload) -> PyResult<Vec<u8>> {
+    serde_json::to_vec(&FeedRangeEnvelope {
+        range: FeedRangeWire {
+            min: payload.min.as_str(),
+            max: payload.max.as_str(),
+            is_min_inclusive: true,
+            is_max_inclusive: payload.is_max_inclusive,
+        },
+    })
+    .map_err(|e| PyRuntimeError::new_err(format!("Could not write the feed range: {e}")))
+}
+
 #[derive(Deserialize, Serialize)]
 struct OfferFeedBody {
     #[serde(rename = "Offers")]
@@ -821,6 +951,43 @@ mod tests {
     use super::*;
     use azure_core::Bytes;
     use azure_data_cosmos_driver::models::CosmosResponseHeaders;
+
+    #[test]
+    fn feed_range_lookups_distinguish_driver_timeouts_from_connection_failures() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let timeout = CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout)
+                .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value());
+            for status in [timeout, status_codes::TRANSPORT_CONNECTION_FAILED] {
+                let error = || {
+                    CosmosError::builder()
+                        .with_status(status)
+                        .with_message("lookup failed")
+                        .build()
+                };
+                for exc in [
+                    tuple_from_partition_key_ranges_result(py, Err(error())).unwrap_err(),
+                    tuple_from_feed_range_from_partition_key_result(
+                        py,
+                        Err(FeedRangeFromPartitionKeyError::Cosmos(error())),
+                    )
+                    .unwrap_err(),
+                ] {
+                    if status == timeout {
+                        assert!(exc.is_instance_of::<PyTimeoutError>(py));
+                        assert!(exc
+                            .value_bound(py)
+                            .getattr("_cosmos_client_operation_timeout")
+                            .unwrap()
+                            .is_truthy()
+                            .unwrap());
+                    } else {
+                        assert!(exc.is_instance_of::<_DriverTransportError>(py));
+                    }
+                }
+            }
+        });
+    }
 
     #[test]
     fn feed_errors_without_a_response_keep_their_typed_classification() {
@@ -1006,5 +1173,47 @@ mod tests {
             assert!(py_error.is_instance_of::<_DriverTransportError>(py));
             assert!(py_error.to_string().contains("Listing databases failed"));
         });
+    }
+
+    #[test]
+    fn read_feed_ranges_result_has_no_made_up_response_headers() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let ranges = vec![PartitionKeyRange::new(
+                "0".to_string(),
+                azure_data_cosmos_driver::models::EffectivePartitionKey::MIN,
+                azure_data_cosmos_driver::models::EffectivePartitionKey::MAX,
+            )];
+            let tuple = tuple_from_partition_key_ranges_result(py, Ok(Some(ranges))).unwrap();
+            let headers = tuple.get_item(2).unwrap();
+            assert!(headers.downcast::<PyDict>().unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn read_feed_ranges_fails_when_the_partition_ranges_are_missing() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let error = tuple_from_partition_key_ranges_result(py, Ok(None)).unwrap_err();
+            assert!(error.is_instance_of::<_DriverTransportError>(py));
+            assert!(error
+                .to_string()
+                .contains("the container's partition ranges are not available"));
+        });
+    }
+
+    #[test]
+    fn feed_range_body_has_the_expected_shape() {
+        let payload = FeedRangeFromPartitionKeyPayload {
+            min: "3C".to_string(),
+            max: "3CFF".to_string(),
+            is_max_inclusive: false,
+        };
+        let body = feed_range_to_response_body(&payload).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["Range"]["min"], "3C");
+        assert_eq!(json["Range"]["max"], "3CFF");
+        assert_eq!(json["Range"]["isMinInclusive"], true);
+        assert_eq!(json["Range"]["isMaxInclusive"], false);
     }
 }

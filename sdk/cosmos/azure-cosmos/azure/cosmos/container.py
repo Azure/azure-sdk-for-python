@@ -23,33 +23,30 @@
 import threading
 import warnings
 from datetime import datetime
-from typing import Any, Callable, cast, Iterable, Mapping, Optional, overload, Sequence, Tuple, Union
+from typing import Any, Callable, cast, Mapping, Optional, overload, Sequence, Tuple, Union
 from typing_extensions import Literal
 
 from azure.core import MatchConditions
 from azure.core.paging import ItemPaged
 from azure.core.tracing.decorator import distributed_trace
-from azure.cosmos._change_feed.change_feed_utils import add_args_to_kwargs, validate_kwargs
 
-from ._helpers._resource_conditions import check_conditions, IF_NONE_MATCH
+from ._helpers._resource_conditions import check_conditions, reject_item_conditions, IF_NONE_MATCH
 from ._backend._resource_request import budget, locked, resource_options, request as resource_request
 from ._helpers._resource_throughput import throughput_operation
 from . import _utils as utils
 from ._helpers._feed_paging import feed_pager
-from ._availability_strategy_config import _validate_request_hedging_strategy
+from ._helpers._change_feed import change_feed_pager
+from ._helpers import _feed_ranges as feed_ranges
 from ._base import _build_properties_cache, build_options
-from ._change_feed.feed_range_internal import FeedRangeInternalEpk
 from ._constants import _Constants as Constants
 from ._cosmos_client_connection import CosmosClientConnection
 from ._cosmos_responses import CosmosDict, CosmosList, CosmosItemPaged
 from ._global_secondary_index import _normalize_gsi_container_properties
-from ._routing.routing_range import Range
 from ._session_token_helpers import get_latest_session_token
 from .exceptions import CosmosHttpResponseError
 from .offer import Offer, ThroughputProperties
-from .partition_key import (_build_partition_key_from_properties, PartitionKeyType,
-                            _return_undefined_or_empty_partition_key,
-                            NonePartitionKeyValue, NullPartitionKeyValue, PartitionKey)
+from .partition_key import (PartitionKeyType, _return_undefined_or_empty_partition_key,
+                            NonePartitionKeyValue, NullPartitionKeyValue)
 from .scripts import ScriptsProxy
 
 __all__ = ("ContainerProxy",)
@@ -58,12 +55,6 @@ __all__ = ("ContainerProxy",)
 # pylint: disable=missing-client-constructor-parameter-credential,missing-client-constructor-parameter-kwargs
 # pylint: disable=docstring-keyword-should-match-keyword-only
 # cspell:ignore rerank reranker reranking
-
-def _get_epk_range_for_partition_key(
-        container_properties: dict[str, Any],
-        partition_key_value: PartitionKeyType) -> Range:
-    partition_key_obj: PartitionKey = _build_partition_key_from_properties(container_properties)
-    return partition_key_obj._get_epk_range_for_partition_key(partition_key_value)
 
 class ContainerProxy:  # pylint: disable=too-many-public-methods
     """An interface to interact with a specific DB Container.
@@ -444,52 +435,38 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def query_items_change_feed(
             self,
             *,
+            partition_key: PartitionKeyType,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
-            partition_key: PartitionKeyType,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
-        """Get a sorted list of items that were changed, in the order in which they were modified.
+        """Read the changes for one partition key.
 
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword start_time:The start time to start processing chang feed items.
-            Beginning: Processing the change feed items from the beginning of the change feed.
-            Now: Processing change feed from the current time, so only events for all future changes will be retrieved.
-            ~datetime.datetime: processing change feed from a point of time. Provided value will be converted to UTC.
-            By default, it is start from current ("Now")
-        :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
-       :keyword partition_key: The partition key that is used to define the scope
-            (logical partition or a subset of a container). If the partition key is set to None, it will try to
-            fetch the changes for an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
+            partition key is null, or NonePartitionKeyValue for items that have no partition key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
+        :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
+            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+        :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
+        :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :paramtype priority: Literal["High", "Low"]
-        :keyword mode: The modes to query change feed. If `continuation` was passed, 'mode' argument will be ignored.
-            LATEST_VERSION: Query latest items from 'start_time' or 'continuation' token.
-            ALL_VERSIONS_AND_DELETES: Query all versions and deleted items from either `start_time='Now'`
-            or 'continuation' token.
+        :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
+            "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
+            start at "Now". When you resume from a continuation token, the token sets the mode.
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
+            the client's excluded locations for this call. If every preferred region is excluded, the primary
+            region is used.
+        :keyword response_hook: A synchronous function that receives the headers and body of each page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
-        :returns: An Iterable of items (dicts).
+        :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
         """
         ...
@@ -503,43 +480,32 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
+        """Read the changes for one feed range.
 
-        """Get a sorted list of items that were changed, in the order in which they were modified.
-
-        :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword start_time: The start time to start processing chang feed items.
-            Beginning: Processing the change feed items from the beginning of the change feed.
-            Now: Processing change feed from the current time, so only events for all future changes will be retrieved.
-            ~datetime.datetime: processing change feed from a point of time. Provided value will be converted to UTC.
-            By default, it is start from current ("Now")
+        :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
+            read_feed_ranges or feed_range_from_partition_key.
+        :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
+        :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
+            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
+        :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :paramtype priority: Literal["High", "Low"]
-        :keyword mode: The modes to query change feed. If `continuation` was passed, 'mode' argument will be ignored.
-            LATEST_VERSION: Query latest items from 'start_time' or 'continuation' token.
-            ALL_VERSIONS_AND_DELETES: Query all versions and deleted items from either `start_time='Now'`
-            or 'continuation' token.
+        :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
+            "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
+            start at "Now". When you resume from a continuation token, the token sets the mode.
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
+            the client's excluded locations for this call. If every preferred region is excluded, the primary
+            region is used.
+        :keyword response_hook: A synchronous function that receives the headers and body of each page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
-        :returns: An Iterable of items (dicts).
+        :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
         """
         ...
@@ -551,32 +517,25 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             continuation: str,
             max_item_count: Optional[int] = None,
             priority: Optional[Literal["High", "Low"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
-        """Get a sorted list of items that were changed, in the order in which they were modified.
+        """Resume reading changes from a continuation token.
 
-        :keyword str continuation: The continuation token retrieved from previous response. It contains chang feed mode.
-        :paramtype continuation: str
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
+        :keyword str continuation: A token returned by this method for the same container. The token sets the
+            mode, start and scope, so those keywords are not needed.
+        :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
+        :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :paramtype priority: Literal["High", "Low"]
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
+            the client's excluded locations for this call. If every preferred region is excluded, the primary
+            region is used.
+        :keyword response_hook: A synchronous function that receives the headers and body of each page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
-        :returns: An Iterable of items (dicts).
+        :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
         """
         ...
@@ -589,137 +548,91 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
-        """Get a sorted list of items that were changed in the entire container,
-         in the order in which they were modified,
+        """Read the changes for the whole container.
 
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword start_time:The start time to start processing chang feed items.
-            Beginning: Processing the change feed items from the beginning of the change feed.
-            Now: Processing change feed from the current time, so only events for all future changes will be retrieved.
-            ~datetime.datetime: processing change feed from a point of time. Provided value will be converted to UTC.
-            By default, it is start from current ("Now")
+        :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
+        :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
+            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
+        :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :paramtype priority: Literal["High", "Low"]
-        :keyword mode: The modes to query change feed. If `continuation` was passed, 'mode' argument will be ignored.
-            LATEST_VERSION: Query latest items from 'start_time' or 'continuation' token.
-            ALL_VERSIONS_AND_DELETES: Query all versions and deleted items from either `start_time='Now'`
-            or 'continuation' token.
+        :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
+            "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
+            start at "Now". When you resume from a continuation token, the token sets the mode.
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
+            the client's excluded locations for this call. If every preferred region is excluded, the primary
+            region is used.
+        :keyword response_hook: A synchronous function that receives the headers and body of each page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
-        :returns: An Iterable of items (dicts).
+        :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
         """
         ...
 
     @distributed_trace
+    @reject_item_conditions(
+        hint="To resume a change feed, use continuation with a token returned by query_items_change_feed."
+    )
     def query_items_change_feed(
             self,
-            *args: Any,
+            *,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
-        """Get a sorted list of items that were changed, in the order in which they were modified.
+        """Read the changes made to items in this container.
 
-        :keyword str continuation: The continuation token retrieved from previous response. It contains chang feed mode.
-        :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
-        :keyword partition_key: The partition key that is used to define the scope
-            (logical partition or a subset of a container). If the partition key is set to None, it will try to
-            fetch the changes for an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        Changes are in order within a logical partition, but not across the whole container.
+        Arguments are checked when you call this method; requests are sent only when you read pages.
+
+        When the feed has caught up, ``by_page()`` returns an empty page with a new continuation token
+        and then stops. To check for new changes later, start a new pager from that token. Save a token
+        only after you finish processing its page. If reading a page fails with an error that can be
+        retried, keep using the same iterator. Otherwise, start a new one from the last token you saved.
+
+        The scope must be inside one physical partition. For example, reading a whole container that has
+        more than one physical partition raises ValueError when pages are read. To read such a container,
+        read each range returned by read_feed_ranges. Only tokens returned by this method can be used to
+        resume; other tokens, such as those from version 4 of this SDK, raise ValueError.
+
+        :keyword str continuation: A token returned by this method for the same container. The token sets the
+            mode, start and scope, so those keywords are not needed.
+        :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
+            read_feed_ranges or feed_range_from_partition_key.
+        :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
+            partition key is null, or NonePartitionKeyValue for items that have no partition key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword start_time: The start time to start processing chang feed items.
-            Beginning: Processing the change feed items from the beginning of the change feed.
-            Now: Processing change feed from the current time, so only events for all future changes will be retrieved.
-            ~datetime.datetime: processing change feed from a point of time. Provided value will be converted to UTC.
-            By default, it is start from current ("Now")
+        :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
+        :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
+            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
+        :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword mode: The modes to query change feed. If `continuation` was passed, 'mode' argument will be ignored.
-            LATEST_VERSION: Query latest items from 'start_time' or 'continuation' token.
-            ALL_VERSIONS_AND_DELETES: Query all versions and deleted items from either `start_time='Now'`
-            or 'continuation' token.
+        :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
+            "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
+            start at "Now". When you resume from a continuation token, the token sets the mode.
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
+            the client's excluded locations for this call. If every preferred region is excluded, the primary
+            region is used.
+        :keyword response_hook: A synchronous function that receives the headers and body of each page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
-        :param Any args: args
-        :returns: An Iterable of items (dicts).
+        :keyword float timeout: Time limit in seconds for reading one page.
+        :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
+        :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
         """
-
-        # pylint: disable=too-many-statements
-        add_args_to_kwargs(args, kwargs)
-        validate_kwargs(kwargs)
-        feed_options = build_options(kwargs)
-
-        change_feed_state_context = {}
-        if "mode" in kwargs:
-            change_feed_state_context["mode"] = kwargs.pop("mode")
-        if "partition_key_range_id" in kwargs:
-            change_feed_state_context["partitionKeyRangeId"] = kwargs.pop("partition_key_range_id")
-        if "is_start_from_beginning" in kwargs and kwargs.pop('is_start_from_beginning') is True:
-            change_feed_state_context["startTime"] = "Beginning"
-        elif "start_time" in kwargs:
-            change_feed_state_context["startTime"] = kwargs.pop("start_time")
-
-        container_properties = self._get_properties_with_options(feed_options)
-        if "partition_key" in kwargs:
-            partition_key = kwargs.pop("partition_key")
-            change_feed_state_context["partitionKey"] = self._set_partition_key(cast(PartitionKeyType, partition_key))
-            change_feed_state_context["partitionKeyFeedRange"] = \
-                _get_epk_range_for_partition_key(container_properties, partition_key)
-        if "feed_range" in kwargs:
-            change_feed_state_context["feedRange"] = kwargs.pop('feed_range')
-        if "continuation" in feed_options:
-            change_feed_state_context["continuation"] = feed_options.pop("continuation")
-
-        feed_options["changeFeedStateContext"] = change_feed_state_context
-        feed_options[Constants.ContainerRID] = container_properties["_rid"]
-
-        # populate availability_strategy
-        if (Constants.Kwargs.AVAILABILITY_STRATEGY in feed_options
-                and feed_options[Constants.Kwargs.AVAILABILITY_STRATEGY] is not None):
-            feed_options[Constants.Kwargs.AVAILABILITY_STRATEGY] =\
-                _validate_request_hedging_strategy(feed_options.pop(Constants.Kwargs.AVAILABILITY_STRATEGY))
-
-        response_hook = kwargs.pop("response_hook", None)
-        if hasattr(response_hook, "clear"):
-            response_hook.clear()
-
-        result = self.client_connection.QueryItemsChangeFeed(
-            self.container_link, options=feed_options, response_hook=response_hook, **kwargs
-        )
-        return result
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
+        return change_feed_pager(self, kwargs)
 
     @overload
     def query_items(
@@ -1652,114 +1565,78 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         )
 
     @distributed_trace
+    @reject_item_conditions()
     def delete_all_items_by_partition_key(
         self,
         partition_key: PartitionKeyType,
         *,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
         session_token: Optional[str] = None,
         throughput_bucket: Optional[int] = None,
         response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
         **kwargs: Any
     ) -> None:
-        """The delete by partition key feature is an asynchronous, background operation that allows you to delete all
-        documents with the same logical partition key value, using the Cosmos SDK. The delete by partition key
-        operation is constrained to consume at most 10% of the total
-        available RU/s on the container each second. This helps in limiting the resources used by
-        this background task.
+        """Start deleting all items that have the given partition key.
 
-        :param partition_key: Partition key for the items to be deleted. If the partition key is set to None, it will
-            try to delete the items with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        The service deletes the items in the background, so they may still be readable for a while after this
+        call returns. Items with other partition keys are not affected. The account must have the
+        delete-by-partition-key feature turned on.
+
+        :param partition_key: The full partition key of the items to delete, with every level of a hierarchical
+            key. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :keyword str post_trigger_include: trigger id to be used as post operation trigger.
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], None], None] = None,
+        :keyword Sequence[str] excluded_locations: Regions to skip for this request, such as 'West US'. This list
+            replaces the client's excluded regions for this request.
+        :keyword response_hook: Called with the response headers and None after the service accepts the request.
+        :paramtype response_hook: Callable[[Mapping[str, str], None], None]
+        :raises TypeError: An option is not supported for this method, such as ``etag``, ``match_condition``,
+            ``pre_trigger_include`` or ``no_response``, or a header sets the partition key or partition key
+            range, or belongs to an option this method does not accept.
+        :raises ValueError: ``partition_key`` is ``NonePartitionKeyValue`` and the container was created without
+            a partition key. This SDK does not support such containers.
+        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The service did not accept the request.
+        :return: None after the service accepts the request.
         :rtype: None
         """
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-
-        if pre_trigger_include is not None:
-            kwargs['pre_trigger_include'] = pre_trigger_include
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        request_options = build_options(kwargs)
-        # regardless if partition key is valid we set it as invalid partition keys are set to a default empty value
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        self.client_connection.DeleteAllItemsByPartitionKey(
-            collection_link=self.container_link, options=request_options, **kwargs)
+        return self.client_connection.item_client.write(
+            self, "delete_all_items_by_partition_key", response_hook, partition_key=partition_key,
+            session_token=session_token, throughput_bucket=throughput_bucket, **kwargs,
+        )
 
     @distributed_trace
     def read_feed_ranges(
             self,
             *,
             force_refresh: bool = False,
-            **kwargs: Any) -> Iterable[dict[str, Any]]:
+            **kwargs: Any
+    ) -> CosmosItemPaged:
+        """List the feed ranges of this container, to split query or change-feed work into parts.
 
-        """ Obtains a list of feed ranges that can be used to parallelize feed operations.
+        Nothing is read until you start iterating. Pass each feed range unchanged as the ``feed_range``
+        argument of a query or change-feed call. Calling ``by_page()`` again on the same result returns the same
+        ranges without another request; call this method again to read them again.
 
-        :keyword bool force_refresh:
-            Flag to indicate whether obtain the list of feed ranges directly from cache or refresh the cache.
-        :returns: A list representing the feed ranges in base64 encoded string
-        :rtype: Iterable[dict[str, Any]]
+        :keyword bool force_refresh: If True, read the latest ranges from the service instead of the ranges the
+            client has saved. The default is False.
+        :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
+            client's time limit. Must be a number of at least 1.
+        :keyword logger: Logger to use for this call.
+        :paramtype logger: ~logging.Logger
+        :keyword bool logging_enable: Turn on debug logging for this call.
+        :returns: An iterable of feed-range dictionaries. ``get_response_headers()`` returns the headers of the
+            response the ranges came from.
+        :rtype: CosmosItemPaged
+        :raises TypeError: ``force_refresh`` is not True or False, or an option is not supported.
+        :raises ValueError: ``timeout`` is not valid, or a continuation token is passed to ``by_page``.
+        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The time limit ran out.
 
         .. warning::
           The structure of the dict representation of a feed range may vary, including which keys
           are present. It therefore should only be treated as an opaque value.
 
         """
-        if force_refresh is True:
-            self.client_connection.refresh_routing_map_provider()
-
-        # Ensure container properties cache is populated so we can get the container RID.
-        self._get_properties_with_options()
-        feed_options = {Constants.ContainerRID: self.__get_client_container_caches()[self.container_link]["_rid"]}
-
-        def get_next(continuation_token:str) -> list[dict[str, Any]]: # pylint: disable=unused-argument
-            partition_key_ranges = \
-                self.client_connection._routing_map_provider.get_overlapping_ranges( # pylint: disable=protected-access
-                    self.container_link,
-                    [Range("", "FF", True, False)],  # default to full range
-                    feed_options,
-                    **kwargs)
-
-            feed_ranges = [FeedRangeInternalEpk(Range.PartitionKeyRangeToRange(partitionKeyRange)).to_dict()
-                    for partitionKeyRange in partition_key_ranges]
-
-            return feed_ranges
-
-        def extract_data(feed_ranges_response: list[dict[str, Any]]):
-            return None, iter(feed_ranges_response)
-
-        return ItemPaged(get_next, extract_data)
+        return feed_ranges.read_feed_ranges(self, force_refresh, kwargs)
 
     def get_latest_session_token(
             self,
@@ -1768,29 +1645,38 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> str:
         """ **provisional** This method is still in preview and may be subject to breaking changes.
 
-        Gets the the most up to date session token from the list of session token and feed
-        range tuples for a specific target feed range. The feed range can be obtained from a partition key
-        or by reading the container feed ranges. This should only be used if maintaining own session token or else
-        the CosmosClient instance will keep track of session token. Session tokens and feed ranges are
-        scoped to a container. Only input session tokens and feed ranges obtained from the same container.
-        :param feed_ranges_to_session_tokens: List of feed range and session token tuples.
+        Combine session tokens that you saved yourself, for example when several clients or processes share
+        work. You don't need this method if you use one CosmosClient, because the client keeps track of its own
+        session tokens.
+
+        This method only looks at the pairs whose feed range overlaps ``target_feed_range``. It does not contact
+        the service and does not change the client. Pass the result as ``session_token`` on a later read or
+        query. All feed ranges and tokens must come from this container; the method can't check this.
+
+        Both simple tokens, such as ``0:54``, and vector tokens, such as ``0:1#54``, are supported. For the same
+        partition, the token with more progress wins, and a vector token wins over a simple token.
+
+        :param feed_ranges_to_session_tokens: Pairs of a feed range and the session token saved for it. Get the
+            feed ranges from ``feed_range_from_partition_key`` or ``read_feed_ranges`` and pass them unchanged.
         :type feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]]
-        :param target_feed_range: feed range to get most up to date session token.
+        :param target_feed_range: The feed range to combine tokens for.
         :type target_feed_range: dict[str, Any]
-        :returns: a session token
+        :returns: A session token. It may hold several comma-separated parts, one for each partition.
         :rtype: str
+        :raises TypeError: An argument or pair has the wrong type.
+        :raises ValueError: A feed range or token is not valid, no feed range overlaps the target, or two vector
+            tokens of the same version list different regions.
         """
         return get_latest_session_token(feed_ranges_to_session_tokens, target_feed_range)
 
+    @distributed_trace
     def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]:
-        """Gets the feed range for a given partition key.
+        """Get the feed range that holds the given partition key.
 
-        :param partition_key: Partition key value used to derive the feed range. If set to ``None`` a feed range
-            representing the logical partition whose partition key value is JSON null will be created. To learn more
-            about using partition keys, see `Partition Keys
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: The partition key. Pass ``None`` for a JSON null key. For a hierarchical key, pass
+            only the first levels to get the range that holds all keys starting with those levels.
         :type partition_key: PartitionKeyType
-        :returns: A feed range corresponding to the supplied partition key value.
+        :returns: The feed range for the partition key.
         :rtype: dict[str, Any]
 
         .. warning::
@@ -1798,26 +1684,25 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
           are present. It therefore should only be treated as an opaque value.
 
         """
-        container_properties = self._get_properties()
         partition_key_value = self._set_partition_key(partition_key)
-        epk_range_for_partition_key = _get_epk_range_for_partition_key(container_properties, partition_key_value)
-        return FeedRangeInternalEpk(epk_range_for_partition_key).to_dict()
+        return feed_ranges.feed_range_from_partition_key(self, partition_key_value)
 
+    @distributed_trace
     def is_feed_range_subset(self, parent_feed_range: dict[str, Any], child_feed_range: dict[str, Any]) -> bool:
-        """ Checks if child feed range is a subset of parent feed range.
-        :param parent_feed_range: left feed range
+        """Check whether one feed range is fully inside another.
+
+        :param parent_feed_range: The feed range that may hold the other.
         :type parent_feed_range: dict[str, Any]
-        :param child_feed_range: right feed range
+        :param child_feed_range: The feed range to check.
         :type child_feed_range: dict[str, Any]
-        :returns: a boolean indicating if child feed range is a subset of parent feed range
+        :returns: True if every part of ``child_feed_range`` is inside ``parent_feed_range``.
         :rtype: bool
+        :raises TypeError: A feed range is not a dictionary, or its values have the wrong type.
+        :raises ValueError: A feed range does not have the form the SDK returns.
 
         .. warning::
           The structure of the dict representation of a feed range may vary, including which keys
           are present. It therefore should only be treated as an opaque value.
 
         """
-        parent_feed_range_epk = FeedRangeInternalEpk.from_json(parent_feed_range)
-        child_feed_range_epk = FeedRangeInternalEpk.from_json(child_feed_range)
-        return child_feed_range_epk.get_normalized_range().is_subset(
-            parent_feed_range_epk.get_normalized_range())
+        return feed_ranges.is_feed_range_subset(parent_feed_range, child_feed_range)
