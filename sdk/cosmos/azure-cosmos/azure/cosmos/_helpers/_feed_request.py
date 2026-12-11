@@ -19,7 +19,7 @@ from .._backend.request_settings import QuerySettings, RequestSettings
 from .._constants import _Constants
 from .._routing.routing_range import Range
 from ..exceptions import _cross_partition_disabled_error
-from ._feed_options import validate_feed_options
+from ._feed_options import take_options, validate_feed_options
 
 
 @dataclass(frozen=True)
@@ -225,8 +225,8 @@ class FeedConfig:
             for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable") if key in kwargs
         }
         self.hook = kwargs.pop("response_hook", None)
-        source = "request_options" if "request_options" in kwargs else "feed_options"
-        options = deepcopy(dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {}))
+        source, chosen = take_options(kwargs)
+        options = deepcopy(dict(chosen or {}))
 
         def take(public, internal):
             nested, explicit = options.pop(internal, None), kwargs.pop(public, None)

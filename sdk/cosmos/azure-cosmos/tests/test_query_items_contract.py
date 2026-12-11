@@ -796,6 +796,19 @@ def test_query_scope_option_precedence(query, mapping, key, cross, expected_key,
     assert prepared.query_scope.allow_cross_partition is expected_cross
 
 
+@pytest.mark.parametrize("request_options,expected", [(None, ("components", '["a"]')), ({}, ("cross_partition", None))])
+def test_query_request_options_none_does_not_hide_feed_options(query, request_options, expected):
+    # None means request_options was not given, so the partition key in feed_options applies.
+    # An empty mapping was given, so it wins and the key in feed_options is not used.
+    query.collect(query.proxy.query_items(
+        "SELECT * FROM c", request_options=request_options, feed_options={"partitionKey": "a"},
+        enable_cross_partition_query=True,
+    ))
+    prepared = query.calls[0][0]
+    kind = prepared.partition_key.kind
+    assert (kind, partition_key_header_text(prepared) if kind == "components" else None) == expected
+
+
 def test_reused_query_hook_is_cleared_before_iteration(query):
     class Collector(list):
         def __call__(self, headers, body):
