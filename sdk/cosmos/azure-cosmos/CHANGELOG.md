@@ -10,6 +10,7 @@
 
 #### Bugs Fixed
 
+* Fixed streaming cross-partition queries widening logical ranges during partition merges, and prematurely exhausting split recovery while routing metadata is stale, in sync and async clients.
 * Fixed duplicate or missing query results during partition splits, including cascading splits and recovery after consumed pages, in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 * Fixed per-range queries retrying retired partition IDs after routing metadata refresh in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 

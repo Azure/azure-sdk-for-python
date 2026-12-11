@@ -27,6 +27,7 @@ from collections import deque
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context import document_producer
 from azure.cosmos._routing import routing_range
+from azure.cosmos._routing._routing_map_provider_common import _deterministic_backoff_for_attempt, _jittered_backoff
 from azure.cosmos import exceptions
 
 # pylint: disable=protected-access
@@ -65,6 +66,7 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             return len(self._heap)
 
     _MAX_REBUILD_SPLIT_RETRIES = 3
+    _MAX_STALE_ROUTING_RETRIES = 5
 
     def __init__(self, client, resource_link, query, options, partitioned_query_ex_info,
                  response_hook, raw_response_hook):
@@ -182,17 +184,26 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         )
         # A split is observed only when the producer's buffered page is exhausted.
         # Each child must resume from that page's backend continuation, not restart.
+        # Intersect physical replacements with the logical checkpoint's scope:
+        # a merge, or a later split at a different boundary, must not widen it.
         continuation = failed_query_ex_context.get_continuation()
         return [
-            self._createTargetPartitionQueryExecutionContext(partitionTargetRange, continuation=continuation)
+            self._createTargetPartitionQueryExecutionContext(
+                dict(
+                    partitionTargetRange.items(),
+                    minInclusive=max(failed_range.min, partitionTargetRange["minInclusive"]),
+                    maxExclusive=min(failed_range.max, partitionTargetRange["maxExclusive"]),
+                ),
+                continuation=continuation,
+            )
             for partitionTargetRange in repaired_ranges
         ]
 
     def _rebuild_priority_queue(self, query_contexts, split_retry_count=0):
         self._orderByPQ = _MultiExecutionContextAggregator.PriorityQueue()
-        pending_contexts = deque((context, split_retry_count) for context in query_contexts)
+        pending_contexts = deque((context, split_retry_count, 0) for context in query_contexts)
         while pending_contexts:
-            targetQueryExContext, retry_count = pending_contexts.popleft()
+            targetQueryExContext, retry_count, stale_count = pending_contexts.popleft()
             try:
                 # TODO: we can also use more_itertools.peekable to be more python friendly
                 targetQueryExContext.peek()
@@ -200,12 +211,27 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
 
             except exceptions.CosmosHttpResponseError as e:
                 if exceptions._partition_range_is_gone(e):
-                    if retry_count >= self._MAX_REBUILD_SPLIT_RETRIES:
-                        raise
                     replacements = self._get_replacement_producers(targetQueryExContext)
+                    unchanged = (
+                        len(replacements) == 1
+                        and replacements[0].get_target_range()["id"] == targetQueryExContext.get_target_range()["id"]
+                    )
+                    if unchanged:
+                        # Stale snapshots are not another topology generation.
+                        if stale_count >= self._MAX_STALE_ROUTING_RETRIES:
+                            raise
+                        stale_count += 1
+                        self._client.pipeline_client._pipeline._transport.sleep(
+                            _jittered_backoff(_deterministic_backoff_for_attempt(stale_count))
+                        )
+                    else:
+                        if retry_count >= self._MAX_REBUILD_SPLIT_RETRIES:
+                            raise
+                        retry_count += 1
+                        stale_count = 0
                     # Preserve queued producers and pending siblings when a replacement splits again.
                     pending_contexts.extendleft(
-                        (context, retry_count + 1) for context in reversed(replacements)
+                        (context, retry_count, stale_count) for context in reversed(replacements)
                     )
                     continue
                 raise
@@ -225,7 +251,7 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         else:
             query = self._query
 
-        options = self._options
+        options = dict(self._options, _query_range=partition_key_target_range)
         if continuation is not None:
             options = dict(options, continuation=continuation)
         return document_producer._DocumentProducer(
