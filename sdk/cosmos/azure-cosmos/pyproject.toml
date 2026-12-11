@@ -11,7 +11,7 @@ name = "azure-cosmos"
 version = "4.17.2"
 description = "Microsoft Azure Cosmos Client Library for Python"
 readme = "README.md"
-# Python 3.10 is the minimum because the SDK uses the dataclass option kw_only,
+# Python 3.10 is the minimum because the SDK needs the dataclass option kw_only,
 # added in Python 3.10.
 requires-python = ">=3.10"
 license = { text = "MIT License" }
@@ -54,9 +54,10 @@ python -I -c "\
         ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
          'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \
          'create_container', 'read_container', 'replace_container', 'delete_container', 'list_containers', 'query_containers', \
-         'get_throughput', 'replace_throughput') \
+         'get_throughput', 'replace_throughput', 'delete_all_items_by_partition_key', \
+         'read_feed_ranges', 'feed_range_from_partition_key') \
         for suffix in ('', '_async')); \
-    assert callable(_rust._ItemFeedCursor); \
+    assert callable(_rust.is_feed_range_subset); assert callable(_rust._ItemFeedCursor); \
     error = binding_settings_contract_error(_rust); assert error is None, error"\
 """
 
@@ -111,6 +112,9 @@ features = ["pyo3/extension-module"]
 # Copying QueryPlanInterop is optional. A wheel build copies the library files
 # for the target platform into azure/cosmos/.libs only when
 # AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR is set. Source archives never include them.
+#
+# The scripts folder is left out of the source archive on purpose. The Linux
+# wheel build runs those scripts from the repository checkout, not from the archive.
 include = [
     { path = "azure/cosmos/_rust.pyi", format = "wheel" },
     { path = "azure/cosmos/_rust.pyi", format = "sdist" },
@@ -118,20 +122,23 @@ include = [
     { path = "azure_cosmos_package_builder.py", format = "sdist" },
     { path = "LICENSE", format = "sdist" },
     { path = "rust-toolchain.toml", format = "sdist" },
-    { path = "scripts/*.sh", format = "sdist" },
-    { path = "*.md", format = "sdist" },
-    { path = "doc/*.rst", format = "sdist" },
     { path = "samples/**/*.py", format = "sdist" },
     { path = "samples/**/*.md", format = "sdist" },
-    { path = "tests/**/*", format = "sdist" },
+    { path = "tests/**/*.py", format = "sdist" },
+    { path = "tests/BaselineTest.PathParser.json", format = "sdist" },
+    { path = "tests/workloads/**/*.sh", format = "sdist" },
+    { path = "tests/workloads/envoy/*.md", format = "sdist" },
+    { path = "tests/workloads/envoy/templates/*.yaml", format = "sdist" },
+    { path = "doc/**/*.rst", format = "sdist" },
+    { path = "*.md", format = "sdist" },
 ]
 
-# Do not package IDE metadata, bytecode, or extensions left by local builds.
+# Do not package IDE metadata, bytecode, test scratch output, or extensions left by local builds.
 exclude = [
     "**/.idea/**",
     "**/__pycache__/**",
     "**/*.py[co]",
-    "tests/workloads/artifacts/**",
+    "tests/workloads/**/artifacts/**",
     "azure/cosmos/_rust.*.so",
     "azure/cosmos/_rust.*.pyd",
     "azure/cosmos/_rust.*.dylib",

@@ -34,6 +34,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_function(wrap_pyfunction!(wire::operation_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::attempt_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::retry_count, m)?)?;
+        m.add_class::<wire::lifecycle::AsyncOperationProbe>()?;
         m.add_function(wrap_pyfunction!(
             driver_runtime::create_in_memory_emulator_runtime,
             m
@@ -130,7 +131,6 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(ffi::is_feed_range_subset, m)?)?;
-    m.add_function(wrap_pyfunction!(ffi::is_feed_range_subset_async, m)?)?;
     m.add_function(wrap_pyfunction!(wire::read_many::read_items, m)?)?;
     m.add_function(wrap_pyfunction!(wire::read_many::read_items_async, m)?)?;
     m.add(

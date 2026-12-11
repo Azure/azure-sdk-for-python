@@ -17,7 +17,9 @@ import pytest
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client, create_setup_client
-from common._operation_checks import assert_gateway_v2_read
+from contextlib import nullcontext
+
+from _gateway_v2 import assert_gateway_v2_read, record_read_requests
 from config.settings import TestSettings, check_gateway_v2_account
 
 
@@ -66,15 +68,16 @@ class TestNoneOptions:
             no_response=None,
             throughput_bucket=None,
         )
-        read_back = container.read_item(
-            item["id"],
-            partition_key=item["pk"],
-            session_token=None,
-            initial_headers=None,
-            max_integrated_cache_staleness_in_ms=None,
-            priority=None,
-            throughput_bucket=None,
-        )
+        with record_read_requests() if require_gateway_v2 else nullcontext([]) as requests:
+            read_back = container.read_item(
+                item["id"],
+                partition_key=item["pk"],
+                session_token=None,
+                initial_headers=None,
+                max_integrated_cache_staleness_in_ms=None,
+                priority=None,
+                throughput_bucket=None,
+            )
         assert read_back["id"] == item["id"]
         if require_gateway_v2:
-            assert_gateway_v2_read(read_back.get_response_headers())
+            assert_gateway_v2_read(requests)

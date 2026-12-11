@@ -2,12 +2,13 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Routing cases for delete, and a helper that records which region each delete request went to.
 
-The helper records the delete call itself and, when the SDK can report it, the
-region of each item-request attempt.
+The helper records the delete call itself and the regions listed in its
+diagnostics summary.
 """
 
 import pytest
 from azure.cosmos import _rust
+from _item_routing import contacted_regions
 from create_item._routing import (
     DEFAULT_LOCATION,
     PREFERRED_LOCATIONS,
@@ -57,35 +58,32 @@ class DeleteRoutingCapture:
         function = getattr(_rust, name)
 
         def capture(handle, prepared, **kwargs):
-            response, payload = function(handle, prepared, **{**kwargs, "include_attempts": True})
-            self.calls.append((prepared, payload))
-            return (response, payload) if kwargs.get("include_attempts") else response
+            response = function(handle, prepared, **kwargs)
+            self.calls.append((prepared, response))
+            return response
 
         async def capture_async(handle, prepared, **kwargs):
-            response, payload = await function(handle, prepared, **{**kwargs, "include_attempts": True})
-            self.calls.append((prepared, payload))
-            return (response, payload) if kwargs.get("include_attempts") else response
+            response = await function(handle, prepared, **kwargs)
+            self.calls.append((prepared, response))
+            return response
 
         monkeypatch.setattr(_rust, name, capture_async if asynchronous else capture)
 
     def assert_delete(self, container_link, item_id, request_exclusions):
         assert len(self.calls) == 1, "Expected exactly one delete call"
-        prepared, payload = self.calls[0]
+        prepared, response = self.calls[0]
         assert (prepared.container_link, prepared.item_id) == (container_link, item_id), (
             "Evidence belongs to another delete")
         expected_exclusions = None if request_exclusions is None else tuple(request_exclusions)
         assert prepared.settings.excluded_locations == expected_exclusions, (
             "Request exclusions did not reach the delete call")
-        assert payload["status_code"] == 204
-        assert payload["attempts"][-1]["driver_status_code"] == 204
+        assert response[0] == 204
 
     def assert_destination(self, account_regions, expected_location):
         expected = expected_write_region(account_regions, expected_location)
-        _, payload = self.calls[0]
-        for record in payload["attempts"]:
-            assert record["server_address"], "Missing request destination for the delete"
-            assert normalize_region(record["region"]) == expected, (
-                f"Delete attempted {record['region']!r}; expected {expected!r}")
+        _, response = self.calls[0]
+        for region in contacted_regions(response[4]):
+            assert normalize_region(region) == expected, f"Delete went to {region!r}; expected {expected!r}"
 
 
 __all__ = ["DELETE_ITEM_TEST_DATA", "PREFERRED_LOCATIONS", "DeleteRoutingCapture", "requires_account_regions"]

@@ -105,11 +105,12 @@ def _perform_read_operation(
     if availability_strategy is not None:
         kwargs['availability_strategy'] = availability_strategy
     if operation == READ:
-        container.read_item(
+        item = container.read_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             excluded_locations=excluded_locations,
             **kwargs)
+        assert item["id"] == created_doc["id"]
     elif operation == QUERY:
         response = list(container.query_items(
             query="SELECT * FROM c WHERE c.id=@id",

@@ -39,6 +39,7 @@ PROBE_FUNCTIONS = (
     "_debug_set_fault_injection_rule_enabled",
     "_debug_cached_account_regions",
     "_create_in_memory_emulator_runtime",
+    "_AsyncOperationProbe",
 )
 # Skip reasons allowed for unit tests, per file, on top of each test's own skip mark.
 UNIT_SKIPS: dict[str, set[str]] = {}

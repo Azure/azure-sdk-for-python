@@ -3,8 +3,8 @@
 
 //! Tests that call the exported functions the same way the SDK's Python code
 //! does, against an in-memory emulator of the service backend. They check that
-//! each function succeeds, honors the timeout, and returns extra diagnostic data
-//! when asked.
+//! each function succeeds, honors the timeout, and, in test builds, returns
+//! fault diagnostics when asked.
 
 use crate::driver_runtime::RuntimeHandle;
 use crate::runtime::{acquire_driver_handle, runtime_context};
@@ -30,14 +30,12 @@ const OPERATIONS: &[&str] = &[
     "delete_container",
     "read_feed_ranges",
     "feed_range_from_partition_key",
-    "is_feed_range_subset",
 ];
 
 fn call_export_on_emulator(
     operation: &str,
     asynchronous: bool,
     timeout: Option<f64>,
-    attempts: bool,
     delayed: bool,
     fault_diagnostics: bool,
 ) {
@@ -72,8 +70,6 @@ def prepared(op, settings, partition_key):
     body = b'{"id":"item","pk":"A"}'
     if op == "read_feed_ranges":
         body = b'{"forceRefresh":true}'
-    elif op == "is_feed_range_subset":
-        body = b'{"parent":{"Range":{"min":"","max":"FF","isMinInclusive":true,"isMaxInclusive":false}},"child":{"Range":{"min":"","max":"FF","isMinInclusive":true,"isMaxInclusive":false}}}'
     return SimpleNamespace(
         protocol_version=4, op=op, container_link="dbs/db/colls/c",
         item_id="item", item_self_link=None, headers={}, body_bytes=body,
@@ -91,8 +87,8 @@ def config():
 async def await_call(function, handle, request, kwargs):
     return await function(handle, request, **kwargs)
 
-def invoke(function, handle, request, asynchronous, timeout, attempts, fault_diagnostics):
-    kwargs = {"include_attempts": attempts}
+def invoke(function, handle, request, asynchronous, timeout, fault_diagnostics):
+    kwargs = {}
     if fault_diagnostics:
         kwargs["include_fault_diagnostics"] = True
     if timeout is not None:
@@ -107,7 +103,7 @@ def check_partition_delete(exports, handle, request, asynchronous):
         request.partition_key = components_key(key)
         request.body_bytes = ('{"id":"item","pk":"%s"}' % key).encode() if op == "upsert_item" else b""
         function = getattr(exports, op + ("_async" if asynchronous else ""))
-        return invoke(function, handle, request, asynchronous, None, False, False)[0]
+        return invoke(function, handle, request, asynchronous, None, False)[0]
 
     original_key = request.partition_key
     for key in ("A", "B"):
@@ -155,11 +151,7 @@ def check_partition_delete(exports, handle, request, asynchronous):
                 .unwrap();
             request.setattr("op", operation).unwrap();
         }
-        if operation == "delete_all_items_by_partition_key"
-            && !delayed
-            && !attempts
-            && timeout.is_none()
-        {
+        if operation == "delete_all_items_by_partition_key" && !delayed && timeout.is_none() {
             helper
                 .getattr("check_partition_delete")
                 .unwrap()
@@ -173,7 +165,6 @@ def check_partition_delete(exports, handle, request, asynchronous):
             request,
             asynchronous,
             timeout,
-            attempts,
             fault_diagnostics,
         ));
         if delayed {
@@ -194,7 +185,7 @@ def check_partition_delete(exports, handle, request, asynchronous):
             );
         } else {
             let result = result.unwrap_or_else(|error| panic!("{name}: {error}"));
-            let response = if attempts || fault_diagnostics {
+            let response = if fault_diagnostics {
                 assert_eq!(result.downcast::<PyTuple>().unwrap().len(), 2);
                 if fault_diagnostics {
                     let payload = result.get_item(1).unwrap();
@@ -229,13 +220,6 @@ def check_partition_delete(exports, handle, request, asynchronous):
             assert_eq!(response.downcast::<PyTuple>().unwrap().len(), 5);
             let status: u16 = response.get_item(0).unwrap().extract().unwrap();
             assert!((200..300).contains(&status), "{name}: status {status}");
-            if operation == "is_feed_range_subset" {
-                let body: Vec<u8> = response.get_item(3).unwrap().extract().unwrap();
-                assert_eq!(
-                    serde_json::from_slice::<serde_json::Value>(&body).unwrap()["IsSubset"],
-                    true
-                );
-            }
         }
     });
 }
@@ -254,6 +238,7 @@ fn test_only_exports_exist_only_in_test_probe_builds() {
             "_debug_fault_injection_rule_hit_count",
             "_debug_set_fault_injection_rule_enabled",
             "_debug_cached_account_regions",
+            "_AsyncOperationProbe",
         ] {
             assert_eq!(exports.hasattr(name).unwrap(), enabled, "{name}");
         }
@@ -276,7 +261,6 @@ fn test_only_exports_exist_only_in_test_probe_builds() {
                 enabled,
                 "{name}"
             );
-            assert!(signature.contains("include_attempts"), "{name}");
             if !enabled {
                 for value in [false, true] {
                     let kwargs = PyDict::new_bound(py);
@@ -291,24 +275,41 @@ fn test_only_exports_exist_only_in_test_probe_builds() {
                 }
             }
         }
+        let read_async = exports.getattr("read_item_async").unwrap();
+        if enabled {
+            let probe = exports
+                .getattr("_AsyncOperationProbe")
+                .unwrap()
+                .call0()
+                .unwrap();
+            assert_eq!(
+                probe
+                    .getattr("status")
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "created"
+            );
+        } else {
+            let kwargs = PyDict::new_bound(py);
+            kwargs.set_item("_debug_lifecycle", py.None()).unwrap();
+            let error = read_async
+                .call((py.None(), py.None()), Some(&kwargs))
+                .unwrap_err();
+            assert!(error.is_instance_of::<PyTypeError>(py));
+            assert!(error
+                .to_string()
+                .contains("unexpected keyword argument '_debug_lifecycle'"));
+        }
     });
 }
 
 #[test]
-fn exports_succeed_with_and_without_timeout_and_attempts() {
+fn exports_succeed_with_and_without_timeout() {
     for operation in OPERATIONS {
         for asynchronous in [false, true] {
-            for attempts in [false, true] {
-                for timeout in [None, Some(2.0)] {
-                    call_export_on_emulator(
-                        operation,
-                        asynchronous,
-                        timeout,
-                        attempts,
-                        false,
-                        false,
-                    );
-                }
+            for timeout in [None, Some(2.0)] {
+                call_export_on_emulator(operation, asynchronous, timeout, false, false);
             }
         }
     }
@@ -318,21 +319,9 @@ fn exports_succeed_with_and_without_timeout_and_attempts() {
 #[cfg(feature = "test-probes")]
 #[test]
 fn exports_time_out_when_container_lookup_is_slow() {
-    for operation in OPERATIONS
-        .iter()
-        .filter(|op| **op != "is_feed_range_subset")
-    {
+    for operation in OPERATIONS {
         for asynchronous in [false, true] {
-            for attempts in [false, true] {
-                call_export_on_emulator(
-                    operation,
-                    asynchronous,
-                    Some(0.125),
-                    attempts,
-                    true,
-                    false,
-                );
-            }
+            call_export_on_emulator(operation, asynchronous, Some(0.125), true, false);
         }
     }
 }
@@ -342,7 +331,7 @@ fn exports_time_out_when_container_lookup_is_slow() {
 fn item_exports_return_fault_diagnostics_in_test_probe_builds() {
     for operation in ["create_item", "upsert_item", "read_item"] {
         for asynchronous in [false, true] {
-            call_export_on_emulator(operation, asynchronous, None, false, false, true);
+            call_export_on_emulator(operation, asynchronous, None, false, true);
         }
     }
 }

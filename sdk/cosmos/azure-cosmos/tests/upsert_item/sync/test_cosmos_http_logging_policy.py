@@ -43,9 +43,11 @@ def create_logger(name: str, mock_handler: MockHandler, level: int = logging.INF
     return logger
 
 
-def _has_request_response_records(mock_handler: MockHandler) -> bool:
-    records = mock_handler.records
-    return len(records) >= 2 and all(hasattr(m, "activity_id") for m in records[:2])
+def _upsert_request_activity_ids(mock_handler: MockHandler) -> list:
+    return [
+        record.activity_id for record in mock_handler.records
+        if getattr(record, "operation_type", None) == "Upsert" and getattr(record, "is_request", False)
+    ]
 
 
 @pytest.mark.cosmosEmulator
@@ -84,29 +86,28 @@ class TestCosmosHttpLogger(unittest.TestCase):
         # Upsert an item and verify the request and response activity IDs match
         item_id = str(uuid.uuid4())
         item_body = {"id": item_id, "pk": item_id}
-        container.upsert_item(body=item_body)
+        result = container.upsert_item(body=item_body)
 
-        # Verify that the request activity ID matches the response activity ID
-        # Having the Request Activity confirms we generated one from SDK
-        # Having it match the response means it was passed successfully
-        if not _has_request_response_records(self.mock_handler_activity_id):
+        # The request record carries the activity ID the SDK generated. It must match the
+        # activity ID the service returned, which shows it was sent with the request.
+        request_ids = _upsert_request_activity_ids(self.mock_handler_activity_id)
+        if not request_ids:
             pytest.skip(_ACTIVITY_ID_LOG_SKIP)
-        log_record_request = self.mock_handler_activity_id.records[0]
-        log_record_response = self.mock_handler_activity_id.records[1]
-        assert log_record_request.activity_id == log_record_response.activity_id
+        response_id = result.get_response_headers()["x-ms-activity-id"]
+        assert response_id and response_id in request_ids
 
         # Upsert another item with the custom activity ID in the initial headers
         headers = {"x-ms-activity-id": custom_activity_id}
         item_id_2 = str(uuid.uuid4())
         item_body_2 = {"id": item_id_2, "pk": item_id_2}
+        self.mock_handler_activity_id.reset()
         container.upsert_item(body=item_body_2, initial_headers=headers)
 
         # Verify that the custom activity ID does not match the request activity ID from the log record
         # Users should not be able to pass in their own activity ID.
-        log_record_request_2 = self.mock_handler_activity_id.records[2]
-        assert log_record_request_2.activity_id != custom_activity_id
-
-        self.mock_handler_activity_id.reset()
+        (request_id_2,) = _upsert_request_activity_ids(self.mock_handler_activity_id)
+        assert request_id_2
+        assert request_id_2 != custom_activity_id
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ import unittest
 import uuid
 import test_config
 import asyncio
-from _item_routing import account_regions, assert_regions, expected_write_region, needs_account_regions, record_item_regions
+from _item_routing import ItemRegions, account_regions, expected_write_region, needs_account_regions
 import pytest
 import pytest_asyncio
 
@@ -81,16 +81,17 @@ class TestExcludedLocationsAsync:
     async def test_execute_item_batch_async(self, test_data):
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
         options = {} if request_excluded_locations is None else {'excluded_locations': request_excluded_locations}
+        item_regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                 preferred_locations=preferred_locations,
-                excluded_locations=client_excluded_locations) as client:
+                excluded_locations=client_excluded_locations,
+                **item_regions.client_options()) as client:
             _, container = await init_container_async(client)
             ids = [f'doc2-{uuid.uuid4()}' for _ in range(3)]
             batch_operations = [('create', ({'id': item_id, **PARTITION_KEY_ITEMS},)) for item_id in ids]
-            with record_item_regions("execute_item_batch_async") as regions:
-                results = await container.execute_item_batch(batch_operations=batch_operations, partition_key=PARTITION_KEY_VALUES, **options)
+            results = await container.execute_item_batch(batch_operations=batch_operations, partition_key=PARTITION_KEY_VALUES, **options)
             assert [result['resourceBody']['id'] for result in results] == ids
-            assert_regions(regions, [expected_write_region(await asyncio.to_thread(account_regions, client), expected_locations[-1])])
+            item_regions.check([expected_write_region(await asyncio.to_thread(account_regions, client), expected_locations[-1])])
 
 
 if __name__ == "__main__":

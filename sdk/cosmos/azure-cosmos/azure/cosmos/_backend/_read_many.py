@@ -18,7 +18,7 @@ from .._base import ParsePaths, _validate_resource
 from .._cosmos_responses import CosmosList
 from ..exceptions import CosmosHttpResponseError
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
-from ._item_request import item_settings
+from ._item_request import item_settings, normalize_key_component
 from .partition_key_input import BindingPartitionKey
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import RequestSettings, reject_unsupported_header, reject_trigger_option
@@ -36,7 +36,7 @@ _KEYWORDS = {
 }
 
 
-def _validate_options(kwargs):
+def _validate_options(kwargs):  # pylint: disable=docstring-missing-param
     """Check all the supplied dictionaries before selecting the options for this call."""
     for opts in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
         if opts is None:
@@ -91,8 +91,9 @@ def _component(value):
     if value is None or value is NullPartitionKeyValue:
         return None
     if isinstance(value, (str, bool)):
-        return value
+        return normalize_key_component(value)
     if isinstance(value, (int, float)):
+        value = normalize_key_component(value)
         try:
             if math.isfinite(value):
                 return value
@@ -142,10 +143,10 @@ def _document_key(row, path):
     return Ellipsis if isinstance(value, dict) else _component(value)
 
 
-class ReadManyRequest:
+class ReadManyRequest:  # pylint: disable=docstring-missing-param
     """Keep ordered positions and accumulate successful pages for one read_items call."""
 
-    def __init__(self, container, items, kwargs, default_timeout):
+    def __init__(self, container, items, kwargs, default_timeout, client_headers=None):
         started = time.monotonic()
         _validate_options(kwargs)
         self.hook = kwargs.pop("response_hook", None)
@@ -157,7 +158,7 @@ class ReadManyRequest:
             kwargs["timeout"] = default_timeout
         count = kwargs.pop("max_item_count", options.pop("maxItemCount", None))
         if count is not None:
-            if type(count) is not int:
+            if type(count) is not int:  # pylint: disable=unidiomatic-typecheck
                 raise TypeError("read_items max_item_count must be an integer or None.")
             if count == 0 or count < -1:
                 raise ValueError("read_items max_item_count must be positive or -1.")
@@ -175,7 +176,8 @@ class ReadManyRequest:
                 kwargs["availability_strategy"] = {"threshold_ms": configured.threshold_ms}
         kwargs["request_options"] = options
         defaults = CaseInsensitiveDict(self.connection.default_headers)
-        headers, settings, self.deadline = item_settings(kwargs, self.hook, defaults, operation="read_items", started=started)
+        headers, settings, self.deadline = item_settings(
+            kwargs, self.hook, defaults, operation="read_items", started=started, client_headers=client_headers)
         if inherited is not None:
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))
@@ -201,7 +203,8 @@ class ReadManyRequest:
         for row in rows:
             identity = _identity(row.get("id"), (_document_key(row, path) for path in tokens))
             if identity not in self.requested:
-                raise CosmosHttpResponseError(message="read_items received an item outside the requested ID/partition keys.")
+                raise CosmosHttpResponseError(
+                    message="read_items received an item outside the requested ID/partition keys.")
             self.documents.setdefault(identity, row)
 
     def finish(self, remaining):
@@ -209,7 +212,8 @@ class ReadManyRequest:
         if self.charge is not None:
             headers["x-ms-request-charge"] = str(self.charge)
         result = CosmosList(
-            [deepcopy(self.documents[key]) for key in self.identities if key in self.documents], response_headers=headers
+            [deepcopy(self.documents[key]) for key in self.identities if key in self.documents],
+            response_headers=headers,
         )
         self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)

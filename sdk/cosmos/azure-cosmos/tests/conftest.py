@@ -22,6 +22,7 @@ _PROBE_FUNCTIONS = (
     "_debug_set_fault_injection_rule_enabled",
     "_debug_cached_account_regions",
     "_create_in_memory_emulator_runtime",
+    "_AsyncOperationProbe",
 )
 
 cosmos_sync_client = None

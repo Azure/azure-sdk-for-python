@@ -7,6 +7,8 @@ ignorePaths:
 import:
   - ../../.vscode/cspell.json
 words:
+  - AAAAAAEAAAA
+  - AAAAAAEAAAABAAAAAAAAAA
   - AAAAABA
   - AACAAAAAAAAAA
   - aad
@@ -16,6 +18,8 @@ words:
   - activityid
   - appidacr
   - AQAAAA
+  - AQAAAIABAAA
+  - AQAAAIABAAABAAAAAAAAAA
   - AQAAAJ
   - archs
   - cdfg
@@ -31,7 +35,9 @@ words:
   - dedups
   - Docoptype
   - EDEADLK
+  - esac
   - falsey
+  - fffd
   - finalizer
   - finalizers
   - formattableorderbyquery
@@ -77,6 +83,7 @@ words:
   - pymodule
   - qlist
   - RDFE
+  - reencoding
   - referer
   - reindexing
   - rerank
@@ -95,6 +102,7 @@ words:
   - toctou
   - Tohost
   - toxiproxy
+  - udfff
   - ufffd
   - unconfigure
   - undoc

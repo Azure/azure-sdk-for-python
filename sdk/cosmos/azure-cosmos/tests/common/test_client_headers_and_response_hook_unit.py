@@ -28,10 +28,11 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
     client_module, monkeypatch, from_connection_string,
 ):
     """Headers given to the client are kept as they were when the client was
-    created; changing the dict afterwards has no effect. They are set once for
-    the connection, not repeated on each request.
+    created; changing the dict afterwards has no effect. They are sent with
+    every request.
 
-    Headers given to one call are sent with that call only. A header value that
+    Headers given to one call are sent with that call only, and replace a
+    client header with the same name. A header value that
     is not a string, such as 5, is turned into text. The caller's dict is not
     changed.
 
@@ -104,9 +105,10 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
     # pylint: disable=protected-access
     assert client.client_connection.item_client._config["headers"] == {"X-Alpha-App": "orders", "x-alpha-run": "normal"}
     assert headers_received[0]["x-alpha-run"] == "comparison"
+    assert headers_received[0]["x-alpha-app"] == headers_received[1]["x-alpha-app"] == "orders"
     assert headers_received[0]["x-call-only"] == "once"
     assert headers_received[0]["x-call-number"] == "5"
-    assert "x-alpha-run" not in headers_received[1]
+    assert headers_received[1]["x-alpha-run"] == "normal"
     assert "x-call-only" not in headers_received[1]
     assert call_headers == {"X-ALPHA-RUN": "comparison", "x-call-only": "once", "x-call-number": 5}
     call_hook.assert_called_once()

@@ -9,6 +9,7 @@ import asyncio
 from dataclasses import FrozenInstanceError, asdict, replace
 import gc
 import inspect
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -132,7 +133,7 @@ def test_explicit_runtimes_initialize_immediately_and_remain_independent():
     duplicate = CosmosRuntime.create(connection_pool=first.connection_pool)
     assert first._handle.timeouts == (2, 8, 20)
     assert second._handle.timeouts == (5, 12, 30)
-    assert duplicate._handle.id != first._handle.id
+    assert duplicate._handle is not first._handle
     assert duplicate != first
 
 
@@ -156,6 +157,40 @@ def test_data_and_metadata_attempt_limits_are_independent(is_async, data_timeout
 
 
 @needs_extension
+@pytest.mark.parametrize("factory", ["create", "create_async"])
+@pytest.mark.parametrize("env_value,explicit,expected", [
+    (None, None, "6.0"),
+    ("not-an-integer", None, "6.0"),
+    ("50", None, "ValueError"),
+    ("8000", None, "8.0"),
+    ("50", 9, "9.0"),
+    ("8000", 9, "9.0"),
+])
+def test_data_request_timeout_from_environment(factory, env_value, explicit, expected):
+    """The data request timeout can be set with an environment variable, in milliseconds.
+    A value that is not a whole number is ignored and the default of 6 seconds is used.
+    A value that is too small is rejected. A timeout set in code always wins over the variable."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AZURE_COSMOS_CONNECTION_POOL_")}
+    if env_value is not None:
+        env["AZURE_COSMOS_CONNECTION_POOL_MAX_DATAPLANE_REQUEST_TIMEOUT_MS"] = env_value
+    code = f"""
+import asyncio
+from azure.cosmos import ConnectionPoolOptions, CosmosRuntime
+options = ConnectionPoolOptions(data_http_request_timeout={explicit!r})
+try:
+    runtime = CosmosRuntime.{factory}(connection_pool=options)
+    if asyncio.iscoroutine(runtime):
+        runtime = asyncio.run(runtime)
+except ValueError as error:
+    assert "max_dataplane_request_timeout_ms" in str(error), error
+    print("ValueError")
+else:
+    print(runtime._handle.timeouts[1])
+"""
+    assert _run_isolated(code, env).strip() == expected
+
+
+@needs_extension
 def test_async_creation_returns_initialized_shareable_runtime():
     """`create_async()` returns a ready runtime. Two runtimes can be created at the
     same time, and a sync client can use a runtime created this way.
@@ -167,7 +202,7 @@ def test_async_creation_returns_initialized_shareable_runtime():
         )
         assert first._handle.timeouts[0] == 2
         assert second._handle.timeouts[0] == 5
-        assert first._handle.id != second._handle.id
+        assert first._handle is not second._handle
         return first
 
     runtime = asyncio.run(run())
@@ -386,14 +421,19 @@ else:
     raise AssertionError("proxy_allowed was accepted as a client setting")
 assert _rust._runtime_configuration() is None
 """
+    _run_isolated(code)
+
+
+def _run_isolated(code, env=None):
     # Load the same SDK copy as this test run. Isolated mode (-I) ignores PYTHONPATH.
     sdk_root = Path(azure.cosmos.__file__).resolve().parents[2]
     setup = f"import sys\nsys.path.insert(0, {str(sdk_root)!r})\n"
     result = subprocess.run(
         [sys.executable, "-I", "-c", setup + code],
-        capture_output=True, text=True, timeout=30, check=False,
+        capture_output=True, text=True, timeout=30, check=False, env=env,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])

@@ -7,6 +7,7 @@
 import os
 import unittest
 import uuid
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -52,3 +53,25 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.delete_database, database_id)
         database = await self.client.create_database(id=database_id)
         assert isinstance(database, DatabaseProxy)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up_before_clients_close(monkeypatch, assertion_fails):
+    """The created database is deleted, before the client closes, even when the header assertion fails."""
+    events = []
+    client = MagicMock()
+    client.close = AsyncMock(side_effect=lambda: events.append("close"))
+    client.delete_database = AsyncMock(side_effect=lambda *args: events.append("delete"))
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    client.create_database = AsyncMock(return_value=(MagicMock(), properties))
+    monkeypatch.setitem(globals(), "CosmosClient", lambda *args: client)
+    result = unittest.TestResult()
+
+    TestCosmosResponsesAsync("test_create_database_headers_async").run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    client.delete_database.assert_awaited_once_with(client.create_database.call_args.kwargs["id"])
+    assert events == ["delete", "close"]

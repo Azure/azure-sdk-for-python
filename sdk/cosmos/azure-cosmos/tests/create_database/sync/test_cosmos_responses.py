@@ -7,6 +7,7 @@
 import os
 import unittest
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -52,3 +53,21 @@ class TestCosmosResponses(unittest.TestCase):
         self.addCleanup(self.client.delete_database, database_id)
         database = self.client.create_database(id=database_id)
         assert isinstance(database, DatabaseProxy)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up(monkeypatch, assertion_fails):
+    """The created database is deleted even when the header assertion fails."""
+    client = MagicMock()
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    client.create_database.return_value = (MagicMock(), properties)
+    monkeypatch.setitem(globals(), "CosmosClient", lambda *args: client)
+    result = unittest.TestResult()
+
+    TestCosmosResponses("test_create_database_headers").run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    client.delete_database.assert_called_once_with(client.create_database.call_args.kwargs["id"])

@@ -117,7 +117,10 @@ mod tests {
             LOCAL
         );
         assert_eq!(
-            driver_commit(None, Some(&cargo_lock_with_driver(Some("path+file:///driver")))),
+            driver_commit(
+                None,
+                Some(&cargo_lock_with_driver(Some("path+file:///driver")))
+            ),
             UNKNOWN
         );
         assert_eq!(driver_commit(None, Some("version = 4\n")), UNKNOWN);

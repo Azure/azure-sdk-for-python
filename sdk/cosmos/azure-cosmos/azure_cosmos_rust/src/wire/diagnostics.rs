@@ -1,45 +1,22 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Turns a request's diagnostics into:
-//! - the text the SDK adds to the `x-ms-cosmos-sdk-diagnostics` response header,
-//! - the attempt data the SDK's tracing reads,
-//! - test-only data and counters.
+//! Builds the diagnostics log summary, plus test-only data and counters.
 
+use azure_data_cosmos_driver::diagnostics::DiagnosticsContext;
+#[cfg(any(test, feature = "test-probes"))]
+use azure_data_cosmos_driver::diagnostics::ExecutionContext;
+#[cfg(any(test, feature = "test-probes"))]
+use pyo3::prelude::*;
+#[cfg(any(test, feature = "test-probes"))]
+use pyo3::types::{PyDict, PyList};
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
-
-#[cfg(any(test, feature = "test-probes"))]
-use azure_data_cosmos_driver::diagnostics::ExecutionContext;
-use azure_data_cosmos_driver::diagnostics::{DiagnosticsContext, RequestDiagnostics};
-use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList};
-
-/// Converts an attempt time into nanoseconds since 1 Jan 1970. Uses two clock
-/// readings taken together. Returns an error text instead of panicking.
-fn epoch_nanos(
-    instant: Instant,
-    reference_instant: Instant,
-    reference_system: SystemTime,
-) -> Result<u64, &'static str> {
-    let elapsed = reference_instant
-        .checked_duration_since(instant)
-        .ok_or("attempt timestamp is after the clock reference")?;
-    let absolute = reference_system
-        .checked_sub(elapsed)
-        .ok_or("attempt timestamp subtraction overflowed")?;
-    let nanos = absolute
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| "attempt timestamp precedes the Unix epoch")?
-        .as_nanos();
-    u64::try_from(nanos).map_err(|_| "attempt timestamp exceeds u64 nanoseconds")
-}
 
 /// Test-only. Lists each attempt for the fault-injection tests: endpoint,
-/// region, status, and which fault rules were checked and applied. It has full
-/// endpoint URLs, so tracing never uses it.
+/// region, pipeline, transport, status, and which fault rules were checked and
+/// applied. It has full endpoint URLs, so only test builds include it.
 #[cfg(any(test, feature = "test-probes"))]
 pub(super) fn fault_payload<'py>(
     py: Python<'py>,
@@ -58,6 +35,7 @@ pub(super) fn fault_payload<'py>(
         row.set_item("endpoint", request.endpoint())?;
         row.set_item("region", request.region().map(|region| region.as_str()))?;
         row.set_item("pipeline", request.pipeline_type().as_str())?;
+        row.set_item("transport", request.transport_kind().as_str())?;
         row.set_item("status", u16::from(request.status().status_code()))?;
         row.set_item(
             "sub_status",
@@ -79,148 +57,6 @@ pub(super) fn fault_payload<'py>(
     }
     payload.set_item("requests", requests)?;
     Ok(payload)
-}
-
-/// Returns only the host name of an endpoint URL. Tracing uses it as the
-/// `server.address` attribute.
-fn server_address(endpoint: &str) -> Option<String> {
-    url::Url::parse(endpoint)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_string))
-}
-
-/// Builds the data the SDK's tracing reads (version 2). It never includes
-/// request bodies, keys, or full URLs. If an attempt time can't be converted,
-/// it sets `error` and sends no attempts, so tracing skips attempt details and
-/// the operation result is not affected.
-pub(super) fn attempt_payload<'py>(
-    py: Python<'py>,
-    diagnostics: &DiagnosticsContext,
-) -> PyResult<Bound<'py, PyDict>> {
-    let reference_instant = Instant::now();
-    let reference_system = SystemTime::now();
-    let payload = PyDict::new_bound(py);
-    payload.set_item("schema_version", 2)?;
-    payload.set_item("request_count", diagnostics.request_count())?;
-    payload.set_item(
-        "retained_request_count",
-        diagnostics.retained_request_count(),
-    )?;
-    payload.set_item("error", py.None())?;
-    let status = diagnostics.effective_status();
-    payload.set_item(
-        "status_code",
-        status.map(|status| u16::from(status.status_code())),
-    )?;
-    payload.set_item(
-        "sub_status_code",
-        status.and_then(|status| status.sub_status().map(|sub| sub.value())),
-    )?;
-    payload.set_item("failed", diagnostics.is_failure())?;
-    payload.set_item("request_charge", diagnostics.total_request_charge().value())?;
-    payload.set_item(
-        "contacted_regions",
-        diagnostics
-            .regions_contacted()
-            .iter()
-            .map(|region| region.as_str().to_string())
-            .collect::<Vec<_>>(),
-    )?;
-    payload.set_item("machine_id", diagnostics.machine_id())?;
-    payload.set_item("hedging_started", diagnostics.hedging_started())?;
-    let hedge = diagnostics.hedge_diagnostics();
-    payload.set_item(
-        "hedge_region",
-        hedge
-            .and_then(|hedge| hedge.alternate_region())
-            .map(|region| region.as_str().to_string()),
-    )?;
-    payload.set_item(
-        "hedge_terminal_state",
-        hedge.map(|hedge| hedge.terminal_state().as_str()),
-    )?;
-    payload.set_item(
-        "requested_regions",
-        diagnostics
-            .requested_regions()
-            .iter()
-            .map(|requested| requested.region.as_str().to_string())
-            .collect::<Vec<_>>(),
-    )?;
-    payload.set_item(
-        "requested_regions_total",
-        diagnostics.total_requested_regions(),
-    )?;
-    payload.set_item(
-        "responded_regions",
-        diagnostics
-            .responded_regions()
-            .iter()
-            .map(|region| region.as_str().to_string())
-            .collect::<Vec<_>>(),
-    )?;
-    payload.set_item(
-        "responded_regions_total",
-        diagnostics.total_responded_regions(),
-    )?;
-    let attempts = PyList::empty_bound(py);
-    for request in diagnostics.requests().iter() {
-        let (start, end) = match attempt_times(request, reference_instant, reference_system) {
-            Ok(times) => times,
-            Err(message) => {
-                payload.set_item("error", message)?;
-                payload.set_item("attempts", PyList::empty_bound(py))?;
-                return Ok(payload);
-            }
-        };
-        let row = PyDict::new_bound(py);
-        row.set_item("start_ns", start)?;
-        row.set_item("end_ns", end)?;
-        // The status the driver recorded. The SDK can set it itself (for
-        // example on a timeout), so it does not prove a response arrived.
-        row.set_item(
-            "driver_status_code",
-            u16::from(request.status().status_code()),
-        )?;
-        row.set_item("execution_context", request.execution_context().as_str())?;
-        row.set_item(
-            "sub_status_code",
-            request.status().sub_status().map(|sub| sub.value()),
-        )?;
-        row.set_item("failed", !request.status().is_success())?;
-        row.set_item("request_charge", request.request_charge().value())?;
-        row.set_item(
-            "region",
-            request.region().map(|region| region.as_str().to_string()),
-        )?;
-        row.set_item("server_address", server_address(request.endpoint()))?;
-        row.set_item(
-            "activity_id",
-            request.activity_id().map(|id| id.as_str().to_string()),
-        )?;
-        row.set_item("operation_name", request.operation_name())?;
-        attempts.append(row)?;
-    }
-    payload.set_item("attempts", attempts)?;
-    Ok(payload)
-}
-
-/// Returns an attempt's start and end times in nanoseconds since 1 Jan 1970.
-/// The end is `None` if the attempt has not finished.
-fn attempt_times(
-    request: &RequestDiagnostics,
-    reference_instant: Instant,
-    reference_system: SystemTime,
-) -> Result<(u64, Option<u64>), &'static str> {
-    let start = epoch_nanos(request.started_at(), reference_instant, reference_system)?;
-    let end = request
-        .completed_at()
-        .map(|instant| epoch_nanos(instant, reference_instant, reference_system))
-        .transpose()?;
-    if end.is_some_and(|end| end < start) {
-        return Err("attempt completion precedes its start");
-    }
-    Ok((start, end))
 }
 
 /// Test-only. Counts operations when they start, including ones that then
@@ -262,11 +98,11 @@ pub(crate) fn retry_count() -> u64 {
     RETRY_COUNT.load(Ordering::Relaxed)
 }
 
-/// Builds the header text: the driver's summary plus
-/// `transports=[pipeline/transport,...]`, one entry per kept attempt record.
-/// The driver may keep only some records, so the list can be shorter than the
-/// attempt count. Test builds also add to the counters, so call it once per
-/// result.
+/// Builds the summary text: the driver's summary, then
+/// `transports=[pipeline/transport,...]` with one entry per kept attempt record,
+/// then `regions=[...]` with each region the operation contacted, in order.
+/// The driver may keep only some records, so the transport list can be shorter
+/// than the attempt count.
 pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String {
     #[cfg(any(test, feature = "test-probes"))]
     count_attempts(&diagnostics);
@@ -281,6 +117,8 @@ pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String
             )
         }),
     );
+    let regions = diagnostics.regions_contacted();
+    append_region_summary(&mut summary, regions.iter().map(|region| region.as_str()));
     summary
 }
 
@@ -312,4 +150,40 @@ fn append_transport_summary<'a>(
         summary.push_str(transport_kind);
     }
     summary.push(']');
+}
+
+/// Appends ` regions=[region,...]` to `summary`.
+fn append_region_summary<'a>(summary: &mut String, regions: impl IntoIterator<Item = &'a str>) {
+    summary.push_str(" regions=[");
+    for (index, region) in regions.into_iter().enumerate() {
+        if index > 0 {
+            summary.push(',');
+        }
+        summary.push_str(region);
+    }
+    summary.push(']');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_lists_transports_and_regions_in_order() {
+        let mut summary = String::from("status=200");
+        append_transport_summary(&mut summary, [("data_plane", "gateway")]);
+        append_region_summary(&mut summary, ["West US 2", "East US"]);
+        assert_eq!(
+            summary,
+            "status=200 transports=[data_plane/gateway] regions=[West US 2,East US]"
+        );
+    }
+
+    #[test]
+    fn summary_shows_empty_lists_when_nothing_was_recorded() {
+        let mut summary = String::new();
+        append_transport_summary(&mut summary, []);
+        append_region_summary(&mut summary, []);
+        assert_eq!(summary, " transports=[] regions=[]");
+    }
 }

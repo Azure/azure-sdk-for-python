@@ -33,7 +33,6 @@ pr:
     - sdk/core/
 
 extends:
-  # Same settings as cosmos-sdk-client.yml, plus the optional public Rust build.
   template: /eng/pipelines/templates/stages/archetype-sdk-client.yml
   parameters:
     ServiceDirectory: cosmos

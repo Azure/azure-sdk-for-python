@@ -295,11 +295,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             )
 
         # add items for partition key 2
-        pk2_item = await created_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
+        # Reuse an ID from partition key 1, so the delete must match on the partition key and not the ID.
+        pk2_item = await created_collection.upsert_item(dict(id="item1", pk=partition_key2))
 
         try:
             # delete all items for partition key 1
-            await created_collection.delete_all_items_by_partition_key(partition_key1)
+            assert await created_collection.delete_all_items_by_partition_key(partition_key1) is None
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))

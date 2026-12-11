@@ -16,7 +16,9 @@ Run with::
 """
 
 import unittest
+import sys
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -58,6 +60,27 @@ class TestCosmosResponses(SyncCreationCase):
             partition_key=PartitionKey(path="/company"),
         )
         assert isinstance(first_response, ContainerProxy)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up(monkeypatch, assertion_fails):
+    """The test's database, and the container in it, is deleted even when the header assertion fails."""
+    client = MagicMock()
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    client.create_database.return_value.create_container.return_value = (MagicMock(), properties)
+    monkeypatch.setitem(globals(), "create_setup_client", lambda: client)
+    # A mocked client sends no request, so skip the check that one was sent.
+    monkeypatch.setattr(sys.modules[SyncCreationCase.__module__], "run_operation", lambda _client, call: call())
+    case = TestCosmosResponses("test_create_container_headers")
+    result = unittest.TestResult()
+
+    case.run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    client.delete_database.assert_called_once_with(case._database_id)
 
 
 if __name__ == "__main__":

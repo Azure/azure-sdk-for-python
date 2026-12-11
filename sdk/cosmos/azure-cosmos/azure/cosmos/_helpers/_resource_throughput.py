@@ -37,14 +37,14 @@ class OfferOperation:
         self.nested = nested_options(self.connection, kwargs)
         self.options = resource_options(kwargs)
         self.kwargs = dict(kwargs, _resource_deadline=self.nested["_resource_deadline"])
-        self.log = ResourceLog(self.connection, kwargs, self.link, operation)
+        self.log = ResourceLog(self.connection, kwargs, operation)
         self.kwargs["_resource_log"] = self.log
         prepare(self.connection, operation, self.link, None, self.options, self.kwargs)
 
     def cached(self, proxy):
         if self.container:
-            return self.connection._container_properties_cache.get(self.link)
-        return proxy._properties
+            return self.connection._container_properties_cache.get(self.link)  # pylint: disable=protected-access
+        return proxy._properties  # pylint: disable=protected-access
 
     def lookup(self, properties):
         if self.container:
@@ -82,17 +82,17 @@ class OfferOperation:
             (400, SubStatusCodes.COLLECTION_RID_MISMATCH), (404, SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND),
         }
 
-    def missing(self):
+    def missing_error(self):
         sub_status = SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND if self.container else None
-        raise CosmosResourceNotFoundError(status_code=404, sub_status=sub_status,
-                                          message=f"Could not find ThroughputProperties for {self.link}")
+        return CosmosResourceNotFoundError(status_code=404, sub_status=sub_status,
+                                           message=f"Could not find ThroughputProperties for {self.link}")
 
 
 def throughput_operation(proxy, throughput, hook, kwargs, *, replace=False):
     op = OfferOperation(proxy, throughput, hook, kwargs, replace=replace)
     with op.log:
         properties = op.cached(proxy) or (
-            proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)
+            proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
         )
         for attempt in range(2):
             stale = None
@@ -113,14 +113,14 @@ def throughput_operation(proxy, throughput, hook, kwargs, *, replace=False):
                     raise stale
                 break
             properties = refreshed
-        op.missing()
+        raise op.missing_error()
 
 
 async def throughput_operation_async(proxy, throughput, hook, kwargs, *, replace=False):
     op = OfferOperation(proxy, throughput, hook, kwargs, replace=replace)
     with op.log:
         properties = op.cached(proxy) or await (
-            proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)
+            proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
         )
         for attempt in range(2):
             stale = None
@@ -141,7 +141,7 @@ async def throughput_operation_async(proxy, throughput, hook, kwargs, *, replace
                     raise stale
                 break
             properties = refreshed
-        op.missing()
+        raise op.missing_error()
 
 
 def validate_replacement_throughput(

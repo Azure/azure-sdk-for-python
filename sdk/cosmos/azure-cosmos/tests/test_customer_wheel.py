@@ -2,14 +2,13 @@
 # Licensed under the MIT License.
 """Checks for the wheel customers install. These tests must not run against the test-probes wheel."""
 
+import asyncio
 import inspect
-import json
 from types import SimpleNamespace
 
 import pytest
 
 from azure.cosmos import CosmosClient, _rust
-from azure.cosmos._helpers._feed_ranges import prepare_subset
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 
 pytestmark = pytest.mark.cosmosCustomerWheel
@@ -18,6 +17,9 @@ pytestmark = pytest.mark.cosmosCustomerWheel
 def test_customer_wheel_has_no_test_probes():
     assert not [name for name in dir(_rust) if name.startswith("_debug_")]
     assert not hasattr(_rust, "_create_in_memory_emulator_runtime")
+    assert not hasattr(_rust, "_AsyncOperationProbe")
+    with pytest.raises(TypeError, match="unexpected keyword argument '_debug_lifecycle'"):
+        _rust.read_item_async(None, None, _debug_lifecycle=None)
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
@@ -48,13 +50,21 @@ def test_customer_wheel_omits_fault_diagnostics_keyword(operation, enabled):
         function(None, None, include_fault_diagnostics=enabled)
 
 
+def _feed_range(low, high):
+    return {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": False}}
+
+
 @pytest.mark.parametrize("child_max,expected", [("60", True), ("C0", False)])
 def test_customer_wheel_runs_local_operations(child_max, expected):
     """is_feed_range_subset is answered locally, so it needs no account."""
-    prepared = prepare_subset(
-        {"Range": {"min": "00", "max": "80", "isMinInclusive": True, "isMaxInclusive": False}},
-        {"Range": {"min": "40", "max": child_max, "isMinInclusive": True, "isMaxInclusive": False}},
-    )
-    status, _, _, body, _ = _rust.is_feed_range_subset(None, prepared)
-    assert status == 200
-    assert json.loads(body) == {"IsSubset": expected}
+    parent, child = _feed_range("00", "80"), _feed_range("40", child_max)
+    with CosmosClient("https://127.0.0.1:1/", "a2V5") as client:
+        container = client.get_database_client("db").get_container_client("coll")
+        assert container.is_feed_range_subset(parent, child) is expected
+
+    async def check_async():
+        async with AsyncCosmosClient("https://127.0.0.1:1/", "a2V5") as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            return await container.is_feed_range_subset(parent, child)
+
+    assert asyncio.run(check_async()) is expected

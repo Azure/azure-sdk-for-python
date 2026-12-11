@@ -45,7 +45,7 @@ pub(crate) use databases::{
 };
 pub(crate) use feed_ranges::{
     feed_range_from_partition_key, feed_range_from_partition_key_async, is_feed_range_subset,
-    is_feed_range_subset_async, read_feed_ranges, read_feed_ranges_async,
+    read_feed_ranges, read_feed_ranges_async,
 };
 pub(crate) use items::{
     create_item, create_item_async, delete_item, delete_item_async, patch_item, patch_item_async,

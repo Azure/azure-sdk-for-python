@@ -24,14 +24,11 @@ class TestBackwardsCompatibility(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = CosmosClient(cls.configs.host, cls.configs.masterKey)
+        cls.addClassCleanup(cls.client.close)
         cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_client = clients.create_data_client()
+        cls.addClassCleanup(cls.data_client.close)
         cls.data_database = cls.data_client.get_database_client(cls.configs.TEST_DATABASE_ID)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.client.close()
-        cls.data_client.close()
 
     def test_session_token_compatibility(self):
         """This test expects database queries to ignore a session token instead of rejecting it."""

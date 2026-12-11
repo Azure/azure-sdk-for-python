@@ -110,6 +110,9 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
         read_consistency_strategy="Session",
         preferred_locations=[WRITE_REGION, READ_REGION] if multi_write else [READ_REGION, WRITE_REGION],
         timeout=TIMEOUT,
+        # With hedging on, a second copy of the read may be sent, so the SDK cannot
+        # report that the request was never sent. Turn it off for these checks.
+        availability_strategy=False,
         _fault_injection_rules=configured,
     )
 

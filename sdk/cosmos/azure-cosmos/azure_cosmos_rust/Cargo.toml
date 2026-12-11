@@ -52,14 +52,9 @@ azure_data_cosmos_driver = { workspace = true, features = ["__internal_native_qu
 # sync Python calls must wait for that work to finish.
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
-# Locks for the driver cache and the token cache. A lock stays usable after a
+# Locks for the token cache. A lock stays usable after a
 # panic, but data that a panic left half-changed is not fixed.
 parking_lot = { workspace = true }
-
-# The driver cache key uses a hash of the account key with a random value made
-# once per process, so the key never holds the account key.
-sha2 = { workspace = true }
-getrandom = { workspace = true }
 
 # Turns a Rust future into a Python awaitable, so an async call does not hold a
 # thread while it waits. Keep its version the same as pyo3 (0.22).
@@ -72,7 +67,7 @@ async-trait = { workspace = true }
 # Parses the account endpoint.
 url = { workspace = true }
 
-# Serializes client settings and error response bodies.
+# Reads fields from item bodies and serializes error response bodies.
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 

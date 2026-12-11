@@ -13,14 +13,8 @@ that installs but is wrong, and such mistakes are often found only after release
 import ast
 import importlib.util
 from pathlib import Path
-import runpy
-import shutil
-import subprocess
-import sys
-from unittest.mock import patch
 
 import pytest
-from setuptools.errors import SetupError
 
 try:
     import tomllib
@@ -36,101 +30,6 @@ _BACKEND_SPEC = importlib.util.spec_from_file_location(
 )
 build_backend = importlib.util.module_from_spec(_BACKEND_SPEC)
 _BACKEND_SPEC.loader.exec_module(build_backend)
-
-
-@pytest.fixture(name="setuptools_source")
-def _setuptools_source(tmp_path):
-    """Copy only the files setup.py needs into a temporary folder, so the tests
-    cannot change the checkout."""
-    for relative in (
-        "setup.py",
-        "README.md",
-        "CHANGELOG.md",
-        Path("azure") / "__init__.py",
-        Path("azure") / "cosmos" / "__init__.py",
-        Path("azure") / "cosmos" / "_version.py",
-        Path("azure") / "cosmos" / "_rust.pyi",
-    ):
-        destination = tmp_path / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(PACKAGE_ROOT / relative, destination)
-    return tmp_path
-
-
-@pytest.mark.parametrize(
-    "commands",
-    [
-        ["bdist_wheel"],
-        ["sdist"],
-        ["build"],
-        ["build_py"],
-        ["bdist_egg"],
-        ["editable_wheel"],
-        ["egg_info", "bdist_wheel"],
-    ],
-)
-def test_setup_py_refuses_build_commands(setuptools_source, commands):
-    """setup.py only describes the package. Commands that build it (such as
-    bdist_wheel or sdist) fail with a message that points to ``python -m build``,
-    and leave no build output behind."""
-    result = subprocess.run(
-        [sys.executable, "setup.py", *commands],
-        cwd=setuptools_source,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
-    assert result.returncode != 0, result.stdout
-    assert "setup.py is metadata-only" in result.stderr
-    assert "python -m build" in result.stderr
-    assert not (setuptools_source / "dist").exists()
-    assert not (setuptools_source / "build").exists()
-    assert not list(setuptools_source.glob("*.egg-info"))
-
-
-@pytest.mark.parametrize(
-    "commands", [["--name"], ["--version"], ["egg_info"], ["dist_info"]]
-)
-def test_setup_py_still_answers_metadata_commands(
-    setuptools_source, commands
-):
-    """Commands that only read package information (``--name``, ``--version``,
-    ``egg_info``, ``dist_info``) still work and build nothing."""
-    result = subprocess.run(
-        [sys.executable, "setup.py", *commands],
-        cwd=setuptools_source,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    if commands == ["--name"]:
-        assert "azure-cosmos" in result.stdout
-    elif commands == ["--version"]:
-        version = runpy.run_path(str(PACKAGE_ROOT / "azure" / "cosmos" / "_version.py"))["VERSION"]
-        assert version in result.stdout
-    elif commands == ["egg_info"]:
-        assert list(setuptools_source.glob("*.egg-info/PKG-INFO"))
-    else:
-        assert list(setuptools_source.glob("*.dist-info/METADATA"))
-    assert not (setuptools_source / "dist").exists()
-    assert not (setuptools_source / "build").exists()
-
-
-@pytest.mark.parametrize("command", ["install", "develop"])
-def test_setup_py_refuses_install_commands(monkeypatch, command):
-    """``install`` and ``develop`` raise SetupError before any command runs."""
-    monkeypatch.chdir(PACKAGE_ROOT)
-    with patch("setuptools.setup") as setup:
-        runpy.run_path(str(PACKAGE_ROOT / "setup.py"))
-    distribution = setup.call_args.kwargs["distclass"]()
-    distribution.commands = [command]
-    with patch("setuptools.Distribution.run_commands") as run_commands:
-        with pytest.raises(SetupError, match="setup.py is metadata-only"):
-            distribution.run_commands()
-    run_commands.assert_not_called()
 
 
 def _read_toml(path):
@@ -243,13 +142,15 @@ def test_windows_arm64_build_settings():
 
 
 def test_source_archive_lists_build_files():
-    """The source archive settings include the package builder, license, Rust
-    version file, build scripts, docs, samples and tests, and the two scripts named
-    there exist. No archive is built.
+    """The source archive settings include the package builder, type stub,
+    license, Rust version file, docs, samples and test files, and leave out the
+    scratch output that test workloads write. The two scripts the Linux wheel
+    build runs exist in the checkout; they are not in the archive. No archive is
+    built.
     """
-    config = _read_toml(PACKAGE_ROOT / "pyproject.toml")
+    maturin = _read_toml(PACKAGE_ROOT / "pyproject.toml")["tool"]["maturin"]
     source_inputs = {
-        entry["path"] for entry in config["tool"]["maturin"]["include"]
+        entry["path"] for entry in maturin["include"]
         if entry["format"] == "sdist"
     }
     assert {
@@ -257,13 +158,14 @@ def test_source_archive_lists_build_files():
         "azure/cosmos/_rust.pyi",
         "LICENSE",
         "rust-toolchain.toml",
-        "scripts/*.sh",
         "*.md",
-        "doc/*.rst",
+        "doc/**/*.rst",
         "samples/**/*.py",
         "samples/**/*.md",
-        "tests/**/*",
+        "tests/**/*.py",
+        "tests/BaselineTest.PathParser.json",
     } <= source_inputs
+    assert "tests/workloads/**/artifacts/**" in maturin["exclude"]
     for name in ("install-msrustup.sh", "configure-cargo-feed.sh"):
         assert (PACKAGE_ROOT / "scripts" / name).is_file()
 
@@ -297,6 +199,7 @@ def test_type_stub_matches_extension_exports():
     exported |= {name for name in ("__python_commit__", "__driver_commit__") if hasattr(extension, name)}
     assert {"__python_commit__", "__driver_commit__"} <= exported
     probes = {
+        "_AsyncOperationProbe",
         "_create_in_memory_emulator_runtime",
         "_debug_attempt_count",
         "_debug_cached_account_regions",

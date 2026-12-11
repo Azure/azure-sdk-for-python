@@ -59,7 +59,7 @@ steps:
         throw "Expected exactly one test-probes wheel; found $($wheels.Count)."
       }
       & $python -m pip install --no-deps --force-reinstall $wheels[0].FullName
-      & $python -I -c "from azure.cosmos import _rust; assert all(callable(getattr(_rust, name, None)) for name in ('_debug_operation_count', '_debug_attempt_count', '_debug_retry_count', '_debug_fault_injection_rule_hit_count', '_debug_set_fault_injection_rule_enabled', '_debug_cached_account_regions', '_create_in_memory_emulator_runtime'))"
+      & $python -I -c "from azure.cosmos import _rust; assert all(callable(getattr(_rust, name, None)) for name in ('_debug_operation_count', '_debug_attempt_count', '_debug_retry_count', '_debug_fault_injection_rule_hit_count', '_debug_set_fault_injection_rule_enabled', '_debug_cached_account_regions', '_create_in_memory_emulator_runtime', '_AsyncOperationProbe'))"
       Write-Host "##vso[task.setvariable variable=CosmosProbePython]$python"
       Write-Host "##vso[task.setvariable variable=CosmosProbeWheelDirectory]$wheelDirectory"
     displayName: Build and check the test-probes wheel

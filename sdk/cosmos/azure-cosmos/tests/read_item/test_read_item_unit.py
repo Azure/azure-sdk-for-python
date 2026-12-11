@@ -175,12 +175,103 @@ def test_cache_staleness_is_sent_only_when_positive(point_read, value, expected)
     assert "x-ms-dedicatedgateway-max-age" not in point_read.prepared.headers
 
 
+@pytest.mark.parametrize("value,error", [("", ValueError), ([], TypeError), (False, TypeError), (0.0, TypeError)])
+def test_invalid_cache_staleness_is_not_treated_as_unset(point_read, value, error):
+    with pytest.raises(error):
+        point_read.call("item", "pk", max_integrated_cache_staleness_in_ms=value)
+    point_read.assert_nothing_sent()
+
+
 def test_priority_throughput_bucket_and_timeout_are_sent(point_read):
     """``priority``, ``throughput_bucket`` and ``timeout`` each reach the request settings."""
     point_read.call("item", "pk", priority="High", throughput_bucket=1, timeout=30)
     settings = point_read.prepared.settings
     assert (settings.priority, settings.throughput_bucket, settings.timeout_seconds) == ("High", 1, 30)
     assert point_read.budgets == [30]
+
+
+@pytest.mark.parametrize("initial_headers", [{}, {"x-ms-cosmos-throughput-bucket": "9"}])
+def test_zero_bucket_overrides_header_and_client_default(point_read, initial_headers):
+    header = "x-ms-cosmos-throughput-bucket"
+    point_read.connection.default_headers[header] = 7
+    point_read.call("item", "pk", throughput_bucket=0, initial_headers=initial_headers)
+    assert point_read.prepared.settings.throughput_bucket == 0
+    assert header not in point_read.prepared.headers
+    point_read.call("item", "pk")
+    assert point_read.prepared.settings.throughput_bucket == 7
+
+
+def test_read_rejects_hedging_step_interval(point_read):
+    with pytest.raises(TypeError, match="threshold_ms"):
+        point_read.call("item", "pk", availability_strategy={"threshold_ms": 100, "threshold_steps_ms": 50})
+    point_read.assert_nothing_sent()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("client_bucket", [0, 7])
+def test_client_bucket_and_zero_override_on_wire(asynchronous, client_bucket):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    headers = []
+    with failover_gateway(200, read_headers=headers) as (options, _, item):
+        requests = [{}, {"throughput_bucket": 0}, {}]
+        if asynchronous:
+            async def read():
+                async with AsyncClient(**options, throughput_bucket=client_bucket) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    for kwargs in requests:
+                        assert await container.read_item(item["id"], item["pk"], **kwargs) == item
+
+            asyncio.run(read())
+        else:
+            with CosmosClient(**options, throughput_bucket=client_bucket) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for kwargs in requests:
+                    assert container.read_item(item["id"], item["pk"], **kwargs) == item
+    assert [h.get("x-ms-cosmos-throughput-bucket") for h in headers] == [str(client_bucket), "0", str(client_bucket)]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("many", [False, True], ids=["read_item", "read_items"])
+def test_cache_staleness_overrides_raw_header_on_wire(asynchronous, many):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    header = "x-ms-dedicatedgateway-max-age"
+    client_headers = {"X-Client": "first", "x-client": "kept", "X-Shared": "default"}
+    request_headers = {"x-shared": "override", "x-extra": "sent", header: "700"}
+    requests = [{"initial_headers": request_headers, "max_integrated_cache_staleness_in_ms": value}
+                for value in (0, None, 100)]
+
+    def read(container, item, kwargs):
+        if many:
+            return container.read_items([(item["id"], item["pk"])], **kwargs)
+        return container.read_item(item["id"], item["pk"], **kwargs)
+
+    received = []
+    with failover_gateway(200, read_headers=received) as (options, _, item):
+        options["headers"] = client_headers
+        if asynchronous:
+            async def read_async():
+                async with AsyncClient(**options) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    for kwargs in requests:
+                        assert await read(container, item, kwargs) == ([item] if many else item)
+
+            asyncio.run(read_async())
+        else:
+            with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for kwargs in requests:
+                    assert read(container, item, kwargs) == ([item] if many else item)
+    assert [headers.get_all(header) for headers in received] == [None, ["700"], ["100"]]
+    for headers in received:
+        assert headers.get_all("x-client") == ["kept"]
+        assert headers.get_all("x-shared") == ["override"]
+        assert headers.get_all("x-extra") == ["sent"]
 
 
 def test_initial_headers_are_sent_as_given(point_read):
@@ -242,16 +333,24 @@ def test_write_and_connection_settings_are_rejected(point_read, name, value, sou
     point_read.assert_nothing_sent()
 
 
-@pytest.mark.parametrize("header", ["x-ms-documentdb-populatequerymetrics", "X-MS-MAX-ITEM-COUNT"])
+@pytest.mark.parametrize("header", ["x-ms-documentdb-query-enablecrosspartition", "X-MS-MAX-ITEM-COUNT"])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_query_only_headers_fail_before_sending(point_read, header, source):
-    """Headers that only mean something for queries are rejected on a read, wherever they are passed."""
+def test_query_headers_are_not_rejected(point_read, header, source):
+    """A read accepts headers that are usually sent with queries, so callers can share one set of headers.
+
+    The read sends the header on, wherever the caller passed it.
+    """
     options = {header: "true"}
     kwargs = {"request_options": {"initialHeaders": options}} if source == "nested_headers" else {source: options}
-    with pytest.raises(TypeError, match=f"(?i){header}"):
-        point_read.call("item", "pk", **kwargs)
+    assert point_read.call("item", "pk", **kwargs)["id"] == "item"
+    assert point_read.prepared.headers[header.lower()] == "true"
     assert options == {header: "true"}
-    point_read.assert_nothing_sent()
+
+
+def test_partition_key_header_does_not_replace_the_partition_key_argument(point_read):
+    """The partition key passed to read_item is the one used, even if a raw partition key header is also given."""
+    point_read.call("item", "pk", initial_headers={"x-ms-documentdb-partitionkey": '["other"]'})
+    assert _key(point_read.prepared) == ("components", ("pk",))
 
 
 def test_only_item_and_partition_key_are_positional():
@@ -308,6 +407,65 @@ def test_supported_options_are_used_and_caller_dict_is_not_changed(point_read, s
     assert _key(point_read.prepared) == ("components", ("pk",))
     assert point_read.budgets == [5]
     hook.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Hedging: sending a copy of a slow read to another region
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value, expected", [
+    (None, None), (False, (False, None)), (True, (True, 500)), ({"threshold_ms": 200}, (True, 200)),
+], ids=["not-set", "off", "on", "custom-wait"])
+def test_request_hedging_setting_reaches_read(point_read, value, expected):
+    """Not set leaves the client's setting in place; False, True or a wait time is sent with the read."""
+    point_read.call("item", "pk", availability_strategy=value)
+    hedging = point_read.prepared.settings.hedging
+    assert (None if hedging is None else (hedging.enabled, hedging.threshold_ms)) == expected
+
+
+class _FakeConnection:
+    """Stands in for the client's connection so no account is contacted."""
+
+    def __init__(self, *, item_client, connection_policy, availability_strategy, **_):
+        from azure.cosmos._availability_strategy_config import validate_client_hedging_strategy
+        self.item_client = item_client
+        self.connection_policy = connection_policy
+        self.given_availability_strategy = availability_strategy
+        self.availability_strategy = validate_client_hedging_strategy(availability_strategy)
+        self.url_connection, self.master_key, self.aad_credentials = "https://account.local", "key", None
+
+
+@pytest.mark.parametrize("async_client", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("value, expected", [
+    ("not-set", (None, None)), (False, (False, None)), (True, (True, 500)), ({"threshold_ms": 200}, (True, 200)),
+], ids=["not-set", "off", "on", "custom-wait"])
+def test_client_hedging_setting_reaches_driver(monkeypatch, async_client, value, expected):
+    """The client's hedging setting reaches the driver in one of three states.
+
+    Not set leaves the driver's default (hedging on), False turns hedging off,
+    and True or a wait time turns it on with that wait. Other operations still
+    see False when the setting is not given, as before.
+    """
+    from azure.cosmos import _rust
+    from azure.cosmos import cosmos_client as sync_module
+    from azure.cosmos.aio import _cosmos_client as async_module
+
+    module = async_module if async_client else sync_module
+    monkeypatch.setattr(module, "CosmosClientConnection", _FakeConnection)
+    sent = {}
+    monkeypatch.setattr(_rust, "acquire_driver_handle", lambda _url, _key, config, *_: sent.setdefault("c", config))
+    monkeypatch.setattr(_rust, "release_driver_handle", lambda _handle: None)
+    kwargs = {} if value == "not-set" else {"availability_strategy": value}
+
+    client = module.CosmosClient("https://account.local", "a2V5", **kwargs)
+    connection = client.client_connection
+    _, ready = connection.item_client._acquire(connection, None)
+    ready.result(timeout=10)
+    config = sent["c"]
+    assert (config.hedging_enabled, config.hedging_threshold_ms) == expected
+    assert connection.given_availability_strategy == (False if value == "not-set" else value)
+    connection.item_client.close()
 
 
 def test_feed_options_reach_read_without_changing_caller_dict(point_read):
@@ -586,11 +744,11 @@ def test_item_dictionary_with_invalid_self_link_fails_before_sending(point_read,
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("timeout", [0, -1, 0.5, True, "2", float("nan"), float("inf"), 2**64, 10**1000])
+@pytest.mark.parametrize("timeout", [-1, -0.5, True, "2", float("nan"), float("inf"), 2**64, 10**1000])
 def test_unusable_timeout_fails_before_sending(point_read, timeout):
     """A timeout that is not a usable number of seconds raises before anything is sent.
 
-    The timeout must be at least one second and less than ``2**64``. Booleans
+    The timeout must not be negative and must be less than ``2**64``. Booleans
     and strings raise ``TypeError``; the other values raise ``ValueError``.
     """
     error = TypeError if isinstance(timeout, (bool, str)) else ValueError
@@ -602,8 +760,24 @@ def test_unusable_timeout_fails_before_sending(point_read, timeout):
 def test_unusable_timeout_in_feed_options_fails_before_sending(point_read):
     """The same timeout rules apply to a timeout passed in ``feed_options``."""
     with pytest.raises(ValueError, match="timeout"):
-        point_read.call("item", "pk", feed_options={"timeout": 0.5})
+        point_read.call("item", "pk", feed_options={"timeout": -1})
     point_read.assert_nothing_sent()
+
+
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_timeout_below_one_second_is_raised_to_one_second(point_read, timeout):
+    """A timeout of zero or a fraction of a second is used as one second."""
+    assert point_read.call("item", "pk", timeout=timeout)["id"] == "item"
+    assert point_read.prepared.settings.timeout_seconds == 1
+    assert point_read.budgets == [1]
+
+
+def test_client_default_timeout_below_one_second_is_raised_to_one_second(point_read):
+    """The client's default timeout follows the same rule as a per-call timeout."""
+    point_read.connection.item_client._default_timeout = 0.5
+    assert point_read.call("item", "pk")["id"] == "item"
+    assert point_read.prepared.settings.timeout_seconds == 1
+    assert point_read.budgets == [1]
 
 
 def test_time_left_after_setup_is_passed_on_exactly(point_read):

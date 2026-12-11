@@ -24,8 +24,8 @@ def assert_live_page_headers(page_headers: Sequence[Mapping[str, Any]]) -> None:
     to the live service.
 
     ``page_headers`` holds the response headers of each page, usually collected
-    with ``response_hook``. Every page must have an activity ID, a request
-    charge above zero and SDK diagnostics, and no two pages can share an
+    with ``response_hook``. Every page must have an activity ID and a request
+    charge above zero, and no two pages can share an
     activity ID.
 
     Example::
@@ -37,7 +37,6 @@ def assert_live_page_headers(page_headers: Sequence[Mapping[str, Any]]) -> None:
     for headers in page_headers:
         assert headers["x-ms-activity-id"]
         assert float(headers["x-ms-request-charge"]) > 0
-        assert headers["x-ms-cosmos-sdk-diagnostics"]
         activity_ids.append(headers["x-ms-activity-id"])
     assert len(set(activity_ids)) == len(activity_ids), "page activity IDs were reused"
 

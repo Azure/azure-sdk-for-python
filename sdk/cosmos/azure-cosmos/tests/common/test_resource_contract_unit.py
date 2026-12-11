@@ -5,6 +5,7 @@
 import asyncio
 import json
 import logging
+import sys
 import time
 import warnings
 from collections import UserDict
@@ -16,7 +17,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.core import MatchConditions
-import azure.cosmos
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos._backend.request_settings import _request_settings_schema
 from azure.cosmos.documents import ConnectionPolicy
@@ -24,6 +24,8 @@ from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponse
 from azure.cosmos.http_constants import SubStatusCodes
 import _item_feed_fixture
 from _resource_fixture import CONTAINER, DATABASE, OFFER, ResourceCase
+
+recording = _item_feed_fixture.recording
 
 
 recording = _item_feed_fixture.recording
@@ -88,6 +90,17 @@ def test_container_crud_preserves_payload_and_properties(case):
     assert case.operations == ["create_container", "read_container", "replace_container", "delete_container"]
 
 
+@pytest.mark.parametrize("initial", [{}, {"x-ms-cosmos-throughput-bucket": "3"}])
+def test_zero_throughput_bucket_overrides_client_default_and_initial_header(case, initial):
+    header = "x-ms-cosmos-throughput-bucket"
+    case.connection.default_headers[header] = 7
+    case.reply(CONTAINER)
+    case.call(case.container.read(throughput_bucket=0, initial_headers=initial))
+    (prepared, _), = case.requests
+    assert prepared.settings.throughput_bucket == 0
+    assert header not in prepared.headers
+
+
 @pytest.mark.parametrize("kind", ["database", "container"])
 def test_if_not_exists_reads_existing_resource_on_conflict(case, kind):
     case.reply({"message": "not found"}, status=404)
@@ -103,6 +116,42 @@ def test_if_not_exists_reads_existing_resource_on_conflict(case, kind):
     proxy, actual = case.call(op)
     assert proxy.id == properties["id"] and actual == properties
     assert case.operations == ["read_" + kind, "create_" + kind, "read_" + kind]
+
+
+@pytest.mark.parametrize("eventually_ready", [True, False])
+def test_container_create_in_progress_rereads_only_within_retry_limit(case, monkeypatch, eventually_ready):
+    sleeper = AsyncMock() if case.asynchronous else Mock()
+    monkeypatch.setattr(asyncio if case.asynchronous else time, "sleep", sleeper)
+    case.reply(status=404)
+    case.reply(status=409)
+    code = SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS
+    for _ in range(1 if eventually_ready else 10):
+        case.reply(status=404, substatus=code, headers={"x-ms-substatus": str(code)})
+    hook = Mock()
+    if eventually_ready:
+        case.reply(CONTAINER)
+        proxy = case.call(case.database.create_container_if_not_exists("orders", PartitionKey("/pk"), response_hook=hook))
+        assert proxy.id == "orders"
+        hook.assert_called_once()
+        assert sleeper.call_count == 1
+    else:
+        with pytest.raises(CosmosResourceNotFoundError) as caught:
+            case.call(case.database.create_container_if_not_exists("orders", PartitionKey("/pk"), response_hook=hook))
+        assert caught.value.sub_status == code
+        hook.assert_not_called()
+        assert sleeper.call_count == 9
+    assert case.operations.count("create_container") == 1 and not case.replies
+
+
+def test_missing_database_race_winner_raises_final_error_without_another_create(case):
+    for status in (404, 409, 404):
+        case.reply(status=status, headers={"x-ms-activity-id": f"step-{len(case.replies)}"})
+    hook = Mock()
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        case.call(case.client.create_database_if_not_exists("sales", response_hook=hook))
+    assert caught.value.headers["x-ms-activity-id"] == "step-2"
+    assert case.operations == ["read_database", "create_database", "read_database"]
+    hook.assert_not_called()
 
 
 def _advance_on_setup(case, monkeypatch):
@@ -124,6 +173,24 @@ def test_if_not_exists_limits_each_attempt_to_time_left(case, monkeypatch):
     case.reply(DATABASE)
     assert case.call(case.client.create_database_if_not_exists("sales", timeout=5)).id == "sales"
     assert [remaining for _, remaining in case.requests] == [4, 3, 2]
+
+
+@pytest.mark.parametrize("operation", ["create_database", "read_database"])
+def test_management_timeout_includes_copying_options(case, monkeypatch, operation):
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    class SlowHeaders(dict):
+        def __deepcopy__(self, _memo):
+            now[0] += 3
+            return dict(self)
+
+    options = {"timeout": 1, "request_options": {"initialHeaders": SlowHeaders({"x-custom": "value"})}}
+    case.reply(DATABASE)
+    with pytest.raises(CosmosClientTimeoutError):
+        case.call(case.client.create_database("sales", **options) if operation == "create_database"
+                  else case.database.read(**options))
+    assert not case.requests
 
 
 def test_explicit_none_uses_client_timeout_instead_of_nested_timeout(case, monkeypatch):
@@ -359,11 +426,30 @@ def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch,
     {"content_type": None},
     {"request_options": {"contentType": "text/plain"}},
     {"feed_options": {"contentType": "text/plain"}},
+    {"request_options": {}, "feed_options": {"content_type": False}},
 ])
-def test_database_query_rejects_content_type_before_iteration(case, query, options):
+@pytest.mark.parametrize("kind", ["databases", "containers"])
+def test_resource_query_rejects_content_type_before_iteration(case, query, options, kind):
+    query_resources = case.client.query_databases if kind == "databases" else case.database.query_containers
     with pytest.raises(TypeError, match="content_type"):
-        case.client.query_databases(query, **options)
+        query_resources(query, **options)
     assert not case.requests
+
+
+@pytest.mark.parametrize("option", ["availability_strategy", "availabilityStrategy"])
+def test_metadata_feeds_reject_shadowed_availability_strategy(case, option):
+    for feed, args in ((case.client.query_databases, (None,)), (case.database.query_containers, ("SELECT * FROM c",)),
+                       (case.client.list_databases, ()), (case.database.list_containers, ())):
+        with pytest.raises(TypeError, match="availability_strategy"):
+            feed(*args, request_options={}, feed_options={option: None})
+    case.backend._acquire.assert_not_called()
+
+
+def test_metadata_query_rejects_timeout_that_rounds_up_to_limit(case):
+    for query_resources in (case.client.query_databases, case.database.query_containers):
+        with pytest.raises(ValueError, match="timeout"):
+            query_resources("SELECT * FROM c", timeout=2**64 - 1)
+    case.backend._acquire.assert_not_called()
 
 
 def test_database_listing_still_accepts_content_type(case):
@@ -371,6 +457,33 @@ def test_database_listing_still_accepts_content_type(case):
     pages = case.client.list_databases(content_type="application/json").by_page()
     assert case.page(pages) == [DATABASE]
     assert case.requests[0][0].settings.resource.content_type == "application/json"
+
+
+@pytest.mark.parametrize("query,parameters,error", [
+    (None, [], ValueError), ("  ", None, ValueError), (False, None, TypeError),
+    ({"query": "SELECT * FROM r", "parameters": []}, [], ValueError),
+    ("SELECT * FROM r", [{"name": "id", "value": 1}], ValueError),
+    ("SELECT * FROM r", [{"name": "@id"}], ValueError),
+])
+def test_invalid_metadata_query_rejected_without_fetching_all_rows(case, query, parameters, error):
+    for query_resources in (case.client.query_databases, case.database.query_containers):
+        message = query_resources.__name__ if query in ("  ", False) else None
+        with pytest.raises(error, match=message):
+            query_resources(query, parameters=parameters)
+    case.backend._acquire.assert_not_called()
+
+
+@pytest.mark.parametrize("options,error", [
+    ({"max_item_count": True}, TypeError),
+    ({"max_item_count": 0}, ValueError),
+    ({"feed_options": {"maxItemCount": -2}}, ValueError),
+    ({"initial_headers": {"x-ms-max-item-count": str(2**31)}}, ValueError),
+])
+def test_invalid_metadata_page_size_is_rejected_before_iteration(case, options, error):
+    for listing in (case.client.list_databases, case.database.list_containers):
+        with pytest.raises(error):
+            listing(**options)
+    case.backend._acquire.assert_not_called()
 
 
 def test_metadata_timeout_defaults_to_a_fresh_budget_for_each_page(case, monkeypatch):
@@ -519,6 +632,42 @@ def test_resource_failure_preserves_service_error_and_skips_response_hook(case):
     hook.assert_not_called()
 
 
+@pytest.mark.parametrize("failure,operations,status", [
+    ("lookup", ["read_container", "get_throughput"], 403),
+    ("refresh", ["read_container", "get_throughput", "read_container"], 404),
+    ("retry", ["read_container", "get_throughput", "read_container", "get_throughput"], 403),
+])
+def test_offer_recovery_propagates_final_failure_without_writing(case, failure, operations, status):
+    case.reply(CONTAINER)
+    if failure != "lookup":
+        case.reply({"Offers": []})
+    if failure == "retry":
+        case.reply({**CONTAINER, "_rid": "new", "_self": "dbs/db/colls/new/"})
+    case.reply({"message": "final failure"}, status=status, headers={"x-ms-activity-id": "last"})
+    hook = Mock()
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        case.call(case.container.replace_throughput(900, response_hook=hook))
+    assert caught.value.status_code == status and caught.value.headers["x-ms-activity-id"] == "last"
+    assert case.operations == operations
+    hook.assert_not_called()
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_customer_throughput_hook_failure_is_not_a_recovery_signal(case, replace):
+    case.reply(CONTAINER)
+    case.reply({"Offers": [OFFER]})
+    error = CosmosResourceNotFoundError(status_code=404, sub_status=SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND)
+    hook = Mock(side_effect=error)
+    if replace:
+        case.reply(OFFER)
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        case.call(case.container.replace_throughput(800, response_hook=hook) if replace
+                  else case.container.get_throughput(response_hook=hook))
+    assert caught.value is error
+    assert case.operations == ["read_container", "get_throughput"] + (["replace_throughput"] if replace else [])
+    hook.assert_called_once()
+
+
 @pytest.mark.parametrize("kind", ["database", "container"])
 def test_cold_offer_lookup_uses_client_timeout_and_stops_after_metadata_times_out(case, kind):
     case = ResourceCase(case.asynchronous, timeout=5)
@@ -535,6 +684,17 @@ def test_cold_offer_lookup_uses_client_timeout_and_stops_after_metadata_times_ou
     assert 0 < read.call_args.kwargs["timeout_seconds"] <= 5
     case.backend._acquire.assert_called_once()
     hook.assert_not_called()
+
+
+def test_offer_lookup_timeout_raises_client_timeout(case):
+    case.reply(DATABASE)
+    binding, _ = case.backend._acquire.return_value
+    lookup = getattr(binding, "get_throughput_async" if case.asynchronous else "get_throughput")
+    timeout = TimeoutError("offer lookup timed out")
+    lookup.side_effect = timeout
+    with pytest.raises(CosmosClientTimeoutError) as caught:
+        case.call(case.database.get_throughput(timeout=1))
+    assert caught.value.__cause__ is timeout
 
 
 def test_metadata_lock_wait_can_exhaust_throughput_deadline_before_dispatch(case, monkeypatch):
@@ -579,6 +739,51 @@ def test_conflicting_condition_sources_rejected_before_io(case):
             request_options={"initialHeaders": {"IF-MATCH": '"v2"'}},
         ))
     case.backend._acquire.assert_not_called()
+
+
+@pytest.mark.parametrize("options,error", [
+    ({"etag": '"v1"'}, ValueError),
+    ({"match_condition": MatchConditions.IfModified}, ValueError),
+    ({"etag": "", "match_condition": MatchConditions.IfModified}, ValueError),
+    ({"etag": '"v1"', "match_condition": "invalid"}, TypeError),
+])
+def test_invalid_database_read_guards_fail_before_dispatch(case, options, error):
+    with pytest.raises(error):
+        case.call(case.database.read(**options))
+    case.backend._acquire.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["read_database", "get_throughput", "replace_throughput"])
+async def test_cancelling_throughput_workflow_waits_for_current_phase_and_skips_hook(phase):
+    case = ResourceCase(True)
+    phases = ["read_database", "get_throughput", "replace_throughput"]
+    before = phases[:phases.index(phase)]
+    for op in before:
+        case.reply(DATABASE if op == "read_database" else {"Offers": [OFFER]})
+    entered, cleaned = asyncio.Event(), asyncio.Event()
+
+    async def stalled(*args, **kwargs):
+        try:
+            entered.set()
+            await asyncio.Future()
+        finally:
+            cleaned.set()
+
+    binding, _ = case.backend._acquire.return_value
+    getattr(binding, phase + "_async").side_effect = stalled
+    hook = Mock()
+    task = asyncio.create_task(case.database.replace_throughput(900, response_hook=hook))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert cleaned.is_set() and case.operations == before
+    for op in phases:
+        assert getattr(binding, op + "_async").await_count == int(op in before or op == phase)
+    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("query", [False, True])
@@ -636,31 +841,15 @@ def test_metadata_query_snapshots_parameters_and_routing_options_before_iteratio
 
 
 @pytest.mark.parametrize("kind", ["databases", "containers"])
-def test_metadata_fetch_spans_belong_to_consumer_and_report_each_page(case, recording, kind):
+def test_metadata_fetch_spans_belong_to_the_caller_and_cover_each_page(case, recording, kind):
+    """An empty first page and a second page with results each get their own fetch span, under the caller's span."""
     trace, _, exporter = recording
-    owner, field = ((case.client, "Databases") if kind == "databases" else (case.database, "DocumentCollections"))
+    owner, field = (case.client, "Databases") if kind == "databases" else (case.database, "DocumentCollections")
     operation = "list_" + kind
-    binding, _ = case.backend._acquire.return_value
-    send = getattr(binding, operation + ("_async" if case.asynchronous else ""))
-    dispatch = send.side_effect
-
-    def page_with_attempt(*args, **kwargs):
-        response = dispatch(*args, **kwargs)
-        assert kwargs["include_attempts"]
-        return response, {
-            "schema_version": 2, "request_count": 1, "retained_request_count": 1, "complete": True,
-            "incomplete_reasons": [], "status_code": 200, "attempts": [{
-                "start_ns": 10, "end_ns": 20, "failed": False, "driver_status_code": 200,
-                "request_charge": 2, "execution_context": "normal", "region": "westus",
-            }],
-        }
-
-    send.side_effect = page_with_attempt
     hook = Mock()
     pager = getattr(owner, operation)(response_hook=hook, tracing_options={"enabled": True})
     exporter.clear()
-    assert not case.requests
-    with trace.get_tracer("test").start_as_current_span("consumer") as consumer:
+    with trace.get_tracer("test").start_as_current_span("caller") as caller:
         pages = pager.by_page()
         case.reply({field: []}, headers={"x-ms-continuation": "next"})
         case.reply({field: [{"id": "last"}]})
@@ -668,11 +857,7 @@ def test_metadata_fetch_spans_belong_to_consumer_and_report_each_page(case, reco
     span_name = ("CosmosClient" if kind == "databases" else "DatabaseProxy") + "." + operation + ".fetch"
     fetches = [span for span in exporter.get_finished_spans() if span.name == span_name]
     assert len(fetches) == hook.call_count == 2
-    assert all(span.parent == consumer.context for span in fetches)
-    assert all(span.attributes["db.operation.name"] == operation for span in fetches)
-    attempts = [span for span in exporter.get_finished_spans() if span.name == "cosmosdb.request"]
-    assert [span.parent for span in attempts] == [span.context for span in fetches]
-    assert all(span.attributes["azure.cosmosdb.operation.contacted_regions"] == ("westus",) for span in attempts)
+    assert all(span.parent == caller.context for span in fetches)
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
@@ -708,7 +893,7 @@ def test_management_listing_opens_driver_with_configured_credential_and_regions(
     binding, _ = case.backend._acquire.return_value
     del case.backend._acquire
     binding._request_settings_schema = _request_settings_schema
-    monkeypatch.setattr(azure.cosmos, "_rust", binding, raising=False)
+    monkeypatch.setitem(sys.modules, "azure.cosmos._rust", binding)
     scope = "https://cosmos.example.invalid/.default"
     token = object()
     credential = SimpleNamespace(get_token=(AsyncMock if case.asynchronous else Mock)(return_value=token))
@@ -746,7 +931,7 @@ def test_management_listing_opens_driver_with_configured_credential_and_regions(
 
 
 def test_concurrent_create_if_absent_has_one_winner_and_one_final_hook_per_caller(case):
-    workers = 4
+    workers = 8
     counts = {"read_container": 0, "create_container": 0}
     lock, thread_gate = Lock(), Barrier(workers)
     hooks = [Mock() for _ in range(workers)]
@@ -760,10 +945,12 @@ def test_concurrent_create_if_absent_has_one_winner_and_one_final_hook_per_calle
     def response(op, ix):
         status = (404 if ix <= workers else 200) if op == "read_container" else (201 if ix == 1 else 409)
         body = CONTAINER if status < 400 else {"message": "missing" if status == 404 else "already created"}
-        return status, 0, {}, json.dumps(body).encode(), None
+        return status, 0, {"x-ms-activity-id": f"{op}-{ix}"}, json.dumps(body).encode(), None
 
     def invoke(hook):
-        return case.database.create_container_if_not_exists("orders", PartitionKey("/pk"), response_hook=hook)
+        return case.database.create_container_if_not_exists(
+            "orders", PartitionKey("/pk"), return_properties=True, response_hook=hook,
+        )
 
     async def concurrent_async():
         gate = asyncio.Event()
@@ -792,10 +979,12 @@ def test_concurrent_create_if_absent_has_one_winner_and_one_final_hook_per_calle
         with ThreadPoolExecutor(workers) as pool:
             results = list(pool.map(invoke, hooks))
     assert counts == {"read_container": 2 * workers - 1, "create_container": workers}
-    assert all(result.id == "orders" for result in results)
-    for hook in hooks:
+    for (proxy, properties), hook in zip(results, hooks):
+        assert proxy.id == properties["id"] == "orders"
+        assert properties["_rid"] == CONTAINER["_rid"] and properties["partitionKey"]["paths"] == ["/pk"]
         hook.assert_called_once()
-        assert hook.call_args.args[1] == CONTAINER
+        headers, body = hook.call_args.args
+        assert body == properties and headers["x-ms-activity-id"] == properties.get_response_headers()["x-ms-activity-id"]
 
 
 def test_stale_rid_error_after_offer_write_is_never_replayed(case):

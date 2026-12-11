@@ -16,10 +16,9 @@ from fault_injection._async_cancellation import (
     capture_read_lifecycle, wait_for_evidence,
 )
 
-pytestmark = pytest.mark.cosmosTestProbes
+pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 
 
-@pytest.mark.skip(reason="The SDK does not yet offer a test hook that shows whether a cancelled read has stopped.")
 @pytest.mark.asyncio
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize("inject", [True, False], ids=["cancel-delayed-read", "no-injection"])

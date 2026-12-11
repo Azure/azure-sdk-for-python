@@ -61,21 +61,23 @@ def test_gateway_v2_accepts_the_named_target(monkeypatch):
     check_gateway_v2_account(GATEWAY_V2_TARGET)
 
 
-@pytest.mark.parametrize("summary", [
-    "",
-    "transports=[metadata/gateway]",
-    "transports=[data_plane/gateway]",
-    "transports=[data_plane/gateway_v2,data_plane/gateway]",
+def _requests(*routes):
+    return [{"pipeline": pipeline, "transport": transport} for pipeline, transport in routes]
+
+
+@pytest.mark.parametrize("routes", [
+    [],
+    [("metadata", "gateway")],
+    [("data_plane", "gateway")],
+    [("data_plane", "gateway_v2"), ("data_plane", "gateway")],
 ])
-def test_gateway_v2_rejects_unproven_read(summary):
-    with pytest.raises(AssertionError, match="transport"):
-        assert_gateway_v2_read({"x-ms-cosmos-sdk-diagnostics": summary})
+def test_gateway_v2_rejects_unproven_read(routes):
+    with pytest.raises(AssertionError, match="data-plane|transports"):
+        assert_gateway_v2_read(_requests(*routes))
 
 
 def test_gateway_v2_allows_metadata_lookup_before_read():
-    assert_gateway_v2_read({
-        "x-ms-cosmos-sdk-diagnostics": "transports=[metadata/gateway,data_plane/gateway_v2]"
-    })
+    assert_gateway_v2_read(_requests(("metadata", "gateway"), ("data_plane", "gateway_v2")))
 
 
 @pytest.mark.parametrize("async_mode", [False, True])

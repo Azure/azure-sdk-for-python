@@ -16,7 +16,9 @@ Run with::
 """
 
 import unittest
+import sys
 import uuid
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -58,6 +60,38 @@ class TestCosmosResponsesAsync(AsyncCreationCase):
             partition_key=PartitionKey(path="/company"),
         )
         assert isinstance(first_response, ContainerProxy)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up_before_clients_close(monkeypatch, assertion_fails):
+    """The test's database is deleted, before the client closes, even when the header assertion fails."""
+    events = []
+    client = MagicMock()
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.close = AsyncMock(side_effect=lambda: events.append("close"))
+    client.delete_database = AsyncMock(side_effect=lambda *args: events.append("delete"))
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    database = MagicMock()
+    database.create_container = AsyncMock(return_value=(MagicMock(), properties))
+    client.create_database = AsyncMock(return_value=database)
+    monkeypatch.setitem(globals(), "create_setup_client_async", lambda: client)
+
+    async def run_without_request_check(_client, call):
+        return await call()
+
+    # A mocked client sends no request, so skip the check that one was sent.
+    monkeypatch.setattr(sys.modules[AsyncCreationCase.__module__], "run_operation_async", run_without_request_check)
+    case = TestCosmosResponsesAsync("test_create_container_headers_async")
+    result = unittest.TestResult()
+
+    case.run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    client.delete_database.assert_awaited_once_with(case._database_id)
+    assert events == ["delete", "close"]
 
 
 if __name__ == "__main__":

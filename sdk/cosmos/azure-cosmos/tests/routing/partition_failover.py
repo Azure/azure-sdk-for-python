@@ -12,49 +12,47 @@ import pytest
 from azure.cosmos import CosmosRuntime, _rust
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from _account_discovery import read_account
+from _fault_evidence import data_plane_attempts
 from test_config import TestConfig
 from routing.regional_seed import wait_for_regional_seed
 
 
 def _capture_attempts(monkeypatch, records, asynchronous, handle, operation):
-    """Keep the tested client's item attempts, preserving the caller's result shape."""
+    """Keep the region and status of each item request the tested client sends."""
     op = {"CreateItem": "create_item", "ReadItem": "read_item"}[operation]
     name = op + ("_async" if asynchronous else "")
     original = getattr(_rust, name)
 
     def record(payload):
-        assert payload["schema_version"] == 2 and payload["error"] is None
-        # A container lookup may lack diagnostics; none of the item attempts may be missing.
-        assert payload["complete"] or payload["incomplete_reasons"] == ["metadata_diagnostics_unavailable"]
-        rows = payload["attempts"]
-        assert payload["request_count"] == payload["retained_request_count"] == len(rows)
-        item_rows = [row for row in rows if row["operation_name"] == op]
-        assert item_rows, f"No {op} attempt diagnostics"
-        for row in item_rows:
-            assert row["region"] and row["execution_context"]
-        records.extend(item_rows)
+        for row in data_plane_attempts(payload):
+            assert row["region"], f"No region for a {op} request"
+            records.append({"region": row["region"], "driver_status_code": row["status"],
+                            "sub_status_code": row["sub_status"]})
+
+    def record_error(error):
+        record(getattr(error, "_cosmos_fault_diagnostics", None))
 
     def capture(*args, **kwargs):
         if args[0] is not handle:
             return original(*args, **kwargs)
         try:
-            response, payload = original(*args, **{**kwargs, "include_attempts": True})
-        except (_rust._DriverTransportError, _rust._DriverResponseError) as error:
-            record(error._cosmos_attempt_payload)
+            response, payload = original(*args, **kwargs, include_fault_diagnostics=True)
+        except Exception as error:
+            record_error(error)
             raise
         record(payload)
-        return (response, payload) if kwargs.get("include_attempts") else response
+        return response
 
     async def capture_async(*args, **kwargs):
         if args[0] is not handle:
             return await original(*args, **kwargs)
         try:
-            response, payload = await original(*args, **{**kwargs, "include_attempts": True})
-        except (_rust._DriverTransportError, _rust._DriverResponseError) as error:
-            record(error._cosmos_attempt_payload)
+            response, payload = await original(*args, **kwargs, include_fault_diagnostics=True)
+        except Exception as error:
+            record_error(error)
             raise
         record(payload)
-        return (response, payload) if kwargs.get("include_attempts") else response
+        return response
 
     monkeypatch.setattr(_rust, name, capture_async if asynchronous else capture)
 

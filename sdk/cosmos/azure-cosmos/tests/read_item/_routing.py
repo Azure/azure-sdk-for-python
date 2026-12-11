@@ -72,13 +72,11 @@ class ReadRoutingCapture:
         function = getattr(_rust, name)
 
         def capture(handle, prepared, **kwargs):
-            assert not kwargs.get("include_attempts"), "Disable attempt telemetry for routing capture"
             response, payload = function(handle, prepared, **kwargs, include_fault_diagnostics=True)
             self.calls.append((prepared, payload))
             return response
 
         async def capture_async(handle, prepared, **kwargs):
-            assert not kwargs.get("include_attempts"), "Disable attempt telemetry for routing capture"
             response, payload = await function(handle, prepared, **kwargs, include_fault_diagnostics=True)
             self.calls.append((prepared, payload))
             return response

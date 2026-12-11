@@ -172,11 +172,12 @@ async def _perform_read_operation(
         kwargs['availability_strategy'] = availability_strategy
 
     if operation == READ:
-        await container.read_item(
+        item = await container.read_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             excluded_locations=excluded_locations,
             **kwargs)
+        assert item["id"] == created_doc["id"]
     elif operation == QUERY:
         response = [item async for item in container.query_items(
             query="SELECT * FROM c WHERE c.id=@id",

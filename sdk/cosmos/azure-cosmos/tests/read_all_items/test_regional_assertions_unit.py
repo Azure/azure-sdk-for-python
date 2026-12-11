@@ -8,28 +8,24 @@ from azure.cosmos import _rust
 from _item_routing import assert_regions, record_item_regions
 
 
-def _record(monkeypatch, request_count, regions):
-    diagnostics = {
-        "error": None,
-        "request_count": request_count,
-        "attempts": [{"region": region} for region in regions],
-    }
-    monkeypatch.setattr(_rust, "read_item", lambda *args, **kwargs: ((200, 0, {}, b"{}"), diagnostics))
+def _record(monkeypatch, diagnostics):
+    monkeypatch.setattr(_rust, "read_item", lambda *args, **kwargs: (200, 0, {}, b"{}", diagnostics))
     with record_item_regions("read_item") as recorded:
         _rust.read_item()
     return recorded
 
 
-@pytest.mark.parametrize("regions", [[], [None], ["West US"], ["East US", "West US"]])
-def test_regional_verification_rejects_missing_or_excluded_attempts(monkeypatch, regions):
+@pytest.mark.parametrize("regions", ["West US", "East US,West US"])
+def test_regional_verification_rejects_other_regions(monkeypatch, regions):
     with pytest.raises(AssertionError):
-        assert_regions(_record(monkeypatch, len(regions), regions), ["East US"])
+        assert_regions(_record(monkeypatch, f"status=200 regions=[{regions}]"), ["East US"])
 
 
 def test_regional_verification_accepts_actual_regions_with_normalized_names(monkeypatch):
-    assert_regions(_record(monkeypatch, 2, ["East US", "eastus"]), ["East US"])
+    assert_regions(_record(monkeypatch, "status=200 regions=[East US,eastus]"), ["East US"])
 
 
-def test_regional_verification_rejects_truncated_attempts(monkeypatch):
-    with pytest.raises(AssertionError, match="Missing driver attempts"):
-        _record(monkeypatch, 2, ["East US"])
+@pytest.mark.parametrize("diagnostics", [None, "status=200", "status=200 regions=[]"])
+def test_regional_verification_rejects_missing_regions(monkeypatch, diagnostics):
+    with pytest.raises(AssertionError):
+        _record(monkeypatch, diagnostics)

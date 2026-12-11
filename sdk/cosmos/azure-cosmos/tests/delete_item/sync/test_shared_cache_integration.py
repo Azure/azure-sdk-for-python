@@ -13,6 +13,13 @@ from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
+def _delete_database_if_present(client, database_id):
+    try:
+        client.delete_database(database_id)
+    except CosmosResourceNotFoundError:
+        pass
+
+
 @pytest.mark.cosmosEmulator
 class TestSharedCacheIntegration(unittest.TestCase):
     """Integration tests requiring the Cosmos emulator."""
@@ -23,8 +30,12 @@ class TestSharedCacheIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client1 = CosmosClient(cls.host, cls.master_key)
+        cls.addClassCleanup(cls.client1.close)
         cls.TEST_DATABASE_ID = "delete_shared_cache_" + uuid.uuid4().hex
         cls.db = cls.client1.create_database(cls.TEST_DATABASE_ID)
+        # The database is removed even if setup fails after this point. The client was
+        # registered first, so it closes last.
+        cls.addClassCleanup(_delete_database_if_present, cls.client1, cls.TEST_DATABASE_ID)
         cls.container = cls.db.create_container(
             id="MultiPartitionTestContainer-" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -33,14 +44,6 @@ class TestSharedCacheIntegration(unittest.TestCase):
         # Seed data
         for i in range(20):
             cls.container.upsert_item({"id": f"shared-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i})
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.client1.delete_database(cls.TEST_DATABASE_ID)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        cls.client1.close()
 
     def test_pkrange_survives_full_crud_lifecycle(self):
         crud_id = f"crud-{uuid.uuid4()}"

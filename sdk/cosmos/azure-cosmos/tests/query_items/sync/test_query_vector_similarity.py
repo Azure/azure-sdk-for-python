@@ -120,6 +120,17 @@ class TestVectorSimilarityQuery(unittest.TestCase):
             assert ("One of the input values is invalid." in e.message
                     or "Specifying a sorting order (ASC or DESC) with VectorDistance function is not supported." in e.message)
 
+    def test_vector_search_default_window(self):
+        items = vector_test_data.get_vector_items()
+        with pytest.MonkeyPatch.context() as env:
+            env.delenv("AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH", raising=False)
+            rows = self.created_flat_euclidean_container.query_items(
+                "SELECT TOP 1001 VALUE c.id FROM c ORDER BY VectorDistance(c.embedding, @embedding, true)",
+                parameters=[{"name": "@embedding", "value": items[0]["embedding"]}],
+                enable_cross_partition_query=True,
+            )
+            assert sorted(rows) == sorted(item["id"] for item in items)
+
     def test_vector_search_environment_variables(self):
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \

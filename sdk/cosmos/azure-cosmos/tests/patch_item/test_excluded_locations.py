@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from _item_routing import contacted_regions
 from _fault_evidence import driver_handle
 from azure.cosmos import _rust, exceptions
 from config import clients, resources, settings
@@ -108,16 +109,15 @@ async def check_patch(orders, row, asynchronous, account_regions, regional_reade
         kwargs = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
         name = "patch_item_async" if asynchronous else "patch_item"
         send_patch = getattr(_rust, name)
-        attempts = []
+        regions = []
 
         def capture(handle, prepared, **options):
             assert prepared.settings.excluded_locations == (None if request_exclusions is None else tuple(request_exclusions))
-            result = send_patch(handle, prepared, **{**options, "include_attempts": True})
+            result = send_patch(handle, prepared, **options)
 
-            def record(pair):
-                response, diagnostics = pair
-                attempts.extend(diagnostics["attempts"])
-                return pair if options.get("include_attempts") else response
+            def record(response):
+                regions.extend(contacted_regions(response[4]))
+                return response
 
             async def finish():
                 return record(await result)
@@ -135,7 +135,7 @@ async def check_patch(orders, row, asynchronous, account_regions, regional_reade
         assert orders.read_item(item_id, key, session_token=token)["test_data"] == item_id
         if account_regions is not None:
             expected_read = WRITE_LOCATION if expected == DEFAULT_LOCATION else expected
-            assert {normalize_region(a["region"]) for a in attempts} == {
+            assert {normalize_region(region) for region in regions} == {
                 normalize_region(expected_read), expected_write_region(account_regions, expected)
             }
 

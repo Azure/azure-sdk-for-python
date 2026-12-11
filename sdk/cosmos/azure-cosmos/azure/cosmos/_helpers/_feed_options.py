@@ -49,11 +49,29 @@ def _reject_conditions(operation, kwargs, supplied):
         if pairs:
             sources = " and ".join(dict.fromkeys(source for _, source in pairs))
             if any(value != pairs[0][0] for value, _ in pairs[1:]):
-                raise TypeError(f"{operation}() received different {kind} values from {sources}; give the condition once.")
+                raise TypeError(f"{operation}() received different {kind} values from {sources}; "
+                                "give the condition once.")
             raise TypeError(f"{operation}() does not support {kind} conditions; remove {sources}.")
     for name in ("etag", "match_condition", "if_match", "if_none_match", "access_condition"):
         if kwargs.get(name) is None:
             kwargs.pop(name, None)
+
+
+def take_options(kwargs):
+    """Remove request_options and feed_options from kwargs and return the one that applies.
+
+    request_options wins when both are given. None means that mapping was not given, so
+    feed_options still applies; an empty mapping was given, so it still wins.
+
+    :param dict kwargs: The keyword arguments passed to the public method.
+    :return: The name of the mapping that applies and the mapping, or None when neither was given.
+    :rtype: tuple[str, Mapping or None]
+    """
+    request_options = kwargs.pop("request_options", None)
+    feed_options = kwargs.pop("feed_options", None)
+    if request_options is not None:
+        return "request_options", request_options
+    return "feed_options", feed_options
 
 
 def validate_feed_options(operation, kwargs):

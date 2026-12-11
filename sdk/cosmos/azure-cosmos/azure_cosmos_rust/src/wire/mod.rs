@@ -12,6 +12,8 @@ mod errors;
 pub(crate) mod feed_range;
 pub(crate) mod item_feed;
 mod items;
+#[cfg(any(test, feature = "test-probes"))]
+pub(crate) mod lifecycle;
 mod offers;
 pub(crate) mod partition_key_input;
 pub(crate) mod read_many;
@@ -19,7 +21,7 @@ mod request;
 mod response;
 pub(crate) mod settings;
 pub(crate) use container_metadata::{
-    driver_setup_error, forget_used_containers, refresh_container_if_recreated,
+    forget_used_containers, metadata_error, refresh_container_if_recreated,
     refresh_container_if_recreated_async,
 };
 pub(crate) use containers::{

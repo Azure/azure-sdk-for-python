@@ -3,8 +3,11 @@
 """Helpers for live tests that must run against a Gateway V2 account."""
 import ipaddress
 import os
-import re
+from contextlib import contextmanager
+from unittest.mock import patch
 from urllib.parse import urlsplit
+
+from azure.cosmos import _rust
 
 
 def _is_loopback(hostname):
@@ -54,18 +57,30 @@ def check_gateway_v2_account(host):
         )
 
 
-def assert_gateway_v2_read(headers):
-    """Check that every data request behind a response went through Gateway V2.
+@contextmanager
+def record_read_requests():
+    """Record each request behind sync ``read_item`` calls, in the list this yields.
 
-    The SDK adds a ``transports=[...]`` list to the ``x-ms-cosmos-sdk-diagnostics`` response
-    header, with one ``kind/transport`` entry per request, for example ``data_plane/gateway_v2``.
+    Each entry says which pipeline sent the request (``data_plane`` or ``metadata``) and
+    which transport carried it (for example ``gateway_v2``). Needs a test-probes build.
     """
-    summary = headers.get("x-ms-cosmos-sdk-diagnostics", "")
-    attempts = [
-        entry.strip()
-        for group in re.findall(r"\btransports=\[([^\]]*)\]", summary)
-        for entry in group.split(",")
-        if entry.strip().startswith("data_plane/")
-    ]
-    assert attempts, "Read diagnostics contain no data-plane transport"
-    assert set(attempts) == {"data_plane/gateway_v2"}, f"Unexpected read transports: {attempts}"
+    send = _rust.read_item
+    requests = []
+
+    def read(*args, **kwargs):
+        response, payload = send(*args, **kwargs, include_fault_diagnostics=True)
+        requests.extend(payload["requests"])
+        return response
+
+    with patch.object(_rust, "read_item", read):
+        yield requests
+
+
+def assert_gateway_v2_read(requests):
+    """Check that every data request behind a read went through Gateway V2.
+
+    Metadata lookups, such as reading the container, may use the standard gateway.
+    """
+    attempts = [request["transport"] for request in requests if request["pipeline"] == "data_plane"]
+    assert attempts, "The read sent no data-plane request"
+    assert set(attempts) == {"gateway_v2"}, f"Unexpected read transports: {attempts}"

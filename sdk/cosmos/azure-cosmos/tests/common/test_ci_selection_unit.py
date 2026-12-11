@@ -42,8 +42,6 @@ CI_SELECTION_GAPS = {
         _RERANKER_GAP,
     "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_nested_json_documents":
         _RERANKER_GAP,
-    "fault_injection/aio/test_async_cancellation_fault.py::test_cancelled_read_stops_and_client_recovers":
-        "environment-gap: needs a test hook that shows whether a cancelled read has stopped; no CI job has one yet",
 }
 
 

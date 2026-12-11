@@ -10,6 +10,7 @@ import pytest
 from azure.cosmos import CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.http_constants import HttpHeaders
+from _item_routing import contacted_regions
 from config.diagnostics import _client_handle
 from config.settings import TestSettings
 from fault_injection._regional_routing import (
@@ -94,18 +95,15 @@ async def test_multi_write_regional_failure(monkeypatch, asynchronous, operation
             await call(container.create_item, dict(item, value="original"))
         name = operation.removesuffix("Item").lower() + ("_item_async" if asynchronous else "_item")
         original = getattr(_rust, name)
-        attempts = []
+        responses = []
 
-        def capture(result, include_attempts):
-            response, payload = result
-            attempts.extend(payload["attempts"])
-            return result if include_attempts else response
+        def record(*args, **kwargs):
+            responses.append(original(*args, **kwargs))
+            return responses[-1]
 
-        def record(*args, include_attempts=False, **kwargs):
-            return capture(original(*args, include_attempts=True, **kwargs), include_attempts)
-
-        async def record_async(*args, include_attempts=False, **kwargs):
-            return capture(await original(*args, include_attempts=True, **kwargs), include_attempts)
+        async def record_async(*args, **kwargs):
+            responses.append(await original(*args, **kwargs))
+            return responses[-1]
 
         monkeypatch.setattr(_rust, name, record_async if asynchronous else record)
         if operation == "CreateItem":
@@ -117,8 +115,8 @@ async def test_multi_write_regional_failure(monkeypatch, asynchronous, operation
         else:
             result = await call(container.patch_item, key, key, [{"op": "replace", "path": "/value", "value": "updated"}])
         assert _rust._debug_fault_injection_rule_hit_count(handle, "primary-failure") > 0
-        assert attempts[-1]["region"] == READ_REGION.replace(" ", "").lower()
-        assert attempts[-1]["driver_status_code"] in (200, 201)
+        assert responses[-1][0] in (200, 201)
+        assert contacted_regions(responses[-1][4])[-1].replace(" ", "").lower() == READ_REGION.replace(" ", "").lower()
         assert result["value"] == "updated"
         stored = await call(container.read_item, key, key)
         assert stored["value"] == "updated"

@@ -84,13 +84,11 @@ class CreateRoutingCapture:
         function = getattr(_rust, name)
 
         def capture(handle, prepared, **kwargs):
-            assert not kwargs.get("include_attempts"), "Turn tracing off for routing tests"
             response, payload = function(handle, prepared, **kwargs, include_fault_diagnostics=True)
             self.calls.append((prepared.container_link, prepared.item_id, payload))
             return response
 
         async def capture_async(handle, prepared, **kwargs):
-            assert not kwargs.get("include_attempts"), "Turn tracing off for routing tests"
             response, payload = await function(handle, prepared, **kwargs, include_fault_diagnostics=True)
             self.calls.append((prepared.container_link, prepared.item_id, payload))
             return response

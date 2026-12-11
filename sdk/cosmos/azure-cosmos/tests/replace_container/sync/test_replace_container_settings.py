@@ -58,7 +58,6 @@ def test_replace_container_applies_settings_and_keeps_items(owned_database, targ
             assert headers["x-ms-activity-id"]
             assert float(headers["x-ms-request-charge"]) > 0
             assert body["id"] == name and body["defaultTtl"] == 3600
-            assert headers["x-ms-cosmos-sdk-diagnostics"]
             snapshots.append(dict(headers))
             headers["etag"] = "changed"
             body["id"] = "wrong"

@@ -1,7 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Sync ``test_container_read_item_throughput_bucket`` and
-``test_negative_max_integrated_cache_staleness`` tests.
+"""Sync read_item header tests: throughput bucket, integrated cache staleness and client ID.
+
+The client ID and cache staleness tests read from a local test server that records the
+request headers, so they check the values that were actually sent.
 
 Self-contained: builds its own database + container in ``setUpClass``
 and registers resource deletion and client closure as each is acquired. Reads ``ACCOUNT_HOST`` and
@@ -17,7 +19,8 @@ import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey, _rust
+from azure.cosmos import CosmosClient, PartitionKey, _rust, http_constants
+from _failover_test_gateway import failover_gateway
 from config.clients import create_data_client, create_setup_client
 
 
@@ -29,6 +32,8 @@ request_throughput_bucket_number = 3
 @pytest.mark.cosmosAADLong
 class TestHeaders(unittest.TestCase):
 
+    dedicated_gateway_max_age_thousand = 1000
+    dedicated_gateway_max_age_million = 1000000
     dedicated_gateway_max_age_negative = -1
 
     @classmethod
@@ -66,15 +71,37 @@ class TestHeaders(unittest.TestCase):
             self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
     def test_negative_max_integrated_cache_staleness(self):
-        """If the read with a negative staleness raises, it must be a ValueError.
-
-        The test does not fail when the call returns normally, so it does not show
-        that the value is rejected or that it is rejected before a request is sent.
-        """
-        try:
+        """A read with a negative staleness raises ValueError."""
+        with pytest.raises(ValueError):
             self.container.read_item(
                 item="id-1", partition_key="pk-1",
                 max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative,
             )
-        except Exception as exception:
-            assert isinstance(exception, ValueError)
+
+    def test_max_integrated_cache_staleness(self):
+        """Each read sends its own cache staleness in the dedicated gateway max-age header."""
+        headers = []
+        ages = (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million)
+        with failover_gateway(200, read_headers=headers) as (options, _, item):
+            with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for age in ages:
+                    assert container.read_item(item["id"], item["pk"], max_integrated_cache_staleness_in_ms=age) == item
+        assert [h["x-ms-dedicatedgateway-max-age"] for h in headers] == [str(age) for age in ages]
+
+    def test_client_id(self):
+        """The client ID is sent on every request, including retries.
+
+        The local test server fails the first read with 503 so the read is retried, and
+        keeps the headers of both attempts.
+        """
+        headers = []
+        with failover_gateway(503, read_headers=headers) as (options, _, item):
+            with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                assert container.read_item(item["id"], item["pk"]) == item
+        client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
+        assert len(client_ids) == 2
+        assert all(client_ids)
+        # Both attempts come from the same client, so they carry the same ID.
+        assert client_ids[0] == client_ids[1]

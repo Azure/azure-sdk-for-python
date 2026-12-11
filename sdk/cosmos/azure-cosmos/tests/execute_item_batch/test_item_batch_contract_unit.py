@@ -199,7 +199,7 @@ def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     ({"feed_options": {"retry_total": 1}}, TypeError), ({"request_options": {"raw_request_hook": None}}, TypeError),
     ({"raw_response_hook": None}, TypeError), ({"post_trigger_include": ["trigger"]}, TypeError),
     ({"pre_trigger_include": None}, TypeError), ({"post_trigger_include": None}, TypeError),
-    ({"unrecognized_option": 1}, TypeError), ({"timeout": 0}, ValueError),
+    ({"unrecognized_option": 1}, TypeError), ({"timeout": -1}, ValueError),
     ({"response_hook": AsyncMock()}, TypeError),
 ])
 def test_unsupported_options_do_not_dispatch(batch, options, error):
@@ -237,6 +237,39 @@ def test_batch_keeps_standard_initial_headers(batch):
     batch.call(initial_headers=headers)
     wire = {key.lower(): value for key, value in batch.prepared.headers.items()}
     assert all(wire[key.lower()] == value for key, value in headers.items())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_batch_headers_on_wire(asynchronous):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    received = []
+    with failover_gateway(200, write_headers=received) as (options, _, item):
+        options["headers"] = {"X-Client": "first", "x-client": "kept", "X-Shared": "default"}
+        options["throughput_bucket"] = 7
+
+        def batch(client):
+            container = client.get_database_client("db").get_container_client("coll")
+            return container.execute_item_batch([("create", (item,))], item["pk"], throughput_bucket=0,
+                                                initial_headers={"x-shared": "override", "x-extra": "sent"})
+
+        if asynchronous:
+            async def send():
+                async with AsyncClient(**options) as client:
+                    return await batch(client)
+
+            result = asyncio.run(send())
+        else:
+            with CosmosClient(**options) as client:
+                result = batch(client)
+    assert result[0]["statusCode"] == 201
+    [headers] = received
+    assert headers.get_all("x-client") == ["kept"]
+    assert headers.get_all("x-shared") == ["override"]
+    assert headers["x-extra"] == "sent"
+    assert headers.get_all("x-ms-cosmos-throughput-bucket") == ["0"]
 
 
 @pytest.mark.parametrize("status", [400, 404, 409, 412])
@@ -366,18 +399,12 @@ def spans(monkeypatch, request):
 
 
 @pytest.mark.parametrize("failure", [False, True], ids=["success", "failed-entry"])
-def test_batch_span_reports_transaction_separately_from_request(batch, spans, failure):
-    """Tracing shows the batch and its HTTP request as separate spans."""
+def test_batch_creates_one_span_under_the_caller(batch, spans, failure):
+    """Success and failed entries share the caller's Azure Core tracing context."""
     trace, exporter = spans
     status = 207 if failure else 200
     results = [{"statusCode": 409 if failure else 201}]
-    payload = {
-        "schema_version": 2, "request_count": 2, "retained_request_count": 1, "complete": False,
-        "incomplete_reasons": ["metadata_diagnostics_unavailable"], "status_code": status,
-        "attempts": [{"start_ns": 10, "end_ns": 20, "failed": False, "driver_status_code": status,
-                      "request_charge": 2, "execution_context": "main"}],
-    }
-    batch.send.return_value = (_reply(results, status), payload)
+    batch.send.return_value = _reply(results, status)
     hooks = []
     with trace.get_tracer("test").start_as_current_span("checkout") as parent:
         kwargs = {"tracing_options": {"enabled": True},
@@ -389,29 +416,13 @@ def test_batch_span_reports_transaction_separately_from_request(batch, spans, fa
             assert batch.call(**kwargs) == results
         assert trace.get_current_span() is parent
     batch.send.assert_called_once()
-    assert batch.send.call_args.kwargs["include_attempts"] is True
-    attempt, operation, caller = exporter.get_finished_spans()
+    operation, caller = exporter.get_finished_spans()
     assert operation.name == "ContainerProxy.execute_item_batch"
-    assert attempt.name == "cosmosdb.request" and attempt.parent == operation.context
     assert operation.parent == caller.context
-    assert attempt.status.status_code == trace.StatusCode.UNSET
     assert operation.status.status_code == (trace.StatusCode.ERROR if failure else trace.StatusCode.UNSET)
     assert hooks == ([] if failure else [operation.context])
-    assert operation.attributes["azure.cosmosdb.operation.diagnostics_complete"] is False
-    assert "azure.cosmosdb.operation.request_count" not in operation.attributes
-    assert "azure.cosmosdb.operation.retained_request_count" not in operation.attributes
-    for span in (operation, attempt):
-        assert ITEM["id"] not in repr(span.attributes) and "private-bank" not in repr(span.attributes)
-
-
-@pytest.mark.parametrize("payload", [{"schema_version": 99}, None], ids=["malformed", "missing"])
-def test_bad_diagnostics_do_not_replace_batch_result(batch, spans, payload):
-    """Unreadable or missing diagnostics do not hide a successful result."""
-    batch.send.return_value = (batch.send.return_value, payload)
-    assert batch.call(tracing_options={"enabled": True})[0]["statusCode"] == 201
-    batch.send.assert_called_once()
-    [operation] = spans[1].get_finished_spans()
-    assert "azure.cosmosdb.operation.request_count" not in operation.attributes
+    assert not any(key.startswith("azure.cosmosdb.") for key in operation.attributes)
+    assert ITEM["id"] not in repr(operation.attributes) and "private-bank" not in repr(operation.attributes)
 
 
 @pytest.mark.parametrize("failure", ["invalid-json", "hook", "metadata", "transport", "unavailable", "only-424"])
@@ -451,41 +462,11 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
     assert operation.status.status_code == trace.StatusCode.ERROR
 
 
-def test_disabled_tracing_does_not_request_batch_attempts(batch, spans):
-    """With tracing off, no per-request details are collected."""
+def test_disabled_tracing_does_not_create_batch_span(batch, spans):
     trace, exporter = spans
     with trace.get_tracer("test").start_as_current_span("checkout"):
         assert batch.call(tracing_options={"enabled": False})[0]["statusCode"] == 201
-    assert "include_attempts" not in batch.send.call_args.kwargs
     assert [span.name for span in exporter.get_finished_spans()] == ["checkout"]
-
-
-def test_failed_batch_still_reports_its_requests(batch, spans):
-    """When a batch fails, tracing still shows the request that was sent."""
-    trace, exporter = spans
-    failure = _DriverResponseError(_reply(b'{"message":"busy"}', 503))
-    failure._cosmos_attempt_payload = {
-        "schema_version": 2, "request_count": 1, "retained_request_count": 1, "complete": True,
-        "incomplete_reasons": [], "status_code": 503,
-        "attempts": [{"start_ns": 10, "end_ns": 20, "failed": True, "driver_status_code": 503,
-                      "request_charge": 0, "execution_context": "main"}],
-    }
-    batch.send.side_effect = failure
-    with trace.get_tracer("test").start_as_current_span("checkout"):
-        with pytest.raises(CosmosHttpResponseError):
-            batch.call(tracing_options={"enabled": True})
-    attempt, operation, _ = exporter.get_finished_spans()
-    assert attempt.name == "cosmosdb.request" and attempt.parent == operation.context
-    assert operation.status.status_code == trace.StatusCode.ERROR
-
-
-def test_unsampled_parent_does_not_request_batch_attempts(batch, spans):
-    """A parent span that is not being recorded does not ask for per-request details."""
-    trace, _ = spans
-    parent = trace.NonRecordingSpan(trace.SpanContext(1, 1, is_remote=False))
-    with trace.use_span(parent):
-        assert batch.call(tracing_options={"enabled": True})[0]["statusCode"] == 201
-    assert "include_attempts" not in batch.send.call_args.kwargs
 
 
 def test_batch_without_time_limit_sends_none_and_keeps_driver_timeout(batch):
@@ -496,7 +477,7 @@ def test_batch_without_time_limit_sends_none_and_keeps_driver_timeout(batch):
     with pytest.raises(TimeoutError) as caught:
         batch.call(timeout=None)
     assert caught.value is failure
-    assert "timeout_seconds" not in batch.send.call_args.kwargs
+    assert batch.send.call_args.kwargs["timeout_seconds"] is None
 
 
 def test_batch_with_tracing_off_does_not_import_opentelemetry(batch, monkeypatch):
