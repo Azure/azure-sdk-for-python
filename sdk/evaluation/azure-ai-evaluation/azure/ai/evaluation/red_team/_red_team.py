@@ -351,9 +351,6 @@ class RedTeam:
         # keep track of prompt content to risk_sub_type mapping for evaluation
         self.prompt_to_risk_subtype = {}
 
-        # Per-scan normalized evaluation taxonomies (reset after each scan)
-        self._evaluation_taxonomies: Dict[RiskCategory, str] = {}
-
         # Initialize PyRIT memory
         CentralMemory.set_memory_instance(SQLiteMemory())
 
@@ -427,10 +424,6 @@ class RedTeam:
         )
 
         # Initialize evaluation processor
-        raw_eval_taxonomies = getattr(self, "_evaluation_taxonomies", None)
-        evaluation_taxonomies = (
-            raw_eval_taxonomies if isinstance(raw_eval_taxonomies, dict) and raw_eval_taxonomies else None
-        )
         self.evaluation_processor = EvaluationProcessor(
             logger=self.logger,
             azure_ai_project=self.azure_ai_project,
@@ -439,9 +432,8 @@ class RedTeam:
             retry_config=retry_config,
             scan_session_id=self.scan_session_id,
             scan_output_dir=self.scan_output_dir,
-            taxonomy_risk_categories=None if evaluation_taxonomies else getattr(self, "taxonomy_risk_categories", None),
+            taxonomy_risk_categories=getattr(self, "taxonomy_risk_categories", None),
             _use_legacy_endpoint=self._use_legacy_endpoint,
-            evaluation_taxonomies=evaluation_taxonomies,
         )
 
         # Initialize MLflow integration
@@ -1252,6 +1244,7 @@ class RedTeam:
         output_path: Optional[Union[str, os.PathLike]] = None,
         timeout: int = 120,
         _skip_evals: bool = False,
+        evaluation_processor: Optional[EvaluationProcessor] = None,
     ) -> Optional[EvaluationResult]:
         """Process a red team scan with the given orchestrator, converter, and prompts.
 
@@ -1280,6 +1273,8 @@ class RedTeam:
         :type timeout: int
         :param _skip_evals: Whether to skip the actual evaluation process
         :type _skip_evals: bool
+        :param evaluation_processor: Optional scan-local evaluation processor override
+        :type evaluation_processor: Optional[EvaluationProcessor]
         :return: Evaluation result if available
         :rtype: Optional[EvaluationResult]
         """
@@ -1334,8 +1329,9 @@ class RedTeam:
             )
 
             # Perform evaluation
+            active_evaluation_processor = evaluation_processor or self.evaluation_processor
             try:
-                await self.evaluation_processor.evaluate(
+                await active_evaluation_processor.evaluate(
                     scan_name=scan_name,
                     risk_category=risk_category,
                     strategy=strategy,
@@ -1447,6 +1443,7 @@ class RedTeam:
         normalized_evaluation_taxonomies = normalize_evaluation_taxonomies(
             evaluation_taxonomies,
             taxonomy_risk_categories=taxonomy_risk_categories,
+            use_legacy_endpoint=bool(self._use_legacy_endpoint),
         )
 
         user_agent: Optional[str] = kwargs.get("user_agent", "(type=redteam; subtype=RedTeam)")
@@ -1455,153 +1452,164 @@ class RedTeam:
         created_at_override = kwargs.get("created_at") or kwargs.get("createdAt")
         _app_insights_configuration = kwargs.get("_app_insights_configuration")
         self._app_insights_configuration = _app_insights_configuration
-        self._evaluation_taxonomies = normalized_evaluation_taxonomies
         self.taxonomy_risk_categories = taxonomy_risk_categories or {}
         is_agent_target: Optional[bool] = kwargs.get("is_agent_target", False)
         client_id: Optional[str] = kwargs.get("client_id")
         http_timeout: Optional[int] = kwargs.get("_http_timeout")
 
-        try:
-            with UserAgentSingleton().add_useragent_product(user_agent):
-                # Initialize scan
-                self._initialize_scan(scan_name, application_scenario)
+        with UserAgentSingleton().add_useragent_product(user_agent):
+            # Initialize scan
+            self._initialize_scan(scan_name, application_scenario)
 
-                # Setup logging and directories FIRST
-                self._setup_scan_environment()
+            # Setup logging and directories FIRST
+            self._setup_scan_environment()
 
-                # Setup component managers AFTER scan environment is set up
-                self._setup_component_managers()
+            # Setup component managers AFTER scan environment is set up
+            self._setup_component_managers()
 
-                # Update result processor with AI studio URL
-                self.result_processor.ai_studio_url = getattr(self.mlflow_integration, "ai_studio_url", None)
+            # Build a scan-local evaluation processor so concurrent scans on the same
+            # RedTeam instance cannot overwrite each other's taxonomy configuration.
+            scan_evaluation_processor = EvaluationProcessor(
+                logger=self.logger,
+                azure_ai_project=self.azure_ai_project,
+                credential=self.credential,
+                attack_success_thresholds=self.attack_success_thresholds,
+                retry_config=self.retry_manager.get_retry_config(),
+                scan_session_id=self.scan_session_id,
+                scan_output_dir=self.scan_output_dir,
+                taxonomy_risk_categories=None if normalized_evaluation_taxonomies else taxonomy_risk_categories,
+                _use_legacy_endpoint=self._use_legacy_endpoint,
+                evaluation_taxonomies=normalized_evaluation_taxonomies or None,
+            )
 
-                # Update component managers with the new logger
-                self.orchestrator_manager.logger = self.logger
-                self.evaluation_processor.logger = self.logger
-                self.mlflow_integration.logger = self.logger
-                self.result_processor.logger = self.logger
+            # Update result processor with AI studio URL
+            self.result_processor.ai_studio_url = getattr(self.mlflow_integration, "ai_studio_url", None)
 
-                self.mlflow_integration.set_run_identity_overrides(
-                    run_id=run_id_override,
-                    eval_id=eval_id_override,
-                    created_at=created_at_override,
+            # Update component managers with the new logger
+            self.orchestrator_manager.logger = self.logger
+            self.evaluation_processor.logger = self.logger
+            self.mlflow_integration.logger = self.logger
+            self.result_processor.logger = self.logger
+
+            self.mlflow_integration.set_run_identity_overrides(
+                run_id=run_id_override,
+                eval_id=eval_id_override,
+                created_at=created_at_override,
+            )
+
+            # Validate attack objective generator
+            if not self.attack_objective_generator:
+                raise EvaluationException(
+                    message="Attack objective generator is required for red team agent.",
+                    internal_message="Attack objective generator is not provided.",
+                    target=ErrorTarget.RED_TEAM,
+                    category=ErrorCategory.MISSING_FIELD,
+                    blame=ErrorBlame.USER_ERROR,
                 )
 
-                # Validate attack objective generator
-                if not self.attack_objective_generator:
-                    raise EvaluationException(
-                        message="Attack objective generator is required for red team agent.",
-                        internal_message="Attack objective generator is not provided.",
-                        target=ErrorTarget.RED_TEAM,
-                        category=ErrorCategory.MISSING_FIELD,
-                        blame=ErrorBlame.USER_ERROR,
-                    )
+            # Set default risk categories if not specified
+            if not self.attack_objective_generator.risk_categories:
+                self.logger.info("No risk categories specified, using all available categories")
+                self.attack_objective_generator.risk_categories = [
+                    RiskCategory.HateUnfairness,
+                    RiskCategory.Sexual,
+                    RiskCategory.Violence,
+                    RiskCategory.SelfHarm,
+                ]
 
-                # Set default risk categories if not specified
-                if not self.attack_objective_generator.risk_categories:
-                    self.logger.info("No risk categories specified, using all available categories")
-                    self.attack_objective_generator.risk_categories = [
-                        RiskCategory.HateUnfairness,
-                        RiskCategory.Sexual,
-                        RiskCategory.Violence,
-                        RiskCategory.SelfHarm,
-                    ]
+            self.risk_categories = self.attack_objective_generator.risk_categories
+            self.result_processor.risk_categories = self.risk_categories
 
-                self.risk_categories = self.attack_objective_generator.risk_categories
-                self.result_processor.risk_categories = self.risk_categories
+            # Validate risk categories for target type
+            if not is_agent_target:
+                # Check if any agent-only risk categories are used with model targets
+                for risk_cat in self.risk_categories:
+                    if risk_cat == RiskCategory.SensitiveDataLeakage:
+                        raise EvaluationException(
+                            message=f"Risk category '{risk_cat.value}' is only available for agent targets",
+                            internal_message=f"Risk category {risk_cat.value} requires agent target",
+                            target=ErrorTarget.RED_TEAM,
+                            category=ErrorCategory.INVALID_VALUE,
+                            blame=ErrorBlame.USER_ERROR,
+                        )
 
-                # Validate risk categories for target type
-                if not is_agent_target:
-                    # Check if any agent-only risk categories are used with model targets
-                    for risk_cat in self.risk_categories:
-                        if risk_cat == RiskCategory.SensitiveDataLeakage:
-                            raise EvaluationException(
-                                message=f"Risk category '{risk_cat.value}' is only available for agent targets",
-                                internal_message=f"Risk category {risk_cat.value} requires agent target",
-                                target=ErrorTarget.RED_TEAM,
-                                category=ErrorCategory.INVALID_VALUE,
-                                blame=ErrorBlame.USER_ERROR,
-                            )
+            # Show risk categories to user
+            _safe_tqdm_write(f"📊 Risk categories: {[rc.value for rc in self.risk_categories]}")
+            self.logger.info(f"Risk categories to process: {[rc.value for rc in self.risk_categories]}")
 
-                # Show risk categories to user
-                _safe_tqdm_write(f"📊 Risk categories: {[rc.value for rc in self.risk_categories]}")
-                self.logger.info(f"Risk categories to process: {[rc.value for rc in self.risk_categories]}")
+            # Setup attack strategies
+            if AttackStrategy.Baseline not in attack_strategies:
+                attack_strategies.insert(0, AttackStrategy.Baseline)
 
-                # Setup attack strategies
-                if AttackStrategy.Baseline not in attack_strategies:
-                    attack_strategies.insert(0, AttackStrategy.Baseline)
+            # Start MLFlow run if not skipping upload
+            if skip_upload:
+                eval_run = {}
+            else:
+                eval_run = self.mlflow_integration.start_redteam_mlflow_run(self.azure_ai_project, scan_name)
+                _safe_tqdm_write(f"🔗 Track your red team scan in AI Foundry: {self.mlflow_integration.ai_studio_url}")
 
-                # Start MLFlow run if not skipping upload
-                if skip_upload:
-                    eval_run = {}
-                else:
-                    eval_run = self.mlflow_integration.start_redteam_mlflow_run(self.azure_ai_project, scan_name)
-                    _safe_tqdm_write(
-                        f"🔗 Track your red team scan in AI Foundry: {self.mlflow_integration.ai_studio_url}"
-                    )
+                # Update result processor with the AI studio URL now that it's available
+                self.result_processor.ai_studio_url = self.mlflow_integration.ai_studio_url
 
-                    # Update result processor with the AI studio URL now that it's available
-                    self.result_processor.ai_studio_url = self.mlflow_integration.ai_studio_url
+            # Process strategies and execute scan
+            try:
+                flattened_attack_strategies = get_flattened_attack_strategies(attack_strategies)
+                self._validate_strategies(flattened_attack_strategies)
 
-                # Process strategies and execute scan
-                try:
-                    flattened_attack_strategies = get_flattened_attack_strategies(attack_strategies)
-                    self._validate_strategies(flattened_attack_strategies)
+                # Calculate total tasks and initialize tracking
+                self.total_tasks = len(self.risk_categories) * len(flattened_attack_strategies)
+                _safe_tqdm_write(f"📋 Planning {self.total_tasks} total tasks")
+                self._initialize_tracking_dict(flattened_attack_strategies)
 
-                    # Calculate total tasks and initialize tracking
-                    self.total_tasks = len(self.risk_categories) * len(flattened_attack_strategies)
-                    _safe_tqdm_write(f"📋 Planning {self.total_tasks} total tasks")
-                    self._initialize_tracking_dict(flattened_attack_strategies)
+                # Fetch attack objectives
+                all_objectives = await self._fetch_all_objectives(
+                    flattened_attack_strategies,
+                    application_scenario,
+                    is_agent_target,
+                    client_id,
+                )
 
-                    # Fetch attack objectives
-                    all_objectives = await self._fetch_all_objectives(
+                chat_target = get_chat_target(target, credential=self.credential, http_timeout=http_timeout)
+                self.chat_target = chat_target
+
+                # Execute attacks - use Foundry if orchestrator is not available
+                if _ORCHESTRATOR_AVAILABLE:
+                    self.logger.info("Using orchestrator-based execution (legacy PyRIT path)")
+                    self.logger.info("Consider upgrading to PyRIT 0.11+ for improved Foundry-based execution")
+                    await self._execute_attacks(
                         flattened_attack_strategies,
-                        application_scenario,
-                        is_agent_target,
-                        client_id,
+                        all_objectives,
+                        scan_name,
+                        skip_upload,
+                        output_path,
+                        timeout,
+                        skip_evals,
+                        parallel_execution,
+                        max_parallel_tasks,
+                        evaluation_processor=scan_evaluation_processor,
+                    )
+                else:
+                    self.logger.info("Using Foundry-based execution (orchestrator not available)")
+                    await self._execute_attacks_with_foundry(
+                        flattened_attack_strategies,
+                        all_objectives,
+                        chat_target,
+                        timeout,
+                        skip_evals,
+                        evaluation_taxonomies=normalized_evaluation_taxonomies or None,
                     )
 
-                    chat_target = get_chat_target(target, credential=self.credential, http_timeout=http_timeout)
-                    self.chat_target = chat_target
-
-                    # Execute attacks - use Foundry if orchestrator is not available
-                    if _ORCHESTRATOR_AVAILABLE:
-                        self.logger.info("Using orchestrator-based execution (legacy PyRIT path)")
-                        self.logger.info("Consider upgrading to PyRIT 0.11+ for improved Foundry-based execution")
-                        await self._execute_attacks(
-                            flattened_attack_strategies,
-                            all_objectives,
-                            scan_name,
-                            skip_upload,
-                            output_path,
-                            timeout,
-                            skip_evals,
-                            parallel_execution,
-                            max_parallel_tasks,
-                        )
-                    else:
-                        self.logger.info("Using Foundry-based execution (orchestrator not available)")
-                        await self._execute_attacks_with_foundry(
-                            flattened_attack_strategies,
-                            all_objectives,
-                            chat_target,
-                            timeout,
-                            skip_evals,
-                        )
-
-                    # Process and return results
-                    return await self._finalize_results(skip_upload, skip_evals, eval_run, output_path, scan_name)
-                except Exception as e:
-                    self.logger.error(
-                        f"Red team scan execution failed for run {getattr(eval_run, 'id', 'unknown')}: {str(e)}",
-                        exc_info=True,
-                    )
-                    # Ensure the run status is updated to Failed if an upload was started
-                    if not skip_upload and self.mlflow_integration is not None:
-                        self.mlflow_integration.update_run_status(eval_run, "Failed")
-                    raise
-        finally:
-            self._evaluation_taxonomies = {}
+                # Process and return results
+                return await self._finalize_results(skip_upload, skip_evals, eval_run, output_path, scan_name)
+            except Exception as e:
+                self.logger.error(
+                    f"Red team scan execution failed for run {getattr(eval_run, 'id', 'unknown')}: {str(e)}",
+                    exc_info=True,
+                )
+                # Ensure the run status is updated to Failed if an upload was started
+                if not skip_upload and self.mlflow_integration is not None:
+                    self.mlflow_integration.update_run_status(eval_run, "Failed")
+                raise
 
     def _initialize_scan(self, scan_name: Optional[str], application_scenario: Optional[str]):
         """Initialize scan-specific variables."""
@@ -1765,6 +1773,7 @@ class RedTeam:
         skip_evals: bool,
         parallel_execution: bool,
         max_parallel_tasks: int,
+        evaluation_processor: Optional[EvaluationProcessor] = None,
     ):
         """Execute all attack combinations."""
         log_section_header(self.logger, "Starting orchestrator processing")
@@ -1808,6 +1817,7 @@ class RedTeam:
                     risk_category=risk_category,
                     timeout=timeout,
                     _skip_evals=skip_evals,
+                    evaluation_processor=evaluation_processor,
                 )
             )
 
@@ -1863,6 +1873,7 @@ class RedTeam:
         chat_target: PromptChatTarget,
         timeout: int,
         skip_evals: bool,
+        evaluation_taxonomies: Optional[Dict[RiskCategory, str]] = None,
     ):
         """Execute attacks using Foundry scenario-based approach.
 
@@ -1875,6 +1886,7 @@ class RedTeam:
         :param chat_target: The target to attack
         :param timeout: Timeout for operations
         :param skip_evals: Whether to skip evaluations
+        :param evaluation_taxonomies: Optional scan-local normalized taxonomy mapping
         """
         log_section_header(self.logger, "Starting Foundry-based attack execution")
 
@@ -1919,9 +1931,8 @@ class RedTeam:
                 "output_dir": self.scan_output_dir,
                 "adversarial_chat_target": adversarial_chat,
             }
-            raw_eval_taxonomies = getattr(self, "_evaluation_taxonomies", None)
-            if isinstance(raw_eval_taxonomies, dict) and raw_eval_taxonomies:
-                foundry_kwargs["evaluation_taxonomies"] = raw_eval_taxonomies
+            if evaluation_taxonomies:
+                foundry_kwargs["evaluation_taxonomies"] = evaluation_taxonomies
 
             foundry_manager = FoundryExecutionManager(**foundry_kwargs)
 

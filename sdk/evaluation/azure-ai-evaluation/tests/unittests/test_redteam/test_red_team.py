@@ -2089,7 +2089,7 @@ class TestRedTeamEvaluationTaxonomies:
                 evaluation_taxonomies={RiskCategory.ProhibitedActions: mutable_taxonomy},
             )
 
-            assert red_team._evaluation_taxonomies == {}
+            assert not hasattr(red_team, "_evaluation_taxonomies")
             assert len(captured_foundry_kwargs) == 1
             assert captured_foundry_kwargs[0]["evaluation_taxonomies"] == {
                 RiskCategory.ProhibitedActions: expected_serialized
@@ -2103,13 +2103,13 @@ class TestRedTeamEvaluationTaxonomies:
                 skip_upload=True,
             )
 
-            assert red_team._evaluation_taxonomies == {}
+            assert not hasattr(red_team, "_evaluation_taxonomies")
             assert len(captured_foundry_kwargs) == 2
             assert "evaluation_taxonomies" not in captured_foundry_kwargs[1]
 
     @pytest.mark.asyncio
-    async def test_scan_resets_evaluation_taxonomies_when_execution_fails(self, red_team):
-        """Mid-scan failures still clear _evaluation_taxonomies so later scans see no stale state."""
+    async def test_scan_does_not_retain_evaluation_taxonomies_when_execution_fails(self, red_team):
+        """Mid-scan failures leave no taxonomy state on RedTeam so later scans see no stale state."""
         valid_taxonomy = _build_sanitized_prohibited_actions_taxonomy()
         red_team.attack_objective_generator.risk_categories = [RiskCategory.ProhibitedActions]
 
@@ -2124,7 +2124,214 @@ class TestRedTeamEvaluationTaxonomies:
                     evaluation_taxonomies={RiskCategory.ProhibitedActions: valid_taxonomy},
                 )
 
-        assert red_team._evaluation_taxonomies == {}
+        assert not hasattr(red_team, "_evaluation_taxonomies")
+        assert red_team.evaluation_processor._evaluation_taxonomies == {}
+
+    @pytest.mark.asyncio
+    async def test_scan_rejects_evaluation_taxonomies_with_use_legacy_endpoint_before_any_io(self, red_team):
+        """evaluation_taxonomies combined with _use_legacy_endpoint=True fails cleanly before any scan I/O."""
+        sentinel = "LEGACY_ENDPOINT_SCAN_CANARY_7731"
+        valid_taxonomy = _build_sanitized_prohibited_actions_taxonomy()
+        valid_taxonomy["description"] = sentinel
+        red_team._use_legacy_endpoint = True
+
+        with patch.object(red_team, "_initialize_scan") as mock_init_scan, patch.object(
+            red_team, "_setup_scan_environment"
+        ) as mock_setup_env, patch.object(red_team, "_setup_component_managers") as mock_setup_mgrs, patch.object(
+            red_team, "_fetch_all_objectives", new_callable=AsyncMock
+        ) as mock_fetch_obj, patch(
+            "azure.ai.evaluation.red_team._red_team.get_chat_target"
+        ) as mock_get_target, patch(
+            "azure.ai.evaluation.red_team._foundry._rai_scorer.evaluate_with_rai_service_sync",
+            new_callable=AsyncMock,
+        ) as mock_sync_eval, patch(
+            "os.makedirs"
+        ) as mock_makedirs:
+            with pytest.raises(ValueError, match="_use_legacy_endpoint=True") as exc_info:
+                await red_team.scan(
+                    target=lambda query: "safe",
+                    skip_upload=True,
+                    evaluation_taxonomies={RiskCategory.ProhibitedActions: valid_taxonomy},
+                )
+
+            assert sentinel not in str(exc_info.value)
+            assert mock_init_scan.call_count == 0
+            assert mock_setup_env.call_count == 0
+            assert mock_setup_mgrs.call_count == 0
+            assert mock_fetch_obj.call_count == 0
+            assert mock_get_target.call_count == 0
+            assert mock_sync_eval.call_count == 0
+            assert mock_makedirs.call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_concurrent_scans_isolate_evaluation_taxonomies_on_foundry_path(self, red_team):
+        """Concurrent asyncio.gather scans on one RedTeam never leak or clear taxonomies on the Foundry path."""
+        taxonomy_a = _build_sanitized_prohibited_actions_taxonomy()
+        taxonomy_a["description"] = "scan-a-only-taxonomy"
+        expected_serialized_a = json.dumps(taxonomy_a, ensure_ascii=False, separators=(",", ":"))
+
+        red_team.attack_objective_generator.risk_categories = [RiskCategory.ProhibitedActions]
+
+        both_entered_fetch = asyncio.Event()
+        scan_without_finished = asyncio.Event()
+        fetch_count = 0
+        captured_by_scenario = {}
+
+        async def _interleaved_fetch(strategies, scenario, is_agent_target, client_id=None):
+            nonlocal fetch_count
+            fetch_count += 1
+            if fetch_count == 2:
+                both_entered_fetch.set()
+            await both_entered_fetch.wait()
+            if scenario == "with-taxonomy":
+                # Wait until the scan without taxonomy has completely finished before entering Foundry execution.
+                await scan_without_finished.wait()
+            return {"baseline": {"prohibited_actions": []}}
+
+        def _fake_foundry_manager(**kwargs):
+            scenario = kwargs["adversarial_chat_target"]._scenario_tag
+            captured_by_scenario[scenario] = dict(kwargs)
+            mgr = MagicMock()
+            mgr.execute_attacks = AsyncMock(return_value={})
+            return mgr
+
+        scenario_iter = iter(["without-taxonomy", "with-taxonomy"])
+
+        def _make_adversarial_target(**kwargs):
+            target = MagicMock()
+            target._scenario_tag = next(scenario_iter)
+            return target
+
+        async def _fake_finalize(skip_upload, skip_evals, eval_run, output_path, scan_name):
+            if scan_name == "scan-without":
+                scan_without_finished.set()
+            return RedTeamResult(scan_result={}, attack_details=[])
+
+        with patch("azure.ai.evaluation.red_team._red_team._ORCHESTRATOR_AVAILABLE", False), patch.object(
+            red_team, "_setup_scan_environment"
+        ), patch.object(red_team, "_fetch_all_objectives", side_effect=_interleaved_fetch), patch(
+            "azure.ai.evaluation.red_team._red_team.get_chat_target", return_value=MagicMock()
+        ), patch(
+            "azure.ai.evaluation.red_team._red_team.AzureRAIServiceTarget", side_effect=_make_adversarial_target
+        ), patch(
+            "azure.ai.evaluation.red_team._red_team._patch_set_system_prompt_for_prepended_conversations"
+        ), patch(
+            "azure.ai.evaluation.red_team._red_team.FoundryExecutionManager",
+            side_effect=_fake_foundry_manager,
+        ), patch.object(
+            red_team, "_finalize_results", side_effect=_fake_finalize
+        ):
+            await asyncio.gather(
+                red_team.scan(
+                    target=lambda query: "safe",
+                    scan_name="scan-with",
+                    application_scenario="with-taxonomy",
+                    attack_strategies=[AttackStrategy.Baseline],
+                    skip_upload=True,
+                    evaluation_taxonomies={RiskCategory.ProhibitedActions: taxonomy_a},
+                ),
+                red_team.scan(
+                    target=lambda query: "safe",
+                    scan_name="scan-without",
+                    application_scenario="without-taxonomy",
+                    attack_strategies=[AttackStrategy.Baseline],
+                    skip_upload=True,
+                ),
+            )
+
+        assert "evaluation_taxonomies" not in captured_by_scenario["without-taxonomy"]
+        assert captured_by_scenario["with-taxonomy"]["evaluation_taxonomies"] == {
+            RiskCategory.ProhibitedActions: expected_serialized_a
+        }
+        assert not hasattr(red_team, "_evaluation_taxonomies")
+
+    @pytest.mark.asyncio
+    async def test_concurrent_scans_isolate_evaluation_taxonomies_on_legacy_path(self, red_team):
+        """Concurrent asyncio.gather scans on one RedTeam isolate scan-local EvaluationProcessor on the legacy path."""
+        from azure.ai.evaluation.red_team._evaluation_processor import EvaluationProcessor
+
+        taxonomy_a = _build_sanitized_prohibited_actions_taxonomy()
+        taxonomy_a["description"] = "legacy-scan-a-taxonomy"
+        expected_serialized_a = json.dumps(taxonomy_a, ensure_ascii=False, separators=(",", ":"))
+
+        red_team.attack_objective_generator.risk_categories = [RiskCategory.ProhibitedActions]
+
+        both_entered_fetch = asyncio.Event()
+        scan_without_evaluated = asyncio.Event()
+        fetch_count = 0
+        observed_evals = {}
+
+        async def _interleaved_fetch(strategies, scenario, is_agent_target, client_id=None):
+            nonlocal fetch_count
+            fetch_count += 1
+            if fetch_count == 2:
+                both_entered_fetch.set()
+            # Both scans finish _setup_component_managers() before either executes attacks.
+            await both_entered_fetch.wait()
+            if scenario == "with-taxonomy":
+                await scan_without_evaluated.wait()
+            return {"baseline": {"prohibited_actions": ["test objective"]}}
+
+        mock_orch = MagicMock()
+        mock_orch.dispose_db_engine = MagicMock(return_value=None)
+        mock_call_orch = AsyncMock(return_value=mock_orch)
+
+        async def _capturing_evaluate(self_proc, **kwargs):
+            scan_name = kwargs["scan_name"]
+            observed_evals[scan_name] = (
+                self_proc,
+                dict(self_proc._evaluation_taxonomies),
+                dict(self_proc.taxonomy_risk_categories),
+            )
+            if scan_name == "legacy-without":
+                scan_without_evaluated.set()
+
+        mock_result = RedTeamResult(scan_result={}, attack_details=[])
+
+        with patch("azure.ai.evaluation.red_team._red_team._ORCHESTRATOR_AVAILABLE", True), patch.object(
+            red_team, "_setup_scan_environment"
+        ), patch.object(red_team, "_fetch_all_objectives", side_effect=_interleaved_fetch), patch(
+            "azure.ai.evaluation.red_team._red_team.get_chat_target", return_value=MagicMock()
+        ), patch(
+            "azure.ai.evaluation.red_team._red_team.get_converter_for_strategy", return_value=None
+        ), patch(
+            "azure.ai.evaluation.red_team._orchestrator_manager.OrchestratorManager.get_orchestrator_for_attack_strategy",
+            return_value=mock_call_orch,
+        ), patch(
+            "azure.ai.evaluation.red_team._red_team.write_pyrit_outputs_to_file",
+            return_value="/test/output/mock.jsonl",
+        ), patch.object(
+            EvaluationProcessor, "evaluate", autospec=True, side_effect=_capturing_evaluate
+        ), patch.object(
+            red_team, "_finalize_results", new_callable=AsyncMock, return_value=mock_result
+        ):
+            await asyncio.gather(
+                red_team.scan(
+                    target=lambda query: "safe",
+                    scan_name="legacy-with",
+                    application_scenario="with-taxonomy",
+                    attack_strategies=[AttackStrategy.Baseline],
+                    skip_upload=True,
+                    evaluation_taxonomies={RiskCategory.ProhibitedActions: taxonomy_a},
+                ),
+                red_team.scan(
+                    target=lambda query: "safe",
+                    scan_name="legacy-without",
+                    application_scenario="without-taxonomy",
+                    attack_strategies=[AttackStrategy.Baseline],
+                    skip_upload=True,
+                ),
+            )
+
+        proc_with, eval_tax_with, legacy_tax_with = observed_evals["legacy-with"]
+        proc_without, eval_tax_without, legacy_tax_without = observed_evals["legacy-without"]
+        assert proc_with is not proc_without
+        assert eval_tax_with == {RiskCategory.ProhibitedActions: expected_serialized_a}
+        assert legacy_tax_with == {}
+        assert eval_tax_without == {}
+        assert legacy_tax_without == {}
+        assert red_team.evaluation_processor._evaluation_taxonomies == {}
+        assert not hasattr(red_team, "_evaluation_taxonomies")
 
     @pytest.mark.asyncio
     async def test_raisvc_consumer_shaped_golden_fixture_preserves_legacy_and_default_behavior(self, red_team):
@@ -2263,10 +2470,12 @@ class TestRedTeamEvaluationTaxonomies:
         captured_processor_taxonomies = []
 
         async def _fake_execute_attacks(*args, **kwargs):
+            scan_processor = kwargs["evaluation_processor"]
             captured_processor_taxonomies.append(
                 (
+                    dict(scan_processor._evaluation_taxonomies),
+                    dict(scan_processor.taxonomy_risk_categories),
                     dict(red_team.evaluation_processor._evaluation_taxonomies),
-                    dict(red_team.evaluation_processor.taxonomy_risk_categories),
                 )
             )
 
@@ -2298,6 +2507,6 @@ class TestRedTeamEvaluationTaxonomies:
                 skip_upload=True,
             )
 
-        assert captured_processor_taxonomies[0] == ({RiskCategory.ProhibitedActions: expected_serialized}, {})
-        assert captured_processor_taxonomies[1] == ({}, {})
-        assert red_team._evaluation_taxonomies == {}
+        assert captured_processor_taxonomies[0] == ({RiskCategory.ProhibitedActions: expected_serialized}, {}, {})
+        assert captured_processor_taxonomies[1] == ({}, {}, {})
+        assert not hasattr(red_team, "_evaluation_taxonomies")

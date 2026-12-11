@@ -87,6 +87,7 @@ class EvaluationProcessor:
             normalize_evaluation_taxonomies(
                 evaluation_taxonomies,
                 taxonomy_risk_categories=taxonomy_risk_categories if taxonomy_risk_categories else None,
+                use_legacy_endpoint=bool(_use_legacy_endpoint),
             )
             if evaluation_taxonomies is not None
             else {}

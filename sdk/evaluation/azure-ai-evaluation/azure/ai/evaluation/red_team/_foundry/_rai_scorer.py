@@ -3,6 +3,7 @@
 # ---------------------------------------------------------
 """Custom RAI Service Scorer for Foundry integration."""
 
+from collections.abc import Mapping
 import logging
 import json
 import os
@@ -46,6 +47,53 @@ _CAMEL_TO_SNAKE: Dict[str, str] = {
     "cachedTokens": "cached_tokens",
 }
 _SNAKE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+
+
+def _extract_safe_eval_result_metadata(eval_result: Any) -> Dict[str, Any]:
+    """Extract safe, non-content metadata from an evaluation response for debug logging.
+
+    Intentionally excludes ``datasource_item``, ``sample``, raw ``properties``,
+    ``reason``, and taxonomy content so sensitive inputs are never written to logs.
+    """
+    summary: Dict[str, Any] = {}
+
+    def _get_field(obj: Any, name: str) -> Any:
+        if isinstance(obj, Mapping):
+            return obj.get(name)
+        return getattr(obj, name, None)
+
+    def _safe_primitive(val: Any) -> Any:
+        if isinstance(val, bool):
+            return bool(val)
+        if isinstance(val, int):
+            return val if type(val) is int else int.__int__(val)
+        if isinstance(val, float):
+            return val if type(val) is float else float.__float__(val)
+        if isinstance(val, str):
+            return val if type(val) is str else str.__str__(val)
+        return None
+
+    for field_name in ("id", "run_id", "eval_id", "status"):
+        val = _safe_primitive(_get_field(eval_result, field_name))
+        if val is not None:
+            summary[field_name] = val
+
+    results = _get_field(eval_result, "results")
+    if isinstance(results, list):
+        summary["result_count"] = len(results)
+        result_summaries = []
+        for item in results:
+            entry: Dict[str, Any] = {}
+            for key in ("name", "metric", "score", "label", "passed"):
+                val = _safe_primitive(_get_field(item, key))
+                if val is not None:
+                    entry[key] = val
+            if entry:
+                result_summaries.append(entry)
+        if result_summaries:
+            summary["results"] = result_summaries
+
+    return summary
 
 
 class RAIServiceScorer(TrueFalseScorer):
@@ -100,6 +148,8 @@ class RAIServiceScorer(TrueFalseScorer):
         self._use_legacy_endpoint = use_legacy_endpoint
         self._taxonomy: Optional[str] = None
         if taxonomy is not None:
+            if use_legacy_endpoint:
+                raise ValueError("taxonomy is not supported when use_legacy_endpoint=True.")
             if risk_category not in SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES:
                 supported = ", ".join(sorted(category.value for category in SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES))
                 raise ValueError(
@@ -228,7 +278,12 @@ class RAIServiceScorer(TrueFalseScorer):
                 use_legacy_endpoint=self._use_legacy_endpoint,
             )
 
-            self.logger.debug(f"RAI evaluation result: {eval_result}")
+            self.logger.debug(
+                "RAI evaluation result metadata: risk_category=%s, metric=%s, metadata=%s",
+                self.risk_category.value,
+                metric_name_str,
+                _extract_safe_eval_result_metadata(eval_result),
+            )
 
             # Parse EvalRunOutputItem structure (same pattern as RAIServiceEvalChatTarget)
             raw_score = None

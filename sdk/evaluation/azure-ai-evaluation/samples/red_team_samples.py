@@ -570,13 +570,16 @@ class RedTeamSamples(object):
         support across all environments.
         """
         # [START red_team_evaluation_taxonomies]
+        from pathlib import Path
         from azure.ai.evaluation.red_team import RedTeam, AttackStrategy, RiskCategory
         from azure.identity import DefaultAzureCredential
 
         credential = DefaultAzureCredential()
 
         # 1. Supply the test cases separately from the judging taxonomy.
-        custom_objectives_path = "samples/data/custom_objectives_with_context_example.json"
+        custom_objectives_path = str(
+            Path(__file__).resolve().parent / "data" / "prohibited_actions_custom_objectives_example.json"
+        )
 
         agent = RedTeam(
             azure_ai_project=self.azure_ai_project,
@@ -651,6 +654,7 @@ async def run_samples():
         # samples.custom_application_example(),
         # samples.pyrit_prompt_chat_target_example(),
         # samples.custom_objectives_with_context_example(),
+        # samples.prohibited_actions_taxonomy_example(),
     ]
 
     # Run the selected samples

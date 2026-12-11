@@ -5,12 +5,28 @@
 
 import json
 import math
-from typing import Any, Dict, FrozenSet, Optional, Set, Union
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, Union
 
 from .._attack_objective_generator import RiskCategory
 
 # Initially limited to the documented managed ProhibitedActions use case.
 SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES: FrozenSet[RiskCategory] = frozenset({RiskCategory.ProhibitedActions})
+
+
+def _to_plain_utf8_str(value: str, *, field: str) -> str:
+    """Convert *value* (including ``str`` subclasses) to a plain UTF-8-encodable ``str``.
+
+    Uses ``str.__str__`` directly so overridden ``__str__`` methods (such as
+    ``Enum.__str__`` on ``(str, Enum)`` subclasses or untrusted subclasses) are
+    never invoked, preserving parity with ``json.dumps`` and preventing input
+    disclosure in exception paths.
+    """
+    plain = value if type(value) is str else str.__str__(value)
+    try:
+        plain.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(f"{field} must contain valid UTF-8 text without lone surrogates.") from None
+    return plain
 
 
 def _copy_and_validate_json_value(value: Any, *, field: str, active_ids: Set[int]) -> Any:
@@ -24,13 +40,14 @@ def _copy_and_validate_json_value(value: Any, *, field: str, active_ids: Set[int
     if isinstance(value, bool):
         return bool(value)
     if isinstance(value, int):
-        return int(value)
+        return value if type(value) is int else int.__int__(value)
     if isinstance(value, float):
-        if not math.isfinite(value):
+        plain_float = value if type(value) is float else float.__float__(value)
+        if not math.isfinite(plain_float):
             raise ValueError(f"{field} must not contain non-finite JSON numbers.")
-        return float(value)
+        return plain_float
     if isinstance(value, str):
-        return str(value)
+        return _to_plain_utf8_str(value, field=field)
 
     if isinstance(value, list):
         obj_id = id(value)
@@ -52,7 +69,10 @@ def _copy_and_validate_json_value(value: Any, *, field: str, active_ids: Set[int
             for key, item in value.items():
                 if not isinstance(key, str):
                     raise ValueError(f"{field} must contain only string object keys.")
-                copied[str(key)] = _copy_and_validate_json_value(item, field=field, active_ids=active_ids)
+                plain_key = _to_plain_utf8_str(key, field=field)
+                if plain_key in copied:
+                    raise ValueError(f"{field} must not contain duplicate JSON object keys.")
+                copied[plain_key] = _copy_and_validate_json_value(item, field=field, active_ids=active_ids)
             return copied
         finally:
             active_ids.remove(obj_id)
@@ -76,14 +96,27 @@ def normalize_taxonomy_payload(raw_value: Any, *, field: str) -> str:
     :raises ValueError: If *raw_value* is empty, malformed, non-object, or not JSON-serializable.
     """
     if isinstance(raw_value, str):
-        if not raw_value.strip():
+        plain_raw = _to_plain_utf8_str(raw_value, field=field)
+        if not plain_raw.strip():
             raise ValueError(f"{field} must be a non-empty JSON object string.")
 
         def _reject_non_finite_constant(_constant: str) -> Any:
             raise ValueError(f"{field} must not contain non-finite JSON numbers.")
 
+        def _reject_duplicate_keys(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
+            obj: Dict[str, Any] = {}
+            for key, item in pairs:
+                if key in obj:
+                    raise ValueError(f"{field} must not contain duplicate JSON object keys.")
+                obj[key] = item
+            return obj
+
         try:
-            parsed = json.loads(raw_value, parse_constant=_reject_non_finite_constant)
+            parsed = json.loads(
+                plain_raw,
+                parse_constant=_reject_non_finite_constant,
+                object_pairs_hook=_reject_duplicate_keys,
+            )
         except json.JSONDecodeError:
             raise ValueError(f"{field} must be valid JSON object text.") from None
         except RecursionError:
@@ -92,7 +125,8 @@ def normalize_taxonomy_payload(raw_value: Any, *, field: str) -> str:
         if not isinstance(parsed, dict) or not parsed:
             raise ValueError(f"{field} must decode to a non-empty JSON object.")
 
-        return json.dumps(parsed, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        serialized = json.dumps(parsed, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        return _to_plain_utf8_str(serialized, field=field)
 
     if isinstance(raw_value, dict):
         if not raw_value:
@@ -102,9 +136,10 @@ def normalize_taxonomy_payload(raw_value: Any, *, field: str) -> str:
         except RecursionError:
             raise ValueError(f"{field} exceeds maximum JSON nesting depth.") from None
         try:
-            return json.dumps(clean_copy, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            serialized = json.dumps(clean_copy, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         except (TypeError, ValueError):
             raise ValueError(f"{field} must be JSON-serializable.") from None
+        return _to_plain_utf8_str(serialized, field=field)
 
     raise ValueError(f"{field} must be a non-empty JSON object or serialized JSON object string.")
 
@@ -113,23 +148,30 @@ def normalize_evaluation_taxonomies(
     evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]],
     *,
     taxonomy_risk_categories: Any = None,
+    use_legacy_endpoint: bool = False,
 ) -> Dict[RiskCategory, str]:
     """Validate and normalize ``evaluation_taxonomies`` for red team scoring.
 
     Validates all entries before scan I/O begins, rejects concurrent use with the
-    legacy ``taxonomy_risk_categories`` option, and returns a defensive mapping
-    from supported ``RiskCategory`` keys to canonical JSON object strings.
+    legacy ``taxonomy_risk_categories`` option or ``_use_legacy_endpoint=True``,
+    and returns a defensive mapping from supported ``RiskCategory`` keys to
+    canonical JSON object strings.
 
     :param evaluation_taxonomies: Optional mapping of supported risk categories to taxonomies.
     :type evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]]
     :param taxonomy_risk_categories: Optional legacy taxonomy mapping for conflict detection.
     :type taxonomy_risk_categories: Any
+    :param use_legacy_endpoint: Whether the legacy annotation endpoint is selected.
+    :type use_legacy_endpoint: bool
     :return: Normalized mapping of ``RiskCategory`` to serialized JSON object strings.
     :rtype: Dict[RiskCategory, str]
     :raises ValueError: On invalid, unsupported, empty, or conflicting taxonomy inputs.
     """
     if evaluation_taxonomies is not None and taxonomy_risk_categories is not None:
         raise ValueError("Cannot specify both 'evaluation_taxonomies' and 'taxonomy_risk_categories'.")
+
+    if evaluation_taxonomies is not None and use_legacy_endpoint:
+        raise ValueError("evaluation_taxonomies is not supported when _use_legacy_endpoint=True.")
 
     if evaluation_taxonomies is None:
         return {}

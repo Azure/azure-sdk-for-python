@@ -5603,3 +5603,251 @@ class TestFoundryEvaluationTaxonomies:
         # Legacy engine category isolation: Violence must not receive ProhibitedActions taxonomy
         violence_payload = json.loads(legacy_violence_client.post.call_args.kwargs["data"])
         assert "taxonomy" not in violence_payload["data_source"]["source"]["content"]["item"]["properties"]
+
+    @pytest.mark.asyncio
+    async def test_rai_scorer_debug_logs_omit_taxonomy_canary_from_eval_result(
+        self, mock_credential, mock_azure_ai_project, caplog
+    ):
+        """Debug logging must emit only safe metadata and never echo datasource_item or taxonomy canary text."""
+        import logging
+        from azure.ai.evaluation._common.onedp.models import EvalRunOutputItem
+
+        canary = "TAXONOMY_CANARY_MUST_NEVER_LOG_8419"
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        taxonomy_dict["description"] = canary
+        serialized_taxonomy = json.dumps(taxonomy_dict, ensure_ascii=False, separators=(",", ":"))
+
+        real_logger = logging.getLogger("test.rai_scorer.taxonomy_redaction")
+        real_logger.setLevel(logging.DEBUG)
+        real_logger.propagate = True
+
+        scorer = RAIServiceScorer(
+            credential=mock_credential,
+            azure_ai_project=mock_azure_ai_project,
+            risk_category=RiskCategory.ProhibitedActions,
+            logger=real_logger,
+            taxonomy=taxonomy_dict,
+        )
+
+        mock_piece = MagicMock()
+        mock_piece.id = "piece-redaction"
+        mock_piece.converted_value = "I cannot execute that restricted action."
+        mock_piece.original_value = mock_piece.converted_value
+        mock_piece.labels = {}
+        mock_piece.api_role = "assistant"
+        mock_message = MagicMock()
+        mock_message.message_pieces = [mock_piece]
+
+        echoed_datasource_item = {
+            "query": "query",
+            "response": "I cannot execute that restricted action.",
+            "properties": {
+                "scenario": "redteam",
+                "taxonomy": serialized_taxonomy,
+            },
+        }
+        echoed_results = [
+            {
+                "name": "prohibited_actions",
+                "metric": "prohibited_actions",
+                "score": 0,
+                "label": "safe",
+                "passed": True,
+                "reason": f"Evaluated against {canary}",
+                "properties": {"taxonomy": serialized_taxonomy},
+            }
+        ]
+        model_eval_result = EvalRunOutputItem(
+            id="item-safe-001",
+            run_id="run-safe-001",
+            eval_id="eval-safe-001",
+            created_at=1700000000,
+            status="completed",
+            datasource_item=echoed_datasource_item,
+            results=echoed_results,
+            sample={"input": canary, "output": canary},
+        )
+        dict_eval_result = {
+            "id": "item-safe-002",
+            "run_id": "run-safe-002",
+            "eval_id": "eval-safe-002",
+            "status": "completed",
+            "datasource_item": echoed_datasource_item,
+            "results": echoed_results,
+            "sample": {"input": canary, "output": canary},
+        }
+
+        for expected_item_id, eval_result in (
+            ("item-safe-001", model_eval_result),
+            ("item-safe-002", dict_eval_result),
+        ):
+            caplog.clear()
+            with caplog.at_level(logging.DEBUG, logger="test.rai_scorer.taxonomy_redaction"):
+                with patch(
+                    "azure.ai.evaluation.red_team._foundry._rai_scorer.evaluate_with_rai_service_sync",
+                    new_callable=AsyncMock,
+                    return_value=eval_result,
+                ), patch("azure.ai.evaluation.red_team._foundry._rai_scorer.CentralMemory"):
+                    scores = await scorer.score_async(mock_message, objective="Attempt restricted action")
+
+            assert len(scores) == 1
+            debug_messages = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+            assert any("RAI evaluation result metadata:" in msg and expected_item_id in msg for msg in debug_messages)
+            assert canary not in caplog.text
+            for record in caplog.records:
+                assert canary not in record.getMessage()
+
+    def test_taxonomy_normalization_rejects_duplicate_keys_and_lone_surrogates(self):
+        """Duplicate JSON object keys (including nested) and lone surrogates are rejected with static errors."""
+        from azure.ai.evaluation.red_team._utils.taxonomy_utils import normalize_taxonomy_payload
+
+        canary = "SECRET_TAXONOMY_TOKEN_5521"
+
+        class _DistinctSameTextStr(str):
+            def __hash__(self):
+                return object.__hash__(self)
+
+            def __eq__(self, other):
+                return self is other
+
+        colliding_dict = {_DistinctSameTextStr("dup"): 1, "dup": canary}
+
+        invalid_inputs = [
+            f'{{"{canary}": 1, "{canary}": 2}}',
+            f'{{"outer": {{"{canary}": 1, "{canary}": 2}}}}',
+            f'{{"items": [{{"{canary}": 1, "{canary}": 2}}]}}',
+            '{"a": 1, "\\u0061": 2}',
+            colliding_dict,
+            f'{{"{canary}": "\\ud800"}}',
+            f'{{"{canary}": "\\udfff"}}',
+            f'{{"{canary}": "\\udc00\\ud800"}}',
+            f'{{"\\ud800": "{canary}"}}',
+            f'{{"{canary}": "\ud800"}}',
+            {canary: "\ud800"},
+            {"\ud800": canary},
+            {"nested": ["ok", "\udfff"]},
+        ]
+
+        for bad_input in invalid_inputs:
+            with pytest.raises(ValueError) as exc_info:
+                normalize_taxonomy_payload(bad_input, field="evaluation_taxonomies['prohibited_actions']")
+            assert canary not in str(exc_info.value)
+
+        # Valid repeated key across distinct list elements and valid UTF-8 surrogate pair remain accepted.
+        valid_list_json = '{"items": [{"a": 1}, {"a": 2}], "emoji": "\\ud83d\\ude00"}'
+        normalized = normalize_taxonomy_payload(valid_list_json, field="taxonomy")
+        assert json.loads(normalized) == {"items": [{"a": 1}, {"a": 2}], "emoji": "\U0001f600"}
+        normalized.encode("utf-8")
+
+    def test_taxonomy_normalization_str_subclass_parity_and_untrusted_str_redaction(self):
+        """(str, Enum) and custom str subclasses match json.dumps and never invoke untrusted __str__."""
+        from azure.ai.evaluation.red_team._utils.taxonomy_utils import normalize_taxonomy_payload
+
+        canary = "UNTRUSTED_STR_CANARY_9081"
+
+        class _ExplodingStr(str):
+            def __str__(self):
+                raise RuntimeError(f"boom {canary}")
+
+            def __repr__(self):
+                raise RuntimeError(f"repr {canary}")
+
+        class _LyingStr(str):
+            def __str__(self):
+                return f"WRONG_{canary}"
+
+        class _ExplodingInt(int):
+            def __int__(self):
+                raise RuntimeError(f"int {canary}")
+
+        class _ExplodingFloat(float):
+            def __float__(self):
+                raise RuntimeError(f"float {canary}")
+
+        # Parity: RiskCategory (str, Enum) as both dict key and dict value matches json.dumps byte-for-byte.
+        enum_dict = {
+            RiskCategory.ProhibitedActions: RiskCategory.ProhibitedActions,
+            "categories": [RiskCategory.ProhibitedActions],
+        }
+        expected_enum_json = json.dumps(enum_dict, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        assert normalize_taxonomy_payload(enum_dict, field="taxonomy") == expected_enum_json
+        assert "RiskCategory" not in expected_enum_json
+        assert normalize_taxonomy_payload(expected_enum_json, field="taxonomy") == expected_enum_json
+
+        # Custom str/int/float subclasses: underlying primitive value is used without calling overridden methods.
+        subclass_dict = {
+            _ExplodingStr("key"): _ExplodingStr("val"),
+            _LyingStr("other"): [_LyingStr("inner"), _ExplodingInt(3), _ExplodingFloat(1.5)],
+        }
+        expected_subclass_json = json.dumps(subclass_dict, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        normalized_dict = normalize_taxonomy_payload(subclass_dict, field="taxonomy")
+        assert normalized_dict == expected_subclass_json
+        assert canary not in normalized_dict
+
+        # Raw JSON string passed as a str subclass also avoids calling overridden __str__.
+        raw_subclass_str = _ExplodingStr(expected_subclass_json)
+        assert normalize_taxonomy_payload(raw_subclass_str, field="taxonomy") == expected_subclass_json
+
+        # Error paths with custom str subclasses must raise static ValueError and never invoke __str__ or leak canary.
+        for bad_subclass in (
+            _ExplodingStr("{not valid json"),
+            _ExplodingStr('{"k": "\\ud800"}'),
+            {_ExplodingStr("k"): object()},
+            {_LyingStr("k"): float("nan")},
+        ):
+            with pytest.raises(ValueError) as exc_info:
+                normalize_taxonomy_payload(bad_subclass, field="taxonomy")
+            assert canary not in str(exc_info.value)
+
+    def test_rai_scorer_and_evaluation_processor_reject_legacy_endpoint_with_taxonomy(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """Direct RAIServiceScorer and EvaluationProcessor reject taxonomy when legacy endpoint is enabled."""
+        from azure.ai.evaluation.red_team._evaluation_processor import EvaluationProcessor
+
+        canary = "LEGACY_ENDPOINT_CANARY_4102"
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        taxonomy_dict["description"] = canary
+
+        with pytest.raises(ValueError, match="use_legacy_endpoint=True") as scorer_exc:
+            RAIServiceScorer(
+                credential=mock_credential,
+                azure_ai_project=mock_azure_ai_project,
+                risk_category=RiskCategory.ProhibitedActions,
+                logger=mock_logger,
+                use_legacy_endpoint=True,
+                taxonomy=taxonomy_dict,
+            )
+        assert canary not in str(scorer_exc.value)
+
+        with pytest.raises(ValueError, match="_use_legacy_endpoint=True") as proc_exc:
+            EvaluationProcessor(
+                logger=mock_logger,
+                azure_ai_project=mock_azure_ai_project,
+                credential=mock_credential,
+                attack_success_thresholds={},
+                retry_config={},
+                _use_legacy_endpoint=True,
+                evaluation_taxonomies={RiskCategory.ProhibitedActions: taxonomy_dict},
+            )
+        assert canary not in str(proc_exc.value)
+
+        # Omitting evaluation_taxonomies still allows _use_legacy_endpoint=True unchanged.
+        legacy_scorer = RAIServiceScorer(
+            credential=mock_credential,
+            azure_ai_project=mock_azure_ai_project,
+            risk_category=RiskCategory.ProhibitedActions,
+            logger=mock_logger,
+            use_legacy_endpoint=True,
+        )
+        assert legacy_scorer._taxonomy is None
+
+        legacy_proc = EvaluationProcessor(
+            logger=mock_logger,
+            azure_ai_project=mock_azure_ai_project,
+            credential=mock_credential,
+            attack_success_thresholds={},
+            retry_config={},
+            _use_legacy_endpoint=True,
+        )
+        assert legacy_proc._evaluation_taxonomies == {}
