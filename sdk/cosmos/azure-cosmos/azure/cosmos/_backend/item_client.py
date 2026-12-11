@@ -29,12 +29,13 @@ from ..exceptions import (
     CosmosResourceExistsError, CosmosResourceNotFoundError,
 )
 from ..http_constants import HttpHeaders, StatusCodes, SubStatusCodes
+from ..partition_key import NonePartitionKeyValue
 from ._async_credential_bridge import AsyncTokenCredentialBridge, _is_coroutine_method
 from ._batch import check_batch_results, prepare_batch
 from ._item_request import HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, item_settings, normalized_key
 from ._item_logging import ItemDiagnosticsLog
 from ._read_many import ReadManyRequest
-from ._write_request import prepare_write
+from ._write_request import DELETE_ALL, prepare_write
 from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error, reject_unsupported_header
@@ -47,6 +48,39 @@ def _remaining(deadline):
     if seconds <= 0:
         raise CosmosClientTimeoutError()
     return seconds
+
+
+_PARTITIONLESS_DELETE = (
+    "NonePartitionKeyValue is not supported. This SDK does not support partitionless containers "
+    "(containers created without a partition key)."
+)
+
+
+def _deletes_missing_key(op, kwargs):
+    return op == DELETE_ALL and kwargs.get("partition_key") is NonePartitionKeyValue
+
+
+def _container_read_options(prepared, deadline):
+    """Options for reading the container's properties within the delete's time limit and excluded regions.
+
+    :param prepared: The prepared delete request.
+    :type prepared: ~azure.cosmos._backend._write_request.PreparedWrite
+    :param deadline: The delete's deadline, or None when it has no time limit.
+    :type deadline: float or None
+    :return: Keyword arguments for the container's properties lookup.
+    :rtype: dict
+    """
+    options = {"_resource_deadline": deadline}
+    if prepared.settings.excluded_locations is not None:
+        options["excluded_locations"] = list(prepared.settings.excluded_locations)
+    return options
+
+
+def _reject_partitionless_container(properties):
+    # NonePartitionKeyValue on a container created without a partition key would need an empty key,
+    # which this SDK does not send.
+    if properties["partitionKey"].get("systemKey", False):
+        raise ValueError(_PARTITIONLESS_DELETE)
 
 
 class _RequestEntityTooLargeFormat(ODataV4Format):
@@ -621,8 +655,12 @@ class ItemOperationClient:
         return connection, prepared, deadline, session, diagnostics_log, path, args
 
     def write(self, container, op, hook, **kwargs):
+        check_container = _deletes_missing_key(op, kwargs)
         connection, prepared, deadline, session, diagnostics_log, path, args = self._prepare_write(
             container, op, hook, kwargs)
+        if check_container:
+            _reject_partitionless_container(container._get_properties(  # pylint: disable=protected-access
+                **_container_read_options(prepared, deadline)))
         if args is not None:
             token = session.get_session_token(*args)
             if token:
@@ -632,8 +670,12 @@ class ItemOperationClient:
         )
 
     async def write_async(self, container, op, hook, **kwargs):
+        check_container = _deletes_missing_key(op, kwargs)
         connection, prepared, deadline, session, diagnostics_log, path, args = self._prepare_write(
             container, op, hook, kwargs)
+        if check_container:
+            _reject_partitionless_container(await container._get_properties(  # pylint: disable=protected-access
+                **_container_read_options(prepared, deadline)))
         if args is not None:
             token = await session.get_session_token_async(*args)
             if token:

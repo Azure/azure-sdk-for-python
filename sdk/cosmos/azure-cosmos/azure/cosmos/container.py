@@ -1591,7 +1591,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword response_hook: Called with the response headers and None after the service accepts the request.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
         :raises TypeError: An option is not supported for this method, such as ``etag``, ``match_condition``,
-            ``pre_trigger_include`` or ``no_response``.
+            ``pre_trigger_include`` or ``no_response``, or a header sets the partition key or partition key
+            range, or belongs to an option this method does not accept.
+        :raises ValueError: ``partition_key`` is ``NonePartitionKeyValue`` and the container was created without
+            a partition key. This SDK does not support such containers.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The service did not accept the request.
         :return: None after the service accepts the request.
         :rtype: None

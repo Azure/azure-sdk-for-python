@@ -3179,6 +3179,34 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
+    async fn change_feed_cursor_reads_two_pages_in_both_modes() {
+        let (_emulator, driver) = setup(7).await;
+        for mode in ["LatestVersion", "AllVersionsAndDeletes"] {
+            let mut request = change_request(mode, "Now");
+            request.partition_key = Some(PartitionKey::from("key-5"));
+            let state = Arc::new(Mutex::new(CursorState::default()));
+            let mut token = None;
+            for page in 0..2 {
+                let result = fetch_next_page(
+                    driver.clone(),
+                    state.clone(),
+                    "dbs/db/colls/c".into(),
+                    token,
+                    two_item_page_settings(),
+                    FeedRequest::ChangeFeed(request.clone()),
+                    PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
+                )
+                .await
+                .unwrap();
+                assert!(result.0.unwrap().is_some(), "{mode} page {page}");
+                token = result.1;
+                assert!(token.is_some(), "{mode} page {page}");
+                assert!(state.lock().await.progress.is_some(), "{mode} page {page}");
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn change_feed_tokens_not_from_this_sdk_are_rejected_before_setup() {
         let (_emulator, driver) = setup(0).await;
         let other_format_token = azure_core::base64::encode(

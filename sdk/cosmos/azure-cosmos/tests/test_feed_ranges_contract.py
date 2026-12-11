@@ -67,8 +67,8 @@ class _Service:
             self.before_send()
         self.sent.append((prepared, options))
         status, body = self.replies[prepared.op]
-        return status, 0, {"x-ms-request-charge": "1", "x-ms-activity-id": str(len(self.sent))}, \
-            json.dumps(body).encode(), None
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        return status, 0, {"x-ms-request-charge": "1", "x-ms-activity-id": str(len(self.sent))}, body, None
 
     async def _send_async(self, handle, prepared, **options):
         if self.before_send_async:
@@ -251,11 +251,39 @@ def test_continuation_token_is_rejected(service):
             next(pages)
 
 
+def test_ranges_keep_the_service_order(service):
+    service.replies["read_feed_ranges"] = (200, {"PartitionKeyRanges": [
+        {"minInclusive": "7f", "maxExclusive": "FF"}, {"minInclusive": "", "maxExclusive": "7f"},
+    ]})
+    assert service.collect(service.proxy.read_feed_ranges()) == [EXPECTED[1], EXPECTED[0]]
+
+
+def test_response_that_arrives_after_the_time_limit_is_not_kept(service, monkeypatch):
+    parse = _feed_ranges._parse_ranges
+
+    def slow_parse(response):
+        service.now += 10
+        return parse(response)
+
+    monkeypatch.setattr(_feed_ranges, "_parse_ranges", slow_parse)
+    pager = service.proxy.read_feed_ranges(timeout=5)
+    with pytest.raises(CosmosClientTimeoutError):
+        service.collect(pager)
+    monkeypatch.setattr(_feed_ranges, "_parse_ranges", parse)
+    assert service.pages(pager) == [EXPECTED]
+    assert len(service.sent) == 2
+
+
 @pytest.mark.parametrize("body,message", [
     ({"PartitionKeyRanges": []}, "nonempty list"),
     ({"PartitionKeyRanges": [5]}, "index 0"),
     ({"PartitionKeyRanges": [{"minInclusive": 1, "maxExclusive": "FF"}]}, "bounds must be strings"),
     ([], "not a JSON object"),
+    (b"not JSON", "Expecting value"),
+    (None, "not a JSON object"),
+    ({}, "nonempty list"),
+    ({"PartitionKeyRanges": {"minInclusive": "", "maxExclusive": "FF"}}, "nonempty list"),
+    ([["PartitionKeyRanges", [{"minInclusive": "", "maxExclusive": "FF"}]]], "not a JSON object"),
 ])
 def test_invalid_read_feed_ranges_responses_fail(service, body, message):
     service.replies["read_feed_ranges"] = (200, body)
@@ -339,6 +367,19 @@ def _with(**changes):
 def test_is_feed_range_subset_rejects_invalid_ranges_before_sending(service, child, error, message):
     with pytest.raises(error, match=message):
         service.run(service.proxy.is_feed_range_subset(FULL, child))
+    assert service.sent == []
+
+
+@pytest.mark.parametrize("parent,child,expected", [
+    (_with(min="80", isMaxInclusive=True), _with(min="80", isMaxInclusive=True), True),
+    (_with(min="80", isMinInclusive=False, isMaxInclusive=True), _with(min="80", max="90"), False),
+    (_with(min="00", isMinInclusive=False, isMaxInclusive=True), _with(min="80", max="90"), True),
+    (_with(min="80"), _with(min="FF", isMaxInclusive=True), False),
+    (_with(min="90", max="A0"), _with(min="90", max="90", isMaxInclusive=True), True),
+    (_with(min="90", max="A0"), _with(min="A0", max="A0", isMaxInclusive=True), False),
+])
+def test_is_feed_range_subset_respects_included_and_excluded_bounds(service, parent, child, expected):
+    assert service.run(service.proxy.is_feed_range_subset(parent, child)) is expected
     assert service.sent == []
 
 

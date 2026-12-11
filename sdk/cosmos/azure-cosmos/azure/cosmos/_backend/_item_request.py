@@ -208,6 +208,17 @@ def _operation_options(operation):
         unsupported_headers = frozenset({"x-ms-dedicatedgateway-max-age"})
         if operation in ("create_item", "delete_all_items_by_partition_key"):
             unsupported_headers |= {"if-match", "if-none-match"}
+        if operation == "delete_all_items_by_partition_key":
+            # The partition_key argument picks the partition, so routing headers and headers for
+            # options that do not apply to this operation are rejected. The request has no body
+            # and returns none, so content type and text decoding options do not apply either.
+            supported = {
+                key: value for key, value in supported.items() if key not in ("content_type", "utf8_decoding_mode")
+            }
+            unsupported_headers |= _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+                "x-ms-max-item-count", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+                "content-type",
+            }
         elif operation == "execute_item_batch":
             unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
     return is_read, supported, unsupported_headers

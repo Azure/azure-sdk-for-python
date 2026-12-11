@@ -26,7 +26,7 @@ from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
 from .._response_decoding import decode_response_body
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
-from ._feed_options import validate_feed_options
+from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
 from ._feed_request import _COMMON_KEYWORDS, PreparedFeed, _feed_range, _page_size, _reject_options
 
@@ -200,7 +200,8 @@ class ChangeFeedConfig:
             raise RuntimeError(f"{OPERATION} requires a container client created from a CosmosClient.")
         for options in supplied:
             _reject_options(OPERATION, options.keys() - _OPTIONS - {"maxItemCount", "continuation", "partitionKey"})
-        options = deepcopy(dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {}))
+        _, chosen = take_options(kwargs)
+        options = deepcopy(dict(chosen or {}))
         if "partitionKey" in options:
             if "partition_key" in kwargs:
                 raise TypeError(f"{OPERATION} partition key supplied more than once; use partition_key once.")
