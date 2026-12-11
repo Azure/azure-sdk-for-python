@@ -33,9 +33,10 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.async_arm_polling import AsyncARMPolling
 
-from ... import models as _models
+from ... import models as _models, types as _types
 from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from ..._utils.serialization import Deserializer, Serializer
+from ..._validation import api_version_validation
 from ...operations._operations import (
     build_accounts_create_or_update_request,
     build_accounts_delete_request,
@@ -46,13 +47,7 @@ from ...operations._operations import (
     build_accounts_list_sas_request,
     build_accounts_regenerate_keys_request,
     build_accounts_update_request,
-    build_creators_create_or_update_request,
-    build_creators_delete_request,
-    build_creators_get_request,
-    build_creators_list_by_account_request,
-    build_creators_update_request,
     build_maps_list_operations_request,
-    build_operation_result_get_request,
     build_operation_status_get_request,
     build_private_endpoint_connections_create_request,
     build_private_endpoint_connections_delete_request,
@@ -63,12 +58,11 @@ from ...operations._operations import (
 )
 from .._configuration import AzureMapsManagementClientConfiguration
 
-JSON = MutableMapping[str, Any]
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
 
 
-class AccountsOperations:
+class AccountsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -155,113 +149,27 @@ class AccountsOperations:
 
         return deserialized  # type: ignore
 
-    @overload
-    async def create_or_update(
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
+    async def _create_or_update_initial(
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account: _models.MapsAccount,
-        *,
-        content_type: str = "application/json",
+        maps_account: Union[_models.MapsAccount, _types.MapsAccount, IO[bytes]],
         **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
-        REST APIs.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param maps_account: The new or updated parameters for the Maps Account. Required.
-        :type maps_account: ~azure.mgmt.maps.models.MapsAccount
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        maps_account: JSON,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
-        REST APIs.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param maps_account: The new or updated parameters for the Maps Account. Required.
-        :type maps_account: JSON
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        maps_account: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
-        REST APIs.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param maps_account: The new or updated parameters for the Maps Account. Required.
-        :type maps_account: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        maps_account: Union[_models.MapsAccount, JSON, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
-        REST APIs.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param maps_account: The new or updated parameters for the Maps Account. Is one of the
-         following types: MapsAccount, JSON, IO[bytes] Required.
-        :type maps_account: ~azure.mgmt.maps.models.MapsAccount or JSON or IO[bytes]
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
+    ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
             404: ResourceNotFoundError,
@@ -274,7 +182,7 @@ class AccountsOperations:
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.MapsAccount] = kwargs.pop("cls", None)
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
 
         content_type = content_type or "application/json"
         _content = None
@@ -299,7 +207,7 @@ class AccountsOperations:
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
         _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
+        _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
         )
@@ -307,11 +215,10 @@ class AccountsOperations:
         response = pipeline_response.http_response
 
         if response.status_code not in [200, 201]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
             error = _failsafe_deserialize(
                 _models.ErrorResponse,
@@ -319,124 +226,222 @@ class AccountsOperations:
             )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.MapsAccount, response.json())
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
 
         return deserialized  # type: ignore
 
     @overload
-    async def update(
+    async def begin_create_or_update(
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account_update_parameters: _models.MapsAccountUpdateParameters,
+        maps_account: _models.MapsAccount,
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
-        Sku, Tags, Properties.
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
+        REST APIs.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :param maps_account_update_parameters: The updated parameters for the Maps Account. Required.
-        :type maps_account_update_parameters: ~azure.mgmt.maps.models.MapsAccountUpdateParameters
+        :param maps_account: The new or updated parameters for the Maps Account. Required.
+        :type maps_account: ~azure.mgmt.maps.models.MapsAccount
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @overload
-    async def update(
+    async def begin_create_or_update(
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account_update_parameters: JSON,
+        maps_account: _types.MapsAccount,
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
-        Sku, Tags, Properties.
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
+        REST APIs.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :param maps_account_update_parameters: The updated parameters for the Maps Account. Required.
-        :type maps_account_update_parameters: JSON
+        :param maps_account: The new or updated parameters for the Maps Account. Required.
+        :type maps_account: ~azure.mgmt.maps.types.MapsAccount
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @overload
-    async def update(
+    async def begin_create_or_update(
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account_update_parameters: IO[bytes],
+        maps_account: IO[bytes],
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
-        Sku, Tags, Properties.
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
+        REST APIs.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :param maps_account_update_parameters: The updated parameters for the Maps Account. Required.
-        :type maps_account_update_parameters: IO[bytes]
+        :param maps_account: The new or updated parameters for the Maps Account. Required.
+        :type maps_account: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @distributed_trace_async
-    async def update(
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
+    async def begin_create_or_update(
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account_update_parameters: Union[_models.MapsAccountUpdateParameters, JSON, IO[bytes]],
+        maps_account: Union[_models.MapsAccount, _types.MapsAccount, IO[bytes]],
         **kwargs: Any
-    ) -> _models.MapsAccount:
-        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
-        Sku, Tags, Properties.
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Create or update a Maps Account. A Maps Account holds the keys which allow access to the Maps
+        REST APIs.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :param maps_account_update_parameters: The updated parameters for the Maps Account. Is one of
-         the following types: MapsAccountUpdateParameters, JSON, IO[bytes] Required.
-        :type maps_account_update_parameters: ~azure.mgmt.maps.models.MapsAccountUpdateParameters or
-         JSON or IO[bytes]
-        :return: MapsAccount. The MapsAccount is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.MapsAccount
+        :param maps_account: The new or updated parameters for the Maps Account. Is either a
+         MapsAccount type or a IO[bytes] type. Required.
+        :type maps_account: ~azure.mgmt.maps.models.MapsAccount or ~azure.mgmt.maps.types.MapsAccount
+         or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.MapsAccount] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                account_name=account_name,
+                maps_account=maps_account,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.MapsAccount, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.MapsAccount].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.MapsAccount](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
+    async def _update_initial(
+        self,
+        resource_group_name: str,
+        account_name: str,
+        maps_account_update_parameters: Union[
+            _models.MapsAccountUpdateParameters, _types.MapsAccountUpdateParameters, IO[bytes]
+        ],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
             404: ResourceNotFoundError,
@@ -449,7 +454,7 @@ class AccountsOperations:
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.MapsAccount] = kwargs.pop("cls", None)
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
 
         content_type = content_type or "application/json"
         _content = None
@@ -474,19 +479,18 @@ class AccountsOperations:
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
         _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
+        _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
         )
 
         response = pipeline_response.http_response
 
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
             error = _failsafe_deserialize(
                 _models.ErrorResponse,
@@ -494,29 +498,207 @@ class AccountsOperations:
             )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.MapsAccount, response.json())
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
 
         return deserialized  # type: ignore
 
-    @distributed_trace_async
-    async def delete(self, resource_group_name: str, account_name: str, **kwargs: Any) -> None:
-        """Delete a Maps Account.
+    @overload
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        account_name: str,
+        maps_account_update_parameters: _models.MapsAccountUpdateParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
+        Sku, Tags, Properties.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :return: None
-        :rtype: None
+        :param maps_account_update_parameters: The updated parameters for the Maps Account. Required.
+        :type maps_account_update_parameters: ~azure.mgmt.maps.models.MapsAccountUpdateParameters
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
+
+    @overload
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        account_name: str,
+        maps_account_update_parameters: _types.MapsAccountUpdateParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
+        Sku, Tags, Properties.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param account_name: The name of the Maps Account. Required.
+        :type account_name: str
+        :param maps_account_update_parameters: The updated parameters for the Maps Account. Required.
+        :type maps_account_update_parameters: ~azure.mgmt.maps.types.MapsAccountUpdateParameters
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        account_name: str,
+        maps_account_update_parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
+        Sku, Tags, Properties.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param account_name: The name of the Maps Account. Required.
+        :type account_name: str
+        :param maps_account_update_parameters: The updated parameters for the Maps Account. Required.
+        :type maps_account_update_parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        account_name: str,
+        maps_account_update_parameters: Union[
+            _models.MapsAccountUpdateParameters, _types.MapsAccountUpdateParameters, IO[bytes]
+        ],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.MapsAccount]:
+        """Updates a Maps Account. Only a subset of the parameters may be updated after creation, such as
+        Sku, Tags, Properties.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param account_name: The name of the Maps Account. Required.
+        :type account_name: str
+        :param maps_account_update_parameters: The updated parameters for the Maps Account. Is either a
+         MapsAccountUpdateParameters type or a IO[bytes] type. Required.
+        :type maps_account_update_parameters: ~azure.mgmt.maps.models.MapsAccountUpdateParameters or
+         ~azure.mgmt.maps.types.MapsAccountUpdateParameters or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns MapsAccount. The MapsAccount is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.MapsAccount]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.MapsAccount] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._update_initial(
+                resource_group_name=resource_group_name,
+                account_name=account_name,
+                maps_account_update_parameters=maps_account_update_parameters,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.MapsAccount, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.MapsAccount].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.MapsAccount](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={"2026-12-01": ["api_version", "subscription_id", "resource_group_name", "account_name"]},
+        api_versions_list=["2026-12-01"],
+    )
+    async def _delete_initial(self, resource_group_name: str, account_name: str, **kwargs: Any) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
             404: ResourceNotFoundError,
@@ -528,7 +710,7 @@ class AccountsOperations:
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[None] = kwargs.pop("cls", None)
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
 
         _request = build_accounts_delete_request(
             resource_group_name=resource_group_name,
@@ -543,14 +725,19 @@ class AccountsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
-        _stream = False
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
         )
 
         response = pipeline_response.http_response
 
-        if response.status_code not in [200, 204]:
+        if response.status_code not in [202, 204]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
             error = _failsafe_deserialize(
                 _models.ErrorResponse,
@@ -558,8 +745,82 @@ class AccountsOperations:
             )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
         if cls:
-            return cls(pipeline_response, None, {})  # type: ignore
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={"2026-12-01": ["api_version", "subscription_id", "resource_group_name", "account_name"]},
+        api_versions_list=["2026-12-01"],
+    )
+    async def begin_delete(self, resource_group_name: str, account_name: str, **kwargs: Any) -> AsyncLROPoller[None]:
+        """Delete a Maps Account.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param account_name: The name of the Maps Account. Required.
+        :type account_name: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._delete_initial(
+                resource_group_name=resource_group_name,
+                account_name=account_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
     @distributed_trace
     def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> AsyncItemPaged["_models.MapsAccount"]:
@@ -613,7 +874,10 @@ class AccountsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -703,7 +967,10 @@ class AccountsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -785,7 +1052,7 @@ class AccountsOperations:
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account_sas_parameters: JSON,
+        maps_account_sas_parameters: _types.AccountSasParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -806,7 +1073,7 @@ class AccountsOperations:
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
         :param maps_account_sas_parameters: The updated parameters for the Maps Account. Required.
-        :type maps_account_sas_parameters: JSON
+        :type maps_account_sas_parameters: ~azure.mgmt.maps.types.AccountSasParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -855,7 +1122,7 @@ class AccountsOperations:
         self,
         resource_group_name: str,
         account_name: str,
-        maps_account_sas_parameters: Union[_models.AccountSasParameters, JSON, IO[bytes]],
+        maps_account_sas_parameters: Union[_models.AccountSasParameters, _types.AccountSasParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.MapsAccountSasToken:
         """Create and list an account shared access signature token. Use this SAS token for authentication
@@ -873,10 +1140,10 @@ class AccountsOperations:
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :param maps_account_sas_parameters: The updated parameters for the Maps Account. Is one of the
-         following types: AccountSasParameters, JSON, IO[bytes] Required.
-        :type maps_account_sas_parameters: ~azure.mgmt.maps.models.AccountSasParameters or JSON or
-         IO[bytes]
+        :param maps_account_sas_parameters: The updated parameters for the Maps Account. Is either a
+         AccountSasParameters type or a IO[bytes] type. Required.
+        :type maps_account_sas_parameters: ~azure.mgmt.maps.models.AccountSasParameters or
+         ~azure.mgmt.maps.types.AccountSasParameters or IO[bytes]
         :return: MapsAccountSasToken. The MapsAccountSasToken is compatible with MutableMapping
         :rtype: ~azure.mgmt.maps.models.MapsAccountSasToken
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1053,7 +1320,7 @@ class AccountsOperations:
         self,
         resource_group_name: str,
         account_name: str,
-        key_specification: JSON,
+        key_specification: _types.MapsKeySpecification,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1067,7 +1334,7 @@ class AccountsOperations:
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
         :param key_specification: Which key to regenerate:  primary or secondary. Required.
-        :type key_specification: JSON
+        :type key_specification: ~azure.mgmt.maps.types.MapsKeySpecification
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1109,7 +1376,7 @@ class AccountsOperations:
         self,
         resource_group_name: str,
         account_name: str,
-        key_specification: Union[_models.MapsKeySpecification, JSON, IO[bytes]],
+        key_specification: Union[_models.MapsKeySpecification, _types.MapsKeySpecification, IO[bytes]],
         **kwargs: Any
     ) -> _models.MapsAccountKeys:
         """Regenerate either the primary or secondary key for use with the Maps APIs. The old key will
@@ -1120,9 +1387,10 @@ class AccountsOperations:
         :type resource_group_name: str
         :param account_name: The name of the Maps Account. Required.
         :type account_name: str
-        :param key_specification: Which key to regenerate:  primary or secondary. Is one of the
-         following types: MapsKeySpecification, JSON, IO[bytes] Required.
-        :type key_specification: ~azure.mgmt.maps.models.MapsKeySpecification or JSON or IO[bytes]
+        :param key_specification: Which key to regenerate:  primary or secondary. Is either a
+         MapsKeySpecification type or a IO[bytes] type. Required.
+        :type key_specification: ~azure.mgmt.maps.models.MapsKeySpecification or
+         ~azure.mgmt.maps.types.MapsKeySpecification or IO[bytes]
         :return: MapsAccountKeys. The MapsAccountKeys is compatible with MutableMapping
         :rtype: ~azure.mgmt.maps.models.MapsAccountKeys
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1195,638 +1463,7 @@ class AccountsOperations:
         return deserialized  # type: ignore
 
 
-class CreatorsOperations:
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.maps.aio.AzureMapsManagementClient`'s
-        :attr:`creators` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AzureMapsManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace_async
-    async def get(
-        self, resource_group_name: str, account_name: str, creator_name: str, **kwargs: Any
-    ) -> _models.Creator:
-        """Get a Maps Creator resource.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.Creator] = kwargs.pop("cls", None)
-
-        _request = build_creators_get_request(
-            resource_group_name=resource_group_name,
-            account_name=account_name,
-            creator_name=creator_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.Creator, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_resource: _models.Creator,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Create or update a Maps Creator resource. Creator resource will manage Azure resources required
-        to populate a custom set of mapping data. It requires an account to exist before it can be
-        created.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_resource: The new or updated parameters for the Creator resource. Required.
-        :type creator_resource: ~azure.mgmt.maps.models.Creator
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_resource: JSON,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Create or update a Maps Creator resource. Creator resource will manage Azure resources required
-        to populate a custom set of mapping data. It requires an account to exist before it can be
-        created.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_resource: The new or updated parameters for the Creator resource. Required.
-        :type creator_resource: JSON
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_resource: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Create or update a Maps Creator resource. Creator resource will manage Azure resources required
-        to populate a custom set of mapping data. It requires an account to exist before it can be
-        created.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_resource: The new or updated parameters for the Creator resource. Required.
-        :type creator_resource: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    async def create_or_update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_resource: Union[_models.Creator, JSON, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Create or update a Maps Creator resource. Creator resource will manage Azure resources required
-        to populate a custom set of mapping data. It requires an account to exist before it can be
-        created.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_resource: The new or updated parameters for the Creator resource. Is one of the
-         following types: Creator, JSON, IO[bytes] Required.
-        :type creator_resource: ~azure.mgmt.maps.models.Creator or JSON or IO[bytes]
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.Creator] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(creator_resource, (IOBase, bytes)):
-            _content = creator_resource
-        else:
-            _content = json.dumps(creator_resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_creators_create_or_update_request(
-            resource_group_name=resource_group_name,
-            account_name=account_name,
-            creator_name=creator_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 201]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.Creator, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_update_parameters: _models.CreatorUpdateParameters,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Updates the Maps Creator resource. Only a subset of the parameters may be updated after
-        creation, such as Tags.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_update_parameters: The update parameters for Maps Creator. Required.
-        :type creator_update_parameters: ~azure.mgmt.maps.models.CreatorUpdateParameters
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_update_parameters: JSON,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Updates the Maps Creator resource. Only a subset of the parameters may be updated after
-        creation, such as Tags.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_update_parameters: The update parameters for Maps Creator. Required.
-        :type creator_update_parameters: JSON
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_update_parameters: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Updates the Maps Creator resource. Only a subset of the parameters may be updated after
-        creation, such as Tags.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_update_parameters: The update parameters for Maps Creator. Required.
-        :type creator_update_parameters: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    async def update(
-        self,
-        resource_group_name: str,
-        account_name: str,
-        creator_name: str,
-        creator_update_parameters: Union[_models.CreatorUpdateParameters, JSON, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.Creator:
-        """Updates the Maps Creator resource. Only a subset of the parameters may be updated after
-        creation, such as Tags.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :param creator_update_parameters: The update parameters for Maps Creator. Is one of the
-         following types: CreatorUpdateParameters, JSON, IO[bytes] Required.
-        :type creator_update_parameters: ~azure.mgmt.maps.models.CreatorUpdateParameters or JSON or
-         IO[bytes]
-        :return: Creator. The Creator is compatible with MutableMapping
-        :rtype: ~azure.mgmt.maps.models.Creator
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.Creator] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(creator_update_parameters, (IOBase, bytes)):
-            _content = creator_update_parameters
-        else:
-            _content = json.dumps(creator_update_parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_creators_update_request(
-            resource_group_name=resource_group_name,
-            account_name=account_name,
-            creator_name=creator_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.Creator, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    async def delete(self, resource_group_name: str, account_name: str, creator_name: str, **kwargs: Any) -> None:
-        """Delete a Maps Creator resource.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :param creator_name: The name of the Maps Creator instance. Required.
-        :type creator_name: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-
-        _request = build_creators_delete_request(
-            resource_group_name=resource_group_name,
-            account_name=account_name,
-            creator_name=creator_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _stream = False
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 204]:
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if cls:
-            return cls(pipeline_response, None, {})  # type: ignore
-
-    @distributed_trace
-    def list_by_account(
-        self, resource_group_name: str, account_name: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.Creator"]:
-        """Get all Creator instances for an Azure Maps Account.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param account_name: The name of the Maps Account. Required.
-        :type account_name: str
-        :return: An iterator like instance of Creator
-        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.maps.models.Creator]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[list[_models.Creator]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_creators_list_by_account_request(
-                    resource_group_name=resource_group_name,
-                    account_name=account_name,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                list[_models.Creator],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-
-class PrivateLinkResourcesOperations:
+class PrivateLinkResourcesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1975,7 +1612,10 @@ class PrivateLinkResourcesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2018,7 +1658,7 @@ class PrivateLinkResourcesOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class PrivateEndpointConnectionsOperations:
+class PrivateEndpointConnectionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2112,12 +1752,27 @@ class PrivateEndpointConnectionsOperations:
 
         return deserialized  # type: ignore
 
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "private_endpoint_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
     async def _create_initial(
         self,
         resource_group_name: str,
         account_name: str,
         private_endpoint_connection_name: str,
-        properties: Union[_models.PrivateEndpointConnection, JSON, IO[bytes]],
+        properties: Union[_models.PrivateEndpointConnection, _types.PrivateEndpointConnection, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -2231,7 +1886,7 @@ class PrivateEndpointConnectionsOperations:
         resource_group_name: str,
         account_name: str,
         private_endpoint_connection_name: str,
-        properties: JSON,
+        properties: _types.PrivateEndpointConnection,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2248,7 +1903,7 @@ class PrivateEndpointConnectionsOperations:
          with the Azure resource. Required.
         :type private_endpoint_connection_name: str
         :param properties: The private endpoint connection properties. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.maps.types.PrivateEndpointConnection
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2292,12 +1947,27 @@ class PrivateEndpointConnectionsOperations:
         """
 
     @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "private_endpoint_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
     async def begin_create(
         self,
         resource_group_name: str,
         account_name: str,
         private_endpoint_connection_name: str,
-        properties: Union[_models.PrivateEndpointConnection, JSON, IO[bytes]],
+        properties: Union[_models.PrivateEndpointConnection, _types.PrivateEndpointConnection, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.PrivateEndpointConnection]:
         """Create or update the state of specified private endpoint connection associated with the Maps
@@ -2311,9 +1981,10 @@ class PrivateEndpointConnectionsOperations:
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
         :type private_endpoint_connection_name: str
-        :param properties: The private endpoint connection properties. Is one of the following types:
-         PrivateEndpointConnection, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.maps.models.PrivateEndpointConnection or JSON or IO[bytes]
+        :param properties: The private endpoint connection properties. Is either a
+         PrivateEndpointConnection type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.maps.models.PrivateEndpointConnection or
+         ~azure.mgmt.maps.types.PrivateEndpointConnection or IO[bytes]
         :return: An instance of AsyncLROPoller that returns PrivateEndpointConnection. The
          PrivateEndpointConnection is compatible with MutableMapping
         :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.maps.models.PrivateEndpointConnection]
@@ -2372,6 +2043,19 @@ class PrivateEndpointConnectionsOperations:
             self._client, raw_result, get_long_running_output, polling_method  # type: ignore
         )
 
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "private_endpoint_connection_name",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
     async def _delete_initial(
         self, resource_group_name: str, account_name: str, private_endpoint_connection_name: str, **kwargs: Any
     ) -> AsyncIterator[bytes]:
@@ -2438,6 +2122,19 @@ class PrivateEndpointConnectionsOperations:
         return deserialized  # type: ignore
 
     @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-01",
+        params_added_on={
+            "2026-12-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "account_name",
+                "private_endpoint_connection_name",
+            ]
+        },
+        api_versions_list=["2026-12-01"],
+    )
     async def begin_delete(
         self, resource_group_name: str, account_name: str, private_endpoint_connection_name: str, **kwargs: Any
     ) -> AsyncLROPoller[None]:
@@ -2558,7 +2255,10 @@ class PrivateEndpointConnectionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2601,7 +2301,7 @@ class PrivateEndpointConnectionsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class MapsOperations:
+class MapsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2665,7 +2365,10 @@ class MapsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2708,140 +2411,7 @@ class MapsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class OperationResultOperations:
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.maps.aio.AzureMapsManagementClient`'s
-        :attr:`operation_result` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AzureMapsManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    async def _get_initial(self, location: str, operation_id: str, **kwargs: Any) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_operation_result_get_request(
-            location=location,
-            operation_id=operation_id,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    async def begin_get(self, location: str, operation_id: str, **kwargs: Any) -> AsyncLROPoller[None]:
-        """Get the result of a long running azure asynchronous operation.
-
-        :param location: The name of the Azure region. Required.
-        :type location: str
-        :param operation_id: The ID of an ongoing async operation. Required.
-        :type operation_id: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._get_initial(
-                location=location,
-                operation_id=operation_id,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-
-class OperationStatusOperations:
+class OperationStatusOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.

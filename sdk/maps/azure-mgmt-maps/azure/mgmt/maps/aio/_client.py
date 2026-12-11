@@ -7,8 +7,8 @@
 # --------------------------------------------------------------------------
 
 from copy import deepcopy
+import sys
 from typing import Any, Awaitable, Optional, TYPE_CHECKING, cast
-from typing_extensions import Self
 
 from azure.core.pipeline import policies
 from azure.core.rest import AsyncHttpResponse, HttpRequest
@@ -21,26 +21,27 @@ from .._utils.serialization import Deserializer, Serializer
 from ._configuration import AzureMapsManagementClientConfiguration
 from .operations import (
     AccountsOperations,
-    CreatorsOperations,
     MapsOperations,
-    OperationResultOperations,
     OperationStatusOperations,
     PrivateEndpointConnectionsOperations,
     PrivateLinkResourcesOperations,
 )
+
+if sys.version_info >= (3, 11):
+    from typing import Self
+else:
+    from typing_extensions import Self  # type: ignore
 
 if TYPE_CHECKING:
     from azure.core import AzureClouds
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class AzureMapsManagementClient:  # pylint: disable=too-many-instance-attributes
+class AzureMapsManagementClient:  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Resource Provider.
 
     :ivar accounts: AccountsOperations operations
     :vartype accounts: azure.mgmt.maps.aio.operations.AccountsOperations
-    :ivar creators: CreatorsOperations operations
-    :vartype creators: azure.mgmt.maps.aio.operations.CreatorsOperations
     :ivar private_link_resources: PrivateLinkResourcesOperations operations
     :vartype private_link_resources: azure.mgmt.maps.aio.operations.PrivateLinkResourcesOperations
     :ivar private_endpoint_connections: PrivateEndpointConnectionsOperations operations
@@ -48,8 +49,6 @@ class AzureMapsManagementClient:  # pylint: disable=too-many-instance-attributes
      azure.mgmt.maps.aio.operations.PrivateEndpointConnectionsOperations
     :ivar maps: MapsOperations operations
     :vartype maps: azure.mgmt.maps.aio.operations.MapsOperations
-    :ivar operation_result: OperationResultOperations operations
-    :vartype operation_result: azure.mgmt.maps.aio.operations.OperationResultOperations
     :ivar operation_status: OperationStatusOperations operations
     :vartype operation_status: azure.mgmt.maps.aio.operations.OperationStatusOperations
     :param credential: Credential used to authenticate requests to the service. Required.
@@ -61,9 +60,9 @@ class AzureMapsManagementClient:  # pylint: disable=too-many-instance-attributes
     :keyword cloud_setting: The cloud setting for which to get the ARM endpoint. Default value is
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2025-10-01-preview". Default value is "2025-10-01-preview". Note that overriding this default
-     value may result in unsupported behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2026-12-01"
+     and None. Default value is None. If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     :keyword int polling_interval: Default waiting time between two polls for LRO operations if no
      Retry-After header is present.
@@ -119,7 +118,6 @@ class AzureMapsManagementClient:  # pylint: disable=too-many-instance-attributes
         self._deserialize = Deserializer()
         self._serialize.client_side_validation = False
         self.accounts = AccountsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.creators = CreatorsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.private_link_resources = PrivateLinkResourcesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
@@ -127,9 +125,6 @@ class AzureMapsManagementClient:  # pylint: disable=too-many-instance-attributes
             self._client, self._config, self._serialize, self._deserialize
         )
         self.maps = MapsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.operation_result = OperationResultOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
         self.operation_status = OperationStatusOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
