@@ -939,7 +939,7 @@ namespace azure.ai.evaluation.red_team
                 *, 
                 application_scenario: Optional[str] = ..., 
                 attack_strategies: List[Union[AttackStrategy, List[AttackStrategy]]] = [], 
-                include_scoring_coverage: Optional[bool] = ...,
+                include_scoring_coverage: bool = False,
                 max_parallel_tasks: int = 5, 
                 output_path: Optional[Union[str, PathLike]] = ..., 
                 parallel_execution: bool = True, 

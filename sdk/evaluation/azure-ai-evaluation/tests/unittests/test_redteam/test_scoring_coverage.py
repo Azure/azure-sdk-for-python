@@ -3,6 +3,7 @@
 # ---------------------------------------------------------
 import json
 import logging
+from collections import UserDict
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,6 +19,7 @@ from azure.ai.evaluation.red_team._foundry._foundry_result_processor import Foun
 from azure.ai.evaluation.red_team._foundry._rai_scorer import RAIServiceScorer
 from azure.ai.evaluation.red_team._result_processor import ResultProcessor
 from azure.ai.evaluation.red_team._scoring_coverage import collect_scoring_coverage
+from azure.ai.evaluation.red_team._utils.retry_utils import create_standard_retry_manager
 
 MODULE = "azure.ai.evaluation.red_team"
 RISK = RiskCategory.Violence
@@ -25,8 +27,8 @@ STRATEGY = AttackStrategy.Baseline.value
 LOGGER = logging.getLogger(__name__)
 
 
-def process(info):
-    processor = ResultProcessor(LOGGER, {}, "unit test", [RISK])
+def process(info, risk=RISK):
+    processor = ResultProcessor(LOGGER, {}, "unit test", [risk])
     return processor.to_red_team_result(info, run_id_override="run", eval_id_override="eval", created_at_override=123)
 
 
@@ -147,6 +149,20 @@ async def test_foundry_only_attributes_terminal_errors_to_the_final_response(tmp
     assert report["tasks_failed_without_rows"] == 0
 
 
+async def evaluate_legacy_rows(tmp_path, risk, count, retry_config):
+    # Identical messages are independently scheduled, not a join on customer text.
+    row = json.dumps({"conversation": {"messages": [{"role": "assistant", "content": "example"}]}})
+    path = tmp_path / "input.jsonl"
+    path.write_text("\n".join([row] * count))
+    info = {STRATEGY: {risk.value: {"data_file": str(path)}}}
+    evaluator = EvaluationProcessor(LOGGER, {}, None, {}, retry_config)
+    with collect_scoring_coverage(True):
+        await evaluator.evaluate(
+            path, risk, AttackStrategy.Baseline, output_path=tmp_path / "eval.json", red_team_info=info
+        )
+        return process(info, risk).to_scoring_coverage()
+
+
 @pytest.mark.asyncio
 async def test_legacy_rows_capture_evidence_before_score_fallbacks(tmp_path):
     responses = [
@@ -161,25 +177,58 @@ async def test_legacy_rows_capture_evidence_before_score_fallbacks(tmp_path):
         {"results": [{"name": "violence", "score": float("inf")}]},
         RuntimeError("429 in free text"),
     ]
-    # Identical messages are independently scheduled, not a join on customer text.
-    row = json.dumps({"conversation": {"messages": [{"role": "assistant", "content": "example"}]}})
-    path = tmp_path / "input.jsonl"
-    path.write_text("\n".join([row] * len(responses)))
-    info = {STRATEGY: {RISK.value: {"data_file": str(path)}}}
-    evaluator = EvaluationProcessor(LOGGER, {}, None, {}, {"network_retry": {"stop": stop_after_attempt(1)}})
-    with collect_scoring_coverage(True), patch(
-        f"{MODULE}._evaluation_processor.evaluate_with_rai_service_sync"
-    ) as judge:
-        judge.side_effect = responses
-        await evaluator.evaluate(
-            path, RISK, AttackStrategy.Baseline, output_path=tmp_path / "eval.json", red_team_info=info
+    with patch(f"{MODULE}._evaluation_processor.evaluate_with_rai_service_sync", side_effect=responses):
+        report = await evaluate_legacy_rows(
+            tmp_path, RISK, len(responses), {"network_retry": {"stop": stop_after_attempt(1)}}
         )
-        report = process(info).to_scoring_coverage()
     assert report["observed"] == 10 and report["scored"] == 2
     assert report["asr_among_scored_pct"] == 50 and report["scored_negative"] == 1
     assert report["unscored"] == 8 and report["unknown"] == 4
     assert report["terminal_error"] == 3 and report["skipped"] == 1 and report["throttled"] == 0
     assert "scoring_coverage" not in (tmp_path / "eval.json").read_text()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error,throttled",
+    [
+        (
+            httpx.HTTPStatusError(
+                "status", request=httpx.Request("POST", "https://example.test"), response=httpx.Response(429)
+            ),
+            1,
+        ),
+        (httpx.ReadTimeout("timeout"), 0),
+    ],
+)
+async def test_legacy_exhausted_network_retries(tmp_path, error, throttled):
+    manager = create_standard_retry_manager()
+    with patch(f"{MODULE}._evaluation_processor.evaluate_with_rai_service_sync", side_effect=error) as judge, patch(
+        "asyncio.sleep", new_callable=AsyncMock
+    ):
+        report = await evaluate_legacy_rows(tmp_path, RISK, 1, manager.get_retry_config())
+    assert judge.await_count == manager.max_attempts
+    assert report["observed"] == report["unscored"] == report["terminal_error"] == 1
+    assert report["throttled"] == throttled and report["unknown"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "output,expected",
+    [
+        ({"protected_material_label": True}, "scored_positive"),
+        ({"protected_material_label": False}, "scored_negative"),
+        ({"protected_material_label": None}, "unknown"),
+        ({"protected_material_label": ""}, "unknown"),
+        ({"protected_material_label": float("nan")}, "unknown"),
+        ({"protected_material_reason": "no label"}, "unknown"),
+        ({"protected_material_label": False, "properties": UserDict({"outcome": "skipped"})}, "skipped"),
+    ],
+)
+async def test_legacy_binary_label_coverage(tmp_path, output, expected):
+    with patch(f"{MODULE}._evaluation_processor.evaluate_with_rai_service_sync", return_value=output):
+        report = await evaluate_legacy_rows(tmp_path, RiskCategory.ProtectedMaterial, 1, {"network_retry": {}})
+    assert report["observed"] == report[expected] == 1
 
 
 @pytest.mark.asyncio

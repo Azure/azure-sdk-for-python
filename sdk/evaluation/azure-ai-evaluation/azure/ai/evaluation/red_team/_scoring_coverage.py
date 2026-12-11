@@ -7,12 +7,11 @@ import hashlib
 import json
 import math
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from enum import Enum
 from typing import Dict, Iterator, Optional, Set, Tuple, TypedDict
-
-from tenacity import RetryError
 
 
 class ScoringCoverage(TypedDict):
@@ -44,7 +43,7 @@ class Judgment(Enum):
 
 def service_status(item) -> Optional[Judgment]:
     def field(obj, name):
-        return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+        return obj.get(name) if isinstance(obj, Mapping) else getattr(obj, name, None)
 
     outcome = field(field(item, "properties"), "outcome")
     status = field(item, "status")
@@ -75,8 +74,13 @@ def unscored_reason(score, result: dict, row_status: Optional[Judgment] = None) 
 
 
 def terminal_error(exc: BaseException) -> Judgment:
-    if isinstance(exc, RetryError):
-        exc = exc.last_attempt.exception() or exc
+    try:
+        from tenacity import RetryError
+    except ImportError:
+        pass
+    else:
+        if isinstance(exc, RetryError):
+            exc = exc.last_attempt.exception() or exc
     status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
     return Judgment.THROTTLED if status == 429 else Judgment.ERROR
 
