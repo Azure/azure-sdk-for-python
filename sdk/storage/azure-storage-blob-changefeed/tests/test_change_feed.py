@@ -24,7 +24,7 @@ from settings.testcase import ChangeFeedPreparer
 # Then uncomment this import and comment out the other.
 # from changefeed import ChangeFeedClient
 from azure.storage.blob.changefeed import ChangeFeedClient
-from azure.storage.blob.changefeed._models import ChangeFeed
+from azure.storage.blob.changefeed._models import ChangeFeed, Chunk
 
 
 def _build_change_feed(blob_names):
@@ -36,6 +36,66 @@ def _build_change_feed(blob_names):
     client.list_blobs.return_value = blobs
     with patch.object(ChangeFeed, "_initialize"):
         return ChangeFeed(client, page_size=100)
+
+
+def _avro_long(n):
+    n = (n << 1) ^ (n >> 63)
+    out = bytearray()
+    while n & ~0x7F:
+        out.append((n & 0x7F) | 0x80)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+
+def _avro_bytes(b):
+    return _avro_long(len(b)) + b
+
+
+def _avro_encode(schema, value):
+    if isinstance(schema, list):  # ["null", X] union; always write the non-null branch
+        return _avro_long(1) + _avro_encode(schema[1], value)
+    t = schema if isinstance(schema, str) else schema["type"]
+    if t == "long":
+        return _avro_long(value)
+    if t == "string":
+        return _avro_bytes(value.encode("utf-8"))
+    if t == "enum":
+        return _avro_long(schema["symbols"].index(value))
+    if t == "record":
+        return b"".join(_avro_encode(f["type"], value[f["name"]]) for f in schema["fields"])
+    raise NotImplementedError(t)
+
+
+def _build_avro_file(schema, record):
+    sync = b"\x00" * 16
+    header = b"Obj\x01" + _avro_long(1) + _avro_bytes(b"avro.schema") + _avro_bytes(json.dumps(schema).encode())
+    header += _avro_long(0) + sync
+    data = _avro_encode(schema, record)
+    return header + _avro_long(1) + _avro_long(len(data)) + data + sync
+
+
+# schema version: (new event type, new api, new data fields, values for the new fields)
+_SCHEMA_VERSION_CASES = {
+    6: (
+        "AppendBlobDataUpdated",
+        "AppendBlock",
+        [{"name": "contentOffset", "type": ["null", "long"]}, {"name": "creationTime", "type": ["null", "string"]}],
+        {"contentOffset": 512, "creationTime": "2026-12-08T00:00:00.0000000Z"},
+    ),
+    7: (
+        "BlobLastAccessTimeUpdated",
+        "UpdateLastAccessTime",
+        [{"name": "lastAccessTime", "type": ["null", "string"]}],
+        {"lastAccessTime": "2026-12-08T00:00:00.0000000Z"},
+    ),
+    8: (
+        "ContainerCreated",
+        "RestoreContainer",
+        [{"name": "restoredContainerVersion", "type": ["null", "string"]}],
+        {"restoredContainerVersion": "01D64EB1D0C3B2A0"},
+    ),
+}
 
 
 @pytest.mark.playback_test_only
@@ -434,3 +494,32 @@ class TestStorageChangeFeed(StorageRecordedTestCase):
         dict_token_with_1_shard = json.loads(token_with_1_shard)
         assert len(dict_token_with_1_shard["CurrentSegmentCursor"]["ShardCursors"]) == 1
         assert len(dict_token["CurrentSegmentCursor"]["ShardCursors"]) == 3
+
+    @pytest.mark.parametrize("schema_version", sorted(_SCHEMA_VERSION_CASES))
+    def test_change_feed_event_schema_versions_are_parsed(self, schema_version):
+        event_type, api, new_fields, new_values = _SCHEMA_VERSION_CASES[schema_version]
+        event_type_enum = {"type": "enum", "name": "EventTypeEnum", "symbols": ["BlobCreated", event_type]}
+        api_enum = {"type": "enum", "name": "ApiEnum", "symbols": ["PutBlob", api]}
+        data_fields = [{"name": "api", "type": api_enum}] + new_fields
+        schema = {
+            "type": "record",
+            "name": "BlobChangeEvent",
+            "fields": [
+                {"name": "schemaVersion", "type": "long"},
+                {"name": "eventType", "type": event_type_enum},
+                {"name": "data", "type": {"type": "record", "name": "BlobChangeEventData", "fields": data_fields}},
+            ],
+        }
+        event = {"schemaVersion": schema_version, "eventType": event_type, "data": {"api": api, **new_values}}
+        file_bytes = _build_avro_file(schema, event)
+        blob_client = Mock()
+        blob_client.get_blob_properties.return_value.size = len(file_bytes)
+        blob_client.download_blob.side_effect = lambda offset=0, length=None: Mock(
+            chunks=lambda: iter([file_bytes[offset : offset + length]])
+        )
+        client = Mock()
+        client.get_blob_client.return_value = blob_client
+
+        events = list(Chunk(client, "log/00/2026/12/08/0000/00000.avro"))
+
+        assert events == [event]
