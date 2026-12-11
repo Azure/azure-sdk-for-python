@@ -14,8 +14,7 @@ key = os.environ["ACCOUNT_KEY"]
 class CosmosStatusCodeFilter(logging.Filter):
     def filter(self, record):
         ret = (hasattr(record, 'status_code') and record.status_code > 400
-               and not (record.status_code in [404, 409, 412] and getattr(record, 'sub_status_code', None) in [0, None])
-               and hasattr(record, 'duration') and record.duration > 1000)
+               and not (record.status_code in [404, 409, 412] and getattr(record, 'sub_status_code', None) in [0, None]))
         return ret
 # Initialize the logger
 logger = logging.getLogger('azure.cosmos')
@@ -42,7 +41,7 @@ items = [
 for item in items:
     try:
         container.read_item(item=str(item['id']), partition_key=[str(item['State']), str(item['City'])])
-    except exceptions.CosmosHttpResponseError:
+    except exceptions.CosmosResourceNotFoundError:
         pass
 
 # When using the async client it can also be possible to use the logging filter with a queue logger handler
@@ -69,23 +68,25 @@ async def log_cosmos_operations():
     logger.addFilter(CosmosStatusCodeFilter())
     # Start the QueueListener
     queue_listener.start()
-    # Initialize the Cosmos client with diagnostics enabled, no need to pass a diagnostics handler
-    async with CosmosAsyncClient(endpoint, key, logger=logger, enable_diagnostics_logging=True) as client:
-        # Create a database and container
-        database_name = 'SD'
-        database = await client.create_database_if_not_exists(id=database_name)
-        container_name = 'SampleContainer'
-        partition_key = PartitionKey(path=['/State', '/City'])
-        container = await database.create_container_if_not_exists(id=container_name, partition_key=partition_key,
-                                                                  offer_throughput=400)
-        # Attempt to read nonexistent items to cause a 404 error
-        for item in items:
-            try:
-                await container.read_item(item=str(item['id']), partition_key=[str(item['State']), str(item['City'])])
-            except exceptions.CosmosHttpResponseError:
-                pass
-        # Stop the QueueListener
+    try:
+        # Initialize the Cosmos client with diagnostics enabled, no need to pass a diagnostics handler
+        async with CosmosAsyncClient(endpoint, key, logger=logger, enable_diagnostics_logging=True) as client:
+            # Create a database and container
+            database_name = 'SD'
+            database = await client.create_database_if_not_exists(id=database_name)
+            container_name = 'SampleContainer'
+            partition_key = PartitionKey(path=['/State', '/City'])
+            container = await database.create_container_if_not_exists(id=container_name, partition_key=partition_key,
+                                                                      offer_throughput=400)
+            # Attempt to read nonexistent items to cause a 404 error
+            for item in items:
+                try:
+                    await container.read_item(item=str(item['id']), partition_key=[str(item['State']), str(item['City'])])
+                except exceptions.CosmosResourceNotFoundError:
+                    pass
+    finally:
         queue_listener.stop()
+        file_handler.close()
 
 # Run the async method
 asyncio.run(log_cosmos_operations())

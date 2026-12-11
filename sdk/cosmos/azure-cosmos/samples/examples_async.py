@@ -62,9 +62,8 @@ async def examples_async():
             customer_container = database.get_container_client(customer_container_name)
         # [END create_container_with_settings]
 
-        # Retrieve a container by walking down the resource hierarchy
-        # (client->database->container), handling the exception generated
-        # if no container with the specified ID was found in the database.
+        # Create a local container client for later operations.
+        # This does not create the container or check whether it exists.
         # [START get_container]
         database = client.get_database_client(database_name)
         container_client = database.get_container_client(container_name)
@@ -244,23 +243,6 @@ async def examples_async():
         # [END reset_container_properties]
 
         # delete all items in a given partition key
-        # [START delete_all_items_by_partition_key]
-        container_name = "products"
-        container = database.get_container_client(container_name)
-        for i in range(1, 10):
-            await container.upsert_item(
-                dict(id="item{}".format(i), productName="Gadget", productModel="Model {}".format(i))
-            )
-        items = container.read_all_items()
-        async for item_dict in items:
-            print(json.dumps(item_dict, indent=True))
-        await container.delete_all_items_by_partition_key("Gadget")
-        print("All items in partition {} deleted.".format("Gadget"))
-        items = container.read_all_items()
-        async for item_dict in items:
-            print(json.dumps(item_dict, indent=True))
-        # [END delete_all_items_by_partition_key]
-
         # insert items in a subpartitioned container
         # [START create_container]
         location_container_name = "locations"
@@ -359,7 +341,7 @@ async def examples_async():
 
         # configure availability strategy config on request level
         # [START read_item_with_availability_strategy]
-        strategy = {'threshold_ms':500, 'threshold_steps_ms':100}
+        strategy = {'threshold_ms':500}
         await container.read_item(
             item="id1",
             partition_key="pk1",
@@ -371,7 +353,7 @@ async def examples_async():
         await container.read_item(
             item="id1",
             partition_key="pk1",
-            availability_strategy=None
+            availability_strategy=False
         )
         # [END read_item_with_disabled_availability_strategy]
 

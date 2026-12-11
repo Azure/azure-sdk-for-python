@@ -40,7 +40,6 @@
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosCircuitBreaker",
-          "AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER": "True",
           "AccountSelector": "multimaster-multiregion-session"
         }
       },
@@ -59,7 +58,6 @@
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosCircuitBreakerMultiRegion",
-          "AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER": "True",
           "AccountSelector": "multiregion-tc-session"
         }
       },

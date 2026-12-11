@@ -53,22 +53,22 @@ def demonstrate_read_items(container: ContainerProxy) -> None:
     for item in read_results:
         print(f"  - Read item with id: {item.get('id')}")
 
-    print("\n--- 2. Reading a large number of items to show concurrency ---")
-    # This demonstrates how read_items handles concurrency and query chunking.
-    # The SDK will split the 1100 items into multiple backend queries.
+    print("\n--- 2. Reading a large selection of known items ---")
+    # For a long list, the SDK sends several requests and returns all the items in one list.
     large_items_list = create_items(container, 1100)
     large_read_results = container.read_items(items=large_items_list)
     print(f"Successfully read {len(large_read_results)} items.")
     headers = large_read_results.get_response_headers()
-    if headers:
-        print(f"Aggregated request charge for large read: {headers.get('x-ms-request-charge')}")
+    if 'x-ms-request-charge' in headers:
+        print(f"Aggregated request charge for large read: {headers['x-ms-request-charge']}")
 
     print("\n--- 3. Using a response_hook to capture results and headers ---")
     hook_captured_data = {}
 
     def response_hook(hook_headers, results):
-        """A simple hook to capture the aggregated headers and the final result list."""
+        """Observe the parsed results and exposed headers, not HTTP pipeline objects."""
         print("Response hook called!")
+        print(f"Order IDs: {[item['id'] for item in results]}")
         hook_captured_data['hook_headers'] = hook_headers
         hook_captured_data['results'] = results
         hook_captured_data['call_count'] = hook_captured_data.get('call_count', 0) + 1
@@ -80,42 +80,45 @@ def demonstrate_read_items(container: ContainerProxy) -> None:
     )
 
     print(f"Response hook was called {hook_captured_data.get('call_count', 0)} time(s).")
-    if 'hook_headers' in hook_captured_data:
-        print(f"Aggregated request charge from hook: {hook_captured_data['hook_headers'].get('x-ms-request-charge')}")
-    print(f"Result list from hook is the same as returned list: {hook_captured_data['results'] is hook_results}")
+    hook_headers = hook_captured_data['hook_headers']
+    if 'x-ms-request-charge' in hook_headers:
+        print(f"Aggregated request charge from hook: {hook_headers['x-ms-request-charge']}")
+    print(f"Hook receives an independent result snapshot: {hook_captured_data['results'] is not hook_results}")
 
 
 def run_sample():
     """A synchronous sample for the read_items API."""
-    client = CosmosClient(HOST, {'masterKey': MASTER_KEY})
-    db = None
-    try:
-        # Create a database
-        db = client.create_database_if_not_exists(id=DATABASE_ID)
-        print(f"Database '{DATABASE_ID}' created or already exists.")
+    with CosmosClient(HOST, MASTER_KEY) as client:
+        db = None
+        try:
+            # Create a database
+            db = client.create_database(id=DATABASE_ID)
+            print(f"Database '{DATABASE_ID}' created.")
 
-        # Create a container with /id as the partition key
-        partition_key = PartitionKey(path="/id")
-        container = db.create_container_if_not_exists(
-            id=CONTAINER_ID,
-            partition_key=partition_key
-        )
-        print(f"Container '{CONTAINER_ID}' created or already exists.")
+            # Create a container with /id as the partition key
+            partition_key = PartitionKey(path="/id")
+            container = db.create_container_if_not_exists(
+                id=CONTAINER_ID,
+                partition_key=partition_key
+            )
+            print(f"Container '{CONTAINER_ID}' created or already exists.")
 
-        demonstrate_read_items(container)
+            demonstrate_read_items(container)
 
-    except exceptions.CosmosHttpResponseError as e:
-        print(f"\nAn HTTP error occurred: {e.message}")
-    except Exception as e:
-        print(f"\nAn unexpected error occurred: {e}")
-    finally:
-        if db:
-            print("\n--- Cleaning up ---")
-            try:
-                client.delete_database(db)
-                print(f"Database '{DATABASE_ID}' cleaned up.")
-            except exceptions.CosmosResourceNotFoundError:
-                print(f"Database '{DATABASE_ID}' was not found, cleanup not needed.")
+        except exceptions.CosmosHttpResponseError as e:
+            print(f"\nAn HTTP error occurred: {e.message}")
+            raise
+        except Exception as e:
+            print(f"\nAn unexpected error occurred: {e}")
+            raise
+        finally:
+            if db is not None:
+                print("\n--- Cleaning up ---")
+                try:
+                    client.delete_database(db)
+                    print(f"Database '{DATABASE_ID}' cleaned up.")
+                except exceptions.CosmosResourceNotFoundError:
+                    print(f"Database '{DATABASE_ID}' was not found, cleanup not needed.")
 
 
 if __name__ == '__main__':

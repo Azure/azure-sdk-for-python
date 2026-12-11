@@ -5,6 +5,7 @@
 # -------------------------------------------------------------------------
 from azure.cosmos.aio import CosmosClient
 import azure.cosmos.exceptions as exceptions
+from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 import datetime
 
@@ -56,8 +57,8 @@ async def execute_item_batch(database, container):
         read_item_operation,
         delete_item_operation,
         replace_item_operation,
-        # The previous replace changed the ETag. This stale ETag makes the whole batch roll back.
-        replace_item_if_match_operation,
+        # This below operation fails with status code 412, causing batch to fail and all operations to roll back
+        replace_item_if_match_operation,  # -> Comment this line out to see batch operations succeeding.
     ]
 
     # Run that list of operations
@@ -78,6 +79,13 @@ async def execute_item_batch(database, container):
         print("\nError operation: {}, error operation response: {}\n".format(error_operation, error_operation_response))
         print("\nAn error occurred in the batch operation. All operations have been rolled back.\n")
 
+    
+    # Each line of the file must be one JSON item with account_number "Account1".
+    # The whole file is sent as one batch, so it must stay within the batch size limits.
+    # import json
+    # with open("file_name.txt", "r", encoding="utf-8") as data_file:
+    #     operations = [("upsert", (json.loads(line),)) for line in data_file]
+    #     await container.execute_item_batch(operations, partition_key="Account1")
 
 
 def get_sales_order(item_id):

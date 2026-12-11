@@ -63,13 +63,13 @@ def create_client_with_custom_user_agent():
     """
     Create a Cosmos DB client with a custom user agent suffix.
     
-    The user_agent parameter appends a custom string to the default user agent,
+    The user_agent_suffix parameter appends a custom string to the default user agent,
     allowing you to identify your specific application or service.
     """
     print('\n2. Creating client with custom user agent')
     
     # Add a custom suffix to identify your application
-    custom_user_agent = "MyApplication/1.0.0"
+    custom_user_agent = "MyApplication-1.0.0"
     
     client = cosmos_client.CosmosClient(
         HOST,
@@ -87,21 +87,18 @@ def create_client_with_detailed_user_agent():
     """
     Create a client with a detailed custom user agent including multiple identifiers.
     
-    You can include multiple pieces of information to make diagnostics more useful:
-    - Application name and version
-    - Service or microservice name
-    - Environment (dev, staging, production)
-    - Instance or process identifier
+    You can include several pieces of information to make diagnostics more useful,
+    such as the application name, version and environment. The suffix can be at most
+    25 characters long and can contain only letters, digits, '-', '_', '.' and '~'.
     """
     print('\n3. Creating client with detailed custom user agent')
     
     # Include detailed information about your application
-    app_name = "OrderProcessingService"
+    app_name = "OrderService"
     app_version = "2.3.1"
-    environment = "production"
-    instance_id = "instance-42"
+    environment = "prod"
     
-    detailed_user_agent = f"{app_name}/{app_version} env:{environment} {instance_id}"
+    detailed_user_agent = f"{app_name}-{app_version}-{environment}"
     
     client = cosmos_client.CosmosClient(
         HOST,
@@ -110,7 +107,7 @@ def create_client_with_detailed_user_agent():
     )
     
     print(f'Client created with detailed user agent: {detailed_user_agent}')
-    print('This helps identify specific instances in diagnostics and logs')
+    print('This helps identify the application and environment in diagnostics and logs')
     
     return client
 
@@ -128,32 +125,32 @@ def create_multiple_clients_with_different_user_agents():
     ingestion_client = cosmos_client.CosmosClient(
         HOST,
         {'masterKey': MASTER_KEY},
-        user_agent_suffix="DataIngestionService/1.0.0"
+        user_agent_suffix="DataIngestion-1.0.0"
     )
-    print('Created client for data ingestion: DataIngestionService/1.0.0')
+    print('Created client for data ingestion: DataIngestion-1.0.0')
     
     # Client for query service
     query_client = cosmos_client.CosmosClient(
         HOST,
         {'masterKey': MASTER_KEY},
-        user_agent_suffix="QueryService/1.0.0"
+        user_agent_suffix="QueryService-1.0.0"
     )
-    print('Created client for queries: QueryService/1.0.0')
+    print('Created client for queries: QueryService-1.0.0')
     
     # Client for analytics service
     analytics_client = cosmos_client.CosmosClient(
         HOST,
         {'masterKey': MASTER_KEY},
-        user_agent_suffix="AnalyticsService/1.0.0"
+        user_agent_suffix="AnalyticsService-1.0.0"
     )
-    print('Created client for analytics: AnalyticsService/1.0.0')
+    print('Created client for analytics: AnalyticsService-1.0.0')
     
     print('\nNow you can distinguish requests from different services in diagnostics')
     
     return ingestion_client, query_client, analytics_client
 
 
-def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient/1.0.0"):
+def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0"):
     """
     Perform operations with a custom user agent and show how it helps with diagnostics.
     
@@ -203,6 +200,7 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient/1.0.0
         
     except Exception as e:
         print(f'Error during operations: {e}')
+        raise
 
 def demonstrate_operations_with_multiple_user_agents():
     """
@@ -221,9 +219,9 @@ def demonstrate_operations_with_multiple_user_agents():
         print(f'{operation_name} completed with user agent: {user_agent_suffix}')
 
     # Run multiple operations with different user agents
-    operation_with_user_agent("Worker1/1.0.0", "Worker 1")
-    operation_with_user_agent("Worker2/1.0.0", "Worker 2")
-    operation_with_user_agent("Worker3/1.0.0", "Worker 3")
+    operation_with_user_agent("Worker1-1.0.0", "Worker 1")
+    operation_with_user_agent("Worker2-1.0.0", "Worker 2")
+    operation_with_user_agent("Worker3-1.0.0", "Worker 3")
 
     print('\nEach operation can be tracked separately in diagnostics')
 
@@ -248,7 +246,7 @@ def run_sample():
     ingestion_client, query_client, analytics_client = create_multiple_clients_with_different_user_agents()
     
     # Example 5: Show user agent in operations
-    demonstrate_user_agent_in_operations(detailed_client, "OrderProcessingService/2.3.1")
+    demonstrate_user_agent_in_operations(detailed_client, "OrderService-2.3.1-prod")
 
     # Example 6: Operations with different user agents
     demonstrate_operations_with_multiple_user_agents()

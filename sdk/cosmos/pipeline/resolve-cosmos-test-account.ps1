@@ -18,7 +18,7 @@
     images and ConvertFrom-Json removes the jq dependency entirely.
 
     Only ACCOUNT_HOST / ACCOUNT_KEY (+ optional SECONDARY_ACCOUNT_KEY) are emitted. Account
-    consistency, preferred locations and AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER are deliberately NOT
+    consistency and preferred locations are deliberately NOT
     emitted here: those are per-leg concerns owned by live-platform-matrix.json, and emitting them
     would clobber the matrix values.
 

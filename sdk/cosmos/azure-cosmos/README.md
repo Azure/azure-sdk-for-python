@@ -23,15 +23,28 @@ Use the Azure Cosmos DB SQL API SDK for Python to manage databases and the JSON 
 
 ## Getting started
 
-### Important update on Python 2.x Support
+### Features not included in this release
 
-New releases of this SDK won't support Python 2.x starting January 1st, 2022. Please check the [CHANGELOG](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/CHANGELOG.md) for more information.
+This release does not include the features below. They still exist in the
+Azure Cosmos DB service, and your data is not changed.
+
+- **Stored procedures, triggers and user-defined functions (UDFs).** You can't
+  create, change, delete or run them with this SDK. Reading `container.scripts`
+  raises `AttributeError`.
+- **Trigger options.** `pre_trigger_include` and `post_trigger_include` raise
+  `TypeError`.
+- **Users, permissions and resource tokens.** Sign in with an account key or a
+  Microsoft Entra ID credential.
+- **Containers without a partition key.**
+
+Queries can still call a UDF that is already in the container, for example
+`SELECT VALUE udf.band(c.total) FROM c`.
 
 ### Prerequisites
 
 * Azure subscription - [Create a free account][azure_sub]
 * Azure [Cosmos DB account][cosmos_account] - SQL API
-* [Python 3.8+][python]
+* [Python 3.10+][python]
 
 If you need a Cosmos DB SQL API account, you can create one with this [Azure CLI][azure_cli] command:
 
@@ -80,6 +93,35 @@ URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY)
 ```
+
+### Connection settings and timeouts
+
+Use `timeout` to limit how long one operation can take, including its retries.
+Set it on the client, on a single call, or both. It must be at least 1 second.
+For queries, each page gets its own `timeout`.
+
+To change connection settings, create a `CosmosRuntime` and pass it to one or
+more clients:
+
+```python
+from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
+
+runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(connection_timeout=3))
+client = CosmosClient(URL, credential=KEY, runtime=runtime, timeout=10)
+```
+
+| Setting | What it limits | Default |
+|---|---|---|
+| `connection_timeout` | Opening a connection (0.1 to 6 seconds) | 5 seconds |
+| `data_http_request_timeout` | One try of an item request | 6 seconds |
+| `metadata_http_request_timeout` | One try of an account, database or container request (0.1 to 65 seconds) | 65 seconds |
+| `idle_connection_timeout` | How long an unused connection stays open (300 seconds or more) | 90 seconds |
+| `max_idle_connections_per_endpoint` | Unused connections kept per endpoint | 1000 |
+| `proxy_allowed` | Use the system proxy | `False` |
+
+Async code can use `await CosmosRuntime.create_async(...)`. See
+[runtime_configuration.py][cosmos_runtime_configuration_sample]. The client no
+longer accepts `connection_timeout`, `request_timeout` or `read_timeout`.
 
 ### Compact UTF-8 item writes
 
@@ -168,16 +210,21 @@ For more information about these resources, see [Working with Azure Cosmos datab
 
 ## How to use `enable_cross_partition_query`
 
-The keyword-argument `enable_cross_partition_query` accepts 2 options: `None` (default) or `True`.
+A query without a partition key runs across all partitions, on both the sync and
+async clients. Setting `enable_cross_partition_query=False` without a partition
+key returns a 400 error.
 
 ## Note on using queries by id
 
 When using queries that try to find items based on an **id** value, always make sure you are passing in a string type variable. Azure Cosmos DB only allows string id values and if you use any other datatype, this SDK will return no results and no error messages.
 
-## Note on client consistency levels
+## Read consistency strategies
 
-Clients use the account’s consistency level by default. To override consistency for point reads,
-pass `read_consistency_strategy` as a keyword. The old client argument `consistency_level` is not supported.
+Clients use the account's consistency level by default. Pass
+`read_consistency_strategy` on the client or on a read to change it. Accepted
+values are `"Default"`, `"Eventual"`, `"Session"`, `"LatestCommitted"` and
+`"GlobalStrong"` (only for accounts with Strong consistency).
+`consistency_level` is not supported.
 ```python
 from azure.cosmos import CosmosClient
 
@@ -236,7 +283,7 @@ This SDK uses the [query_items](https://learn.microsoft.com/python/api/azure-cos
 
 Cosmos DB SQL language allows you to [get subitems by using the FROM clause](https://learn.microsoft.com/azure/cosmos-db/sql-query-from#get-subitems-by-using-the-from-clause), to reduce the source to a smaller subset. As an example, you can use `select * from Families.children` instead of `select * from Families`. But please note that:
 
-* For SQL queries using the `query_items` method, this SDK demands that you specify the `partition_key` or use the `enable_cross_partition_query` flag.
+* If you don't pass `partition_key`, the query runs across partitions.
 * If you are getting subitems and specifying the `partition_key`, please make sure that your partition key is included in the subitems, which is not true for most of the cases.
 
 ## Max Item Count
@@ -534,7 +581,7 @@ request_charge = operation_headers['x-ms-request-charge']
 ### Using the asynchronous client
 
 The asynchronous cosmos client is a separate client that looks and works in a similar fashion to the existing synchronous client. However, the async client needs to be imported separately and its methods need to be used with the async/await keywords.
-The Async client needs to be initialized and closed after usage, which can be done manually or with the use of a context manager. The example below shows how to do so manually. We don't recommend doing it this way, since it requires that you manually call __aenter__() before using the client.
+The Async client needs to be initialized and closed after usage, which can be done manually or with the use of a context manager. The example below shows how to do so manually.
 
 ```python
 from azure.cosmos.aio import CosmosClient
@@ -547,7 +594,6 @@ CONTAINER_NAME = 'products'
 
 async def create_products():
     client = CosmosClient(URL, credential=KEY)
-    await client.__aenter__() # this piece is important for the SDK to cache account information
     database = client.get_database_client(DATABASE_NAME)
     container = database.get_container_client(CONTAINER_NAME)
     for i in range(10):
@@ -560,7 +606,7 @@ async def create_products():
     await client.close() # the async client must be closed manually if it's not initialized in a with statement
 ```
 
-Instead of manually opening and closing the client, it is highly recommended to use the `async with` keywords. This creates a context manager that will initialize and later close the client once you're out of the statement, as well as cache important information the SDK needs. The example below shows how to do so.
+Instead of manually opening and closing the client, it is highly recommended to use the `async with` keywords. This creates a context manager that will close the client once you're out of the statement. The example below shows how to do so.
 
 ```python
 from azure.cosmos.aio import CosmosClient
@@ -586,7 +632,7 @@ async def create_products():
 
 ### Queries with the asynchronous client
 
-Unlike the synchronous client, the async client does not have an `enable_cross_partition` flag in the request. Queries without a specified partition key value will attempt to do a cross partition query by default. 
+Like the sync client, the async client runs a query across partitions when you don't pass a partition key.
 
 Query results can be iterated, but the query's raw output returns an asynchronous iterator. This means that each object from the iterator is an awaitable object, and does not yet contain the true query result. In order to obtain the query results you can use an async for loop, which awaits each result as you iterate on the object, or manually await each query result as you iterate over the asynchronous iterator.
 
@@ -694,35 +740,11 @@ as well as containing the list of failed responses for the failed request.
 
 For more information on Transactional Batch, see [Azure Cosmos DB Transactional Batch][cosmos_transactional_batch].
 
-### Native Retryable Writes
-We have added native retryable writes to the SDK, a feature that can be used by customers who don't mind the
-non-idempotency of these retries and would instead like to ensure that the given operation executed in case of timeouts
-or connectivity issues (status codes 408, 5xx).
-
-This feature can be enabled either at the client level, to retry all write operations under these conditions, 
-or at the per-request level to enable the retries for an individual request.
-
-If enabled at the client level, the one exception to the rule would be patch requests, since the operations can change
-the nature of the overall request - replace, set, and copy for example would be idempotent while add, move or remove would
-not be idempotent unless combined with patch precondition checks. So, for patch we allow opting-in into automatic
-retries only on the request options level.
-
-The snippet below shows how to enable this feature at the client and request level:
-```python
-cosmos_client = CosmosClient(
-    url=URL,
-    credential=KEY,
-    retry_write=1,  # enables a single native retryable write at the client level
-)
-
-database = cosmos_client.get_database_client(DATABASE_NAME)
-container = database.get_container_client(CONTAINER_NAME)
-
-container.create_item(
-    item_body,
-    retry_write=1  # enables a single native retryable write at the request level
-)
-```
+### Write retries
+The SDK decides which failed writes to retry. After a timeout, a server error or a dropped
+connection, it retries creates, replaces, upserts and deletes. It also retries patches that only
+set or replace values. A write that failed this way may already be saved. `retry_write` is not
+supported and raises `TypeError`.
 
 
 ### Vector Embeddings and Vector Indexes
@@ -1004,23 +1026,28 @@ Also, requests with an invalid bucket ID (less than 1 or greater than 5) results
 See [here][cosmos_throughput_bucket_configuration] for instructions on configuring throughput buckets through the Azure portal.
 After throughput buckets have been configured, you can find our sync samples [here][cosmos_throughput_bucket_sample] and our async samples [here][cosmos_throughput_bucket_sample_async] as well for additional guidance.
 
-### Per Partition Circuit Breaker 
-Per partition circuit breaker is a feature that allows the SDK to failover requests on a partition level to another region based on client side statistics on 408 and 5xx error codes. This feature is only applicable for 
-reads in single write region accounts and reads and writes for multi-write region accounts. The following are the environment variables to enable per partition circuit breaker and to modify the thresholds for failing over 
-requests to another region:
-- `AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER`: Default is `False`.
-  - Enables the per partition circuit breaker feature.
-- `AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ`: Default is `10` consecutive errors.
-  - After a partition has encountered 10 consecutive errors for read requests, the SDK will send requests routed to that partition to another region.
-- `AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE`: Default is `5` consecutive errors.
-    - After a partition has encountered 5 consecutive errors for write requests, the SDK will send requests routed to that partition to another region.
-- `AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED`: Default is a `90` percent failure rate.
-  - After a partition reaches a 90 percent failure rate for all requests, the SDK will send requests routed to that partition to another region.
+### Per Partition Circuit Breaker
+
+When one partition keeps failing in one region, the per-partition circuit breaker sends later
+requests for that partition to another region, without avoiding the whole region. It applies to
+reads, and to writes on accounts with more than one write region. It needs more than one region
+that can serve the request.
+
+Set these environment variables before starting the app:
+
+| Environment variable | What it controls |
+|---|---|
+| `AZURE_COSMOS_PPCB_ENABLED` | Turns the circuit breaker on or off. Default: `true`. |
+| `AZURE_COSMOS_PPCB_READ_FAILURE_THRESHOLD` | Read failures before the partition moves to another region. Default: `10`; minimum: `1`. |
+| `AZURE_COSMOS_PPCB_WRITE_FAILURE_THRESHOLD` | Write failures before the partition moves to another region. Default: `5`; minimum: `1`. |
+
+The values are read when the client starts. Setting `AZURE_COSMOS_PPCB_ENABLED=false` does not
+turn the circuit breaker off when the account uses per-partition automatic failover.
 
 ### Per Partition Automatic Failover (Public Preview)
 Per partition automatic failover enables the SDK to automatically redirect write requests at the partition level to another region based on service-side signals. This feature is available 
-only for single write region accounts that have at least one read-only region. When per partition automatic failover is enabled, per partition circuit breaker and cross-region hedging is enabled by default, meaning 
-all its configurable options also apply to per partition automatic failover. To enable this feature, follow the guide [here](https://learn.microsoft.com/azure/cosmos-db/how-to-configure-per-partition-automatic-failover).
+only for single write region accounts that have at least one read-only region. Turning it on also turns on the per partition circuit breaker. It does not turn on hedging.
+To enable this feature on your account, follow the guide [here](https://learn.microsoft.com/azure/cosmos-db/how-to-configure-per-partition-automatic-failover).
 
 ### Cross Region Hedging Availability Strategy
 
@@ -1030,18 +1057,16 @@ Cross region hedging availability strategy improves availability and reduces lat
 
 - **Hedged Requests**: The SDK sends a parallel request to another region if the primary region does not respond within a configured delay.
 - **Configurable**: Hedging can be enabled or disabled, and the delay before sending a hedged request is tunable.
-- **ThreadPoolExecutor**: The sync CosmosClient instance will use a ThreadPoolExecutor under the hood for parallelizing requests. Users can choose whether to use the default ThreadPoolExecutor the SDK uses, or to pass in their own instance. *The async client does not need the executor since it uses asynchronous logic to parallelize requests.*
+- **Reads only**: Only reads are hedged; writes are never hedged. Hedging needs at least two read regions.
 
 #### Enabling Cross Region Hedging
 
 You can enable cross region hedging by passing the `availability_strategy` parameter to the `CosmosClient` or per-request. This parameter accepts:
 
-- **`True`**: Enable hedging with default values (`threshold_ms=500`, `threshold_steps_ms=100`) or override client settings to this default at the request level.
-- **`False`**: Explicitly disable hedging at the client or request level (overrides client-level settings)
-- **`dict`**: Enable hedging with custom values. The keys are `threshold_ms` (delay before sending a hedged request) and `threshold_steps_ms` (step interval for additional hedged requests). Missing keys will use default values.
-- **`None`**: Default value only usable at the request level. Use the client-level configurations.
-
-Hedging will also be implicitly enabled when per-partition automatic failover is enabled, in which case the `CrossRegionHedgingStrategy` applies the default values outlined above of 500 ms for `threshold_ms` and 100 ms for `threshold_steps_ms` unless you override them via `availability_strategy`.
+- **`True`**: Enable hedging with `threshold_ms=500`.
+- **`False`**: Turn hedging off at the client or request level.
+- **`dict`**: Enable hedging with a custom delay. The only key is `threshold_ms`, the delay before the SDK sends the read to another region. If you leave it out, it is 500.
+- **`None`**: On the client, hedging is off. On a request, the client setting is used.
 
 #### Client-level configuration
 
@@ -1059,7 +1084,7 @@ client = CosmosClient(
 client = CosmosClient(
     "<account-uri>",
     "<account-key>",
-    availability_strategy={"threshold_ms": 150, "threshold_steps_ms": 50}
+    availability_strategy={"threshold_ms": 150}
 )
 ```
 
@@ -1070,7 +1095,7 @@ client = CosmosClient(
 container.read_item(
     item="item_id",
     partition_key="pk_value",
-    availability_strategy={"threshold_ms": 150, "threshold_steps_ms": 50}
+    availability_strategy={"threshold_ms": 150}
 )
 
 # Enable with default values for a specific request
@@ -1089,36 +1114,6 @@ container.read_item(
     item="item_id",
     partition_key="pk_value",
     availability_strategy=False
-)
-```
-
-#### Customized executor for hedging for sync client
-
-```python
-# Pass in your own custom TheadPoolExecutor to use with the sync client
-from concurrent.futures import ThreadPoolExecutor
-from azure.cosmos import CosmosClient
-
-executor = ThreadPoolExecutor(max_workers=2)
-client = CosmosClient(
-    "<account-uri>",
-    "<account-key>",
-    availability_strategy=True,  # or use a dict for custom values
-    availability_strategy_executor=executor
-)
-```
-
-#### Customized max concurrency for hedging for async client
-
-```python
-# Customize the max concurrency for the async client
-from azure.cosmos.aio import CosmosClient
-
-client = CosmosClient(
-    "<account-uri>",
-    "<account-key>",
-    availability_strategy=True,  # or use a dict for custom values
-    availability_strategy_max_concurrency=2
 )
 ```
 
@@ -1160,75 +1155,44 @@ The container name must be unique within the database.""")
 ### Logging Diagnostics
 
 This library uses the standard
-[logging](https://docs.python.org/3.5/library/logging.html) library for logging diagnostics.
-Basic information about HTTP sessions (URLs, headers, etc.) is logged at INFO
-level.
-**Note: You must use 'azure.cosmos' for the logger**
-Detailed DEBUG level logging, including request/response bodies and unredacted
-headers, can be enabled on a client with the `logging_enable` argument:
+[logging](https://docs.python.org/3/library/logging.html) library for logging diagnostics.
+The SDK writes one log record per operation, including failed ones:
+
+- `logging_enable=True` on the client or on a call logs at DEBUG level.
+- `enable_diagnostics_logging=True` on the client logs at INFO level.
+- Pass `logger=` on the client or on a call to choose the logger. Otherwise records go to the
+  `azure.cosmos.diagnostics` logger.
+
 ```python
 import sys
 import logging
 from azure.cosmos import CosmosClient
 
-# Create a logger for the 'azure' SDK
 logger = logging.getLogger('azure.cosmos')
 logger.setLevel(logging.DEBUG)
+logger.addHandler(logging.StreamHandler(stream=sys.stdout))
 
-# Configure a console output
-handler = logging.StreamHandler(stream=sys.stdout)
-logger.addHandler(handler)
-
-# This client will log detailed information about its HTTP sessions, at DEBUG level
+# This client logs every operation at DEBUG level
 client = CosmosClient(URL, credential=KEY, logging_enable=True)
 ```
 
-Similarly, `logging_enable` can enable detailed logging for a single operation,
-even when it isn't enabled for the client:
+`logging_enable` can also turn on logging for a single operation:
 ```python
 database = client.create_database(DATABASE_NAME, logging_enable=True)
 ```
-Alternatively, you can log using the CosmosHttpLoggingPolicy, which extends from the azure core HttpLoggingPolicy, by passing in your logger to the `logger` argument.
-By default, it will use the behaviour from HttpLoggingPolicy. Passing in the `enable_diagnostics_logging` argument will enable the
-CosmosHttpLoggingPolicy, and will have additional information in the response relevant to debugging Cosmos issues.
+
+To log at INFO level to your own logger, pass the logger and `enable_diagnostics_logging`:
 ```python
-import logging
-from azure.cosmos import CosmosClient
-
-#Create a logger for the 'azure' SDK
-logger = logging.getLogger('azure.cosmos')
-logger.setLevel(logging.DEBUG)
-
-# Configure a file output
-handler = logging.FileHandler(filename="azure")
-logger.addHandler(handler)
-
-# This client will log diagnostic information from the HTTP session by using the CosmosHttpLoggingPolicy.
-# Since we passed in the logger to the client, it will log information on every request.
 client = CosmosClient(URL, credential=KEY, logger=logger, enable_diagnostics_logging=True)
 ```
-Similarly, logging can be enabled for a single operation by passing in a logger to the singular request.
-However, if you desire to use the CosmosHttpLoggingPolicy to obtain additional information, the `enable_diagnostics_logging` argument needs to be passed in at the client constructor.
-```python
-# This example enables the CosmosHttpLoggingPolicy and uses it with the `logger` passed in to the `create_database` request.
-client = CosmosClient(URL, credential=KEY, enable_diagnostics_logging=True)
-database = client.create_database(DATABASE_NAME, logger=logger)
-```
-**NOTICE: The Following is a Preview Feature.**
-To further customize what gets logged, you can use logger filters to filter out the logs you don't want to see. You are able to filter based on the following attributes in the log record of cosmos diagnostics logs:
+
+Each record has these attributes, which you can use in a logging filter:
+- `operation_type`
 - `status_code`
 - `sub_status_code`
-- `duration`
-- `verb`
-- `database_name`
-- `collection_name`
-- `operation_type`
-- `url`
-- `resource_type`
-- `is_request`
+- `diagnostics`
 
 You can take a look at the samples [here][cosmos_diagnostics_filter_sample] or take a quick look at this snippet:
-- Using **filters** from the **logging** library, it is possible to filter the diagnostics logs. Several filterable attributes are made available to the log record of the diagnostics logs when using logging filters.
 ```python
   import logging
   from azure.cosmos import CosmosClient
@@ -1236,16 +1200,13 @@ You can take a look at the samples [here][cosmos_diagnostics_filter_sample] or t
   logger.setLevel(logging.INFO)
   file_handler = logging.FileHandler('diagnostics.output')
   logger.addHandler(file_handler)
-  # Create a filter to filter out logs
+  # Keep only failures other than plain 404, 409 and 412 responses
   class CustomFilter(logging.Filter):
     def filter(self, record):
-        ret = (hasattr(record, 'status_code') and record.status_code > 400
-           and not (record.status_code in [404, 409, 412] and getattr(record, 'sub_status_code', None) in [0, None])
-           and hasattr(record, 'duration') and record.duration > 1000)
-        return ret
-  # Add the filter to the logger
+        return (hasattr(record, 'status_code') and record.status_code > 400
+                and not (record.status_code in [404, 409, 412] and getattr(record, 'sub_status_code', None) in [0, None]))
   logger.addFilter(CustomFilter())
-  client = CosmosClient(endpoint, key,logger=logger, enable_diagnostics_logging=True)
+  client = CosmosClient(endpoint, key, logger=logger, enable_diagnostics_logging=True)
 ```
 ### Telemetry
 Azure Core provides the ability for our Python SDKs to use OpenTelemetry with them. The only packages that need to be installed
@@ -1315,6 +1276,7 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [cosmos_throughput_bucket_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management.py
 [cosmos_throughput_bucket_sample_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management_async.py
 [cosmos_diagnostics_filter_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/diagnostics_filter_sample.py
+[cosmos_runtime_configuration_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py
 [cosmos_throughput_bucket_configuration]: https://learn.microsoft.com/azure/cosmos-db/nosql/throughput-buckets#configuring-throughput-buckets
 
 ## Contributing
