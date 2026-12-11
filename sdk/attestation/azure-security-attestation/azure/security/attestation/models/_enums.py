@@ -14,41 +14,39 @@ class AttestationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """AttestationType."""
 
     SGX_ENCLAVE = "SgxEnclave"
-    """Intel Software Guard eXtensions"""
+    """Intel Software Guard eXtensions."""
     OPEN_ENCLAVE = "OpenEnclave"
-    """OpenEnclave extensions to SGX"""
+    """OpenEnclave extensions to SGX."""
     AZURE_GUEST = "AzureGuest"
-    """Azure Guest Attestation"""
+    """Azure Guest Attestation."""
     SEV_SNP_VM = "SevSnpVm"
-    """AMD SEV SNP Virtual Machine"""
+    """AMD SEV SNP Virtual Machine."""
     TPM = "Tpm"
-    """Edge TPM Virtualization Based Security"""
+    """Edge TPM Virtualization Based Security."""
     TDX_VM = "TdxVm"
-    """Intel TDX Virtual Machine"""
+    """Intel TDX Virtual Machine."""
 
 
 class CertificateModification(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The result of the operation."""
 
     IS_PRESENT = "IsPresent"
-    """After the operation was performed, the certificate is in the set of
-certificates."""
+    """After the operation was performed, the certificate is in the set of certificates."""
     IS_ABSENT = "IsAbsent"
-    """After the operation was performed, the certificate is no longer present in the
-set of certificates."""
+    """After the operation was performed, the certificate is no longer present in the set of
+    certificates."""
 
 
 class DataType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Specifies the type of the data encoded contained within the "data" field of a
-    "RuntimeData" or "InitTimeData" object.
+    """Specifies the type of the data encoded contained within the \"data\" field of a \"RuntimeData\" or
+    \"InitTimeData\" object.
     """
 
     BINARY = "Binary"
     """The field's content should be treated as binary and not interpreted by MAA."""
     JSON = "JSON"
-    """The field's content should be treated as UTF-8 JSON text that may be further
-interpreted by MAA. Refer to RFC 8259 for a description of JSON serialization
-standards for interoperability."""
+    """The field's content should be treated as UTF-8 JSON text that may be further interpreted by
+    MAA. Refer to RFC 8259 for a description of JSON serialization standards for interoperability."""
 
 
 class PolicyModification(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -64,6 +62,6 @@ class SigningCertificatesContentType(str, Enum, metaclass=CaseInsensitiveEnumMet
     """Content type for upload."""
 
     APPLICATION_JWK_JSON = "application/jwk+json"
-    """Content Type 'application/jwk+json'"""
+    """Content Type 'application/jwk+json'."""
     APPLICATION_JSON = "application/json"
-    """Content Type 'application/json'"""
+    """Content Type 'application/json'."""

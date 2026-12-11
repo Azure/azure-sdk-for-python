@@ -7,15 +7,15 @@
 # --------------------------------------------------------------------------
 
 from copy import deepcopy
+import sys
 from typing import Any, Awaitable, TYPE_CHECKING
-from typing_extensions import Self
 
 from azure.core import AsyncPipelineClient
 from azure.core.pipeline import policies
 from azure.core.rest import AsyncHttpResponse, HttpRequest
 
 from .._utils.serialization import Deserializer, Serializer
-from ._configuration import AttestationClientConfiguration
+from ._configuration import AttestationServiceClientConfiguration
 from .operations import (
     AttestationOperations,
     MetadataConfigurationOperations,
@@ -25,11 +25,16 @@ from .operations import (
     TcbBaselinesOperations,
 )
 
+if sys.version_info >= (3, 11):
+    from typing import Self
+else:
+    from typing_extensions import Self  # type: ignore
+
 if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class AttestationClient:
+class AttestationServiceClient:  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the interface for the per-tenant enclave service.
 
     :ivar policy: PolicyOperations operations
@@ -51,14 +56,16 @@ class AttestationClient:
     :type endpoint: str
     :param credential: Credential used to authenticate requests to the service. Required.
     :type credential: ~azure.core.credentials_async.AsyncTokenCredential
-    :keyword api_version: The API version to use for this operation. Default value is "2025-06-01".
-     Note that overriding this default value may result in unsupported behavior.
+    :keyword api_version: The API version to use for this operation. Known values are
+     "2027-01-01-preview" and None. Default value is None. If not set, the operation's default API
+     version will be used. Note that overriding this default value may result in unsupported
+     behavior.
     :paramtype api_version: str
     """
 
     def __init__(self, endpoint: str, credential: "AsyncTokenCredential", **kwargs: Any) -> None:
         _endpoint = "{endpoint}"
-        self._config = AttestationClientConfiguration(endpoint=endpoint, credential=credential, **kwargs)
+        self._config = AttestationServiceClientConfiguration(endpoint=endpoint, credential=credential, **kwargs)
 
         _policies = kwargs.pop("policies", None)
         if _policies is None:
