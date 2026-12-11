@@ -39,6 +39,7 @@ from azure.ai.ml._utils._asset_utils import (
 from azure.ai.ml._utils._azureml_polling import AzureMLPolling
 from azure.ai.ml._utils._endpoint_utils import polling_wait
 from azure.ai.ml._utils._logger_utils import OpsLogger
+from azure.ai.ml._utils._path_containment import upload_spec_root
 from azure.ai.ml._utils._registry_utils import (
     begin_create_or_update_registry_versioned_asset,
     get_registry_versioned_asset,
@@ -691,7 +692,8 @@ class ComponentOperations(_ScopeDependentOperations):
             with component._build_code() as code:
                 delete_two_catalog_files(code.path)
                 ignore_file = get_ignore_file(code.path) if code._ignore_file is None else code._ignore_file
-                file_list = get_upload_files_from_folder(code.path, ignore_file=ignore_file)
+                with upload_spec_root(getattr(code, "_spec_root", None)):
+                    file_list = get_upload_files_from_folder(code.path, ignore_file=ignore_file)
                 json_stub = {}
                 json_stub["HashAlgorithm"] = "SHA256"
                 json_stub["CatalogItems"] = {}  # type: ignore
@@ -893,13 +895,17 @@ class ComponentOperations(_ScopeDependentOperations):
             resolver=resolver,
         )
 
-    def _resolve_inputs_for_pipeline_component_jobs(self, jobs: Dict[str, Any], base_path: str) -> None:
+    def _resolve_inputs_for_pipeline_component_jobs(
+        self, jobs: Dict[str, Any], base_path: str, *, spec_root: Optional[Union[str, PathLike]] = None
+    ) -> None:
         """Resolve inputs for jobs in a pipeline component.
 
         :param jobs: A dict of nodes in a pipeline component.
         :type jobs: Dict[str, Any]
         :param base_path: The base path used to resolve inputs. Usually it's the base path of the pipeline component.
         :type base_path: str
+        :keyword spec_root: The spec root captured when the pipeline component was loaded from a spec file.
+        :paramtype spec_root: Optional[Union[str, PathLike]]
         """
         from azure.ai.ml.entities._job.automl.automl_job import AutoMLJob
 
@@ -911,6 +917,7 @@ class ComponentOperations(_ScopeDependentOperations):
                     # parameter group input need to be flattened first
                     self._job_operations._flatten_group_inputs(node.inputs),
                     base_path,
+                    spec_root=spec_root,
                 )
             elif isinstance(job_instance, AutoMLJob):
                 self._job_operations._resolve_automl_job_inputs(job_instance)
@@ -1154,7 +1161,9 @@ class ComponentOperations(_ScopeDependentOperations):
 
         from azure.ai.ml.entities._job.automl.automl_job import AutoMLJob
 
-        self._resolve_inputs_for_pipeline_component_jobs(component.jobs, component._base_path)
+        self._resolve_inputs_for_pipeline_component_jobs(
+            component.jobs, component._base_path, spec_root=getattr(component, "_spec_root", None)
+        )
 
         # This is a preparation for concurrent resolution. Nodes will be resolved later layer by layer
         # from bottom to top, as hash calculation of a parent node will be impacted by resolution

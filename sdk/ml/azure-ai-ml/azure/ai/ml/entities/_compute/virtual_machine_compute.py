@@ -152,6 +152,8 @@ class VirtualMachineCompute(Compute):
     def _to_rest_object(self) -> ComputeResource:
         ssh_key_value = None
         if self.ssh_settings and self.ssh_settings.ssh_private_key_file:
+            # deliberately exempt from the spec root containment of local paths: credential files legitimately
+            # live outside of the repository, and the value is only returned via listKeys.
             ssh_key_value = Path(self.ssh_settings.ssh_private_key_file).read_text(encoding=DefaultOpenEncoding.READ)
         credentials = VirtualMachineSshCredentials(
             username=self.ssh_settings.admin_username if self.ssh_settings else None,

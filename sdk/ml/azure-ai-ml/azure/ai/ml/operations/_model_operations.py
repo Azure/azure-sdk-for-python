@@ -44,6 +44,7 @@ from azure.ai.ml._utils._asset_utils import (
 )
 from azure.ai.ml._utils._experimental import experimental
 from azure.ai.ml._utils._logger_utils import OpsLogger
+from azure.ai.ml._utils._path_containment import propagate_spec_root, upload_spec_root
 from azure.ai.ml._utils._registry_utils import (
     begin_create_or_update_registry_versioned_asset,
     begin_import_registry_asset,
@@ -799,11 +800,14 @@ class ModelOperations(_ScopeDependentOperations):
                             azureml_type=AzureMLResourceType.CODE,
                         )
                     else:
-                        package_request.inferencing_server.code_configuration.code = orchestrators.get_asset_arm_id(  # type: ignore[assignment]
-                            Code(
+                        spec_root = getattr(package_request, "_spec_root", None)
+                        with upload_spec_root(spec_root):
+                            code = Code(
                                 base_path=package_request._base_path,
                                 path=package_request.inferencing_server.code_configuration.code,
-                            ),
+                            )
+                        package_request.inferencing_server.code_configuration.code = orchestrators.get_asset_arm_id(  # type: ignore[assignment]
+                            propagate_spec_root(code, spec_root),
                             azureml_type=AzureMLResourceType.CODE,
                         )
                 if package_request.inferencing_server.code_configuration and hasattr(
