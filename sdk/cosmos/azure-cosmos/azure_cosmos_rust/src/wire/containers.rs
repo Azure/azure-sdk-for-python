@@ -917,4 +917,114 @@ mod tests {
             assert!(diagnostics.contains("complete=false metadata_refresh_included=false"));
         });
     }
+
+    #[tokio::test]
+    async fn container_requests_send_no_session_token_after_an_item_write() {
+        use azure_data_cosmos_driver::{
+            in_memory_emulator::{
+                ConsistencyLevel, InMemoryEmulatorHttpClient, RequestObserver,
+                VirtualAccountConfig, VirtualRegion,
+            },
+            models::{AccountReference, ItemReference, PartitionKey, PartitionKeyDefinition},
+            options::DriverOptions,
+        };
+        use url::Url;
+
+        #[derive(Debug, Default)]
+        struct ContainerRequests(std::sync::Mutex<Vec<(String, Option<String>)>>);
+        impl RequestObserver for ContainerRequests {
+            fn on_request(&self, request: &azure_core::http::Request) {
+                let path = request.url().path();
+                if path.contains("/colls") && !path.contains("/docs") && !path.contains("/pkranges")
+                {
+                    self.0.lock().unwrap().push((
+                        format!("{:?} {path}", request.method()),
+                        request
+                            .headers()
+                            .get_optional_str(&HeaderName::from_static("x-ms-session-token"))
+                            .map(str::to_owned),
+                    ));
+                }
+            }
+        }
+
+        pyo3::prepare_freethreaded_python();
+        let url = Url::parse("https://container-session.emulator.local").unwrap();
+        let requests = Arc::new(ContainerRequests::default());
+        let emulator = Arc::new(
+            InMemoryEmulatorHttpClient::new(
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                    .unwrap()
+                    .with_consistency(ConsistencyLevel::Session),
+            )
+            .with_request_observer(requests.clone()),
+        );
+        emulator.store().create_database("db");
+        emulator
+            .store()
+            .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
+        let driver = emulator
+            .runtime_builder()
+            .build()
+            .await
+            .unwrap()
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                    .build(),
+            )
+            .await
+            .unwrap();
+
+        // Write an item first, so the client has a session token it could send.
+        let orders = driver
+            .resolve_container("db", "orders", OperationOptions::default())
+            .await
+            .unwrap();
+        let item = ItemReference::from_name(&orders, PartitionKey::from("p1"), "a");
+        let written = driver
+            .execute_operation(
+                CosmosOperation::create_item(item).with_body(br#"{"id":"a","pk":"p1"}"#.to_vec()),
+                OperationOptions::default(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(written.headers().session_token.is_some());
+        requests.0.lock().unwrap().clear();
+
+        let body = serde_json::to_vec(&serde_json::json!({
+            "id": "audit",
+            "partitionKey": PartitionKeyDefinition::from("/pk"),
+        }))
+        .unwrap();
+        let modifiers = RequestHeadersAndOptions::for_tests;
+        send_create_container(driver.clone(), modifiers(), "db".into(), body)
+            .await
+            .unwrap();
+        Box::pin(read_container(
+            driver.clone(),
+            modifiers(),
+            "db".into(),
+            "orders".into(),
+            None,
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+        Box::pin(delete_container(
+            driver,
+            modifiers(),
+            "db".into(),
+            "audit".into(),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+
+        let seen = requests.0.lock().unwrap();
+        assert!(seen.len() >= 3, "{seen:?}");
+        for (request, token) in seen.iter() {
+            assert!(token.is_none(), "{request} sent a session token");
+        }
+    }
 }

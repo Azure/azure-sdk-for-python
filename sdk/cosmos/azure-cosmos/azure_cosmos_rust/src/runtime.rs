@@ -698,3 +698,409 @@ mod tests {
         }
     }
 }
+
+/// Tests for client settings and for how a client uses its runtime.
+#[cfg(test)]
+mod client_settings_tests {
+    use super::*;
+    use azure_data_cosmos_driver::options::{
+        OperationOptionsBuilder, OperationOptionsView, ReadConsistencyStrategy,
+    };
+    use pyo3::exceptions::PyValueError;
+    use pyo3::types::{PyModule, PyString};
+    use std::time::Duration;
+
+    fn operation_options_from_config(
+        config: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<OperationOptions> {
+        operation_options_from_settings(&ClientSettings::from_python(config)?)
+    }
+
+    fn preferred_regions_from_config(config: &Bound<'_, PyAny>) -> PyResult<Vec<Region>> {
+        preferred_regions_from_settings(&ClientSettings::from_python(Some(config))?)
+    }
+
+    #[test]
+    fn client_config_rejects_invalid_retries_and_regions() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = PyModule::import_bound(py, "types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            for count in [-1_i64, 4294967296] {
+                config.setattr("throttling_max_retry_count", count).unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+            config.setattr("throttling_max_retry_count", true).unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+            config.setattr("throttling_max_retry_count", 0).unwrap();
+            for wait in [-1.0, f64::NAN, f64::INFINITY, 2_f64.powi(64)] {
+                config
+                    .setattr("throttling_max_retry_wait_time_seconds", wait)
+                    .unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+            config
+                .setattr("throttling_max_retry_wait_time_seconds", true)
+                .unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+            config
+                .setattr("throttling_max_retry_wait_time_seconds", 0)
+                .unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_ok());
+            config.setattr("preferred_locations", vec![123]).unwrap();
+            assert!(preferred_regions_from_config(&config).is_err());
+            config.setattr("preferred_locations", vec![" "]).unwrap();
+            assert!(preferred_regions_from_config(&config).is_err());
+            config.setattr("excluded_locations", vec![123]).unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+            config.setattr("excluded_locations", vec![" "]).unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+        });
+    }
+
+    #[test]
+    fn client_hedging_rejects_invalid_threshold_instead_of_disabling_silently() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = PyModule::import_bound(py, "types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            config.setattr("hedging_threshold_ms", 0).unwrap();
+            let error = operation_options_from_config(Some(&config)).unwrap_err();
+            assert!(error.is_instance_of::<pyo3::exceptions::PyValueError>(py));
+            assert!(error
+                .to_string()
+                .contains("hedging_threshold_ms must be positive"));
+            config.setattr("hedging_threshold_ms", "invalid").unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+        });
+    }
+
+    #[test]
+    fn client_read_consistency_preserves_explicit_and_absent_strategies() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            assert_eq!(
+                operation_options_from_config(None)
+                    .unwrap()
+                    .read_consistency_strategy,
+                None
+            );
+            assert_eq!(
+                operation_options_from_config(Some(&config))
+                    .unwrap()
+                    .read_consistency_strategy,
+                None
+            );
+            for (strategy, expected) in [
+                (Some("Eventual"), Some(ReadConsistencyStrategy::Eventual)),
+                (Some("Default"), Some(ReadConsistencyStrategy::Default)),
+                (Some("Session"), Some(ReadConsistencyStrategy::Session)),
+                (
+                    Some("LatestCommitted"),
+                    Some(ReadConsistencyStrategy::LatestCommitted),
+                ),
+                (
+                    Some("GlobalStrong"),
+                    Some(ReadConsistencyStrategy::GlobalStrong),
+                ),
+                (None, None),
+            ] {
+                config
+                    .setattr("read_consistency_strategy", strategy)
+                    .unwrap();
+                assert_eq!(
+                    operation_options_from_config(Some(&config))
+                        .unwrap()
+                        .read_consistency_strategy,
+                    expected,
+                    "{strategy:?}"
+                );
+            }
+            for strategy in [
+                "Unknown",
+                "BoundedStaleness",
+                "Strong",
+                "ConsistentPrefix",
+                "eventual",
+                "",
+            ] {
+                config
+                    .setattr("read_consistency_strategy", strategy)
+                    .unwrap();
+                let error = operation_options_from_config(Some(&config)).unwrap_err();
+                assert!(error.is_instance_of::<PyValueError>(py));
+            }
+            config
+                .setattr("read_consistency_strategy", py.None())
+                .unwrap();
+            config.setattr("consistency_level", "Session").unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
+        });
+    }
+
+    #[test]
+    fn retired_client_network_settings_are_rejected_without_initialization() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+class Config:
+    proxy_allowed = False
+    connection_timeout_seconds = 1.25
+"#,
+                "runtime_settings_test.py",
+                "runtime_settings_test",
+            )
+            .expect("module must compile");
+            let config = module
+                .getattr("Config")
+                .and_then(|cls| cls.call0())
+                .expect("Config() should construct");
+
+            let error = super::validate_runtime_configuration(Some(&config)).unwrap_err();
+            assert!(error.is_instance_of::<PyValueError>(py));
+            assert!(error.to_string().contains("CosmosRuntime"));
+            assert!(super::validate_runtime_configuration(None).is_ok());
+        });
+    }
+
+    #[test]
+    fn validate_auth_inputs_rejects_missing_and_ambiguous_inputs() {
+        let missing = validate_auth_inputs(None, None).expect_err("missing auth should fail");
+        assert!(
+            missing.to_string().contains(AUTH_REQUIRED_ERROR),
+            "unexpected error: {missing}"
+        );
+
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let cred = PyString::new_bound(py, "token-credential").into_any();
+            let both = validate_auth_inputs(Some("master-key"), Some(&cred))
+                .expect_err("both auth inputs should fail");
+            assert!(
+                both.to_string().contains(AUTH_EXCLUSIVE_ERROR),
+                "unexpected error: {both}"
+            );
+        });
+    }
+
+    #[test]
+    fn get_config_opt_ignores_only_missing_attribute() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+class Config:
+    @property
+    def exploding(self):
+        raise RuntimeError("boom")
+"#,
+                "runtime_config_test.py",
+                "runtime_config_test",
+            )
+            .expect("module must compile");
+            let config = module
+                .getattr("Config")
+                .and_then(|cls| cls.call0())
+                .expect("Config() should construct");
+
+            let missing = get_config_opt::<String>(&config, "missing_attr")
+                .expect("missing attribute should map to None");
+            assert_eq!(missing, None);
+
+            let err = get_config_opt::<String>(&config, "exploding")
+                .expect_err("non-attribute getattr failure must be reported");
+            assert!(err.to_string().contains("boom"), "unexpected error: {err}");
+        });
+    }
+
+    #[test]
+    fn concurrent_runtime_initializers_release_the_python_lock_while_waiting() {
+        crate::test_support::prepare_python();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut workers = Vec::new();
+        for _ in 0..4 {
+            let barrier = barrier.clone();
+            let sender = sender.clone();
+            workers.push(std::thread::spawn(move || {
+                barrier.wait();
+                let address = Python::with_gil(|_py| {
+                    super::runtime_context().tokio_rt as *const tokio::runtime::Runtime as usize
+                });
+                sender.send(address).unwrap();
+            }));
+        }
+        let first = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+        for _ in 1..4 {
+            assert_eq!(
+                first,
+                receiver.recv_timeout(Duration::from_secs(5)).unwrap()
+            );
+        }
+        for worker in workers {
+            worker.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn driver_work_uses_the_async_bridge_executor() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|_py| {
+            let context = super::runtime_context();
+            assert!(std::ptr::eq(
+                context.tokio_rt,
+                pyo3_async_runtimes::tokio::get_runtime()
+            ));
+        });
+    }
+
+    #[test]
+    fn client_overall_deadline_is_distinct_from_connection_settings() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(py,
+                "from types import SimpleNamespace\nconfig = SimpleNamespace(operation_timeout_seconds=30)",
+                "timeout_config.py", "timeout_config").unwrap();
+            let config = module.getattr("config").unwrap();
+            let options = operation_options_from_config(Some(&config)).unwrap();
+            assert_eq!(
+                options
+                    .end_to_end_latency_policy
+                    .as_ref()
+                    .unwrap()
+                    .timeout(),
+                Duration::from_secs(30)
+            );
+            let account = std::sync::Arc::new(options);
+            let operation = OperationOptionsBuilder::new()
+                .with_end_to_end_latency_policy(super::EndToEndOperationLatencyPolicy::new(
+                    Duration::from_secs(2),
+                ))
+                .build();
+            for (request, expected) in [(None, 30), (Some(&operation), 2), (None, 30)] {
+                let view = OperationOptionsView::new(None, None, Some(account.clone()), request);
+                assert_eq!(
+                    view.end_to_end_latency_policy().unwrap().timeout(),
+                    Duration::from_secs(expected)
+                );
+            }
+            for invalid in [0.5, f64::NAN, f64::INFINITY] {
+                config
+                    .setattr("operation_timeout_seconds", invalid)
+                    .unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+        });
+    }
+
+    #[test]
+    fn client_headers_configure_driver_and_reject_trigger_headers() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let config = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            let headers = pyo3::types::PyDict::new_bound(py);
+            headers.set_item("X-Application", "first").unwrap();
+            config.setattr("headers", &headers).unwrap();
+            let options = operation_options_from_config(Some(&config)).unwrap();
+            assert_eq!(
+                options.custom_headers.unwrap()
+                    [&azure_core::http::headers::HeaderName::from_static("x-application")]
+                    .as_str(),
+                "first"
+            );
+            for name in [
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE",
+                "x-ms-documentdb-post-trigger-include",
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE",
+                "x-ms-documentdb-post-trigger-exclude",
+            ] {
+                headers.clear();
+                headers.set_item(name, "validateOrder").unwrap();
+                assert!(operation_options_from_config(Some(&config)).is_err());
+            }
+        });
+    }
+
+    #[test]
+    fn selected_runtime_outlives_its_python_owner_while_a_driver_uses_it() {
+        use crate::driver_runtime::RuntimeHandle;
+        use azure_data_cosmos_driver::in_memory_emulator::{
+            InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+        };
+        use std::sync::Arc;
+        use url::Url;
+
+        crate::test_support::prepare_python();
+        let endpoint = Url::parse("https://runtime-ownership.emulator.local").unwrap();
+        let config =
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                .unwrap();
+        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+        let executor = super::runtime_context().tokio_rt;
+        let first = executor
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+        let second = executor
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+        let weak_first = Arc::downgrade(&first);
+        Python::with_gil(|py| {
+            let first = Py::new(py, RuntimeHandle::new(first)).unwrap();
+            let second = Py::new(py, RuntimeHandle::new(second)).unwrap();
+            let acquire = |runtime: &Py<RuntimeHandle>| {
+                super::acquire_driver_handle(
+                    py,
+                    endpoint.as_str(),
+                    Some("ZW11bGF0b3Ita2V5"),
+                    None,
+                    None,
+                    Some(runtime.borrow(py)),
+                )
+                .unwrap()
+            };
+            let a = acquire(&first);
+            let b = acquire(&first);
+            let c = acquire(&second);
+            // Each client gets its own driver, even on the same runtime.
+            assert!(!Arc::ptr_eq(&a.driver, &b.driver));
+            assert!(!Arc::ptr_eq(&a.driver, &c.driver));
+            // Dropping the Python runtime object doesn't stop the runtime while a
+            // driver still uses it.
+            drop(first);
+            assert!(weak_first.upgrade().is_some());
+            let operation_driver = a.driver();
+            super::release_driver_handle(&a);
+            super::release_driver_handle(&b);
+            drop(a);
+            drop(b);
+            assert!(weak_first.upgrade().is_some());
+            drop(operation_driver);
+            assert!(weak_first.upgrade().is_none());
+            super::release_driver_handle(&c);
+        });
+    }
+}

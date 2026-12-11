@@ -81,7 +81,8 @@ class TestUserConfigs(unittest.TestCase):
 
     def test_authentication_error(self):
         try:
-            cosmos_client.CosmosClient(url=TestConfig.host, credential="wrong_key")
+            # Creating a client sends no request, so the wrong key is reported by the first request
+            cosmos_client.CosmosClient(url=TestConfig.host, credential="wrong_key").get_database_account()
         except exceptions.CosmosHttpResponseError as e:
             self.assertEqual(e.status_code, http_constants.StatusCodes.UNAUTHORIZED)
 

@@ -109,7 +109,6 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         client = CosmosClientConnection.__new__(CosmosClientConnection)
         client.default_headers = {}
         client.last_response_headers = {}
-        client._UpdateSessionIfRequired = lambda *args, **kwargs: None
         client.availability_strategy = None
         client.availability_strategy_executor = None
         client.availability_strategy_max_concurrency = None
@@ -849,11 +848,9 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         mock_client._container_properties_cache = {}
         mock_client._enable_diagnostics_logging = False
         mock_client.session = None
-        mock_client._UpdateSessionIfRequired = MagicMock()
         mock_client.refresh_routing_map_provider = MagicMock()
 
         request_obj = MagicMock()
-        request_obj.should_clear_session_token_on_session_read_failure = False
         request_obj.headers = {HttpHeaders.IntendedCollectionRID: "rid1"}
 
         request = MagicMock()
@@ -915,7 +912,6 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         mock_client._container_properties_cache = {}
         mock_client._enable_diagnostics_logging = False
         mock_client.session = None
-        mock_client._UpdateSessionIfRequired = MagicMock()
         mock_client.refresh_routing_map_provider = MagicMock()
 
         gone_policy = mock_gone_policy.return_value
@@ -962,11 +958,9 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         mock_client._container_properties_cache = {}
         mock_client._enable_diagnostics_logging = False
         mock_client.session = None
-        mock_client._UpdateSessionIfRequired = MagicMock()
         mock_client.refresh_routing_map_provider = MagicMock()
 
         request_obj = MagicMock()
-        request_obj.should_clear_session_token_on_session_read_failure = False
         request_obj.headers = {}
 
         request = MagicMock()
@@ -1092,11 +1086,9 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         mock_client._container_properties_cache = {}
         mock_client._enable_diagnostics_logging = False
         mock_client.session = None
-        mock_client._UpdateSessionIfRequired = MagicMock()
         mock_client.refresh_routing_map_provider = MagicMock()
 
         request_obj = MagicMock()
-        request_obj.should_clear_session_token_on_session_read_failure = False
         request_obj.headers = {HttpHeaders.IntendedCollectionRID: "rid1"}
 
         request = MagicMock()

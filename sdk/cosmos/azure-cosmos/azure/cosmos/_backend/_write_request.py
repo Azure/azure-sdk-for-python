@@ -200,4 +200,4 @@ def prepare_write(container, op, kwargs, hook, default_timeout, client_headers=N
         if op != "replace_item":
             item_id = document.body_id
     prepared = PreparedWrite(op, container.container_link, item_id, link, key, body_bytes, settings, headers)
-    return prepared, deadline, pk
+    return prepared, deadline

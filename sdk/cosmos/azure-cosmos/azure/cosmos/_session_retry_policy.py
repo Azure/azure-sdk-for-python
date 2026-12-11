@@ -81,9 +81,6 @@ class _SessionRetryPolicy(object):
             self.request.route_to_location_with_preferred_location_flag(
                 self.session_token_retry_count - 1, self.session_token_retry_count > self._max_retry_attempt_count
             )
-            self.request.should_clear_session_token_on_session_read_failure = self.session_token_retry_count == len(
-                locations
-            )  # clear on last attempt
 
             # Resolve the endpoint for the request and pin the resolution to the resolved endpoint
             # This enables marking the endpoint unavailability on endpoint failover/unreachability
@@ -99,7 +96,6 @@ class _SessionRetryPolicy(object):
 
         # set location-based routing directive based on request retry context
         self.request.route_to_location_with_preferred_location_flag(self.session_token_retry_count - 1, False)
-        self.request.should_clear_session_token_on_session_read_failure = True
 
         # For PPAF, the retry should happen to whatever the relevant write region is for the affected partition.
         if self.global_endpoint_manager.is_per_partition_automatic_failover_enabled():

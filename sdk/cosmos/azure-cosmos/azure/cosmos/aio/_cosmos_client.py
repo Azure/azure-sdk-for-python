@@ -22,10 +22,9 @@
 """Create, read, and delete databases in the Azure Cosmos DB SQL API service.
 """
 
-from typing import Any, Optional, Union, cast, Mapping, Iterable, Callable, overload, Literal
+from typing import Any, Optional, Union, Mapping, Callable, overload, Literal
 
 from azure.core.async_paging import AsyncItemPaged
-from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.pipeline.policies import RetryMode
 from azure.core.tracing.decorator import distributed_trace
@@ -37,56 +36,27 @@ from .._helpers._resource_conditions import check_conditions, IF_MATCH
 from .._backend._resource_request import resource_options, request_async as resource_request
 from .._helpers._resource_paging import resource_pager
 from .._helpers._resource_create import create_if_absent_async as create_if_absent
-from ._cosmos_client_connection_async import CosmosClientConnection, CredentialDict
+from ._cosmos_client_connection_async import CosmosClientConnection
 from ._database import DatabaseProxy, _get_database_link
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .._base import _set_throughput_options
 from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
+from .._backend.runtime_settings import validate_client_runtime_settings
 from .._cosmos_responses import CosmosDict
-from ..cosmos_client import _parse_connection_str
+from .._connection_string import parse_connection_string
+from ..cosmos_client import _CONNECTION_STRING_CREDENTIAL_ERROR, _RESPONSE_HOOK_ERROR, _build_auth
 from ..documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
+from ..runtime import CosmosRuntime
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
 
 __all__ = ("CosmosClient",)
 
-CredentialType = Union[
-    AsyncTokenCredential, CredentialDict, str, Mapping[str, Any], Iterable[Mapping[str, Any]]
-]
-
-def _build_auth(credential: CredentialType) -> CredentialDict:
-    auth: CredentialDict = {}
-    if isinstance(credential, str):
-        auth['masterKey'] = credential
-    elif isinstance(credential, Mapping):
-        if any(k for k in credential.keys() if k in ['masterKey', 'resourceTokens', 'permissionFeed']):
-            return cast(CredentialDict, credential)  # Backwards compatible
-        auth['resourceTokens'] = credential
-    elif isinstance(credential, Iterable):
-        auth['permissionFeed'] = cast(Iterable[Mapping[str, Any]], credential)
-    elif isinstance(credential, (TokenCredential, AsyncTokenCredential)):
-        auth['clientSecretCredential'] = credential
-    else:
-        raise TypeError(
-            "Unrecognized credential type. Please supply the master key as a string "
-            "or a dictionary, or resource tokens, or a list of permissions, or any instance of a class implementing"
-            " AsyncTokenCredential (see azure.identity module for specific implementations "
-            "such as ClientSecretCredential).")
-    return auth
-
-
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
     policy = kwargs.pop('connection_policy', None) or ConnectionPolicy()
     _validate_endpoint_discovery(kwargs, policy)
-
-    # Connection config
-    # `request_timeout` is supported as a legacy parameter later replaced by `connection_timeout`
-    if 'request_timeout' in kwargs:
-        policy.RequestTimeout = kwargs.pop('request_timeout') / 1000.0
-    else:
-        policy.RequestTimeout = kwargs.pop('connection_timeout', policy.RequestTimeout)
 
     policy.ReadTimeout = kwargs.pop(Constants.Kwargs.READ_TIMEOUT, policy.ReadTimeout)
 
@@ -144,16 +114,26 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     It's recommended to maintain a single instance of CosmosClient per lifetime of the application which enables
         efficient connection management and performance.
 
-    CosmosClient initialization is a heavy operation - don't use initialization CosmosClient instances as
-        credentials or network connectivity validations.
+    Creating a client checks the credential's form but sends no request to the service.
+        A wrong key or an unreachable account is reported by the first operation.
 
     :param str url: The URL of the Cosmos DB account.
-    :param credential: Can be the account key, or a dictionary of resource tokens.
+    :param credential: An account key, a dictionary containing ``masterKey``, or a Microsoft Entra
+        token credential. Resource-token dictionaries and permission lists are not supported.
     :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
     :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
         LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
-    :keyword int timeout: An absolute timeout in seconds, for the combined HTTP request and response processing.
-    :keyword int connection_timeout: The HTTP request timeout in seconds.
+    :keyword float timeout: Default time limit for each operation, in seconds, including retries.
+        Use a finite number of at least 1 that stays below ``2**64`` when converted to ``float``.
+        Individual calls can override it.
+    :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
+        proxy use. Several clients can share one. If omitted, the client uses a shared default
+        runtime with default settings.
+    :paramtype runtime: ~azure.cosmos.CosmosRuntime
+    :keyword float connection_timeout: Not supported here. Passing it raises TypeError.
+        To set how long to wait when opening a connection, use
+        ConnectionPoolOptions(connection_timeout=...) with CosmosRuntime.create(),
+        then pass that runtime with runtime=.
     :keyword float read_timeout: The socket read timeout in seconds. This is the time the client will wait for a
         response from the server after a connection has been established. If not specified, the default value of
         65 seconds is used. This can be overridden at the request level.
@@ -172,6 +152,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword int retry_status: Maximum number of retry attempts on error status codes.
     :keyword list[int] retry_on_status_codes: A list of specific status codes to retry on.
     :keyword float retry_backoff_factor: Factor to calculate wait time between retry attempts.
+    :keyword response_hook: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Pass ``response_hook`` to each operation instead.
     :keyword bool retry_write: This setting does not apply to single-item writes or transactional batches.
         Passing it to one of those operations raises ``TypeError``.
     :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
@@ -220,11 +202,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             read_consistency_strategy: Optional[str] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             availability_strategy_max_concurrency: Optional[int] = None,
+            runtime: Optional[CosmosRuntime] = None,
             **kwargs: Any
     ) -> None:
         """Instantiate a new CosmosClient."""
-        auth = _build_auth(credential)
-        item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy)
+        auth = _build_auth(credential, allow_async=True)
+        if "response_hook" in kwargs:
+            raise TypeError(_RESPONSE_HOOK_ERROR)
+        validate_client_runtime_settings(dict(kwargs, runtime=runtime))
+        item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy, runtime)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
@@ -243,7 +229,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
     async def __aenter__(self) -> "CosmosClient":
         await self.client_connection.pipeline_client.__aenter__()
-        await self.client_connection._setup()
         return self
 
     async def __aexit__(self, *args) -> None:
@@ -267,23 +252,26 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         cls,
         conn_str: str,
         *,
-        credential: Optional[Union[str, dict[str, str]]] = None,
         read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> "CosmosClient":
         """Create a CosmosClient instance from a connection string.
 
-        This can be retrieved from the Azure portal.For full list of optional
-        keyword arguments, see the CosmosClient constructor.
+        The connection string can be copied from the Azure portal. It must contain both
+        AccountEndpoint and AccountKey. A separate credential is not accepted; for a separate key
+        or a Microsoft Entra credential, use CosmosClient(url, credential=...). Other keyword
+        arguments are passed to the CosmosClient constructor.
 
-        :param str conn_str: The connection string.
-        :keyword credential: Alternative credentials to use instead of the key provided in the connection string.
-        :paramtype credential: Union[str, dict[str, str]]
+        :param str conn_str: The connection string containing the account endpoint and key.
         :keyword str read_consistency_strategy: Default strategy for point reads.
         :returns: a CosmosClient instance
         :rtype: ~azure.cosmos.aio.CosmosClient
+        :raises ValueError: The connection string is malformed, or a required setting is missing or blank.
+        :raises TypeError: The connection string is not a string, or a separate credential is given.
         """
-        settings = _parse_connection_str(conn_str, credential)
+        if "credential" in kwargs:
+            raise TypeError(_CONNECTION_STRING_CREDENTIAL_ERROR)
+        settings = parse_connection_string(conn_str)
         return cls(
             url=settings['AccountEndpoint'],
             credential=settings['AccountKey'],

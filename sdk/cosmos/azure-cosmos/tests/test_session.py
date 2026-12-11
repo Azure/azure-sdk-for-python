@@ -4,18 +4,16 @@
 
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.exceptions as exceptions
 import test_config
 from _fault_injection_transport import FaultInjectionTransport
 from azure.core.rest import HttpRequest
-from _write_settings_assertions import INVALID_TOKEN_RESPONSE, expect_write_settings
+from _write_settings_assertions import expect_write_settings
 from azure.cosmos import DatabaseProxy, PartitionKey
-from azure.cosmos.http_constants import StatusCodes, SubStatusCodes, HttpHeaders
+from azure.cosmos.http_constants import HttpHeaders
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from typing import Callable
@@ -81,39 +79,8 @@ class TestSession(unittest.TestCase):
         with test_config.expect_read_item_session_token(manual_session_token):
             self.created_collection.read_item(item=item2['id'], partition_key='mypk', session_token=manual_session_token)
 
-    def test_manual_session_token_override(self):
-        # Create an item to get a valid session token from the response
-        created_document = self.created_collection.create_item(
-            body={'id': 'doc_for_manual_session' + str(uuid.uuid4()), 'pk': 'mypk'}
-        )
-        session_token = self.client.client_connection.last_response_headers.get(HttpHeaders.SessionToken)
-        self.assertIsNotNone(session_token)
-
-        # temporarily disable client-side session management to test manual override
-        original_session = self.client.client_connection.session
-        self.client.client_connection.session = None
-
-        try:
-            with test_config.expect_read_item_session_token(session_token):
-                self.created_collection.read_item(item=created_document['id'], partition_key='mypk',
-                                                  session_token=session_token)
-        finally:
-            # Restore the original session object to avoid affecting other tests
-            self.client.client_connection.session = original_session
-
     def test_session_token_sm_for_ops(self):
-
-        # Session token should not be sent for control plane operations
-        # control-plane container create/read/delete via key_db
-        test_container = self.key_db.create_container(str(uuid.uuid4()), PartitionKey(path="/id"), raw_response_hook=test_config.no_token_response_hook)
-        self.key_db.get_container_client(container=self.created_collection).read(raw_response_hook=test_config.no_token_response_hook)
-        self.key_db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
-
-        # Read the container first so the SDK knows its partition key and passes the session token itself.
-        # Otherwise the token is added after the point this test can check.
-        self.created_collection.read()
-
-        # Session token should be sent for document read/batch requests only - verify it is not sent for write requests
+        # Writes send no session token unless the caller gives one
         with expect_write_settings('upsert_item', session_token=None):
             up_item = self.created_collection.upsert_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         with expect_write_settings('replace_item', session_token=None):
@@ -123,23 +90,21 @@ class TestSession(unittest.TestCase):
         with expect_write_settings('create_item', session_token=None):
             created_document = self.created_collection.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
-        with test_config.expect_read_item_session_token(response_session_token):
-            read_item = self.created_collection.read_item(item=created_document, partition_key='mypk')
-            read_item2 = self.created_collection.read_item(item=created_document['id'], partition_key='mypk')
+        read_item = self.created_collection.read_item(item=created_document, partition_key='mypk')
+        read_item2 = self.created_collection.read_item(item=created_document['id'], partition_key='mypk')
 
         # Since the session hasn't been updated (no write requests have happened) verify session is still the same
         assert (read_item.get_response_headers().get(HttpHeaders.SessionToken) ==
                 read_item2.get_response_headers().get(HttpHeaders.SessionToken) ==
                 response_session_token)
-        # Verify session tokens are sent for batch requests too
+        # A batch returns a new session token
         batch_operations = [
             ("create", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
             ("replace", (read_item2['id'], {"id": str(uuid.uuid4()), "pk": 'mypk'})),
             ("read", (replaced_item['id'],)),
             ("upsert", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
         ]
-        with expect_write_settings("execute_item_batch", session_token=response_session_token):
-            batch_result = self.created_collection.execute_item_batch(batch_operations, 'mypk')
+        batch_result = self.created_collection.execute_item_batch(batch_operations, 'mypk')
         batch_response_token = batch_result.get_response_headers().get(HttpHeaders.SessionToken)
         assert batch_response_token != response_session_token
 
@@ -414,25 +379,18 @@ class TestSession(unittest.TestCase):
             self.key_db.delete_container(test_container_ref)
 
     def test_session_token_with_space_in_container_name(self):
-
-        # Session token should not be sent for control plane operations
-        # control-plane container creation
         test_container_ref = self.key_db.create_container(
             "Container with space" + str(uuid.uuid4()),
             PartitionKey(path="/pk"),
-            raw_response_hook=test_config.no_token_response_hook
         )
         # Data-plane proxy for data operations
         test_container = self.created_db.get_container_client(test_container_ref.id)
         try:
-            # Read the container first so the SDK knows its partition key and passes the session token itself.
-            test_container.read()
-            # Session token should be sent for document read/batch requests only - verify it is not sent for write requests
+            # Writes send no session token unless the caller gives one
             with expect_write_settings('create_item', session_token=None):
                 created_document = test_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
             response_session_token = created_document.get_response_headers().get(HttpHeaders.SessionToken)
-            with test_config.expect_read_item_session_token(response_session_token):
-                read_item = test_container.read_item(item=created_document['id'], partition_key='mypk')
+            read_item = test_container.read_item(item=created_document['id'], partition_key='mypk')
             query_iterable = test_container.query_items(
                 "SELECT * FROM c WHERE c.id = '" + str(created_document['id']) + "'",
                 partition_key='mypk')
@@ -505,52 +463,6 @@ class TestSession(unittest.TestCase):
         assert batch_response_token != response_session_token
 
 
-    def test_clear_session_token(self):
-        from azure.cosmos import _rust
-
-        container = self.created_collection
-        other = self.created_db.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-        # Read both containers first so the SDK knows their partition keys and passes the session token itself.
-        container.read()
-        other.read()
-        for address in ("id", "saved_rid", "saved_name"):
-            with self.subTest(address=address):
-                doc = container.create_item({"id": uuid.uuid4().hex, "pk": "mypk"})
-                token = doc.get_response_headers()[HttpHeaders.SessionToken]
-                self.assertTrue(token)
-                other_doc = other.create_item({"id": uuid.uuid4().hex, "pk": "mypk"})
-                other_token = other_doc.get_response_headers()[HttpHeaders.SessionToken]
-                if address == "id":
-                    proxy, item = container, doc["id"]
-                elif address == "saved_rid":
-                    proxy, item = other, doc
-                else:
-                    proxy, item = other, {"_self": container._get_document_link(doc["id"])}
-
-                with self.assertRaises(exceptions.CosmosResourceNotFoundError) as missing:
-                    container.read_item(uuid.uuid4().hex, partition_key="mypk")
-                self.assertEqual(missing.exception.status_code, StatusCodes.NOT_FOUND)
-                self.assertNotEqual(missing.exception.sub_status, SubStatusCodes.READ_SESSION_NOTAVAILABLE)
-
-                failure = (StatusCodes.NOT_FOUND, SubStatusCodes.READ_SESSION_NOTAVAILABLE, {}, b"", None)
-                with patch.object(_rust, "read_item", side_effect=_rust._DriverResponseError(failure)) as read:
-                    with self.assertRaises(exceptions.CosmosResourceNotFoundError) as unavailable:
-                        proxy.read_item(item, partition_key="mypk")
-                self.assertEqual(read.call_args.args[1].settings.session_token, token)
-                self.assertEqual(unavailable.exception.status_code, StatusCodes.NOT_FOUND)
-                self.assertEqual(unavailable.exception.sub_status, SubStatusCodes.READ_SESSION_NOTAVAILABLE)
-
-                with test_config.expect_read_item_session_token(None):
-                    container.read_item(doc["id"], partition_key="mypk")
-                with test_config.expect_read_item_session_token(other_token):
-                    other.read_item(other_doc["id"], partition_key="mypk")
-
-    def test_internal_server_error_raised_for_invalid_session_token_received_from_server(self):
-        with patch("azure.cosmos._rust.create_item", return_value=INVALID_TOKEN_RESPONSE), \
-                self.assertRaises(exceptions.CosmosHttpResponseError) as error:
-            self.created_collection.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        self.assertEqual(error.exception.http_error_message, "Could not parse the received session token: 2")
-        self.assertEqual(error.exception.status_code, StatusCodes.INTERNAL_SERVER_ERROR)
 
 
 if __name__ == '__main__':

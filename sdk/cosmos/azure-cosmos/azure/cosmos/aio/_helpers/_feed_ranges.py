@@ -27,7 +27,7 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
             prepared, deadline, log = read_request(
                 connection, container.container_link, force_refresh, kwargs)
             raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-                connection, prepared, deadline, None, log, prepared.container_link, enforce_timeout=True)
+                connection, prepared, deadline, log, enforce_timeout=True)
             return result.keep(*finish(raw, prepared, deadline, log))
 
     async def extract_data(ranges):
@@ -41,5 +41,5 @@ async def feed_range_from_partition_key(container, partition_key: Any) -> dict[s
     prepared = prepare_from_partition_key(container.container_link, partition_key)
     log = diagnostics_log(connection, {}, prepared)
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-        connection, prepared, None, None, log, prepared.container_link)
+        connection, prepared, None, log)
     return finish(raw, prepared, None, log, connection)[1]

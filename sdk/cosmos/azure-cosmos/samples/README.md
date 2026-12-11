@@ -48,7 +48,6 @@ The following are code samples that show common scenario operations with the Azu
     * Consuming change feed scoped to a feed range
     * Parallel change feed processing using feed ranges
 
-* [access_cosmos_with_resource_token.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/access_cosmos_with_resource_token.py) - Example demontrating how to get and use resource token that allows restricted access to data.
 
 
 * [multi-master operations](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/MultiMasterOperations) - Example demonstrating multi-master operations.
@@ -61,6 +60,10 @@ The following are code samples that show common scenario operations with the Azu
     * Sending item write bodies as compact UTF-8 instead of `\uXXXX` escape sequences
     * Comparing the resulting request body size for Unicode-heavy items
     * Async version: [compact_utf8_item_writes_async.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes_async.py)
+
+* [runtime_configuration.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py) - Example demonstrating `CosmosRuntime` and `ConnectionPoolOptions`:
+    * Creating a runtime with custom connection settings, such as timeouts
+    * Sharing one runtime between several sync or async clients
 
 ## Prerequisites
 * Python 3.8+

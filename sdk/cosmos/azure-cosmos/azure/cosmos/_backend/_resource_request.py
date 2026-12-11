@@ -18,7 +18,7 @@ from .._base import build_options, _validate_resource
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
 from ..exceptions import CosmosClientTimeoutError
-from ._item_request import _hedging
+from ._item_request import _hedging, check_timeout
 from ._item_logging import ItemDiagnosticsLog
 from .item_client import _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
@@ -58,12 +58,7 @@ def budget(connection, kwargs, options=None):
     timeout = kwargs.get("timeout", options.get("timeout"))
     if timeout is None:
         timeout = connection.item_client._default_timeout  # pylint: disable=protected-access
-    if timeout is not None:
-        if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-            raise TypeError("timeout must be a number of seconds.")
-        # A large integer below the limit can round up to it when sent as seconds.
-        if not 1 <= timeout < 2**64 or float(timeout) >= 2**64:
-            raise ValueError("timeout must be finite, >= 1 and < 2**64 seconds.")
+    check_timeout(timeout)
     deadline = kwargs.get("_resource_deadline")
     if deadline is None and timeout is not None:
         started_at = kwargs.get("_resource_started_at")
@@ -322,7 +317,7 @@ def finish(raw, prepared, deadline, diagnostics_log, hook):
     headers = response.headers
     conditional = response.status_code == 304 and prepared.op in ("read_container", "read_database")
     if not 200 <= response.status_code < 300 and not conditional:
-        raise response.error(None, prepared.container_link)
+        raise response.error()
     _remaining(deadline)
     data = CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
     if hook is not None:
@@ -335,13 +330,12 @@ def finish(raw, prepared, deadline, diagnostics_log, hook):
 
 def request(connection, op, link, body, options, kwargs):
     prepared, deadline, diagnostics_log = prepare(connection, op, link, body, options, kwargs)
-    raw = connection.item_client._send_raw(  # pylint: disable=protected-access
-        connection, prepared, deadline, None, diagnostics_log, link)
+    raw = connection.item_client._send_raw(connection, prepared, deadline, diagnostics_log)  # pylint: disable=protected-access
     return finish(raw, prepared, deadline, diagnostics_log, kwargs.get("response_hook"))
 
 
 async def request_async(connection, op, link, body, options, kwargs):
     prepared, deadline, diagnostics_log = prepare(connection, op, link, body, options, kwargs)
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-        connection, prepared, deadline, None, diagnostics_log, link, enforce_timeout=True)
+        connection, prepared, deadline, diagnostics_log, enforce_timeout=True)
     return finish(raw, prepared, deadline, diagnostics_log, kwargs.get("response_hook"))
