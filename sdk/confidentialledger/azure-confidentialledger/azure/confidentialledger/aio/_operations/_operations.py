@@ -506,6 +506,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         return AsyncItemPaged(get_next, extract_data)
 
     @distributed_trace
+    @api_version_validation(
+        params_added_on={"2027-02-01-preview": ["include_pending"]},
+        api_versions_list=["2026-02-23", "2027-02-01-preview"],
+    )
     def list_ledger_entries(
         self,
         *,
@@ -513,6 +517,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         from_transaction_id: Optional[str] = None,
         to_transaction_id: Optional[str] = None,
         tag: Optional[str] = None,
+        include_pending: Optional[bool] = None,
         **kwargs: Any
     ) -> AsyncItemPaged["_models.LedgerEntry"]:
         """Gets ledger entries from a collection corresponding to a range.
@@ -529,6 +534,9 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :paramtype to_transaction_id: str
         :keyword tag: Single tag. Default value is None.
         :paramtype tag: str
+        :keyword include_pending: If true, pending entries are included in the result. If omitted or
+         false, only committed entries are returned. Default value is None.
+        :paramtype include_pending: bool
         :return: An iterator like instance of LedgerEntry
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.confidentialledger.models.LedgerEntry]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -554,6 +562,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
                     from_transaction_id=from_transaction_id,
                     to_transaction_id=to_transaction_id,
                     tag=tag,
+                    include_pending=include_pending,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,

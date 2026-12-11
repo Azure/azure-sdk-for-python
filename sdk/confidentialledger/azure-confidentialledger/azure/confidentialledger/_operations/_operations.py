@@ -48,7 +48,7 @@ def build_confidential_ledger_get_constitution_request(**kwargs: Any) -> HttpReq
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -69,7 +69,7 @@ def build_confidential_ledger_list_consortium_members_request(  # pylint: disabl
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -88,7 +88,7 @@ def build_confidential_ledger_get_enclave_quotes_request(**kwargs: Any) -> HttpR
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -107,7 +107,7 @@ def build_confidential_ledger_list_collections_request(**kwargs: Any) -> HttpReq
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -128,7 +128,7 @@ def build_confidential_ledger_list_tags_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -151,12 +151,13 @@ def build_confidential_ledger_list_ledger_entries_request(  # pylint: disable=na
     from_transaction_id: Optional[str] = None,
     to_transaction_id: Optional[str] = None,
     tag: Optional[str] = None,
+    include_pending: Optional[bool] = None,
     **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -172,6 +173,8 @@ def build_confidential_ledger_list_ledger_entries_request(  # pylint: disable=na
         _params["toTransactionId"] = _SERIALIZER.query("to_transaction_id", to_transaction_id, "str")
     if tag is not None:
         _params["tag"] = _SERIALIZER.query("tag", tag, "str")
+    if include_pending is not None:
+        _params["includePending"] = _SERIALIZER.query("include_pending", include_pending, "bool")
 
     # Construct headers
     _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
@@ -186,7 +189,7 @@ def build_confidential_ledger_create_ledger_entry_request(  # pylint: disable=na
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -213,7 +216,7 @@ def build_confidential_ledger_get_ledger_entry_request(  # pylint: disable=name-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -241,7 +244,7 @@ def build_confidential_ledger_get_receipt_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -267,7 +270,7 @@ def build_confidential_ledger_get_transaction_status_request(  # pylint: disable
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -293,7 +296,7 @@ def build_confidential_ledger_get_current_ledger_entry_request(  # pylint: disab
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -314,7 +317,7 @@ def build_confidential_ledger_list_users_request(**kwargs: Any) -> HttpRequest: 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -333,7 +336,7 @@ def build_confidential_ledger_list_ledger_users_request(**kwargs: Any) -> HttpRe
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -353,7 +356,7 @@ def build_confidential_ledger_delete_user_request(  # pylint: disable=name-too-l
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/users/{userId}"
     path_format_arguments = {
@@ -374,7 +377,7 @@ def build_confidential_ledger_get_user_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -401,7 +404,7 @@ def build_confidential_ledger_create_or_update_user_request(  # pylint: disable=
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -428,7 +431,7 @@ def build_confidential_ledger_delete_ledger_user_request(  # pylint: disable=nam
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/ledgerUsers/{userId}"
     path_format_arguments = {
@@ -449,7 +452,7 @@ def build_confidential_ledger_get_ledger_user_request(  # pylint: disable=name-t
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -476,7 +479,7 @@ def build_confidential_ledger_create_or_update_ledger_user_request(  # pylint: d
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -504,7 +507,7 @@ def build_confidential_ledger_get_user_defined_endpoint_request(  # pylint: disa
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -526,7 +529,7 @@ def build_confidential_ledger_create_user_defined_endpoint_request(  # pylint: d
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/userDefinedEndpoints"
 
@@ -546,7 +549,7 @@ def build_confidential_ledger_get_runtime_options_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -568,7 +571,7 @@ def build_confidential_ledger_update_runtime_options_stable_request(  # pylint: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -591,7 +594,7 @@ def build_confidential_ledger_get_user_defined_endpoints_module_request(  # pyli
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -613,7 +616,7 @@ def build_confidential_ledger_list_user_defined_functions_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -633,7 +636,7 @@ def build_confidential_ledger_delete_user_defined_function_request(  # pylint: d
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/userDefinedFunctions/{functionId}"
     path_format_arguments = {
@@ -654,7 +657,7 @@ def build_confidential_ledger_get_user_defined_function_request(  # pylint: disa
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -681,7 +684,7 @@ def build_confidential_ledger_create_user_defined_function_request(  # pylint: d
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -710,7 +713,7 @@ def build_confidential_ledger_execute_user_defined_function_request(  # pylint: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -738,7 +741,7 @@ def build_confidential_ledger_get_user_defined_role_request(  # pylint: disable=
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -761,7 +764,7 @@ def build_confidential_ledger_create_user_defined_role_stable_request(  # pylint
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -785,7 +788,7 @@ def build_confidential_ledger_update_user_defined_role_stable_request(  # pylint
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -807,7 +810,7 @@ def build_confidential_ledger_delete_user_defined_role_stable_request(  # pylint
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-23"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2027-02-01-preview"))
     # Construct URL
     _url = "/app/roles"
 
@@ -1247,6 +1250,10 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         return ItemPaged(get_next, extract_data)
 
     @distributed_trace
+    @api_version_validation(
+        params_added_on={"2027-02-01-preview": ["include_pending"]},
+        api_versions_list=["2026-02-23", "2027-02-01-preview"],
+    )
     def list_ledger_entries(
         self,
         *,
@@ -1254,6 +1261,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         from_transaction_id: Optional[str] = None,
         to_transaction_id: Optional[str] = None,
         tag: Optional[str] = None,
+        include_pending: Optional[bool] = None,
         **kwargs: Any,
     ) -> ItemPaged["_models.LedgerEntry"]:
         """Gets ledger entries from a collection corresponding to a range.
@@ -1270,6 +1278,9 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
         :paramtype to_transaction_id: str
         :keyword tag: Single tag. Default value is None.
         :paramtype tag: str
+        :keyword include_pending: If true, pending entries are included in the result. If omitted or
+         false, only committed entries are returned. Default value is None.
+        :paramtype include_pending: bool
         :return: An iterator like instance of LedgerEntry
         :rtype: ~azure.core.paging.ItemPaged[~azure.confidentialledger.models.LedgerEntry]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1295,6 +1306,7 @@ class _ConfidentialLedgerClientOperationsMixin(  # pylint: disable=too-many-publ
                     from_transaction_id=from_transaction_id,
                     to_transaction_id=to_transaction_id,
                     tag=tag,
+                    include_pending=include_pending,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,

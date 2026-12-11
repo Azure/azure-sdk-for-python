@@ -1,5 +1,12 @@
 # Release History
 
+## 2.0.0b5 (2026-12-07)
+
+### Features Added
+
+- Updated to API version `2027-02-01-preview`.
+- Added optional `include_pending` keyword to `list_ledger_entries` to include pending entries in the result.
+
 ## 2.0.0b4 (2026-10-09)
 
 ### Features Added

@@ -31,7 +31,7 @@ class ConfidentialLedgerClient(_ConfidentialLedgerClientOperationsMixin):
      `https://contoso.confidentialledger.azure.com <https://contoso.confidentialledger.azure.com>`_.
      Required.
     :type ledger_endpoint: str
-    :keyword api_version: The API version to use for this operation. Known values are "2026-02-23"
+    :keyword api_version: The API version to use for this operation. Known values are "2027-02-01-preview"
      and None. Default value is None. If not set, the operation's default API version will be used.
      Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
