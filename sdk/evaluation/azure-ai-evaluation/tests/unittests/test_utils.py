@@ -4,6 +4,7 @@ import os
 import pathlib
 import base64
 import json
+from copy import deepcopy
 
 from azure.ai.evaluation._common.utils import nltk_tokenize
 from azure.ai.evaluation._common.utils import validate_conversation
@@ -13,6 +14,7 @@ from azure.ai.evaluation._common.utils import (
     _pretty_format_conversation_history,
     reformat_conversation_history,
     _get_agent_response,
+    serialize_messages,
     reformat_agent_response,
     reformat_tool_definitions,
     construct_prompty_model_config,
@@ -1440,6 +1442,70 @@ class TestGetAgentResponseStructuredToolResults(unittest.TestCase):
 @pytest.mark.unittest
 class TestToolResultAndLoggingHelpers:
     """Tests for helpers added for parity with azureml-assets builtin evaluators."""
+
+    @pytest.mark.parametrize("formatter", ["response", "history", "transcript"])
+    @pytest.mark.parametrize("split_messages", [False, True], ids=["content-parts", "separate-messages"])
+    @pytest.mark.parametrize(
+        "results",
+        [
+            ["first result", "second result"],
+            [{"documents": ["a"]}, ["b", {"score": 0}]],
+            ["", 0, False, None, {}, []],
+            ["repeated result", "repeated result"],
+        ],
+        ids=["strings", "structured", "falsey", "duplicates"],
+    )
+    def test_multipart_tool_results_are_preserved(self, formatter, split_messages, results):
+        messages = [
+            {"role": "user", "content": [{"type": "text", "text": "Find the documents."}]},
+            {
+                "role": "assistant",
+                "content": [{"type": "tool_call", "tool_call_id": "c1", "name": "search", "arguments": {}}],
+            },
+        ]
+        parts = [{"type": "tool_result", "tool_result": result} for result in results]
+        messages.extend(
+            {"role": "tool", "tool_call_id": "c1", "content": content}
+            for content in ([[part] for part in parts] if split_messages else [parts])
+        )
+        messages.append({"role": "user", "content": [{"type": "text", "text": "Continue."}]})
+        original = deepcopy(messages)
+
+        if formatter == "response":
+            output = "\n".join(_get_agent_response(messages, include_tool_messages=True))
+        elif formatter == "history":
+            output = reformat_conversation_history(messages, include_tool_messages=True)
+        else:
+            output = serialize_messages(messages)
+
+        expected = f"[TOOL_RESULT] {json.dumps(results)}"
+        assert output.count(expected) == 1
+        assert messages == original
+
+    def test_multipart_tool_results_keep_call_ids_separate(self):
+        messages = [
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_call",
+                        "tool_call": {"id": "c1", "function": {"name": "first", "arguments": {}}},
+                    },
+                    {"type": "tool_call", "tool_call_id": "c2", "name": "second", "arguments": {}},
+                ],
+            },
+            {"role": "tool", "tool_call_id": "c2", "content": [{"type": "tool_result", "tool_result": "only"}]},
+            {"role": "tool", "tool_call_id": "c1", "content": [{"type": "tool_result", "tool_result": "first"}]},
+            {"role": "tool", "tool_call_id": "orphan", "content": [{"type": "tool_result", "tool_result": "unpaired"}]},
+            {"role": "tool", "tool_call_id": "c1", "content": [{"type": "tool_result", "tool_result": "last"}]},
+        ]
+
+        assert _get_agent_response(messages, include_tool_messages=True) == [
+            "[TOOL_CALL] first()",
+            '[TOOL_RESULT] ["first", "last"]',
+            "[TOOL_CALL] second()",
+            "[TOOL_RESULT] only",
+        ]
 
     # region _stringify_tool_result
 
