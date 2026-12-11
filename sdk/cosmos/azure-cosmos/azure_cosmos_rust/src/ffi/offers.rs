@@ -15,13 +15,12 @@ use super::*;
 /// `{"Offers": [...]}` list. The query headers `Content-Type` and
 /// `x-ms-documentdb-isquery` are added if the request does not already have them.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn get_throughput<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "get_throughput")?;
     let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
@@ -32,7 +31,6 @@ pub(crate) fn get_throughput<'py>(
         body_bytes,
         "get_throughput",
         timeout_seconds,
-        include_attempts,
     )
 }
 
@@ -41,13 +39,12 @@ pub(crate) fn get_throughput<'py>(
 /// record, not an `Offers` list. The updated record is always requested, even if
 /// the request settings ask for no response content.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn replace_throughput<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "replace_throughput")?;
     let OfferReplaceInputs {
@@ -63,19 +60,17 @@ pub(crate) fn replace_throughput<'py>(
         body_bytes,
         "replace_throughput",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `get_throughput`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn get_throughput_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "get_throughput")?;
     let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
@@ -86,19 +81,17 @@ pub(crate) fn get_throughput_async<'py>(
         body_bytes,
         "get_throughput_async",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `replace_throughput`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn replace_throughput_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "replace_throughput")?;
     let OfferReplaceInputs {
@@ -114,7 +107,6 @@ pub(crate) fn replace_throughput_async<'py>(
         body_bytes,
         "replace_throughput_async",
         timeout_seconds,
-        include_attempts,
     )
 }
 

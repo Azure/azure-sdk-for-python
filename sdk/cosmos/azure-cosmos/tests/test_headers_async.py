@@ -9,6 +9,7 @@ import uuid
 
 
 import test_config
+from _failover_test_gateway import failover_gateway
 from _write_settings_assertions import expect_write_settings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import _rust
@@ -19,11 +20,6 @@ from azure.cosmos.partition_key import PartitionKey
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
-
-
-class ClientIDVerificationError(Exception):
-    """Custom exception for client ID verification errors."""
-    pass
 
 
 @pytest.mark.cosmosEmulator
@@ -202,10 +198,19 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
             assert "specified for the header 'x-ms-cosmos-throughput-bucket' is invalid." in e.http_error_message
     """
 
-    async def side_effect_client_id(self, *args, **kwargs):
-        # This is a side effect to verify that the client ID is sent in the request headers
-        assert args[2].get(http_constants.HttpHeaders.ClientId) is not None
-        raise ClientIDVerificationError("Client ID verification complete")
+    async def test_client_id(self):
+        # The client ID should be sent on every request, including retries. A local test server fails the
+        # first read with 503 so the read is retried, and keeps the headers of both attempts.
+        headers = []
+        with failover_gateway(503, read_headers=headers) as (options, _, item):
+            async with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                assert await container.read_item(item["id"], item["pk"]) == item
+        client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
+        assert len(client_ids) == 2
+        assert all(client_ids)
+        # Both attempts come from the same client, so they carry the same ID.
+        assert client_ids[0] == client_ids[1]
 
     async def test_client_level_priority_async(self):
         # Test that priority level set at client level is used for all requests

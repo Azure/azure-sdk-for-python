@@ -29,14 +29,13 @@ from azure.core import MatchConditions
 from azure.core.paging import ItemPaged
 from azure.core.tracing.decorator import distributed_trace
 
-from ._helpers._resource_conditions import check_conditions, IF_NONE_MATCH
+from ._helpers._resource_conditions import check_conditions, reject_item_conditions, IF_NONE_MATCH
 from ._backend._resource_request import budget, locked, resource_options, request as resource_request
 from ._helpers._resource_throughput import throughput_operation
 from . import _utils as utils
 from ._helpers._feed_paging import feed_pager
 from ._helpers._change_feed import change_feed_pager
 from ._helpers import _feed_ranges as feed_ranges
-from ._backend._item_telemetry import capture_item_caller
 from ._base import _build_properties_cache
 from ._constants import _Constants as Constants
 from ._cosmos_client_connection import CosmosClientConnection
@@ -135,7 +134,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
         return self.client_connection._container_properties_cache
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions(IF_NONE_MATCH)
     def read(  # pylint:disable=docstring-missing-param
@@ -204,7 +202,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             self.container_link, container.get("_rid"), refresh_options)
         return container
 
-    @capture_item_caller
     @distributed_trace
     def read_item(  # pylint:disable=docstring-missing-param
         self,
@@ -235,10 +232,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
-        :keyword float timeout: Operation deadline in seconds (at least one).
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword bool logging_enable: Log response diagnostics at DEBUG, or INFO when the client
-            enables diagnostics logging. When tracing records this operation, completed attempts are
-            reported as ``cosmosdb.request`` child spans.
+            enables diagnostics logging.
         :keyword ~logging.Logger logger: Logger to use for this read's diagnostics instead of the client's logger.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
             It verifies the server certificate even when ``connection_verify=False``.
@@ -258,7 +254,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's configured strategy.
+            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
+            not set either, hedging is on when the account has two or more regions it can read from.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :returns: A CosmosDict representing the item to be retrieved.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
@@ -281,7 +278,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             read_consistency_strategy=read_consistency_strategy, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def read_items(
             self,
@@ -564,7 +560,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         ...
 
     @distributed_trace
-    @check_conditions(
+    @reject_item_conditions(
         hint="To resume a change feed, use continuation with a token returned by query_items_change_feed."
     )
     def query_items_change_feed(
@@ -981,7 +977,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         return result
 
-    @capture_item_caller
     @distributed_trace
     def replace_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1021,6 +1016,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             sending response payloads. When not specified explicitly here, the default value will be determined from
             kwargs or when also not specified there from client-level kwargs.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1042,7 +1038,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def upsert_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1079,6 +1074,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1098,7 +1094,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def create_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1152,8 +1147,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword float timeout: One time limit for the container lookup and the write; finite and at
-            least one second.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
             response hook was supplied, or an unsupported retry setting, connection timeout,
             or write-hedging strategy was supplied.
@@ -1171,7 +1165,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def patch_item(
         self,
@@ -1219,6 +1212,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1239,7 +1233,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def execute_item_batch(
         self,
@@ -1287,7 +1280,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key=partition_key, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     def delete_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1320,6 +1312,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1340,7 +1333,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def get_throughput(
@@ -1369,7 +1361,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         return throughput_operation(self, None, response_hook, kwargs)
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def replace_throughput(
@@ -1402,9 +1393,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         return throughput_operation(self, throughput, response_hook, kwargs, replace=True)
 
-    @capture_item_caller
     @distributed_trace
-    @check_conditions()
+    @reject_item_conditions()
     def delete_all_items_by_partition_key(
         self,
         partition_key: PartitionKeyType,
@@ -1430,7 +1420,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword response_hook: Called with the response headers and None after the service accepts the request.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
         :raises TypeError: An option is not supported for this method, such as ``etag``, ``match_condition``,
-            ``pre_trigger_include`` or ``no_response``.
+            ``pre_trigger_include`` or ``no_response``, or a header sets the partition key or partition key
+            range, or belongs to an option this method does not accept.
+        :raises ValueError: ``partition_key`` is ``NonePartitionKeyValue`` and the container was created without
+            a partition key. This SDK does not support such containers.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The service did not accept the request.
         :return: None after the service accepts the request.
         :rtype: None
@@ -1541,4 +1534,4 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
           are present. It therefore should only be treated as an opaque value.
 
         """
-        return feed_ranges.is_feed_range_subset(self, parent_feed_range, child_feed_range)
+        return feed_ranges.is_feed_range_subset(parent_feed_range, child_feed_range)

@@ -5,17 +5,13 @@
 """End-to-end test.
 """
 import json
-import logging
 import os.path
 import time
 import unittest
-import urllib.parse as urllib
 import uuid
 
 import pytest
 import requests
-from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, ServiceResponseError
 from azure.core.pipeline.transport import AsyncioRequestsTransport, AsyncioRequestsTransportResponse
 
 import azure.cosmos._base as base

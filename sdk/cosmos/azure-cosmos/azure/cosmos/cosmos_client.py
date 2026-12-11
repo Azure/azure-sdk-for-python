@@ -35,7 +35,6 @@ from ._helpers._resource_conditions import check_conditions, IF_MATCH
 from ._backend._resource_request import resource_options, request as resource_request
 from ._helpers._resource_paging import resource_pager
 from ._helpers._resource_create import create_if_absent
-from ._backend._item_telemetry import capture_item_caller
 from ._base import _set_throughput_options
 from ._constants import _Constants as Constants
 from ._backend.credentials import resolve_credential
@@ -238,7 +237,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Enables an availability strategy by using cross-region request hedging.
         Can be True (use default values: threshold_ms=500),
         False (disable hedging), or a dict with key ``threshold_ms``.
-        Default value is False (hedging disabled).
+        If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
+        it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
+        off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
+        ``read_item``.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword ~concurrent.futures.thread.ThreadPoolExecutor availability_strategy_executor:
         Not supported. Passing it raises ``TypeError``, even with ``None``.
@@ -275,7 +277,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
         reject_unsupported_client_arguments(kwargs)
         reject_unknown_client_keywords(kwargs)
-        item_client = ItemOperationClient(kwargs, read_consistency_strategy, runtime)
+        availability_strategy = kwargs.pop("availability_strategy", None)
+        item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy, runtime)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
@@ -283,7 +286,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             auth=auth,
             item_client=item_client,
             connection_policy=connection_policy,
-            availability_strategy=kwargs.pop("availability_strategy", False),
+            availability_strategy=False if availability_strategy is None else availability_strategy,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs
         )
@@ -435,7 +438,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         **kwargs: Any,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def create_database(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
@@ -582,7 +584,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         **kwargs: Any,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def create_database_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
@@ -824,12 +825,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
-        if query is None and parameters is not None:
-            raise ValueError("Query parameters require a query.")
-        query = query if parameters is None or query is None else {"query": query, "parameters": parameters}
-        return resource_pager(self.client_connection, "query_databases", "", query, kwargs, response_hook)
+        return resource_pager(self.client_connection, "query_databases", "", query, kwargs, response_hook,
+                              parameters=parameters)
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions(IF_MATCH)
     def delete_database(  # pylint:disable=docstring-missing-param

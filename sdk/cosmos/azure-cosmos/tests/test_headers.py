@@ -9,6 +9,7 @@ import uuid
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
+from _failover_test_gateway import failover_gateway
 from _write_settings_assertions import expect_write_settings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import _rust
@@ -44,11 +45,6 @@ class TestHeaders(unittest.TestCase):
         cls.data_database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_container = cls.data_database.get_container_client(cls.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
-    def side_effect_client_id(self, *args, **kwargs):
-        # Extract request headers from args
-        assert args[2][http_constants.HttpHeaders.ClientId]
-        raise StopIteration
-
     def test_correlated_activity_id(self):
         query = 'SELECT * from c ORDER BY c._ts'
 
@@ -61,11 +57,23 @@ class TestHeaders(unittest.TestCase):
         self.assertIsNotNone(uuid.UUID(ids.pop()))
 
     def test_negative_max_integrated_cache_staleness(self):
-        try:
+        with pytest.raises(ValueError):
             self.data_container.read_item(item="id-1", partition_key="pk-1",
-                                     max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative)
-        except Exception as exception:
-            assert isinstance(exception, ValueError)
+                                          max_integrated_cache_staleness_in_ms=self.dedicated_gateway_max_age_negative)
+
+    def test_client_id(self):
+        # The client ID should be sent on every request, including retries. A local test server fails the
+        # first read with 503 so the read is retried, and keeps the headers of both attempts.
+        headers = []
+        with failover_gateway(503, read_headers=headers) as (options, _, item):
+            with cosmos_client.CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                assert container.read_item(item["id"], item["pk"]) == item
+        client_ids = [h.get(http_constants.HttpHeaders.ClientId) for h in headers]
+        assert len(client_ids) == 2
+        assert all(client_ids)
+        # Both attempts come from the same client, so they carry the same ID.
+        assert client_ids[0] == client_ids[1]
 
     def test_client_level_throughput_bucket(self):
         with test_config.TestConfig.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
@@ -217,13 +225,14 @@ class TestHeaders(unittest.TestCase):
                 container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'})
 
     def test_max_integrated_cache_staleness(self):
-        created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        # Check the cache staleness that each read sends.
-        for staleness in (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million):
-            with patch.object(_rust, "read_item", wraps=_rust.read_item) as read:
-                self.data_container.read_item(item=created_document["id"], partition_key="mypk",
-                                              max_integrated_cache_staleness_in_ms=staleness)
-            self.assertEqual(read.call_args.args[1].settings.item.max_staleness_ms, staleness)
+        headers = []
+        ages = (self.dedicated_gateway_max_age_thousand, self.dedicated_gateway_max_age_million)
+        with failover_gateway(200, read_headers=headers) as (options, _, item):
+            with cosmos_client.CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                for age in ages:
+                    assert container.read_item(item["id"], item["pk"], max_integrated_cache_staleness_in_ms=age) == item
+        assert [h["x-ms-dedicatedgateway-max-age"] for h in headers] == [str(age) for age in ages]
 
     def test_container_execute_item_batch_throughput_bucket(self):
         # Control-plane container creation.

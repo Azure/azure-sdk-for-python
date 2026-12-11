@@ -13,6 +13,14 @@ from azure.cosmos import CosmosClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
+def _delete_item_if_present(container, item_id, partition_key):
+    # The item may already be deleted, or its write may have failed, so "not found" is fine here.
+    try:
+        container.delete_item(item_id, partition_key=partition_key)
+    except CosmosResourceNotFoundError:
+        pass
+
+
 @pytest.mark.cosmosEmulator
 class TestSharedCacheIntegration(unittest.TestCase):
     """Integration tests requiring the Cosmos emulator."""
@@ -24,20 +32,15 @@ class TestSharedCacheIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client1 = CosmosClient(cls.host, cls.master_key)
+        cls.addClassCleanup(cls.client1.close)
         cls.db = cls.client1.get_database_client(cls.TEST_DATABASE_ID)
         cls.container = cls.db.get_container_client(test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # Seed data
+        # Each delete is registered before its write, so the items are removed even if setup
+        # fails partway through. The client was registered first, so it closes last.
         for i in range(20):
-            cls.container.upsert_item({"id": f"shared-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i})
-
-    @classmethod
-    def tearDownClass(cls):
-        for i in range(20):
-            try:
-                cls.container.delete_item(f"shared-cache-item-{i}", partition_key=f"pk-{i % 5}")
-            except Exception:  # pylint: disable=broad-except
-                pass
-        cls.client1.close()
+            item_id, pk = f"shared-cache-item-{i}", f"pk-{i % 5}"
+            cls.addClassCleanup(_delete_item_if_present, cls.container, item_id, pk)
+            cls.container.upsert_item({"id": item_id, "pk": pk, "value": i})
 
     def test_pkrange_survives_full_crud_lifecycle(self):
         crud_id = f"crud-{uuid.uuid4()}"

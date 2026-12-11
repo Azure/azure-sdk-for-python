@@ -5,8 +5,11 @@
 //! subsequent call consumes its cursor to advance the same plan by one page.
 
 use super::{
-    container_metadata::{metadata_error, metadata_error_with_attempts, remember_used_container},
-    deadline::{parse_remaining_timeout, with_operation_timeout},
+    container_metadata::{metadata_error, remember_used_container},
+    deadline::{
+        check_before_send, deadline_error, driver_time_limit, parse_remaining_timeout,
+        with_deadline,
+    },
     driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     partition_key_input::extract_partition_key,
     request::{
@@ -97,10 +100,24 @@ impl Request {
         ))
     }
 
-    async fn page(self, driver: &Arc<CosmosDriver>) -> PyResult<Page> {
+    async fn page(
+        self,
+        driver: &Arc<CosmosDriver>,
+        deadline: Option<tokio::time::Instant>,
+    ) -> PyResult<Page> {
         let mut progress = match self {
             Self::Next(progress) => progress,
             Self::First(database, container_name, items, settings) => {
+                let resolution = build_operation_options(
+                    None,
+                    settings.excluded_regions_value.clone(),
+                    driver_time_limit(deadline, settings.configured_driver_timeout_policy.clone()),
+                    None,
+                    None,
+                    settings.utf8_decoding_mode,
+                    None,
+                    Default::default(),
+                );
                 let options = build_operation_options(
                     None,
                     settings.excluded_regions_value,
@@ -112,7 +129,7 @@ impl Request {
                     settings.custom_headers,
                 );
                 let container = match driver
-                    .resolve_container(&database, &container_name, Default::default())
+                    .resolve_container(&database, &container_name, resolution)
                     .await
                 {
                     Ok(container) => container,
@@ -130,10 +147,11 @@ impl Request {
                     settings.activity_header,
                     settings.session_header,
                 );
+                check_before_send(deadline)?;
                 let plan = match driver
                     .plan_operation(
                         operation,
-                        &options,
+                        &page_options(&options, deadline),
                         None,
                         &PlanOptions::default().with_max_fan_out(u32::MAX),
                     )
@@ -149,11 +167,12 @@ impl Request {
                 }
             }
         };
+        check_before_send(deadline)?;
         match driver
             .execute_plan(
                 &mut progress.plan,
                 Some(progress.container.clone()),
-                progress.options.clone(),
+                page_options(&progress.options, deadline),
             )
             .await
         {
@@ -164,6 +183,16 @@ impl Request {
     }
 }
 
+fn page_options(
+    options: &OperationOptions,
+    deadline: Option<tokio::time::Instant>,
+) -> OperationOptions {
+    let mut options = options.clone();
+    options.end_to_end_latency_policy =
+        driver_time_limit(deadline, options.end_to_end_latency_policy);
+    options
+}
+
 enum Page {
     More(Box<(Progress, CosmosResponse)>),
     Done,
@@ -171,23 +200,17 @@ enum Page {
     LookupFailed(CosmosError),
 }
 
-type PageResult = PyResult<(Page, Arc<CosmosDriver>, PyObject, bool)>;
+type PageResult = PyResult<(Page, Arc<CosmosDriver>, PyObject)>;
 
 fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
-    let (page, driver, prepared, attempts) = result?;
+    let (page, driver, prepared) = result?;
     let values = match page {
         Page::Done => [py.None(), py.None(), py.None()],
-        Page::LookupFailed(error) => {
-            return Err(if attempts {
-                metadata_error_with_attempts(py, error)
-            } else {
-                metadata_error(py, error)
-            })
-        }
+        Page::LookupFailed(error) => return Err(metadata_error(py, error)),
         Page::Failed(error) => [
             py.None(),
             py.None(),
-            read_many_page(py, Err(error), attempts)?.into_py(py),
+            read_many_page(py, Err(error))?.into_py(py),
         ],
         Page::More(page) => {
             let (progress, page) = *page;
@@ -207,7 +230,7 @@ fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
             [
                 cursor.into_py(py),
                 paths.into_py(py),
-                read_many_page(py, Ok(page), attempts)?.into_py(py),
+                read_many_page(py, Ok(page))?.into_py(py),
             ]
         }
     };
@@ -219,51 +242,51 @@ fn prepare(
     prepared: &Bound<'_, PyAny>,
     cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
     timeout_seconds: Option<f64>,
-    attempts: bool,
 ) -> PyResult<impl std::future::Future<Output = PageResult> + Send + 'static> {
-    let timeout = parse_remaining_timeout(timeout_seconds)?;
+    let deadline =
+        parse_remaining_timeout(timeout_seconds)?.map(|t| tokio::time::Instant::now() + t);
     let request = Request::extract(prepared, cursor, &driver)?;
     let prepared = prepared.clone().unbind();
     Ok(async move {
-        let page = Box::pin(with_operation_timeout(timeout, request.page(&driver))).await??;
-        Ok((page, driver, prepared, attempts))
+        let page = Box::pin(with_deadline(deadline, request.page(&driver, deadline)))
+            .await
+            .map_err(deadline_error)??;
+        Ok((page, driver, prepared))
     })
 }
 
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, cursor=None, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, cursor=None, timeout_seconds=None))]
 pub(crate) fn read_items<'py>(
     py: Python<'py>,
     driver_handle: PyRef<'_, DriverHandle>,
     prepared: &Bound<'_, PyAny>,
     cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     run_prepared_driver_operation_sync(
         py,
         &driver_handle,
         "read_items",
-        |driver| prepare(driver, prepared, cursor, timeout_seconds, include_attempts),
+        |driver| prepare(driver, prepared, cursor, timeout_seconds),
         finish,
     )
 }
 
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, cursor=None, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, cursor=None, timeout_seconds=None))]
 pub(crate) fn read_items_async<'py>(
     py: Python<'py>,
     driver_handle: PyRef<'_, DriverHandle>,
     prepared: &Bound<'_, PyAny>,
     cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     run_prepared_driver_operation_async(
         py,
         &driver_handle,
         "read_items_async",
-        |driver| prepare(driver, prepared, cursor, timeout_seconds, include_attempts),
+        |driver| prepare(driver, prepared, cursor, timeout_seconds),
         finish,
     )
 }
@@ -368,6 +391,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn read_many_steps_use_remaining_time_without_changing_cursor_options() {
+        use std::time::Duration;
+        tokio::time::pause();
+        let mut options = OperationOptions::default();
+        let configured = Duration::from_secs(3);
+        options.end_to_end_latency_policy = Some(
+            azure_data_cosmos_driver::options::EndToEndOperationLatencyPolicy::new(configured),
+        );
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(5));
+        assert_eq!(
+            page_options(&options, deadline)
+                .end_to_end_latency_policy
+                .unwrap()
+                .timeout(),
+            configured
+        );
+        tokio::time::advance(Duration::from_secs(4)).await;
+        assert!(
+            page_options(&options, deadline)
+                .end_to_end_latency_policy
+                .unwrap()
+                .timeout()
+                <= Duration::from_secs(1)
+        );
+        assert_eq!(
+            page_options(&options, None)
+                .end_to_end_latency_policy
+                .unwrap()
+                .timeout(),
+            configured
+        );
+    }
+
+    #[tokio::test]
     async fn container_read_refreshes_a_container_used_only_for_read_many() {
         let (driver, _, emulator) = seeded_driver(Vec::new()).await;
         let read = || {
@@ -378,7 +435,10 @@ mod tests {
                 RequestHeadersAndOptions::for_tests(),
             )
         };
-        assert!(matches!(read().page(&driver).await.unwrap(), Page::More(_)));
+        assert!(matches!(
+            read().page(&driver, None).await.unwrap(),
+            Page::More(_)
+        ));
         emulator
             .store()
             .create_container("db", "c", PartitionKeyDefinition::from("/new"));
@@ -398,6 +458,65 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(container.partition_key_definition().paths(), &["/new"]);
+    }
+
+    #[tokio::test]
+    #[ignore = "After a container is recreated, the read can succeed but return the old partition-key path. Re-enable when the path matches the container that served the read."]
+    async fn recovered_page_uses_the_partition_key_paths_that_produced_its_rows() {
+        let (reader, _, emulator) = seeded_driver(Vec::new()).await;
+        emulator
+            .store()
+            .create_container("db", "c", PartitionKeyDefinition::from("/new_key"));
+        let writer = emulator
+            .runtime_builder()
+            .build()
+            .await
+            .unwrap()
+            .create_driver(DriverOptions::builder(reader.account().clone()).build())
+            .await
+            .unwrap();
+        let current = writer
+            .resolve_container("db", "c", Default::default())
+            .await
+            .unwrap();
+        let item = ItemReference::from_name(&current, PartitionKey::from("P"), "new");
+        writer
+            .execute_singleton_operation(
+                CosmosOperation::create_item(item)
+                    .with_body(br#"{"id":"new","new_key":"P"}"#.to_vec()),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+
+        let request = Request::First(
+            "db".into(),
+            "c".into(),
+            vec![
+                (PartitionKey::from("P"), "new".into()),
+                (PartitionKey::from("P"), "absent".into()),
+            ],
+            RequestHeadersAndOptions::for_tests(),
+        );
+        let page = match request.page(&reader, None).await.unwrap() {
+            Page::More(page) => page,
+            Page::Failed(error) | Page::LookupFailed(error) => panic!("read failed: {error}"),
+            Page::Done => panic!("expected a recovered page"),
+        };
+        Python::with_gil(|py| {
+            let tuple = finish(py, Ok((Page::More(page), reader, py.None()))).unwrap();
+            let paths: Vec<String> = tuple.get_item(1).unwrap().extract().unwrap();
+            let body: Vec<u8> = tuple
+                .get_item(2)
+                .unwrap()
+                .get_item(3)
+                .unwrap()
+                .extract()
+                .unwrap();
+            let envelope: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(envelope["Documents"][0]["new_key"], "P");
+            assert_eq!(paths, ["/new_key"]);
+        });
     }
 
     #[tokio::test]
@@ -430,11 +549,11 @@ mod tests {
             );
             let mut rows = vec![];
             loop {
-                match request.page(&driver).await.unwrap() {
+                match request.page(&driver, None).await.unwrap() {
                     Page::More(page) => {
                         let (progress, response) = *page;
                         Python::with_gil(|py| {
-                            let tuple = read_many_page(py, Ok(response), false).unwrap();
+                            let tuple = read_many_page(py, Ok(response)).unwrap();
                             let body: Vec<u8> = tuple.get_item(3).unwrap().extract().unwrap();
                             let envelope: serde_json::Value =
                                 serde_json::from_slice(&body).unwrap();
@@ -468,7 +587,7 @@ mod tests {
             RequestHeadersAndOptions::for_tests(),
         );
         assert!(wrong_width
-            .page(&driver)
+            .page(&driver, None)
             .await
             .err()
             .unwrap()
@@ -481,6 +600,7 @@ mod tests {
         for (status, sub_status) in [(429_u16, 0), (410, 1002)] {
             let response = CustomResponseBuilder::new(azure_core::http::StatusCode::from(status))
                 .with_sub_status(sub_status)
+                .with_header("x-ms-request-charge", "2")
                 .with_header("x-ms-retry-after-ms", "1")
                 .build();
             let rule = Arc::new(
@@ -500,6 +620,10 @@ mod tests {
                 .build(),
             );
             let (driver, _, _) = seeded_driver(vec![rule.clone()]).await;
+            let mut settings = RequestHeadersAndOptions::for_tests();
+            settings
+                .custom_headers
+                .insert(HeaderName::from_static("x-ms-max-item-count"), "1".into());
             let mut request = Request::First(
                 "db".into(),
                 "c".into(),
@@ -507,17 +631,29 @@ mod tests {
                     .iter()
                     .map(|id| (PartitionKey::from("P"), id.to_string()))
                     .collect(),
-                RequestHeadersAndOptions::for_tests(),
+                settings,
             );
             let mut rows = vec![];
             loop {
-                match request.page(&driver).await.unwrap() {
+                match request.page(&driver, None).await.unwrap() {
                     Page::More(page) => {
                         let (progress, response) = *page;
-                        let items = response
-                            .into_body()
-                            .into_items::<serde_json::Value>()
-                            .unwrap();
+                        let terminal = f64::from(response.headers().request_charge.unwrap());
+                        let expected = terminal + if rows.is_empty() { 2.0 } else { 0.0 };
+                        let items = Python::with_gil(|py| {
+                            let tuple = read_many_page(py, Ok(response)).unwrap();
+                            let charge: String = tuple
+                                .get_item(2)
+                                .unwrap()
+                                .get_item("x-ms-request-charge")
+                                .unwrap()
+                                .extract()
+                                .unwrap();
+                            assert_eq!(charge.parse::<f64>().unwrap(), expected);
+                            let body: Vec<u8> = tuple.get_item(3).unwrap().extract().unwrap();
+                            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                            body["Documents"].as_array().unwrap().clone()
+                        });
                         rows.extend(
                             items
                                 .into_iter()

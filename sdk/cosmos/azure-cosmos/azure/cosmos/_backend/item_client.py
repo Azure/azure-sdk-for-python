@@ -3,12 +3,13 @@
 """Send item reads and writes for both the synchronous and asynchronous clients."""
 from __future__ import annotations
 
-import asyncio
+import asyncio  # pylint: disable=do-not-import-asyncio
 from collections.abc import Mapping
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
+from importlib import import_module
 import inspect
 import json
 import logging
@@ -28,13 +29,17 @@ from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
 )
+from ..partition_key import NonePartitionKeyValue
 from ._async_credential_bridge import AsyncTokenCredentialBridge
 from ._batch import check_batch_results, prepare_batch
 from .credentials import is_async_credential
-from ._item_request import PreparedRead, binding_partition_key, check_timeout, item_settings, normalized_key
-from ._item_telemetry import ItemTelemetry
+from ._item_request import (
+    HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, check_timeout, item_settings,
+    normalized_key,
+)
+from ._item_logging import ItemDiagnosticsLog
 from ._read_many import ReadManyRequest
-from ._write_request import prepare_write
+from ._write_request import DELETE_ALL, prepare_write
 from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error
@@ -81,6 +86,39 @@ def _remaining(deadline):
     return seconds
 
 
+_PARTITIONLESS_DELETE = (
+    "NonePartitionKeyValue is not supported. This SDK does not support partitionless containers "
+    "(containers created without a partition key)."
+)
+
+
+def _deletes_missing_key(op, kwargs):
+    return op == DELETE_ALL and kwargs.get("partition_key") is NonePartitionKeyValue
+
+
+def _container_read_options(prepared, deadline):
+    """Options for reading the container's properties within the delete's time limit and excluded regions.
+
+    :param prepared: The prepared delete request.
+    :type prepared: ~azure.cosmos._backend._write_request.PreparedWrite
+    :param deadline: The delete's deadline, or None when it has no time limit.
+    :type deadline: float or None
+    :return: Keyword arguments for the container's properties lookup.
+    :rtype: dict
+    """
+    options = {"_resource_deadline": deadline}
+    if prepared.settings.excluded_locations is not None:
+        options["excluded_locations"] = list(prepared.settings.excluded_locations)
+    return options
+
+
+def _reject_partitionless_container(properties):
+    # NonePartitionKeyValue on a container created without a partition key would need an empty key,
+    # which this SDK does not send.
+    if properties["partitionKey"].get("systemKey", False):
+        raise ValueError(_PARTITIONLESS_DELETE)
+
+
 class _RequestEntityTooLargeFormat(ODataV4Format):
     """Some 413 responses carry a list of messages but omit the service error code."""
 
@@ -101,8 +139,6 @@ class _Response:
         self.headers = CaseInsensitiveDict(headers or {})
         self.reason = ""
         self.diagnostics = None if diagnostics is None else str(diagnostics)
-        if self.diagnostics is not None:
-            self.headers["x-ms-cosmos-sdk-diagnostics"] = self.diagnostics
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -124,6 +160,8 @@ class _Response:
 
 
 def _timeout_error(exc, attributes):
+    # type() is used on purpose: isinstance() would also accept True and False as int.
+    # pylint: disable=unidiomatic-typecheck,too-many-boolean-expressions
     if "_cosmos_timeout_throttle_status" not in attributes:
         return CosmosClientTimeoutError(error=exc)
     status = attributes["_cosmos_timeout_throttle_status"]
@@ -139,55 +177,54 @@ def _timeout_error(exc, attributes):
 
 
 @contextmanager
-def _map_errors(binding, deadline, telemetry):
+def _map_errors(binding, deadline, diagnostics_log):
     try:
         yield
-    except binding._DriverTransportError as exc:
-        telemetry.error(exc)
-        error = ServiceRequestError if getattr(exc, "_cosmos_request_not_sent", False) is True else ServiceResponseError
-        raise error(message=str(exc)) from exc
-    except binding._DriverResponseError as exc:
-        telemetry.error(exc)
+    except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+        if getattr(exc, "_cosmos_request_not_sent", False) is True:
+            raise ServiceRequestError(message=str(exc)) from exc
+        raise ServiceResponseError(message=str(exc)) from exc
+    except binding._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
-        telemetry.log(response)
-        raise response.error(query=telemetry.operation == "query_items") from exc
+        diagnostics_log.log(response)
+        raise response.error(query=diagnostics_log.operation == "query_items") from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
-        telemetry.error(exc)
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
-        if deadline is None or attributes.get("_cosmos_credential_error") is True:
+        if attributes.get("_cosmos_credential_error") is True or (
+            deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
+        ):
             raise
         raise _timeout_error(exc, attributes) from exc
-    except Exception as exc:
-        telemetry.error(exc)
-        if telemetry.operation == "query_items" and isinstance(exc, getattr(binding, "_UnsupportedQueryFeatureError", ())):
+    except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
+        if diagnostics_log.operation == "query_items":
             raise UnsupportedQueryError.from_driver(exc) from exc
         raise
 
 
-def _finish(raw, connection, hook, deadline, telemetry):
-    response = _Response(telemetry.response(raw))
-    telemetry.log(response)
+def _finish(raw, connection, hook, deadline, diagnostics_log):
+    response = _Response(raw)
+    diagnostics_log.log(response)
     headers = response.headers
     # A failed reply still replaces the client's last response headers; only the hook is skipped.
     connection.last_response_headers = headers.copy()
     if not 200 <= response.status_code < 300 and not (
-        telemetry.operation == "read_item" and response.status_code == 304
+        diagnostics_log.operation == "read_item" and response.status_code == 304
     ):
         raise response.error()
     data = json.loads(response.body().decode("utf-8")) if response.body() else {}
-    is_batch = telemetry.operation == "execute_item_batch"
+    is_batch = diagnostics_log.operation == "execute_item_batch"
     if is_batch:
         check_batch_results(data, headers)
     item = None if is_batch else CosmosDict(data, response_headers=headers)
-    deleted = telemetry.operation in ("delete_item", "delete_all_items_by_partition_key")
-    if telemetry.operation != "upsert_item" and not deleted:
+    deleted = diagnostics_log.operation in ("delete_item", "delete_all_items_by_partition_key")
+    if diagnostics_log.operation != "upsert_item" and not deleted:
         _remaining(deadline)
     if hook is not None:
         if deleted:
             hook_body = None
-        elif telemetry.operation in ("replace_item", "upsert_item", "execute_item_batch"):
+        elif diagnostics_log.operation in ("replace_item", "upsert_item", "execute_item_batch"):
             hook_body = data
         else:
             hook_body = CosmosDict(deepcopy(data), response_headers=headers.copy())
@@ -195,28 +232,35 @@ def _finish(raw, connection, hook, deadline, telemetry):
         if inspect.iscoroutine(returned):
             returned.close()
         if inspect.isawaitable(returned) or inspect.isasyncgen(returned):
-            raise TypeError(f"{telemetry.operation} response_hook must be synchronous.")
+            raise TypeError(f"{diagnostics_log.operation} response_hook must be synchronous.")
     if is_batch:
         return CosmosList(data, response_headers=headers)
     return None if deleted else item
 
 
 class ItemOperationClient:
-    def __init__(self, options, read_consistency_strategy=None, runtime=None):
+    # This is an internal helper, not a public SDK client, so the public client rules do not apply.
+    # pylint: disable=client-accepts-api-version-keyword,missing-client-constructor-parameter-credential
+    # pylint: disable=missing-client-constructor-parameter-kwargs,client-method-missing-type-annotations
+    # pylint: disable=client-method-name-no-double-underscore,specify-parameter-names-in-call
+    # pylint: disable=too-many-instance-attributes,protected-access
+    def __init__(self, options, read_consistency_strategy=None, availability_strategy=None, runtime=None):
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
         check_timeout(options.get("timeout"))
         self._default_timeout = options.get("timeout")
-        self._telemetry = {name: options.get(name) for name in
-                           ("logger", "logging_enable", "enable_diagnostics_logging", "tracing_attributes")}
+        # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
+        self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
+        self._log_options = {name: options.get(name) for name in
+                           ("logger", "logging_enable", "enable_diagnostics_logging")}
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)
         # The client keeps its runtime alive until it is closed.
         self._runtime = runtime
         self._config = {
             "user_agent_suffix": options.get("user_agent_suffix"),
             "utf8_decoding_mode": options.pop("utf8_decoding_mode", None),
-            "headers": dict(options.get("headers") or {}),
+            "headers": CaseInsensitiveDict(options.get("headers") or {}),
             "aad_scope_override": os.environ.get(_Constants.AAD_SCOPE_OVERRIDE) or None,
         }
         self._throttle_count = options.get("retry_throttle_total")
@@ -237,12 +281,19 @@ class ItemOperationClient:
         self._closed = False
 
     def metadata_lock(self, link, candidate):
-        """Coalesce concurrent cold reads across proxies without retaining unused locks."""
+        """Share a lock between proxies reading the same container.
+
+        :param str link: The container link.
+        :param candidate: The proxy's lock to use if no lock exists for this link.
+        :type candidate: threading.Lock or asyncio.Lock
+        :return: The lock for this container.
+        :rtype: threading.Lock or asyncio.Lock
+        """
         with self._lock:
             return self._metadata_locks.setdefault(link, candidate)
 
     def _acquire(self, connection, loop):
-        from .. import _rust  # Load the extension only when an item operation needs it.
+        _rust = import_module("azure.cosmos._rust")  # Load the extension only when an item operation needs it.
 
         with self._lock:
             if self._closed:
@@ -261,12 +312,18 @@ class ItemOperationClient:
             if connection.master_key is None and credential is None:
                 raise TypeError("Item operations require an account key or a token credential.")
             config = SimpleNamespace(
-                **self._config, preferred_locations=tuple(policy.PreferredLocations or ()),
+                # Client-wide headers are added to each request in Python, where the request options
+                # can replace them. The driver keeps only the others, for the lookups it makes itself.
+                **{**self._config, "headers": {
+                    name: value for name, value in self._config["headers"].items()
+                    if name.lower() not in HEADERS_SET_PER_REQUEST
+                }}, preferred_locations=tuple(policy.PreferredLocations or ()),
                 excluded_locations=tuple(policy.ExcludedLocations or ()),
                 throttling_max_retry_count=(policy.RetryOptions.MaxRetryAttemptCount if self._throttle_count is None
                                             else self._throttle_count),
                 throttling_max_retry_wait_time_seconds=(policy.RetryOptions.MaxWaitTimeInSeconds
                                                         if self._throttle_wait is None else self._throttle_wait),
+                hedging_enabled=self._hedging_enabled,
                 hedging_threshold_ms=getattr(connection.availability_strategy, "threshold_ms", None),
                 read_consistency_strategy=self._strategy,
             )
@@ -298,7 +355,7 @@ class ItemOperationClient:
                     return
             binding.release_driver_handle(handle)
             raise RuntimeError("The Cosmos client is closed.")
-        except BaseException as exc:
+        except BaseException as exc:  # pylint: disable=broad-exception-caught
             with self._lock:
                 self._acquisition = None
                 bridge, self._bridge = self._bridge, None
@@ -323,8 +380,8 @@ class ItemOperationClient:
     def __del__(self):
         try:
             self.close()
-        except Exception:  # Never raise during interpreter shutdown or failed construction.
-            pass
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass  # Never raise during interpreter shutdown or failed construction.
 
     def refresh_recreated_container(self, container_link, rid, options):
         """Update the driver's copy of a container that was deleted and created again.
@@ -333,6 +390,12 @@ class ItemOperationClient:
         request options. Any request this makes uses the time left in the read's
         time limit and skips the read's excluded regions. If item operations have
         not started yet, or the time is up, nothing is done.
+
+        :param str container_link: Link to the container that was read.
+        :param str rid: Resource ID from the read response.
+        :param dict options: Request options from the container read.
+        :return: True if the cached container was refreshed.
+        :rtype: bool
         """
         args = self._refresh_args(container_link, rid, options)
         if args is None:
@@ -340,7 +403,14 @@ class ItemOperationClient:
         return self._binding.refresh_container_if_recreated(*args)
 
     async def refresh_recreated_container_async(self, container_link, rid, options):
-        """Async form of ``refresh_recreated_container``."""
+        """Refresh a cached container after a read detects that it was recreated.
+
+        :param str container_link: Link to the container that was read.
+        :param str rid: Resource ID from the read response.
+        :param dict options: Request options from the container read.
+        :return: True if the cached container was refreshed.
+        :rtype: bool
+        """
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
@@ -374,7 +444,7 @@ class ItemOperationClient:
             kwargs["timeout"] = self._default_timeout
         connection = container.client_connection
         defaults = CaseInsensitiveDict(connection.default_headers)
-        headers, settings, deadline = item_settings(kwargs, hook, defaults)
+        headers, settings, deadline = item_settings(kwargs, hook, defaults, client_headers=self._config["headers"])
         item_id = item if isinstance(item, str) else None
         link = None if item_id is not None else item["_self"]
         if item_id is None and not isinstance(link, str):
@@ -386,45 +456,45 @@ class ItemOperationClient:
         return connection, headers, settings, deadline, item_id, link
 
     def read(self, container, item, partition_key, hook, **kwargs):
-        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link)
+        diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs)
         connection, headers, settings, deadline, item_id, link = self._prepare(container, item, hook, kwargs)
         key = binding_partition_key(normalized_key(partition_key))
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
-        return self._send(connection, prepared, hook, deadline, telemetry)
+        return self._send(connection, prepared, hook, deadline, diagnostics_log)
 
-    def _send(self, connection, prepared, hook, deadline, telemetry):
-        raw = self._send_raw(connection, prepared, deadline, telemetry)
-        return _finish(raw, connection, hook, deadline, telemetry)
+    def _send(self, connection, prepared, hook, deadline, diagnostics_log):
+        raw = self._send_raw(connection, prepared, deadline, diagnostics_log)
+        return _finish(raw, connection, hook, deadline, diagnostics_log)
 
-    def _send_raw(self, connection, prepared, deadline, telemetry, *, feed_state=None, **options):
+    def _send_raw(self, connection, prepared, deadline, diagnostics_log, *, feed_state=None, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
-        with _map_errors(binding, deadline, telemetry):
+        with _map_errors(binding, deadline, diagnostics_log):
             cursor = feed_state.ensure_cursor(binding) if feed_state is not None else None
             handle = future.result(_remaining(deadline))
             if cursor is not None:
                 return binding.fetch_page_with_cursor(
-                    handle, prepared, cursor, **telemetry.request_options(_remaining(deadline))
+                    handle, prepared, cursor, timeout_seconds=_remaining(deadline)
                 )
             send = getattr(binding, prepared.op)
-            return send(handle, prepared, **options, **telemetry.request_options(_remaining(deadline)))
+            return send(handle, prepared, **options, timeout_seconds=_remaining(deadline))
 
     async def read_async(self, container, item, partition_key, hook, **kwargs):
-        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link)
+        diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs)
         connection, headers, settings, deadline, item_id, link = self._prepare(container, item, hook, kwargs)
         key = binding_partition_key(normalized_key(partition_key))
         prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
-        return await self._send_async(connection, prepared, hook, deadline, telemetry)
+        return await self._send_async(connection, prepared, hook, deadline, diagnostics_log)
 
-    async def _send_async(self, connection, prepared, hook, deadline, telemetry):
-        raw = await self._send_raw_async(connection, prepared, deadline, telemetry)
-        return _finish(raw, connection, hook, deadline, telemetry)
+    async def _send_async(self, connection, prepared, hook, deadline, diagnostics_log):
+        raw = await self._send_raw_async(connection, prepared, deadline, diagnostics_log)
+        return _finish(raw, connection, hook, deadline, diagnostics_log)
 
-    async def _send_raw_async(self, connection, prepared, deadline, telemetry, *,
+    async def _send_raw_async(self, connection, prepared, deadline, diagnostics_log, *,
                               feed_state=None, enforce_timeout=False, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
-        with _map_errors(binding, deadline, telemetry):
+        with _map_errors(binding, deadline, diagnostics_log):
             if feed_state is not None:
                 cursor = feed_state.ensure_cursor(binding)
             if future.done():
@@ -436,89 +506,99 @@ class ItemOperationClient:
             remaining = _remaining(deadline)
             if feed_state is not None:
                 operation = binding.fetch_page_with_cursor_async(
-                    handle, prepared, cursor, **telemetry.request_options(remaining)
+                    handle, prepared, cursor, timeout_seconds=remaining
                 )
             else:
                 send = getattr(binding, prepared.op + "_async")
-                operation = send(handle, prepared, **options, **telemetry.request_options(remaining))
+                operation = send(handle, prepared, **options, timeout_seconds=remaining)
             if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
                 return await asyncio.wait_for(operation, remaining)
             return await operation
 
     def _prepare_feed_page(self, state, deadline):
         prepared, token = state.page_request()
-        telemetry = ItemTelemetry(self._telemetry, state.config.tracing, prepared.container_link, prepared.op)
+        diagnostics_log = ItemDiagnosticsLog(self._log_options, state.config.tracing, prepared.op)
         settings = replace(prepared.settings, timeout_seconds=_remaining(deadline),
                            query=replace(prepared.settings.query, continuation=token))
-        return replace(prepared, settings=settings), telemetry
+        return replace(prepared, settings=settings), diagnostics_log
 
     def fetch_feed_page(self, state, deadline):
-        prepared, telemetry = self._prepare_feed_page(state, deadline)
-        raw = self._send_raw(state.config.connection, prepared, deadline, telemetry, feed_state=state)
-        return self._feed_response(raw, telemetry, state)
+        prepared, diagnostics_log = self._prepare_feed_page(state, deadline)
+        raw = self._send_raw(state.config.connection, prepared, deadline, diagnostics_log, feed_state=state)
+        return self._feed_response(raw, diagnostics_log, state)
 
     async def fetch_feed_page_async(self, state, deadline):
-        prepared, telemetry = self._prepare_feed_page(state, deadline)
-        raw = await self._send_raw_async(state.config.connection, prepared, deadline, telemetry, feed_state=state)
-        return self._feed_response(raw, telemetry, state)
+        prepared, diagnostics_log = self._prepare_feed_page(state, deadline)
+        raw = await self._send_raw_async(state.config.connection, prepared, deadline, diagnostics_log, feed_state=state)
+        return self._feed_response(raw, diagnostics_log, state)
 
     @staticmethod
-    def _feed_response(raw, telemetry, state):
-        response = _Response(telemetry.response(raw))
-        telemetry.log(response)
+    def _feed_response(raw, diagnostics_log, state):
+        response = _Response(raw)
+        diagnostics_log.log(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()
             raise response.error(query=state.is_query)
         return response
 
     @staticmethod
-    def _consume_read_page(request, telemetry, result):
+    def _consume_read_page(request, diagnostics_log, result):
         cursor, paths, raw = result
         if raw is not None:
-            response = _Response(telemetry.response(raw))
-            telemetry.log(response)
+            response = _Response(raw)
+            diagnostics_log.log(response)
             request.consume(response, paths)
         return cursor
 
     def read_many(self, container, items, **kwargs):
-        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, "read_items")
-        request = ReadManyRequest(container, items, kwargs, self._default_timeout)
+        diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs, "read_items")
+        request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
         while request.identities:
-            result = self._send_raw(request.connection, request.prepared, request.deadline, telemetry, cursor=cursor)
-            cursor = self._consume_read_page(request, telemetry, result)
+            result = self._send_raw(
+                request.connection, request.prepared, request.deadline, diagnostics_log, cursor=cursor)
+            cursor = self._consume_read_page(request, diagnostics_log, result)
             if cursor is None:
                 break
         return request.finish(_remaining)
 
     async def read_many_async(self, container, items, **kwargs):
-        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, "read_items")
-        request = ReadManyRequest(container, items, kwargs, self._default_timeout)
+        diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs, "read_items")
+        request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
         while request.identities:
             result = await self._send_raw_async(
-                request.connection, request.prepared, request.deadline, telemetry, cursor=cursor,
+                request.connection, request.prepared, request.deadline, diagnostics_log, cursor=cursor,
             )
-            cursor = self._consume_read_page(request, telemetry, result)
+            cursor = self._consume_read_page(request, diagnostics_log, result)
             if cursor is None:
                 break
         return request.finish(_remaining)
 
     def _prepare_write(self, container, op, hook, kwargs):
-        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, op)
+        diagnostics_log = ItemDiagnosticsLog(self._log_options, kwargs, op)
         if op == "execute_item_batch":
             prepared, deadline = prepare_batch(
                 container, kwargs.pop("batch_operations"), kwargs.pop("partition_key"),
-                kwargs, hook, self._default_timeout,
+                kwargs, hook, self._default_timeout, self._config["headers"],
             )
         else:
-            prepared, deadline = prepare_write(container, op, kwargs, hook, self._default_timeout)
-        return container.client_connection, prepared, deadline, telemetry
+            prepared, deadline = prepare_write(
+                container, op, kwargs, hook, self._default_timeout, self._config["headers"])
+        return container.client_connection, prepared, deadline, diagnostics_log
 
     def write(self, container, op, hook, **kwargs):
-        connection, prepared, deadline, telemetry = self._prepare_write(container, op, hook, kwargs)
-        return self._send(connection, prepared, hook, deadline, telemetry)
+        check_container = _deletes_missing_key(op, kwargs)
+        connection, prepared, deadline, diagnostics_log = self._prepare_write(container, op, hook, kwargs)
+        if check_container:
+            _reject_partitionless_container(container._get_properties(  # pylint: disable=protected-access
+                **_container_read_options(prepared, deadline)))
+        return self._send(connection, prepared, hook, deadline, diagnostics_log)
 
     async def write_async(self, container, op, hook, **kwargs):
-        connection, prepared, deadline, telemetry = self._prepare_write(container, op, hook, kwargs)
-        return await self._send_async(connection, prepared, hook, deadline, telemetry)
+        check_container = _deletes_missing_key(op, kwargs)
+        connection, prepared, deadline, diagnostics_log = self._prepare_write(container, op, hook, kwargs)
+        if check_container:
+            _reject_partitionless_container(await container._get_properties(  # pylint: disable=protected-access
+                **_container_read_options(prepared, deadline)))
+        return await self._send_async(connection, prepared, hook, deadline, diagnostics_log)

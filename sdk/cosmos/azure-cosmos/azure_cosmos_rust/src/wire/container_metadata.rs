@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use super::{
     _DriverResponseError,
-    deadline::{parse_remaining_timeout, with_timeout},
+    deadline::{parse_remaining_timeout, with_deadline},
     driver_runner::{async_task_error, block_on_with_signals},
     errors::catch_operation_panic,
     request::{build_operation_options, parse_container_link},
@@ -102,10 +102,10 @@ fn used_container(
 }
 
 /// Drops the record for a driver that no client uses anymore, and the records
-/// of drivers that have closed. Called when the last client releases a driver,
-/// so item requests never do this cleanup. A request still running at that
-/// moment may add a record back; the next release drops it once that driver
-/// has closed.
+/// of drivers that have closed. Called when a client's driver handle is
+/// dropped, so item requests never do this cleanup. A request still running at
+/// that moment may add a record back; the next cleanup drops it once that
+/// driver has closed.
 pub(crate) fn forget_used_containers(driver: &Arc<CosmosDriver>) {
     let mut used = used_containers();
     used.remove(&driver_key(driver));
@@ -236,7 +236,10 @@ pub(super) fn refresh_used_container(
         remember_used_container(&driver, &database, &container, &replacement);
         true
     };
-    let timed = with_timeout(timeout, refresh);
+    let timed = with_deadline(
+        timeout.map(|duration| tokio::time::Instant::now() + duration),
+        refresh,
+    );
     async move { timed.await.unwrap_or(false) }
 }
 
@@ -247,30 +250,4 @@ pub(crate) fn metadata_error(py: Python<'_>, error: CosmosError) -> PyErr {
         Ok(response) => _DriverResponseError::new_err((response.unbind(),)),
         Err(error) => error,
     }
-}
-
-/// Same as `metadata_error`, and also attaches attempt diagnostics. They are
-/// marked incomplete because the lookup's diagnostics may not cover every request.
-pub(super) fn metadata_error_with_attempts(py: Python<'_>, error: CosmosError) -> PyErr {
-    let diagnostics = error.diagnostics();
-    super::response::with_error_attempt_diagnostics(
-        py,
-        metadata_error(py, error),
-        diagnostics,
-        super::response::AttemptCoverage::Incomplete("metadata_diagnostics_unavailable"),
-    )
-}
-
-/// Turns a failed driver setup into a Python error and attaches the diagnostics
-/// the driver kept. These cover only one account read. For example, if the main
-/// endpoint and its backup endpoints all fail, only the main endpoint's requests
-/// are described. So the diagnostics are always marked incomplete.
-pub(crate) fn driver_setup_error(py: Python<'_>, error: CosmosError) -> PyErr {
-    let diagnostics = error.diagnostics();
-    super::response::with_error_attempt_diagnostics(
-        py,
-        metadata_error(py, error),
-        diagnostics,
-        super::response::AttemptCoverage::Incomplete("setup_diagnostics_partial"),
-    )
 }

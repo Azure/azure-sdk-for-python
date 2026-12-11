@@ -17,7 +17,6 @@ from unittest.mock import Mock
 
 import pytest
 
-import azure.cosmos
 from azure.cosmos import documents
 from azure.cosmos._backend import item_client
 
@@ -78,7 +77,7 @@ def test_query_plan_directory_discovered_only_when_client_starts(fake_extension,
     expected = Path(fake_extension.__file__).resolve().parent / ".libs"
     probe = Mock(return_value=found)
     monkeypatch.setattr(Path, "is_dir", lambda path: probe(path))
-    monkeypatch.setattr(azure.cosmos, "_rust", fake_extension, raising=False)
+    monkeypatch.setitem(sys.modules, "azure.cosmos._rust", fake_extension)
     monkeypatch.setattr(item_client, "binding_settings_contract_error", lambda _: None)
     seen = []
     fake_extension.acquire_driver_handle = lambda *_: seen.append(os.environ.get(ENV)) or object()

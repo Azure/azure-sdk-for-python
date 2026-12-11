@@ -63,7 +63,7 @@ def test_vector_buffer_allowance_is_snapshotted_per_query_not_page_size(query, m
     query.collect(pager)
     assert query.calls
     for prepared, _, _ in query.calls:
-        assert prepared.settings.query.vector_search_max_items == value
+        assert prepared.settings.query.vector_search_max_items == ("50000" if value is None else value)
         assert prepared.settings.query.max_buffered_query_window is None
         assert prepared.settings.query.max_item_count == 2
         assert not any("buffer" in key.lower() for key in prepared.headers)
@@ -490,7 +490,6 @@ def test_query_body_scope_options_and_client_defaults_are_preserved(query):
         ),
         ({"feed_range": {}}, ValueError),
         ({"enable_cross_partition_query": "false"}, TypeError),
-        ({"timeout": 0.5}, ValueError),
         ({"max_item_count": 0}, ValueError),
         ({"max_item_count": True}, TypeError),
         ({"populate_query_metrics": 1}, TypeError),
@@ -500,7 +499,7 @@ def test_query_body_scope_options_and_client_defaults_are_preserved(query):
         ({"continuation_token_limit": 0.5}, TypeError),
         ({"availability_strategy": "True"}, TypeError),
         ({"initial_headers": {"X-MS-Start-EPK": "00"}}, TypeError),
-            ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
+        ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
         ({"unknown_option": 1}, TypeError),
         ({"continuation": 1}, TypeError),
         ({"continuation": "cf1.feed"}, ValueError),
@@ -797,6 +796,19 @@ def test_query_scope_option_precedence(query, mapping, key, cross, expected_key,
     prepared = query.calls[0][0]
     assert json.loads(partition_key_header_text(prepared)) == [expected_key]
     assert prepared.query_scope.allow_cross_partition is expected_cross
+
+
+@pytest.mark.parametrize("request_options,expected", [(None, ("components", '["a"]')), ({}, ("cross_partition", None))])
+def test_query_request_options_none_does_not_hide_feed_options(query, request_options, expected):
+    # None means request_options was not given, so the partition key in feed_options applies.
+    # An empty mapping was given, so it wins and the key in feed_options is not used.
+    query.collect(query.proxy.query_items(
+        "SELECT * FROM c", request_options=request_options, feed_options={"partitionKey": "a"},
+        enable_cross_partition_query=True,
+    ))
+    prepared = query.calls[0][0]
+    kind = prepared.partition_key.kind
+    assert (kind, partition_key_header_text(prepared) if kind == "components" else None) == expected
 
 
 def test_reused_query_hook_is_cleared_before_iteration(query):
@@ -1175,24 +1187,24 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
 
 @pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("options,expected", [
+    ({"request_options": {"timeout": 3}}, 3),
+    ({"timeout": None, "request_options": {"timeout": 3}}, 10),
+    ({"timeout": 0.5}, 1),
+    ({"timeout": 0}, 1),
+])
+def test_feed_dispatch_timeout(monkeypatch, async_mode, operation, options, expected):
+    feed = scripted_feed(operation, async_mode, monkeypatch, timeout=10)
+    args = ["SELECT * FROM c"] if operation == "query_items" else []
+    assert feed.collect(getattr(feed.proxy, operation)(*args, **options))
+    assert all(timeout == expected for _, _, timeout in feed.calls)
+
+
+@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
+@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
 def test_fetch_spans_follow_consumption_and_do_not_leak_into_the_caller(monkeypatch, async_mode, operation, recording):
     trace, _, exporter = recording
     feed = scripted_feed(operation, async_mode, monkeypatch)
-    fetch = feed.compiled_module.fetch_page_with_cursor_async if async_mode else feed.compiled_module.fetch_page_with_cursor
-    original = fetch.side_effect
-
-    def page(*args, **kwargs):
-        response = original(*args, **kwargs)
-        if not kwargs.get("include_attempts"):
-            return response
-        return response, {
-            "schema_version": 2, "request_count": 1, "retained_request_count": 1, "complete": True,
-            "incomplete_reasons": [], "status_code": 200,
-            "attempts": [{"start_ns": 10, "end_ns": 20, "failed": False, "driver_status_code": 200,
-                          "request_charge": 2, "execution_context": "normal", "region": "westus"}],
-        }
-
-    fetch.side_effect = page
     args = ["SELECT * FROM c"] if operation == "query_items" else []
     method = getattr(feed.proxy, operation)
     options = {"enabled": True, "attributes": {"page.tag": "initial"}}
@@ -1204,15 +1216,16 @@ def test_fetch_spans_follow_consumption_and_do_not_leak_into_the_caller(monkeypa
     exporter.clear()
     with trace.get_tracer("test").start_as_current_span("consumer") as consumer:
         pages = pager.by_page()
-        feed.next_page(pages)
-        feed.next_page(pages)
+        assert feed.next_page(pages) == feed.pages[0]
+        assert trace.get_current_span() is consumer
+        assert feed.next_page(pages) == feed.pages[2]
+        assert trace.get_current_span() is consumer
     spans = exporter.get_finished_spans()
-    calls = [s for s in spans if s.name == f"ContainerProxy.{operation}.fetch"]
-    attempts = [s for s in spans if s.name == "cosmosdb.request"]
-    assert len(calls) == len(attempts) == 3
-    assert [s.parent for s in attempts] == [s.context for s in calls]
+    *calls, consumer_span = spans
+    assert consumer_span.context == consumer.context
+    assert [s.name for s in calls] == [f"ContainerProxy.{operation}.fetch"] * 3
     assert all(s.parent == consumer.context for s in calls)
-    assert all(s.attributes["page.tag"] == s.attributes["caller.tag"] == "initial" for s in attempts)
+    assert all(s.attributes["page.tag"] == s.attributes["caller.tag"] == "initial" for s in calls)
     exporter.clear()
     feed.next_page(method(*args, tracing_options={"enabled": False}).by_page())
     assert not exporter.get_finished_spans()
@@ -1239,8 +1252,7 @@ def test_sampling_does_not_change_hooks_or_delivery_on_empty_pages(query, record
     with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
         query.next_page(pages)
     assert hooks == [(None, "c1.1"), ("c1.1", "c1.2"), ("c1.1", "c1.3")]
-    fetch = query.compiled_module.fetch_page_with_cursor_async if query.async_mode else query.compiled_module.fetch_page_with_cursor
-    assert [c.kwargs.get("include_attempts", False) for c in fetch.call_args_list] == [sampled] * 4
+    assert len(query.calls) == 4
     spans = exporter.get_finished_spans()
     assert [s.name for s in spans] == ["ContainerProxy.query_items.fetch"] * (4 if sampled else 0)
 
@@ -1271,8 +1283,8 @@ def test_nested_query_hook_restores_outer_span_and_bookmark(query, recording):
     assert len(outer) == 1
 
 
-@pytest.mark.parametrize("detail", ["missing", "malformed", "partial", "logger-failure"])
-def test_diagnostics_faults_do_not_change_query_rows_or_bookmarks(query, recording, detail):
+@pytest.mark.parametrize("detail", ["missing", "disabled", "present", "logger-failure"])
+def test_diagnostics_logging_preserves_query_rows_and_bookmarks(query, recording, detail):
     import logging
 
     _, _, exporter = recording
@@ -1280,24 +1292,10 @@ def test_diagnostics_faults_do_not_change_query_rows_or_bookmarks(query, recordi
     logger.isEnabledFor.return_value = True
     if detail == "logger-failure":
         logger.log.side_effect = ValueError("unavailable logger")
-    query.diagnostics = "service diagnostics"
-    fetch = query.compiled_module.fetch_page_with_cursor_async if query.async_mode else query.compiled_module.fetch_page_with_cursor
-    original = fetch.side_effect
-    payload = {"schema_version": 2, "request_count": 1, "retained_request_count": 0, "complete": False,
-               "incomplete_reasons": ["feed_preparation_diagnostics_unavailable"], "attempts": []}
-    if detail == "missing":
-        payload = None
-    elif detail == "malformed":
-        payload = {"schema_version": 99}
-
-    def page(*args, **kwargs):
-        assert kwargs["include_attempts"]
-        return original(*args, **kwargs), payload
-
-    fetch.side_effect = page
+    query.diagnostics = None if detail == "missing" else "service diagnostics"
     hooks = []
     pager = query.proxy.query_items(
-        "SELECT * FROM c", tracing_options={"enabled": True}, logger=logger, logging_enable=True,
+        "SELECT * FROM c", tracing_options={"enabled": True}, logger=logger, logging_enable=detail != "disabled",
         response_hook=lambda headers, _: hooks.append(headers["x-ms-continuation"]),
     )
     pages = pager.by_page()
@@ -1306,12 +1304,8 @@ def test_diagnostics_faults_do_not_change_query_rows_or_bookmarks(query, recordi
     assert pages.continuation_token == "c1.1"
     assert query.next_page(pages) == query.pages[2]
     assert hooks == ["c1.1", "c1.2", pages.continuation_token] == ["c1.1", "c1.2", "c1.3"]
-    assert logger.log.call_count == 3
-    spans = exporter.get_finished_spans()
-    assert len(spans) == 3
-    assert all("azure.cosmosdb.operation.request_count" not in span.attributes for span in spans)
-    if detail in ("partial", "logger-failure"):
-        assert all(span.attributes["azure.cosmosdb.operation.diagnostics_complete"] is False for span in spans)
+    assert logger.log.call_count == (0 if detail in ("missing", "disabled") else 3)
+    assert [s.name for s in exporter.get_finished_spans()] == ["ContainerProxy.query_items.fetch"] * 3
 
 
 @pytest.mark.parametrize("failure", ["service", "transport", "bad-envelope", "hook"])

@@ -11,8 +11,7 @@
 use super::*;
 use crate::wire::feed_range::{
     parse_read_feed_ranges_force_refresh, run_feed_range_from_partition_key_operation,
-    run_feed_range_from_partition_key_operation_async, run_is_feed_range_subset_operation,
-    run_is_feed_range_subset_operation_async, run_read_feed_ranges_operation,
+    run_feed_range_from_partition_key_operation_async, run_read_feed_ranges_operation,
     run_read_feed_ranges_operation_async,
 };
 use crate::wire::partition_key_input::extract_partition_key;
@@ -39,13 +38,12 @@ fn extract_feed_range_from_partition_key_inputs(
 /// saved ones. Example response body:
 /// `{"PartitionKeyRanges":[{"id":"0","minInclusive":"","maxExclusive":"FF"}]}`.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_feed_ranges<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "read_feed_ranges")?;
     let (container_link, force_refresh) = extract_read_feed_ranges_inputs(prepared)?;
@@ -57,7 +55,6 @@ pub(crate) fn read_feed_ranges<'py>(
         force_refresh,
         "read_feed_ranges",
         timeout,
-        include_attempts,
     )
 }
 
@@ -67,13 +64,12 @@ pub(crate) fn read_feed_ranges<'py>(
 /// contact the service backend. The response body has the form
 /// `{"Range": {"min": ..., "max": ..., "isMinInclusive": ..., "isMaxInclusive": ...}}`.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn feed_range_from_partition_key<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "feed_range_from_partition_key")?;
     let (container_link, partition_key) = extract_feed_range_from_partition_key_inputs(prepared)?;
@@ -85,7 +81,6 @@ pub(crate) fn feed_range_from_partition_key<'py>(
         partition_key,
         "feed_range_from_partition_key",
         timeout,
-        include_attempts,
     )
 }
 
@@ -94,36 +89,20 @@ pub(crate) fn feed_range_from_partition_key<'py>(
 ///
 /// The request body has the form
 /// `{"parent": {"Range": {...}}, "child": {"Range": {...}}}`. The response body
-/// is `{"IsSubset": true}` or `{"IsSubset": false}`. Each range keeps its
-/// inclusive and exclusive ends as given.
-///
-/// `driver_handle` is not used; it is accepted so this function takes the same
-/// arguments as the other operations.
+/// is a boolean. Each range keeps its inclusive and exclusive ends as given.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
-pub(crate) fn is_feed_range_subset<'py>(
-    py: Python<'py>,
-    driver_handle: &Bound<'_, PyAny>,
-    prepared: &Bound<'py, PyAny>,
-    timeout_seconds: Option<f64>,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyTuple>> {
-    super::validate_prepared_operation(prepared, "is_feed_range_subset")?;
-    let _ = driver_handle;
-    let body_bytes = extract_body_bytes(prepared)?;
-    let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    run_is_feed_range_subset_operation(py, body_bytes, timeout, include_attempts)
+pub(crate) fn is_feed_range_subset(body: &[u8]) -> PyResult<bool> {
+    crate::feed_range_subset::compute_is_feed_range_subset(body).map_err(PyValueError::new_err)
 }
 
 /// Async form of `read_feed_ranges`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_feed_ranges_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "read_feed_ranges")?;
     let (container_link, force_refresh) = extract_read_feed_ranges_inputs(prepared)?;
@@ -135,19 +114,17 @@ pub(crate) fn read_feed_ranges_async<'py>(
         force_refresh,
         "read_feed_ranges",
         timeout,
-        include_attempts,
     )
 }
 
 /// Async form of `feed_range_from_partition_key`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn feed_range_from_partition_key_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "feed_range_from_partition_key")?;
     let (container_link, partition_key) = extract_feed_range_from_partition_key_inputs(prepared)?;
@@ -159,29 +136,5 @@ pub(crate) fn feed_range_from_partition_key_async<'py>(
         partition_key,
         "feed_range_from_partition_key",
         timeout,
-        include_attempts,
-    )
-}
-
-/// Async form of `is_feed_range_subset`. Returns an awaitable that gives the same result.
-#[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
-pub(crate) fn is_feed_range_subset_async<'py>(
-    py: Python<'py>,
-    driver_handle: &Bound<'_, PyAny>,
-    prepared: &Bound<'py, PyAny>,
-    timeout_seconds: Option<f64>,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyAny>> {
-    super::validate_prepared_operation(prepared, "is_feed_range_subset")?;
-    let _ = driver_handle;
-    let body_bytes = extract_body_bytes(prepared)?;
-    let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    run_is_feed_range_subset_operation_async(
-        py,
-        body_bytes,
-        "is_feed_range_subset",
-        timeout,
-        include_attempts,
     )
 }
