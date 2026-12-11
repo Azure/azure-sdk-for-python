@@ -57,6 +57,23 @@ def _reject_conditions(operation, kwargs, supplied):
             kwargs.pop(name, None)
 
 
+def take_options(kwargs):
+    """Remove request_options and feed_options from kwargs and return the one that applies.
+
+    request_options wins when both are given. None means that mapping was not given, so
+    feed_options still applies; an empty mapping was given, so it still wins.
+
+    :param dict kwargs: The keyword arguments passed to the public method.
+    :return: The name of the mapping that applies and the mapping, or None when neither was given.
+    :rtype: tuple[str, Mapping or None]
+    """
+    request_options = kwargs.pop("request_options", None)
+    feed_options = kwargs.pop("feed_options", None)
+    if request_options is not None:
+        return "request_options", request_options
+    return "feed_options", feed_options
+
+
 def validate_feed_options(operation, kwargs):
     supplied = {}
     for name in ("request_options", "feed_options", "options"):
