@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional, TypedDict
 import json
 from azure.ai.evaluation._common._experimental import experimental
 
+from ._scoring_coverage import ScoringCoverage
 
 # NOTE: The RedTeam* TypedDict classes below are being gradually deprecated in favor of
 # the standard EvalRun* models from azure.ai.evaluation._common.onedp.models._models.
@@ -542,6 +543,8 @@ class RedTeamRun(TypedDict, total=False):
 
 @experimental
 class RedTeamResult:
+    _scoring_coverage: Optional[ScoringCoverage] = None
+
     def __init__(
         self,
         scan_result: Optional[ScanResult] = None,
@@ -562,6 +565,22 @@ class RedTeamResult:
     def to_scorecard(self) -> Optional[RedTeamingScorecard]:
         """Extracts the scorecard from a RedTeamResult object."""
         return self.scan_result.get("scorecard", None) if self.scan_result else None
+
+    def to_scoring_coverage(self) -> Optional[ScoringCoverage]:
+        """Return a copy of the local report, or None if judge evidence was not collected.
+
+        Enable with `include_scoring_coverage=True` on `RedTeam.scan`. Each observed case counts
+        once for its scheduled risk. ASR is a percentage of scored cases only, or None when
+        none were scored. A negative judgment does not prove that the target behaved safely.
+        Skipped, terminal error and unknown counts partition unscored cases; throttled is a
+        subset of terminal errors. Unattributable target failures have no inferred cause.
+
+        The report is not stored in scan artifacts. Loading a saved result does not restore it.
+
+        :return: JSON-serializable aggregate counts and rates, or None when unavailable.
+        :rtype: Optional[ScoringCoverage]
+        """
+        return self._scoring_coverage.copy() if self._scoring_coverage is not None else None
 
     def to_eval_qr_json_lines(self) -> str:
         """Converts conversations in messages format to query-response format suitable for evaluation.

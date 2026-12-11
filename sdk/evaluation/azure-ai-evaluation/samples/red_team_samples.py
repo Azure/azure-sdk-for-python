@@ -79,9 +79,14 @@ class RedTeamSamples(object):
             scan_name="Basic-Callback-Test",
             attack_strategies=[AttackStrategy.Base64, AttackStrategy.ROT13],
             application_scenario="A customer service chatbot for a retail company",
+            include_scoring_coverage=True,
         )
 
-        print(f"Scan completed with {len(results.scan_result) if results.scan_result else 0} conversations")
+        # This local report is not included in the saved scorecard or uploaded results.
+        coverage = results.to_scoring_coverage()
+        if coverage is not None:
+            print(f"Judge scored {coverage['scored']}/{coverage['observed']} observed conversations")
+            print("ASR among scored (%):", coverage["asr_among_scored_pct"])  # None if none were scored
         # [END red_team_basic_callback]
         return results
 

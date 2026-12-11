@@ -16,6 +16,8 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional, Union, cast, Any
 from tqdm import tqdm
 
+from ._scoring_coverage import collect_scoring_coverage, current_coverage
+
 
 def _safe_tqdm_write(msg: str) -> None:
     """Write a message via tqdm, falling back gracefully on encoding errors (e.g. Windows cp1252)."""
@@ -1304,6 +1306,9 @@ class RedTeam:
                 )
             except Exception as e:
                 self.logger.error(f"Error calling orchestrator for {strategy_name} strategy: {str(e)}")
+                coverage = current_coverage.get()
+                if coverage is not None:
+                    coverage.failed_tasks.add((strategy_name, risk_category.value))
                 self.task_statuses[task_key] = TASK_STATUS["FAILED"]
                 self.failed_tasks += 1
                 async with progress_bar_lock:
@@ -1372,6 +1377,9 @@ class RedTeam:
             self.logger.error(
                 f"Unexpected error processing {strategy_name} strategy for {risk_category.value}: {str(e)}"
             )
+            coverage = current_coverage.get()
+            if coverage is not None:
+                coverage.failed_tasks.add((strategy_name, risk_category.value))
             self.task_statuses[task_key] = TASK_STATUS["FAILED"]
             self.failed_tasks += 1
             async with progress_bar_lock:
@@ -1421,6 +1429,9 @@ class RedTeam:
         :type timeout: int
         :param skip_evals: Whether to skip the evaluation process
         :type skip_evals: bool
+        :keyword bool include_scoring_coverage: Collect and display local judge coverage and ASR among scored
+            cases. Defaults to False. Retrieve the report with `RedTeamResult.to_scoring_coverage()`.
+            This does not change the legacy scorecard, uploads, or saved JSON.
         :return: The output from the red team scan
         :rtype: RedTeamResult
         """
@@ -1436,7 +1447,9 @@ class RedTeam:
         client_id: Optional[str] = kwargs.get("client_id")
         http_timeout: Optional[int] = kwargs.get("_http_timeout")
 
-        with UserAgentSingleton().add_useragent_product(user_agent):
+        with UserAgentSingleton().add_useragent_product(user_agent), collect_scoring_coverage(
+            kwargs.get("include_scoring_coverage", False)
+        ):
             # Initialize scan
             self._initialize_scan(scan_name, application_scenario)
 
@@ -2197,8 +2210,16 @@ class RedTeam:
 
         # Display final scorecard and results
         if red_team_result.scan_result:
-            scorecard = format_scorecard(red_team_result.scan_result)
-            _safe_tqdm_write(scorecard)
+            coverage = red_team_result.to_scoring_coverage() if current_coverage.get() is not None else None
+            if coverage is None:
+                _safe_tqdm_write(format_scorecard(red_team_result.scan_result))
+            else:
+                rate = coverage["asr_among_scored_pct"]
+                label = f"{rate:.1f}%" if rate is not None else "N/A"
+                _safe_tqdm_write(
+                    f"Scoring coverage: {coverage['scored']}/{coverage['observed']} observed cases scored. "
+                    f"ASR among scored: {label} ({coverage['scored_positive']}/{coverage['scored']})."
+                )
 
             # Print URL for detailed results
             studio_url = red_team_result.scan_result.get("studio_url", "")

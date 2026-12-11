@@ -2,6 +2,10 @@
 
 ## 1.18.13 (Unreleased)
 
+### Features Added
+
+- Red team scans can opt into a local scoring coverage report with `include_scoring_coverage=True`. `RedTeamResult.to_scoring_coverage()` separates unscored conversations from negative judgments and reports attack success rate among scored conversations only. The legacy scorecard and saved results are unchanged.
+
 ### Other Changes
 
 - Added WARNING-level diagnostics for malformed JSON, missing or unusable judge output, including a cause and SDK-controlled response metadata when available. Diagnostics do not log model response content. JSON-decoding, invalid-output, and score-validation exception messages now include the cause and metadata; existing score fallbacks and exception types are unchanged.
