@@ -18,9 +18,6 @@ from ._models import (  # type: ignore
     AdvisorScoreEntity,
     AdvisorScoreEntityProperties,
     ArmErrorResponse,
-    AssessmentResult,
-    AssessmentResultProperties,
-    AssessmentTypeResult,
     ConfigData,
     ConfigDataProperties,
     DigestConfig,
@@ -55,7 +52,6 @@ from ._models import (  # type: ignore
     SystemData,
     TimeSeriesEntity,
     TrackedRecommendationProperties,
-    WorkloadResult,
 )
 
 from ._enums import (  # type: ignore
@@ -85,9 +81,6 @@ __all__ = [
     "AdvisorScoreEntity",
     "AdvisorScoreEntityProperties",
     "ArmErrorResponse",
-    "AssessmentResult",
-    "AssessmentResultProperties",
-    "AssessmentTypeResult",
     "ConfigData",
     "ConfigDataProperties",
     "DigestConfig",
@@ -122,7 +115,6 @@ __all__ = [
     "SystemData",
     "TimeSeriesEntity",
     "TrackedRecommendationProperties",
-    "WorkloadResult",
     "Aggregated",
     "Category",
     "ConfigurationName",

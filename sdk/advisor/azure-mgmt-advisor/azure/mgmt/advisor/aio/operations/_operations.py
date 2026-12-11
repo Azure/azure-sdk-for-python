@@ -40,11 +40,6 @@ from ...operations._operations import (
     build_advisor_management_predict_request,
     build_advisor_scores_get_request,
     build_advisor_scores_list_request,
-    build_assessment_types_list_request,
-    build_assessments_delete_request,
-    build_assessments_get_request,
-    build_assessments_list_request,
-    build_assessments_put_request,
     build_configurations_create_in_resource_group_request,
     build_configurations_create_in_subscription_request,
     build_configurations_list_by_resource_group_request,
@@ -55,7 +50,6 @@ from ...operations._operations import (
     build_recommendations_generate_request,
     build_recommendations_get_generate_status_request,
     build_recommendations_get_request,
-    build_recommendations_list_by_tenant_request,
     build_recommendations_list_request,
     build_recommendations_update_request,
     build_resiliency_reviews_get_request,
@@ -64,7 +58,6 @@ from ...operations._operations import (
     build_suppressions_delete_request,
     build_suppressions_get_request,
     build_suppressions_list_request,
-    build_workloads_list_request,
 )
 from .._configuration import AdvisorManagementClientConfiguration
 
@@ -73,7 +66,7 @@ ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T
 List = list
 
 
-class Operations:
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -183,7 +176,7 @@ class Operations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class RecommendationMetadataOperations:
+class RecommendationMetadataOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -212,6 +205,7 @@ class RecommendationMetadataOperations:
         """
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
             409: ResourceExistsError,
             304: ResourceNotModifiedError,
         }
@@ -251,7 +245,6 @@ class RecommendationMetadataOperations:
             error = None
             if response.status_code == 404:
                 error = _failsafe_deserialize(_models.ARMErrorResponseBody, response)
-                raise ResourceNotFoundError(response=response, model=error, error_format=ARMErrorFormat)
             else:
                 error = _failsafe_deserialize(
                     _models.ArmErrorResponse,
@@ -270,9 +263,26 @@ class RecommendationMetadataOperations:
         return deserialized  # type: ignore
 
     @distributed_trace
-    def list(self, **kwargs: Any) -> AsyncItemPaged["_models.MetadataEntity"]:
+    def list(self, *, filter: Optional[str] = None, **kwargs: Any) -> AsyncItemPaged["_models.MetadataEntity"]:
         """Gets the list of metadata entities.
 
+        :keyword filter: The filter to apply to the recommendation metadata.<br>Filter can be applied
+         to properties ['`recommendationCategory <#category>`_', '`recommendationSubCategory
+         <#recommendationSubCategory>`_', 'RetirementDate'] with operators ['eq', 'and', 'le',
+         'ge']<br>The filter can also be applied to property ['[TrackingIds]']<br><br>⚠ **Note:**
+         ``recommendationControl`` is a legacy filter property and will be deprecated in the future.
+         Please use ``recommendationSubCategory`` for filtering recommendation subcategory.<br><br>Valid
+         options for recommendationSubCategory: ['BusinessContinuity', 'DisasterRecovery',
+         'HighAvailability', 'MonitoringAndAlerting', 'Other', 'Personalized',
+         'PrioritizedRecommendations', 'Scalability', 'ServiceUpgradeAndRetirement',
+         'Validation']<br><br>Example:<br>- $filter=recommendationCategory eq 'HighAvailability' and
+         recommendationSubCategory eq 'ServiceUpgradeAndRetirement' and retirementDate ge '2024-01-01'
+         and retirementDate le '2028-01-01'. Filter can be applied on trackingIds as well.<br>-
+         $filter=trackingIds/any(t: t eq 'some-guid')<br><br>⚠ **Note:** ``trackingIDs`` filter can be
+         used for filtering one value at a time. The support to filter multiple values is not currently
+         available. Also the support to add other filters along with ``trackingIDs`` is not available.
+         Default value is None.
+        :paramtype filter: str
         :return: An iterator like instance of MetadataEntity
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.advisor.models.MetadataEntity]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -294,6 +304,7 @@ class RecommendationMetadataOperations:
             if not next_link:
 
                 _request = build_recommendation_metadata_list_request(
+                    filter=filter,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,
@@ -362,7 +373,7 @@ class RecommendationMetadataOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class RecommendationsOperations:
+class RecommendationsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -522,7 +533,7 @@ class RecommendationsOperations:
         params_added_on={
             "2026-02-01-preview": ["api_version", "subscription_id", "recommendation_id", "content_type", "accept"]
         },
-        api_versions_list=["2026-02-01-preview", "2026-03-01-preview"],
+        api_versions_list=["2026-02-01-preview", "2026-03-01-preview", "2026-08-01-preview", "2026-10-01"],
     )
     async def update(
         self,
@@ -610,6 +621,11 @@ class RecommendationsOperations:
         return deserialized  # type: ignore
 
     @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-10-01",
+        params_added_on={"2026-10-01": ["api_version", "subscription_id", "filter", "top", "skip_token", "accept"]},
+        api_versions_list=["2026-10-01"],
+    )
     def list(
         self,
         *,
@@ -625,16 +641,32 @@ class RecommendationsOperations:
          properties ['ResourceId', 'ResourceGroup', 'RecommendationTypeGuid', '`Category <#category>`_',
          'SubCategory', 'RetirementDate', '`RecommendationStatus <#recommendationStatus>`_'] with
          operators ['eq', 'and', 'or', 'lt', 'gt', 'le', 'ge']<br>.
+         <br>The filter can also be applied to property ['trackingIds'], which uses the collection
+         syntax ``trackingIds/any(t: t eq '<trackingId>')``.<br>
          <br>**Note:** ``Control`` is a legacy filter property and will be deprecated in the future.
          Please use ``SubCategory`` for filtering recommendation subcategory.<br>
          <br>**Note:** ``RecommendationStatus`` filter is available from API Version 2026-02-01-preview
          and onwards.<br>
+         <br>**Note:** Each ``trackingIds/any(...)`` predicate matches a single tracking ID; supplying
+         multiple values inside one predicate is not supported. To match several tracking IDs, combine
+         predicates with ``or``. ``trackingIds`` can also be combined with the other supported filter
+         properties using ``and``.<br>
+         <br>**Note:** A tracking ID is an Azure Service Health tracking ID, for example 'VN1S-1V8'. It
+         is not a GUID and is not the same value as ``RecommendationTypeGuid``. A single tracking ID can
+         map to more than one recommendation type, so a result set filtered by ``trackingIds`` is not
+         guaranteed to contain a single ``RecommendationTypeGuid``. ``trackingIds`` is a filter-only
+         property and is not returned on the recommendation resource; use the recommendation metadata
+         API to resolve a tracking ID to the recommendation types that carry it.<br>
          <br>Valid options for SubCategory:<br>['BusinessContinuity', 'DisasterRecovery',
          'HighAvailability', 'MonitoringAndAlerting', 'Other', 'Personalized',
          'PrioritizedRecommendations', 'Scalability', 'ServiceUpgradeAndRetirement', 'Validation']<br>
          <br>Example:<br>- $filter=Category eq 'Cost' and ResourceGroup eq
          'MyResourceGroup'<br>-$filter=SubCategory eq 'ServiceUpgradeAndRetirement' and RetirementDate
-         le '2024-01-01' and RetirementDate ge '2028-01-01'. Default value is None.
+         ge '2024-01-01' and RetirementDate le '2028-01-01'. Filter can be applied on trackingIds as
+         well.<br>- $filter=trackingIds/any(t: t eq 'VN1S-1V8')<br>- $filter=ResourceId eq
+         '/subscriptions/{subscriptionId}/resourceGroups/MyResourceGroup/providers/Microsoft.Storage/storageAccounts/mystorage'
+         and trackingIds/any(t: t eq 'VN1S-1V8')<br>- $filter=trackingIds/any(t: t eq 'VN1S-1V8') or
+         trackingIds/any(t: t eq '6TH2-BV8'). Default value is None.
         :paramtype filter: str
         :keyword top: The number of recommendations per page if a paged version of this API is being
          used. Default value is None.
@@ -665,126 +697,6 @@ class RecommendationsOperations:
 
                 _request = build_recommendations_list_request(
                     subscription_id=self._config.subscription_id,
-                    filter=filter,
-                    top=top,
-                    skip_token=skip_token,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.ResourceRecommendationBase],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ArmErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @distributed_trace
-    def list_by_tenant(
-        self,
-        resource_uri: str,
-        *,
-        filter: Optional[str] = None,
-        top: Optional[int] = None,
-        skip_token: Optional[str] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged["_models.ResourceRecommendationBase"]:
-        """Obtains cached recommendations for a subscription. The recommendations are generated or
-        computed by invoking generateRecommendations.
-
-        :param resource_uri: The fully qualified Azure Resource manager identifier of the resource.
-         Required.
-        :type resource_uri: str
-        :keyword filter: The filter to apply to the recommendations.<br>Filter can be applied to
-         properties ['ResourceId', 'ResourceGroup', 'RecommendationTypeGuid', '`Category <#category>`_']
-         with operators ['eq', 'and', 'or'].<br>Example:<br>- $filter=Category eq 'Cost' and
-         ResourceGroup eq 'MyResourceGroup'. Default value is None.
-        :paramtype filter: str
-        :keyword top: The number of recommendations per page if a paged version of this API is being
-         used. Default value is None.
-        :paramtype top: int
-        :keyword skip_token: The page-continuation token to use with a paged version of this API.
-         Default value is None.
-        :paramtype skip_token: str
-        :return: An iterator like instance of ResourceRecommendationBase
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.advisor.models.ResourceRecommendationBase]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.ResourceRecommendationBase]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_recommendations_list_by_tenant_request(
-                    resource_uri=resource_uri,
                     filter=filter,
                     top=top,
                     skip_token=skip_token,
@@ -980,7 +892,7 @@ class RecommendationsOperations:
             return cls(pipeline_response, None, response_headers)  # type: ignore
 
 
-class SuppressionsOperations:
+class SuppressionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1016,6 +928,7 @@ class SuppressionsOperations:
         """
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
             409: ResourceExistsError,
             304: ResourceNotModifiedError,
         }
@@ -1057,7 +970,6 @@ class SuppressionsOperations:
             error = None
             if response.status_code == 404:
                 error = _failsafe_deserialize(_models.ArmErrorResponse, response)
-                raise ResourceNotFoundError(response=response, model=error, error_format=ARMErrorFormat)
             else:
                 error = _failsafe_deserialize(
                     _models.ArmErrorResponse,
@@ -1204,6 +1116,7 @@ class SuppressionsOperations:
         """
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
             409: ResourceExistsError,
             304: ResourceNotModifiedError,
         }
@@ -1255,7 +1168,6 @@ class SuppressionsOperations:
             error = None
             if response.status_code == 404:
                 error = _failsafe_deserialize(_models.ArmErrorResponse, response)
-                raise ResourceNotFoundError(response=response, model=error, error_format=ARMErrorFormat)
             else:
                 error = _failsafe_deserialize(
                     _models.ArmErrorResponse,
@@ -1438,7 +1350,7 @@ class SuppressionsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class AdvisorScoresOperations:
+class AdvisorScoresOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1615,400 +1527,7 @@ class AdvisorScoresOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class AssessmentsOperations:
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.advisor.aio.AdvisorManagementClient`'s
-        :attr:`assessments` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AdvisorManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace_async
-    async def get(self, assessment_name: str, **kwargs: Any) -> _models.AssessmentResult:
-        """Get an existing Azure Advisor assessment.
-
-        :param assessment_name: Advisor assessment name. Required.
-        :type assessment_name: str
-        :return: AssessmentResult. The AssessmentResult is compatible with MutableMapping
-        :rtype: ~azure.mgmt.advisor.models.AssessmentResult
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.AssessmentResult] = kwargs.pop("cls", None)
-
-        _request = build_assessments_get_request(
-            assessment_name=assessment_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.AssessmentResult, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def put(
-        self,
-        assessment_name: str,
-        assessment_contract: _models.AssessmentResult,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.AssessmentResult:
-        """Create or Overwrite Azure Advisor assessment.
-
-        :param assessment_name: Advisor assessment name. Required.
-        :type assessment_name: str
-        :param assessment_contract: The Azure Advisor assessment data structure. Required.
-        :type assessment_contract: ~azure.mgmt.advisor.models.AssessmentResult
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: AssessmentResult. The AssessmentResult is compatible with MutableMapping
-        :rtype: ~azure.mgmt.advisor.models.AssessmentResult
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def put(
-        self,
-        assessment_name: str,
-        assessment_contract: _types.AssessmentResult,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.AssessmentResult:
-        """Create or Overwrite Azure Advisor assessment.
-
-        :param assessment_name: Advisor assessment name. Required.
-        :type assessment_name: str
-        :param assessment_contract: The Azure Advisor assessment data structure. Required.
-        :type assessment_contract: ~azure.mgmt.advisor.types.AssessmentResult
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: AssessmentResult. The AssessmentResult is compatible with MutableMapping
-        :rtype: ~azure.mgmt.advisor.models.AssessmentResult
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def put(
-        self,
-        assessment_name: str,
-        assessment_contract: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.AssessmentResult:
-        """Create or Overwrite Azure Advisor assessment.
-
-        :param assessment_name: Advisor assessment name. Required.
-        :type assessment_name: str
-        :param assessment_contract: The Azure Advisor assessment data structure. Required.
-        :type assessment_contract: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: AssessmentResult. The AssessmentResult is compatible with MutableMapping
-        :rtype: ~azure.mgmt.advisor.models.AssessmentResult
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    async def put(
-        self,
-        assessment_name: str,
-        assessment_contract: Union[_models.AssessmentResult, _types.AssessmentResult, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.AssessmentResult:
-        """Create or Overwrite Azure Advisor assessment.
-
-        :param assessment_name: Advisor assessment name. Required.
-        :type assessment_name: str
-        :param assessment_contract: The Azure Advisor assessment data structure. Is either a
-         AssessmentResult type or a IO[bytes] type. Required.
-        :type assessment_contract: ~azure.mgmt.advisor.models.AssessmentResult or
-         ~azure.mgmt.advisor.types.AssessmentResult or IO[bytes]
-        :return: AssessmentResult. The AssessmentResult is compatible with MutableMapping
-        :rtype: ~azure.mgmt.advisor.models.AssessmentResult
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.AssessmentResult] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(assessment_contract, (IOBase, bytes)):
-            _content = assessment_contract
-        else:
-            _content = json.dumps(assessment_contract, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_assessments_put_request(
-            assessment_name=assessment_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 201]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.AssessmentResult, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    async def delete(self, assessment_name: str, **kwargs: Any) -> None:
-        """Delete an existing Azure Advisor assessment.
-
-        :param assessment_name: Advisor assessment name. Required.
-        :type assessment_name: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-
-        _request = build_assessments_delete_request(
-            assessment_name=assessment_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _stream = False
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 204]:
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if cls:
-            return cls(pipeline_response, None, {})  # type: ignore
-
-    @distributed_trace
-    def list(
-        self, *, top: Optional[str] = None, skiptoken: Optional[str] = None, **kwargs: Any
-    ) -> AsyncItemPaged["_models.AssessmentResult"]:
-        """Get list of Azure Advisor assessments.
-
-        :keyword top: Limit the result to the specified number of rows. Default value is None.
-        :paramtype top: str
-        :keyword skiptoken: The page-continuation token to use with a paged version of this API.
-         Default value is None.
-        :paramtype skiptoken: str
-        :return: An iterator like instance of AssessmentResult
-        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.advisor.models.AssessmentResult]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.AssessmentResult]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_assessments_list_request(
-                    subscription_id=self._config.subscription_id,
-                    top=top,
-                    skiptoken=skiptoken,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.AssessmentResult],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-
-class resiliencyReviewsOperations:
+class resiliencyReviewsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2204,7 +1723,7 @@ class resiliencyReviewsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class ConfigurationsOperations:
+class ConfigurationsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2763,233 +2282,6 @@ class ConfigurationsOperations:
             return cls(pipeline_response, deserialized, {})  # type: ignore
 
         return deserialized  # type: ignore
-
-
-class AssessmentTypesOperations:
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.advisor.aio.AdvisorManagementClient`'s
-        :attr:`assessment_types` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AdvisorManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace
-    def list(self, **kwargs: Any) -> AsyncItemPaged["_models.AssessmentTypeResult"]:
-        """Get assessment types list.
-
-        Get list of Azure Advisor assessment types.
-
-        :return: An iterator like instance of AssessmentTypeResult
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.advisor.models.AssessmentTypeResult]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.AssessmentTypeResult]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_assessment_types_list_request(
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.AssessmentTypeResult],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-
-class WorkloadsOperations:
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.advisor.aio.AdvisorManagementClient`'s
-        :attr:`workloads` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AdvisorManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace
-    def list(self, **kwargs: Any) -> AsyncItemPaged["_models.WorkloadResult"]:
-        """Get Workloads list.
-
-        Get list of Workloads.
-
-        :return: An iterator like instance of WorkloadResult
-        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.advisor.models.WorkloadResult]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.WorkloadResult]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_workloads_list_request(
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.WorkloadResult],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
 
 
 class _AdvisorManagementClientOperationsMixin(

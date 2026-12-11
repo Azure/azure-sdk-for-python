@@ -1,5 +1,23 @@
 # Release History
 
+## 10.0.0 (2026-12-07)
+
+### Features Added
+
+  - The client now targets the stable service API version `2026-10-01` by default
+
+### Breaking Changes
+
+  - Removed operation group `assessments` and model `AssessmentResult`, `AssessmentResultProperties`, which exist only in preview API versions
+  - Removed operation group `assessment_types` and model `AssessmentTypeResult`, which exist only in preview API versions
+  - Removed operation group `workloads` and model `WorkloadResult`, which exist only in preview API versions
+  - Removed method `RecommendationsOperations.list_by_tenant`, which exists only in preview API versions
+  - Method `RecommendationMetadataOperations.list` added keyword-only parameter `filter`
+
+### Other Changes
+
+  - The generated operation group class `resiliencyReviewsOperations` keeps its lowercase name (pylint C4727 `client-incorrect-naming-convention`). This finding already exists on `main` and is not introduced by this release.
+
 ## 10.0.0b2 (2026-07-07)
 
 ### Features Added

@@ -62,7 +62,7 @@ class ProxyResource(Resource):
     """
 
 
-class AdvisorScoreEntity(ProxyResource):
+class AdvisorScoreEntity(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The details of Advisor score for a single category.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -123,7 +123,7 @@ class AdvisorScoreEntity(ProxyResource):
             super().__setattr__(key, value)
 
 
-class AdvisorScoreEntityProperties(_Model):
+class AdvisorScoreEntityProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Advisor score data.
 
     :ivar last_refreshed_score: The details of latest available score.
@@ -160,7 +160,7 @@ class AdvisorScoreEntityProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ArmErrorResponse(_Model):
+class ArmErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ArmErrorResponse.
 
     :ivar error: ARM error response body.
@@ -190,7 +190,7 @@ class ArmErrorResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ARMErrorResponseBody(_Model):
+class ARMErrorResponseBody(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ARM error response body.
 
     :ivar message: Gets or sets the string that describes the error in detail and provides
@@ -224,195 +224,7 @@ class ARMErrorResponseBody(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AssessmentResult(ProxyResource):
-    """The Advisor assessment result data structure.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.advisor.models.SystemData
-    :ivar properties: The Advisor assessment result properties structure.
-    :vartype properties: ~azure.mgmt.advisor.models.AssessmentResultProperties
-    """
-
-    properties: Optional["_models.AssessmentResultProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The Advisor assessment result properties structure."""
-
-    __flattened_items = [
-        "workload_id",
-        "workload_name",
-        "assessment_id",
-        "description",
-        "type_id",
-        "type",
-        "score",
-        "state",
-        "type_version",
-        "locale",
-    ]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.AssessmentResultProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class AssessmentResultProperties(_Model):
-    """Assessment result properties.
-
-    :ivar workload_id: Workload Id.
-    :vartype workload_id: str
-    :ivar workload_name: Workload Name.
-    :vartype workload_name: str
-    :ivar assessment_id: Assessment Id.
-    :vartype assessment_id: str
-    :ivar description: Assessment Type Description.
-    :vartype description: str
-    :ivar type_id: Assessment Type Id.
-    :vartype type_id: str
-    :ivar type: Assessment Type.
-    :vartype type: str
-    :ivar score: Assessment Score.
-    :vartype score: int
-    :ivar state: Assessment State.
-    :vartype state: str
-    :ivar type_version: Assessment Type Version.
-    :vartype type_version: str
-    :ivar locale: Assessment Type Locale.
-    :vartype locale: str
-    """
-
-    workload_id: Optional[str] = rest_field(
-        name="workloadId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Workload Id."""
-    workload_name: Optional[str] = rest_field(name="workloadName", visibility=["read"])
-    """Workload Name."""
-    assessment_id: Optional[str] = rest_field(name="assessmentId", visibility=["read"])
-    """Assessment Id."""
-    description: Optional[str] = rest_field(visibility=["read"])
-    """Assessment Type Description."""
-    type_id: Optional[str] = rest_field(name="typeId", visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Id."""
-    type: Optional[str] = rest_field(visibility=["read"])
-    """Assessment Type."""
-    score: Optional[int] = rest_field(visibility=["read"])
-    """Assessment Score."""
-    state: Optional[str] = rest_field(visibility=["read"])
-    """Assessment State."""
-    type_version: Optional[str] = rest_field(name="typeVersion", visibility=["read"])
-    """Assessment Type Version."""
-    locale: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Locale."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        workload_id: Optional[str] = None,
-        type_id: Optional[str] = None,
-        locale: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AssessmentTypeResult(_Model):
-    """The Advisor assessment type result data structure.
-
-    :ivar id: Assessment Type Id.
-    :vartype id: str
-    :ivar title: Assessment Type Title.
-    :vartype title: str
-    :ivar description: Assessment Type Description.
-    :vartype description: str
-    :ivar locale: Assessment Type Locale.
-    :vartype locale: str
-    :ivar version: Assessment Type Version.
-    :vartype version: str
-    """
-
-    id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Id."""
-    title: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Title."""
-    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Description."""
-    locale: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Locale."""
-    version: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Assessment Type Version."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        id: Optional[str] = None,  # pylint: disable=redefined-builtin
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        locale: Optional[str] = None,
-        version: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ConfigData(Resource):
+class ConfigData(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Advisor configuration data structure.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -473,7 +285,7 @@ class ConfigData(Resource):
             super().__setattr__(key, value)
 
 
-class ConfigDataProperties(_Model):
+class ConfigDataProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Configuration data properties.
 
     :ivar exclude: Exclude the resource from Advisor evaluations. Valid values: False (default) or
@@ -531,7 +343,7 @@ class ConfigDataProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DigestConfig(_Model):
+class DigestConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Advisor Digest configuration entity.
 
     :ivar name: Name of digest configuration. Value is case-insensitive and must be unique within a
@@ -643,7 +455,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -688,7 +500,7 @@ class ExtensionResource(Resource):
     """
 
 
-class MetadataEntity(ProxyResource):
+class MetadataEntity(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The metadata entity contract.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -749,7 +561,7 @@ class MetadataEntity(ProxyResource):
             super().__setattr__(key, value)
 
 
-class MetadataEntityProperties(_Model):
+class MetadataEntityProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The metadata entity properties.
 
     :ivar display_name: The display name.
@@ -800,7 +612,7 @@ class MetadataEntityProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class MetadataSupportedValueDetail(_Model):
+class MetadataSupportedValueDetail(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The metadata supported value detail.
 
     :ivar id: The id.
@@ -835,7 +647,7 @@ class MetadataSupportedValueDetail(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationDisplayInfo(_Model):
+class OperationDisplayInfo(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The operation supported by Advisor.
 
     :ivar description: The description of the operation.
@@ -878,7 +690,7 @@ class OperationDisplayInfo(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationEntity(_Model):
+class OperationEntity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The operation supported by Advisor.
 
     :ivar name: Operation name: {provider}/{resource}/{operation}.
@@ -913,7 +725,7 @@ class OperationEntity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PredictionRequest(_Model):
+class PredictionRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Parameters for predict recommendation.
 
     :ivar properties: Request properties for prediction recommendation.
@@ -963,7 +775,7 @@ class PredictionRequest(_Model):
             super().__setattr__(key, value)
 
 
-class PredictionRequestProperties(_Model):
+class PredictionRequestProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties given for the predictor.
 
     :ivar prediction_type: Type of the prediction. "PredictiveRightsizing"
@@ -1000,7 +812,7 @@ class PredictionRequestProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PredictionResponse(_Model):
+class PredictionResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Response used by predictions.
 
     :ivar properties: The properties of the prediction.
@@ -1058,7 +870,7 @@ class PredictionResponse(_Model):
             super().__setattr__(key, value)
 
 
-class PredictionResponseProperties(_Model):
+class PredictionResponseProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of the prediction.
 
     :ivar extended_properties: Extended properties.
@@ -1134,7 +946,7 @@ class PredictionResponseProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RecommendationPatchPayload(_Model):
+class RecommendationPatchPayload(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The recommendation patch payload.
 
     :ivar properties: The properties for recommendation patch payload.
@@ -1164,7 +976,7 @@ class RecommendationPatchPayload(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RecommendationProperties(_Model):
+class RecommendationProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the recommendation.
 
     :ivar category: The category of the recommendation. Known values are: "HighAvailability",
@@ -1413,7 +1225,7 @@ class RecommendationProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RecommendationPropertiesResourceWorkload(_Model):
+class RecommendationPropertiesResourceWorkload(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Workload that this Resource belongs to.
 
     :ivar id: The Id of the Workload.
@@ -1446,7 +1258,7 @@ class RecommendationPropertiesResourceWorkload(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RecommendationPropertiesReview(_Model):
+class RecommendationPropertiesReview(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Review that this Recommendation belongs to.
 
     :ivar id: The ARM Resource Id of the Review.
@@ -1479,7 +1291,7 @@ class RecommendationPropertiesReview(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RecommendationStatePropertiesPayload(_Model):
+class RecommendationStatePropertiesPayload(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties for recommendation state patch payload.
 
     :ivar recommendation_status: The state of the recommendation. Known values are: "New",
@@ -1532,7 +1344,7 @@ class RecommendationStatePropertiesPayload(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ResiliencyReview(ProxyResource):
+class ResiliencyReview(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Advisor resiliency review data structure.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1631,7 +1443,7 @@ class ResiliencyReviewProperties(_Model):
     """Review last updated timestamp."""
 
 
-class ResourceMetadata(_Model):
+class ResourceMetadata(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Recommendation resource metadata.
 
     :ivar resource_id: Azure resource Id of the assessed resource.
@@ -1681,7 +1493,7 @@ class ResourceMetadata(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ResourceRecommendationBase(ExtensionResource):
+class ResourceRecommendationBase(ExtensionResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Advisor Recommendation.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1774,7 +1586,7 @@ class ResourceRecommendationBase(ExtensionResource):
             super().__setattr__(key, value)
 
 
-class ScoreEntity(_Model):
+class ScoreEntity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The details of Advisor Score.
 
     :ivar date: The date score was calculated.
@@ -1834,7 +1646,7 @@ class ScoreEntity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ShortDescription(_Model):
+class ShortDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A summary of the recommendation.
 
     :ivar problem: The issue or opportunity identified by the recommendation and proposed solution.
@@ -1868,7 +1680,7 @@ class ShortDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SuppressionContract(ExtensionResource):
+class SuppressionContract(ExtensionResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The details of the snoozed or dismissed rule; for example, the duration, name, and GUID
     associated with the rule.
 
@@ -1930,7 +1742,7 @@ class SuppressionContract(ExtensionResource):
             super().__setattr__(key, value)
 
 
-class SuppressionProperties(_Model):
+class SuppressionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the suppression.
 
     :ivar suppression_id: The GUID of the suppression.
@@ -1971,7 +1783,7 @@ class SuppressionProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -2038,7 +1850,7 @@ class SystemData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TimeSeriesEntity(_Model):
+class TimeSeriesEntity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The historic data at different aggregation levels.
 
     :ivar aggregation_level: The aggregation level of the score. Known values are: "week", "day",
@@ -2076,7 +1888,7 @@ class TimeSeriesEntity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrackedRecommendationProperties(_Model):
+class TrackedRecommendationProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The tracked properties of a Recommendation.
 
     :ivar priority: The Priority of the Recommendation. Known values are: "Critical", "High",
@@ -2095,53 +1907,6 @@ class TrackedRecommendationProperties(_Model):
         self,
         *,
         priority: Optional[Union[str, "_models.Priority"]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class WorkloadResult(_Model):
-    """The Workload result data structure.
-
-    :ivar id: Workload Id.
-    :vartype id: str
-    :ivar name: Workload Name.
-    :vartype name: str
-    :ivar subscription_id: Subscription Id.
-    :vartype subscription_id: str
-    :ivar subscription_name: Subscription Name.
-    :vartype subscription_name: str
-    """
-
-    id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Workload Id."""
-    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Workload Name."""
-    subscription_id: Optional[str] = rest_field(
-        name="subscriptionId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Subscription Id."""
-    subscription_name: Optional[str] = rest_field(
-        name="subscriptionName", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Subscription Name."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        id: Optional[str] = None,  # pylint: disable=redefined-builtin
-        name: Optional[str] = None,
-        subscription_id: Optional[str] = None,
-        subscription_name: Optional[str] = None,
     ) -> None: ...
 
     @overload

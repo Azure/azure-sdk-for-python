@@ -56,16 +56,6 @@ class TestAdvisorManagementRecommendationsOperations(AzureMgmtRecordedTestCase):
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_recommendations_list_by_tenant(self, resource_group):
-        response = self.client.recommendations.list_by_tenant(
-            resource_uri="str",
-        )
-        result = [r for r in response]
-        # please add some check logic here by yourself
-        # ...
-
-    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy
     def test_recommendations_generate(self, resource_group):
         response = self.client.recommendations.generate()
 
