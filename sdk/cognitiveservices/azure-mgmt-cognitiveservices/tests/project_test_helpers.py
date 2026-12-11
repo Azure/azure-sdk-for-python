@@ -14,7 +14,12 @@ import pytest
 
 from azure.mgmt.cognitiveservices import models
 from azure.mgmt.cognitiveservices._configuration import CognitiveServicesManagementClientConfiguration
-from devtools_testutils import add_general_regex_sanitizer, add_general_string_sanitizer
+from devtools_testutils import (
+    add_body_key_sanitizer,
+    add_general_regex_sanitizer,
+    add_general_string_sanitizer,
+    add_header_regex_sanitizer,
+)
 
 LOGGER = logging.getLogger("cognitiveservices.project_contract")
 # Live runs use the installed SDK's default; playback reuses the version stored in the recording.
@@ -40,13 +45,28 @@ def api_version(test_case, variables):
     return version
 
 
-def configuration(test_case, variables):
+def sanitize_polling_query():
     add_general_regex_sanitizer(
         regex=r'[?&](?:c|s|h)=([^&"]+)',
         value="sanitized",
         group_for_replace="1",
         function_scoped=True,
     )
+
+
+def sanitize_project_metadata():
+    add_body_key_sanitizer(json_path="$..properties.internalId", value="Sanitized", function_scoped=True)
+    add_general_regex_sanitizer(
+        regex=rf"\b{_UUID.pattern}\b",
+        value="00000000-0000-0000-0000-000000000000",
+        function_scoped=True,
+    )
+    add_header_regex_sanitizer(key="X-MSEdge-Ref", value="Sanitized", function_scoped=True)
+
+
+def configuration(test_case, variables):
+    sanitize_polling_query()
+    sanitize_project_metadata()
     if test_case.is_live:
         names = ("AZURE_RESOURCE_GROUP", "AZURE_COGNITIVE_SERVICES_ACCOUNT", "AZURE_COGNITIVE_SERVICES_LOCATION")
         missing = [name for name in ("AZURE_SUBSCRIPTION_ID", *names) if not os.environ.get(name)]
@@ -82,9 +102,11 @@ def assert_project(project, expected_id, location, description, is_live):
 class ResponseDiagnostics:
     """A raw_response_hook that runs before generated status validation, including on errors."""
 
-    def __init__(self, version, phase):
+    def __init__(self, version, phase, *, resource="Project"):
         self.version = version
         self.phase = phase
+        self.resource = resource
+        self.logger = _contract_logger(resource)
         self.responses = []
 
     def __call__(self, response):
@@ -115,13 +137,17 @@ class ResponseDiagnostics:
             "headers": safe_headers,
         }
         self.responses.append(event)
-        LOGGER.info("Project contract response: %s", event)
+        self.logger.info("%s contract response: %s", self.resource, event)
 
 
-def cleanup_failed(error, original_error):
+def _contract_logger(resource):
+    return logging.getLogger(f"cognitiveservices.{resource.lower()}_contract")
+
+
+def cleanup_failed(error, original_error, *, resource="Project"):
     # Do not log exception text: service errors can contain unrestricted response bodies.
-    LOGGER.error(
-        "Project cleanup failed: exception=%s status=%s", type(error).__name__, getattr(error, "status_code", None)
+    _contract_logger(resource).error(
+        "%s cleanup failed: exception=%s status=%s", resource, type(error).__name__, getattr(error, "status_code", None)
     )
     if not original_error:
         raise error
