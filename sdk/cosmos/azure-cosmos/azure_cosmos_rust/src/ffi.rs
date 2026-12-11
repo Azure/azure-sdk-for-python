@@ -1,18 +1,30 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Functions for single items, such as "order-42" in the container
-//! sales/orders: create, upsert, replace, delete, read, and patch.
+//! Python entry points for item operations, database and container metadata,
+//! and provisioned throughput.
 //!
 //! Each function checks that the request is for the expected operation, reads
 //! its inputs, and runs it. Async forms check their inputs before returning the
 //! awaitable. Checks that need the container's details, such as reading the
 //! partition key from the body, run when the awaitable runs.
 
+mod containers;
+mod databases;
+mod offers;
+
 use crate::wire::{
     execute_item_operation_async, execute_item_operation_sync, extract_body_bytes,
-    extract_create_item_id, extract_item_operation_inputs, extract_required_item_id,
-    partition_key_input::BindingPartitionKey, ItemTarget, RequestHeadersAndOptions,
+    extract_create_item_id, extract_database_prepared_inputs, extract_item_operation_inputs,
+    extract_required_item_id, partition_key_input::BindingPartitionKey,
+    run_create_database_operation, run_create_database_operation_async,
+    run_delete_database_operation, run_delete_database_operation_async,
+    run_get_throughput_operation, run_get_throughput_operation_async, run_list_databases_operation,
+    run_list_databases_operation_async, run_query_databases_operation,
+    run_query_databases_operation_async, run_read_database_operation,
+    run_read_database_operation_async, run_replace_throughput_operation,
+    run_replace_throughput_operation_async, settings::extract_settings, ItemTarget,
+    RequestHeadersAndOptions,
 };
 use azure_core::http::headers::HeaderName;
 use azure_data_cosmos_driver::models::{CosmosOperation, ItemReference, Precondition};
@@ -22,6 +34,55 @@ use pyo3::{
     prelude::*,
     types::PyTuple,
 };
+
+pub(crate) use containers::{
+    create_container, create_container_async, delete_container, delete_container_async,
+    list_containers, list_containers_async, query_containers, query_containers_async,
+    read_container, read_container_async, replace_container, replace_container_async,
+};
+pub(crate) use databases::{
+    create_database, create_database_async, delete_database, delete_database_async, list_databases,
+    list_databases_async, query_databases, query_databases_async, read_database,
+    read_database_async,
+};
+pub(crate) use offers::{
+    get_throughput, get_throughput_async, replace_throughput, replace_throughput_async,
+};
+
+const REPLACE_THROUGHPUT_ID_REQUIRED: &str = "replace_throughput: item_id is required (the offer RID to overwrite, resolved from the throughput offer's `_self`)";
+const DELETE_DATABASE_ID_REQUIRED: &str =
+    "delete_database: item_id is required (the id of the database to delete)";
+const READ_DATABASE_ID_REQUIRED: &str =
+    "read_database: item_id is required (the id of the database to read)";
+
+struct OfferReplaceInputs {
+    modifiers: RequestHeadersAndOptions,
+    offer_id: String,
+    body_bytes: Vec<u8>,
+}
+
+/// Read the request settings and body for an account-level request, such as
+/// creating or querying databases and reading throughput. No container link or
+/// partition key is read.
+fn extract_account_body_inputs(
+    prepared: &Bound<'_, PyAny>,
+) -> PyResult<(RequestHeadersAndOptions, Vec<u8>)> {
+    let modifiers = extract_settings(prepared)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    Ok((modifiers, body_bytes))
+}
+
+/// Read the inputs for replacing throughput: request settings, the offer id
+/// from `item_id`, and the new throughput body.
+fn extract_replace_throughput_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<OfferReplaceInputs> {
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let offer_id = extract_required_item_id(prepared, REPLACE_THROUGHPUT_ID_REQUIRED)?;
+    Ok(OfferReplaceInputs {
+        modifiers,
+        offer_id,
+        body_bytes,
+    })
+}
 
 const READ_ITEM_ID_REQUIRED: &str = "read_item requires an item id or a _self link";
 const READ_ITEM_PARTITION_KEY_REQUIRED: &str = "read_item requires an explicit partition key";
@@ -56,7 +117,7 @@ struct BodyInputs {
 }
 
 /// Check that the request uses the binding protocol version and that
-/// `PreparedRequest.op` equals `expected`. Every operation calls this first.
+/// `op` equals `expected`. Every operation calls this first.
 pub(crate) fn validate_prepared_operation(
     prepared: &Bound<'_, PyAny>,
     expected: &str,
@@ -64,7 +125,7 @@ pub(crate) fn validate_prepared_operation(
     crate::wire::settings::validate_request_protocol(prepared)?;
     if prepared.getattr("op")?.extract::<String>()? != expected {
         return Err(PyValueError::new_err(format!(
-            "PreparedRequest.op does not match the operation {expected}"
+            "The prepared request's op does not match the operation {expected}"
         )));
     }
     Ok(())
@@ -95,7 +156,7 @@ fn extract_item_inputs(
 }
 
 /// Read the inputs for creating or upserting one item. The item id comes from
-/// `PreparedRequest.item_id`. If that field is None or empty, the id is read
+/// `item_id`. If that field is None or empty, the id is read
 /// from the body. If the field is missing or has the wrong type, this raises an
 /// error instead of using the body.
 fn extract_create_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemBodyInputs> {

@@ -521,31 +521,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                                                        endpoint_override=url_connection)
         await self.__Get("", request_params, headers, **kwargs)
 
-    async def CreateDatabase(
-        self,
-        database: dict[str, Any],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Creates a database.
-
-        :param dict database:
-            The Azure Cosmos database to create.
-        :param dict options:
-            The request options for the request.
-        :return:
-            The Database that was created.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        if options is None:
-            options = {}
-
-        base._validate_resource(database)
-        path = "/dbs"
-        return await self.Create(database, path, http_constants.ResourceType.Database, None, None, options, **kwargs)
-
     async def CreateUser(
         self,
         database_link: str,
@@ -572,36 +547,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
 
         database_id, path = self._GetDatabaseIdWithPathForUser(database_link, user)
         return await self.Create(user, path, http_constants.ResourceType.User, database_id, None, options, **kwargs)
-
-    async def CreateContainer(
-        self,
-        database_link: str,
-        collection: dict[str, Any],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Creates a collection in a database.
-
-        :param str database_link:
-            The link to the database.
-        :param dict collection:
-            The Azure Cosmos collection to create.
-        :param dict options:
-            The request options for the request.
-        :return:
-            The Collection that was created.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        if options is None:
-            options = {}
-
-        base._validate_resource(collection)
-        path = base.GetPathFromLink(database_link, http_constants.ResourceType.Collection)
-        database_id = base.GetResourceIdOrFullNameFromLink(database_link)
-        return await self.Create(collection, path, http_constants.ResourceType.Collection, database_id, None,
-                                 options, **kwargs)
 
     async def CreatePermission(
         self,
@@ -940,31 +885,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             **kwargs
         )
 
-    async def ReadDatabase(
-        self,
-        database_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Reads a database.
-
-        :param str database_link:
-            The link to the database.
-        :param dict options:
-            The request options for the request.
-        :return:
-            The Database that was read.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(database_link)
-        database_id = base.GetResourceIdOrFullNameFromLink(database_link)
-        return await self.Read(path, http_constants.ResourceType.Database, database_id, None, options, **kwargs)
-
     async def ReadContainer(
         self,
         collection_link: str,
@@ -1302,36 +1222,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         permission_id = base.GetResourceIdOrFullNameFromLink(permission_link)
         return await self.Replace(permission, path, "permissions", permission_id, None, options, **kwargs)
 
-    async def ReplaceContainer(
-        self,
-        collection_link: str,
-        collection: dict[str, Any],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Replaces a collection and return it.
-
-        :param str collection_link:
-            The link to the collection.
-        :param dict collection:
-            The Azure Cosmos collection to create.
-        :param dict options:
-            The request options for the request.
-        :return:
-            The new Collection.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        if options is None:
-            options = {}
-
-        base._validate_resource(collection)
-        path = base.GetPathFromLink(collection_link)
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-        return await self.Replace(collection, path, http_constants.ResourceType.Collection, collection_id, None,
-                                  options, **kwargs)
-
     async def ReplaceUserDefinedFunction(
         self,
         udf_link: str,
@@ -1401,28 +1291,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         trigger_id = base.GetResourceIdOrFullNameFromLink(trigger_link)
         return await self.Replace(trigger, path, http_constants.ResourceType.Trigger, trigger_id, None,
                                   options, **kwargs)
-
-    async def ReplaceOffer(
-        self,
-        offer_link: str,
-        offer: dict[str, Any],
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Replaces an offer and returns it.
-
-        :param str offer_link:
-            The link to the offer.
-        :param dict offer:
-        :return:
-            The replaced Offer.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        base._validate_resource(offer)
-        path = base.GetPathFromLink(offer_link)
-        offer_id = base.GetResourceIdOrFullNameFromLink(offer_link)
-        return await self.Replace(offer, path, http_constants.ResourceType.Offer, offer_id, None, None, **kwargs)
 
     async def ReplaceStoredProcedure(
         self,
@@ -1539,29 +1407,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             **kwargs
         )
 
-    async def DeleteDatabase(
-        self,
-        database_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> None:
-        """Deletes a database.
-
-        :param str database_link:
-            The link to the database.
-        :param dict options:
-            The request options for the request.
-
-        :rtype:
-            None
-        """
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(database_link)
-        database_id = base.GetResourceIdOrFullNameFromLink(database_link)
-        await self.DeleteResource(path, http_constants.ResourceType.Database, database_id, None, options, **kwargs)
-
     async def DeleteUser(
         self,
         user_link: str,
@@ -1609,30 +1454,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         path = base.GetPathFromLink(permission_link)
         permission_id = base.GetResourceIdOrFullNameFromLink(permission_link)
         await self.DeleteResource(path, "permissions", permission_id, None, options, **kwargs)
-
-    async def DeleteContainer(
-        self,
-        collection_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> None:
-        """Deletes a collection.
-
-        :param str collection_link:
-            The link to the document collection.
-        :param dict options:
-            The request options for the request.
-
-        :rtype:
-            None
-
-        """
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(collection_link)
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-        await self.DeleteResource(path, http_constants.ResourceType.Collection, collection_id, None, options, **kwargs)
 
     async def DeleteUserDefinedFunction(
         self,
@@ -1866,118 +1687,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
-    def ReadDatabases(
-        self,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Reads all databases.
-
-        :param dict options:
-            The request options for the request.
-        :return:
-            Query Iterable of Databases.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-
-        return self.QueryDatabases(None, options, **kwargs)
-
-    def QueryDatabases(
-        self,
-        query: Optional[Union[str, dict[str, Any]]],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Queries databases.
-
-        :param (str or dict) query:
-        :param dict options:
-            The request options for the request.
-        :return: Query Iterable of Databases.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-
-        async def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-            return (
-                await self.__QueryFeed(
-                    "/dbs", http_constants.ResourceType.Database, "", lambda r: r["Databases"],
-                    lambda _, b: b, query, options, **kwargs
-                ),
-                self.last_response_headers,
-            )
-
-        return AsyncItemPaged(
-            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
-        )
-
-    def ReadContainers(
-        self,
-        database_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Reads all collections in a database.
-
-        :param str database_link:
-            The link to the database.
-        :param dict options:
-            The request options for the request.
-        :return: Query Iterable of Collections.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-
-        return self.QueryContainers(database_link, None, options, **kwargs)
-
-    def QueryContainers(
-        self,
-        database_link: str,
-        query: Optional[Union[str, dict[str, Any]]],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Queries collections in a database.
-
-        :param str database_link:
-            The link to the database.
-        :param (str or dict) query:
-        :param dict options:
-            The request options for the request.
-        :return: Query Iterable of Collections.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(database_link, http_constants.ResourceType.Collection)
-        database_id = base.GetResourceIdOrFullNameFromLink(database_link)
-
-        async def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-            return (
-                await self.__QueryFeed(
-                    path, http_constants.ResourceType.Collection, database_id, lambda r: r["DocumentCollections"],
-                    lambda _, body: body, query, options, **kwargs
-                ),
-                self.last_response_headers,
-            )
-
-        return AsyncItemPaged(
-            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
-        )
-
 
 
 
@@ -2074,39 +1783,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             fetch_function=fetch_fn,
             collection_link=collection_link,
             page_iterator_class=ChangeFeedIterable
-        )
-
-    def QueryOffers(
-        self,
-        query: Optional[Union[str, dict[str, Any]]],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Query for all offers.
-
-        :param (str or dict) query:
-        :param dict options:
-            The request options for the request
-        :return:
-            Query Iterable of Offers.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-
-        async def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-            return (
-                await self.__QueryFeed(
-                    "/offers", http_constants.ResourceType.Offer, "", lambda r: r["Offers"],
-                    lambda _, b: b, query, options, **kwargs
-                ),
-                self.last_response_headers,
-            )
-
-        return AsyncItemPaged(
-            self, options, fetch_function=fetch_fn, page_iterator_class=query_iterable.QueryIterable
         )
 
     def ReadUsers(

@@ -72,7 +72,10 @@ python -I -c "\
     from azure.cosmos._backend.request_settings import binding_settings_contract_error; \
     assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES)); \
     assert all(callable(getattr(_rust, op + suffix)) for op in \
-        ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor') \
+        ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
+         'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \
+         'create_container', 'read_container', 'replace_container', 'delete_container', 'list_containers', 'query_containers', \
+         'get_throughput', 'replace_throughput') \
         for suffix in ('', '_async')); \
     assert callable(_rust._ItemFeedCursor); \
     error = binding_settings_contract_error(_rust); assert error is None, error"\
