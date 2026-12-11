@@ -11,8 +11,14 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Dict, Union
 from azure.core.credentials import AccessToken, AzureSasCredential, AzureNamedKeyCredential
 
 from ._transport._pyamqp_transport_async import PyamqpTransportAsync
-from ._async_utils import await_with_deadline
-from .._base_handler import _generate_sas_token, BaseHandler as BaseHandlerSync, _get_backoff_time
+from ._async_utils import acquire_with_timeout, await_with_deadline, close_handler_for_cleanup
+from .._base_handler import (
+    _generate_sas_token,
+    BaseHandler as BaseHandlerSync,
+    _get_backoff_time,
+    _attempt_handler,
+    _failed_on_replaced_handler,
+)
 from .._common._configuration import Configuration
 from .._common.utils import (
     create_properties,
@@ -168,6 +174,14 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
             amqp_transport=self._amqp_transport,
         )
         self._shutdown = asyncio.Event()
+        # Serializes reopening the handler and closing it after a failure. Created on first use because on Python 3.9
+        # an asyncio.Lock binds to the event loop that is current when it is created.
+        self._handler_lock: Optional[asyncio.Lock] = None
+
+    def _get_handler_lock(self) -> asyncio.Lock:
+        if self._handler_lock is None:
+            self._handler_lock = asyncio.Lock()
+        return self._handler_lock
 
     @classmethod
     def _convert_connection_string_to_kwargs(cls, conn_str, **kwargs):
@@ -182,7 +196,19 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
     async def __aexit__(self, *args: Any) -> None:
         await self.close()
 
-    async def _handle_exception(self, exception):
+    async def _handle_exception(self, exception, ran_on):
+        """Convert a failure to a ServiceBusError and close the handler if the error requires it.
+
+        :param Exception exception: The failure raised by the operation.
+        :param any ran_on: The handler the failed attempt ran on, or None. Only that handler is closed, because
+         another operation may have opened a new one meanwhile.
+        :return: The error to retry with.
+        :rtype: ~azure.servicebus.exceptions.ServiceBusError
+        :raises ~azure.servicebus.exceptions.ServiceBusError: If the error is not retryable.
+        """
+        if _failed_on_replaced_handler(self, exception, ran_on):
+            return ServiceBusConnectionError(message="The connection was closed by another operation.", error=exception)
+
         # pylint: disable=protected-access
         error = self._amqp_transport.create_servicebus_exception(
             _LOGGER, exception, custom_endpoint_address=self._config.custom_endpoint_address
@@ -195,13 +221,16 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
             # and the diversity of session failure modes, that motivates us to disallow this.
             if self._session and self._running and isinstance(error, (SessionLockLostError, ServiceBusConnectionError)):
                 self._session._lock_lost = True
-                await self._close_handler()
+                async with self._get_handler_lock():
+                    await self._close_handler()
                 raise error
         except AttributeError:
             pass
 
-        if error._shutdown_handler:
-            await self._close_handler()
+        if error._shutdown_handler and ran_on is not None and self._handler is ran_on:
+            async with self._get_handler_lock():
+                if self._handler is ran_on:
+                    await self._close_handler()
         if not error._retryable:
             raise error
 
@@ -245,6 +274,8 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         abs_timeout_time = (time.monotonic() + timeout) if (operation_requires_timeout and timeout) else None
 
         while retried_times <= max_retries:
+            # The handler this attempt runs on, if one is running. _open records the one it returns.
+            token = _attempt_handler.set(self._handler if self._running else None)
             try:
                 if operation_requires_timeout:
                     remaining_timeout = (abs_timeout_time - time.monotonic()) if abs_timeout_time else None
@@ -258,7 +289,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
                 # If dependency is not installed, do not retry.
                 raise
             except Exception as exception:  # pylint: disable=broad-except
-                last_exception = await self._handle_exception(exception)
+                last_exception = await self._handle_exception(exception, _attempt_handler.get())
                 if require_last_exception:
                     kwargs["last_exception"] = last_exception
                 retried_times += 1
@@ -291,6 +322,8 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
                         suppress_next_session_timeout_message
                     ),
                 )
+            finally:
+                _attempt_handler.reset(token)
 
     async def _backoff(
         self,
@@ -366,7 +399,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         """
         attempt_started = time.monotonic()
         deadline = (attempt_started + timeout) if timeout is not None else None
-        await self._open(timeout)
+        handler = await self._open(timeout)
         # Open and request share one attempt budget, so the request gets what is left.
         timeout = get_remaining_timeout(timeout, attempt_started)
 
@@ -375,7 +408,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         if keep_alive_associated_link:
             try:
                 application_properties = {
-                    ASSOCIATEDLINKPROPERTYNAME: self._amqp_transport.get_handler_link_name(self._handler)
+                    ASSOCIATEDLINKPROPERTYNAME: self._amqp_transport.get_handler_link_name(handler)
                 }
             except AttributeError:
                 pass
@@ -395,7 +428,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         try:
             return await await_with_deadline(
                 self._amqp_transport.mgmt_client_request_async(
-                    self._handler,
+                    handler,
                     mgmt_msg,
                     operation=mgmt_operation,
                     operation_type=MGMT_REQUEST_OP_TYPE_ENTITY_MGMT,
@@ -430,7 +463,64 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
             **kwargs,
         )
 
-    async def _open(self, timeout: Optional[float] = None):
+    async def _open(self, timeout: Optional[float] = None) -> Any:
+        """Return the handler for this attempt, opening a new one if none is running.
+
+        Concurrent operations that find no handler running share one reopen: the first opens the new handler and
+        the others wait for it, each within its own timeout. The handler is recorded for the attempt.
+
+        :param float or None timeout: The time left for this attempt, or None when unbounded.
+        :return: The AMQP client that the attempt runs on.
+        :rtype: any
+        :raises ~azure.servicebus.exceptions.OperationTimeoutError: If the reopen did not finish in time.
+        :raises ValueError: If the handler was closed.
+        """
+        # Read once: another operation may detach the handler right after the check.
+        handler = self._handler
+        if self._running and handler is not None:
+            _attempt_handler.set(handler)
+            return handler
+        started = time.monotonic()
+        lock = self._get_handler_lock()
+        if not await acquire_with_timeout(lock, None if timeout is None else max(timeout, 0)):
+            raise OperationTimeoutError(message="Timed out waiting for another operation to reopen the AMQP link.")
+        try:
+            # close() may have run while this operation waited.
+            self._check_live()
+            if not self._running:
+                if timeout is not None:
+                    # Time spent waiting for another operation counts against this attempt.
+                    timeout -= time.monotonic() - started
+                # A failed reopen is not a failure on the handler this attempt started on.
+                _attempt_handler.set(None)
+                try:
+                    await self._open_handler(timeout)
+                except BaseException as exception:
+                    # A failure after the link came up, such as registering the session with the lock renewer,
+                    # must not leave it running.
+                    if self._running:
+                        await close_handler_for_cleanup(self._close_handler(), None)
+                    if isinstance(exception, Exception) and self._shutdown.is_set():
+                        # A close() during the open made it fail.
+                        self._check_live()
+                    raise
+                if self._shutdown.is_set():
+                    # close() ran during the open, possibly before the new handler was set, so close that too.
+                    await self._close_handler()
+                    self._check_live()
+            handler = self._handler
+            _attempt_handler.set(handler)
+            return handler
+        finally:
+            lock.release()
+
+    async def _open_handler(self, timeout: Optional[float] = None):
+        """Create and open a new handler. Called with the handler lock held.
+
+        :param float or None timeout: The time left to open the handler, or None when unbounded.
+        :return: None
+        :rtype: None
+        """
         raise ValueError("Subclass should override the method.")
 
     async def _open_with_timeout(self, timeout: float):
@@ -471,15 +561,15 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
             start_time = time.monotonic()
             deadline = None if timeout is None else start_time + timeout
             if timeout is None:
-                await self._open()
+                handler = await self._open()
             else:
-                await self._open_with_timeout(timeout)
+                handler = await self._open_with_timeout(timeout)
                 timeout -= time.monotonic() - start_time
                 if timeout <= 0:
                     raise OperationTimeoutError()
             return await await_with_deadline(
                 self._amqp_transport.mgmt_client_setup_async(
-                    self._handler,
+                    handler,
                     node=self._mgmt_target.encode(self._config.encoding),
                     timeout=timeout,
                 ),
@@ -498,10 +588,23 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         )
 
     async def _close_handler(self):
-        if self._handler:
-            await self._handler.close_async()
-            self._handler = None
-        self._running = False
+        # Detach the handler first, so operations that start while it closes open a new one. It counts as running
+        # until the close finishes, so settlement and lock renewal started meanwhile wait for the new handler.
+        handler, self._handler = self._handler, None
+        try:
+            if handler:
+                await self._close_detached(handler)
+        finally:
+            self._running = False
+
+    async def _close_detached(self, handler: Any) -> None:
+        """Close an AMQP client that this handler has already detached.
+
+        :param any handler: The detached AMQP client.
+        :return: None
+        :rtype: None
+        """
+        await handler.close_async()
 
     async def close(self) -> None:
         """Close down the handler connection.
@@ -511,5 +614,6 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
 
         :rtype: None
         """
-        await self._close_handler()
+        # Set first, so a failure on the closing handler is not retried on a new one.
         self._shutdown.set()
+        await self._close_handler()
