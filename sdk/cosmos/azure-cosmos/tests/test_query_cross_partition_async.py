@@ -67,6 +67,28 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             await self.key_client.close()
 
 
+    async def test_ordered_pages_resume_on_a_new_pager(self):
+        container = self.created_container
+        for i in range(5):
+            await container.create_item({"id": str(i), "pk": "a"})
+        query = "SELECT * FROM c ORDER BY c.id"
+        pages = container.query_items(query, partition_key="a", max_item_count=2).by_page()
+        assert [row["id"] async for row in await anext(pages)] == ["0", "1"]
+        token = pages.continuation_token
+        assert token
+        resumed = container.query_items(query, partition_key="a", max_item_count=2).by_page(token)
+        assert [[row["id"] async for row in page] async for page in resumed] == [["2", "3"], ["4"]]
+
+    async def test_cross_partition_order_count_and_offset(self):
+        container = self.created_container
+        for i in range(6):
+            await container.create_item({"id": str(i), "pk": "a" if i < 3 else "b", "n": i})
+        ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC")
+        assert [row["n"] async for row in ordered] == [5, 4, 3, 2, 1, 0]
+        assert [row async for row in container.query_items("SELECT VALUE COUNT(1) FROM c")] == [6]
+        window = container.query_items("SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2")
+        assert [row["n"] async for row in window] == [1, 2]
+
     async def test_first_and_last_slashes_trimmed_for_query_string_async(self):
         doc_id = 'myId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}

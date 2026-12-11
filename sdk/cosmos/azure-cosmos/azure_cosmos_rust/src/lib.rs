@@ -105,7 +105,6 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(ffi::is_feed_range_subset, m)?)?;
-    m.add_function(wrap_pyfunction!(ffi::is_feed_range_subset_async, m)?)?;
     m.add_function(wrap_pyfunction!(wire::read_many::read_items, m)?)?;
     m.add_function(wrap_pyfunction!(wire::read_many::read_items_async, m)?)?;
     m.add(

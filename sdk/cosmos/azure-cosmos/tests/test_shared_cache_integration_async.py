@@ -13,6 +13,14 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
+async def _delete_item_if_present(container, item_id, partition_key):
+    # The item may already be deleted, or its write may have failed, so "not found" is fine here.
+    try:
+        await container.delete_item(item_id, partition_key=partition_key)
+    except CosmosResourceNotFoundError:
+        pass
+
+
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
 class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
@@ -25,20 +33,15 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.client1 = CosmosClient(self.host, self.master_key)
+        self.addAsyncCleanup(self.client1.close)
         self.db = self.client1.get_database_client(self.TEST_DATABASE_ID)
         self.container = self.db.get_container_client(self.TEST_CONTAINER_ID)
+        # Each delete is registered before its write, so the items are removed even if setup
+        # fails partway through. The client was registered first, so it closes last.
         for i in range(20):
-            await self.container.upsert_item(
-                {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
-            )
-
-    async def asyncTearDown(self):
-        for i in range(20):
-            try:
-                await self.container.delete_item(f"async-cache-item-{i}", partition_key=f"pk-{i % 5}")
-            except Exception:  # pylint: disable=broad-except
-                pass
-        await self.client1.close()
+            item_id, pk = f"async-cache-item-{i}", f"pk-{i % 5}"
+            self.addAsyncCleanup(_delete_item_if_present, self.container, item_id, pk)
+            await self.container.upsert_item({"id": item_id, "pk": pk, "value": i})
 
     async def test_pkrange_survives_full_crud_lifecycle_async(self):
         crud_id = f"async-crud-{uuid.uuid4()}"

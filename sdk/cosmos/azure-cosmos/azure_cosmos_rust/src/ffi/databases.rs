@@ -14,13 +14,12 @@ use super::*;
 /// `{"id": "sales"}`. The response body is the new database record. It is always
 /// requested, even if the request settings ask for no response content.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn create_database<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "create_database")?;
     let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
@@ -31,19 +30,17 @@ pub(crate) fn create_database<'py>(
         body_bytes,
         "create_database",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `create_database`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn create_database_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "create_database")?;
     let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
@@ -54,7 +51,6 @@ pub(crate) fn create_database_async<'py>(
         body_bytes,
         "create_database_async",
         timeout_seconds,
-        include_attempts,
     )
 }
 
@@ -63,13 +59,12 @@ pub(crate) fn create_database_async<'py>(
 /// `create_database_if_not_exists` to check whether the database exists; this
 /// function only reads.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_database<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "read_database")?;
     let (database_id, modifiers) =
@@ -81,19 +76,17 @@ pub(crate) fn read_database<'py>(
         database_id,
         "read_database",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `read_database`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_database_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "read_database")?;
     let (database_id, modifiers) =
@@ -105,19 +98,17 @@ pub(crate) fn read_database_async<'py>(
         database_id,
         "read_database_async",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Delete the database named in `item_id`.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn delete_database<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "delete_database")?;
     let (database_id, modifiers) =
@@ -129,19 +120,17 @@ pub(crate) fn delete_database<'py>(
         database_id,
         "delete_database",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `delete_database`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn delete_database_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "delete_database")?;
     let (database_id, modifiers) =
@@ -153,7 +142,6 @@ pub(crate) fn delete_database_async<'py>(
         database_id,
         "delete_database_async",
         timeout_seconds,
-        include_attempts,
     )
 }
 
@@ -161,13 +149,12 @@ pub(crate) fn delete_database_async<'py>(
 /// `{"Databases": [...]}`. To get the next page, the SDK passes the
 /// `continuation` value from the previous response in the request settings.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn list_databases<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "list_databases")?;
     let modifiers = extract_settings(prepared)?;
@@ -177,19 +164,17 @@ pub(crate) fn list_databases<'py>(
         modifiers,
         "list_databases",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `list_databases`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn list_databases_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "list_databases")?;
     let modifiers = extract_settings(prepared)?;
@@ -199,7 +184,6 @@ pub(crate) fn list_databases_async<'py>(
         modifiers,
         "list_databases_async",
         timeout_seconds,
-        include_attempts,
     )
 }
 
@@ -207,13 +191,12 @@ pub(crate) fn list_databases_async<'py>(
 /// results as `{"Databases": [...]}`. Later pages work the same way as
 /// `list_databases`.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn query_databases<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "query_databases")?;
     let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
@@ -224,19 +207,17 @@ pub(crate) fn query_databases<'py>(
         body_bytes,
         "query_databases",
         timeout_seconds,
-        include_attempts,
     )
 }
 
 /// Async form of `query_databases`. Returns an awaitable that gives the same result.
 #[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn query_databases_async<'py>(
     py: Python<'py>,
     driver_handle: &Bound<'_, PyAny>,
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "query_databases")?;
     let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
@@ -247,6 +228,5 @@ pub(crate) fn query_databases_async<'py>(
         body_bytes,
         "query_databases_async",
         timeout_seconds,
-        include_attempts,
     )
 }

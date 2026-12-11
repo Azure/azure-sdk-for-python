@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 use super::*;
-use crate::wire::response::{tuple_from_resolved_result_with_attempts, tuple_from_result};
+use crate::wire::response::tuple_from_result;
 use azure_core::http::{
     headers::{HeaderName, HeaderValue},
     Method, Request, Url,
@@ -21,6 +21,7 @@ use azure_data_cosmos_driver::{
         OperationOptionsBuilder, ReadConsistencyStrategy, Region, ThroughputControlOptionsBuilder,
     },
 };
+use pyo3::exceptions::PyTimeoutError;
 use std::sync::Mutex;
 
 #[derive(Debug)]
@@ -30,6 +31,8 @@ struct Read {
     strategy: Option<String>,
     session_token: Option<String>,
     throughput_bucket: Option<String>,
+    partition_key: Option<String>,
+    cross_partition: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -61,6 +64,9 @@ impl RequestObserver for Requests {
             strategy: header("x-ms-cosmos-read-consistency-strategy").map(str::to_owned),
             session_token: header("x-ms-session-token").map(str::to_owned),
             throughput_bucket: header("x-ms-cosmos-throughput-bucket").map(str::to_owned),
+            partition_key: header("x-ms-documentdb-partitionkey").map(str::to_owned),
+            cross_partition: header("x-ms-documentdb-query-enablecrosspartition")
+                .map(str::to_owned),
         });
     }
 }
@@ -136,11 +142,22 @@ async fn read(
         Vec::new(),
         settings,
         false,
-        false,
         |item, _| CosmosOperation::read_item(item),
+        None,
     )
     .await
     .unwrap()
+}
+
+/// Runs `operation` until `timeout` passes, then raises Python `TimeoutError`,
+/// as the SDK's own time limit does.
+async fn with_operation_timeout<T>(
+    timeout: std::time::Duration,
+    operation: impl Future<Output = T>,
+) -> PyResult<T> {
+    with_deadline(Some(tokio::time::Instant::now() + timeout), operation)
+        .await
+        .map_err(|_| PyTimeoutError::new_err("The operation timed out."))
 }
 
 #[tokio::test]
@@ -195,7 +212,8 @@ async fn conditional_read_preserves_etag_response_and_saved_resource_address() {
             }
         });
     }
-    // The emulator doesn't implement live-service RID reads. Check the actual GET address.
+    // The in-memory test emulator cannot read an item by its saved _self address,
+    // so only check that the request was sent to that address.
     let _ = read(
         &driver,
         ItemTarget::from_self_link(self_link).unwrap(),
@@ -238,6 +256,29 @@ async fn throughput_bucket_is_sent_only_on_the_configured_read() {
             .map(|r| r.throughput_bucket.as_deref())
             .collect::<Vec<_>>(),
         [Some("3"), None]
+    );
+}
+
+#[tokio::test]
+async fn caller_headers_are_sent_but_the_read_keeps_its_own_partition_key() {
+    let (driver, requests, _) = seeded_driver().await;
+    let mut settings = RequestHeadersAndOptions::for_tests();
+    for (name, value) in [
+        ("x-ms-documentdb-query-enablecrosspartition", "true"),
+        ("x-ms-documentdb-partitionkey", "[\"other\"]"),
+    ] {
+        settings
+            .custom_headers
+            .insert(HeaderName::from_static(name), value.to_owned().into());
+    }
+    read(&driver, "item-1".into(), settings).await.unwrap();
+    let reads = requests.0.lock().unwrap();
+    assert_eq!(
+        reads
+            .iter()
+            .map(|r| (r.cross_partition.as_deref(), r.partition_key.as_deref()))
+            .collect::<Vec<_>>(),
+        [(Some("true"), Some("[\"pk-1\"]"))]
     );
 }
 
@@ -337,8 +378,8 @@ async fn transport_failure_marks_only_definitely_unsent_requests() {
             br#"{"id":"item","pk":"A"}"#.to_vec(),
             RequestHeadersAndOptions::for_tests(),
             true,
-            false,
             |item, body| CosmosOperation::create_item(item).with_body(body),
+            None,
         )
         .await
         .unwrap();
@@ -410,11 +451,11 @@ async fn create_that_times_out_before_reaching_the_service_can_be_retried() {
                 br#"{"id":"item","pk":"A"}"#.to_vec(),
                 RequestHeadersAndOptions::for_tests(),
                 false,
-                false,
                 move |item, body| match op {
                     "create" => CosmosOperation::create_item(item).with_body(body),
                     _ => CosmosOperation::read_item(item),
                 },
+                None,
             )
             .await
             .unwrap()
@@ -425,8 +466,7 @@ async fn create_that_times_out_before_reaching_the_service_can_be_retried() {
         Err(error) => u16::from(error.status().status_code()),
     };
 
-    let timed_out =
-        with_operation_timeout(Some(std::time::Duration::from_secs(1)), run("create")).await;
+    let timed_out = with_operation_timeout(std::time::Duration::from_secs(1), run("create")).await;
     Python::with_gil(|py| {
         assert!(timed_out
             .unwrap_err()
@@ -508,8 +548,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
             body.to_vec(),
             RequestHeadersAndOptions::for_tests(),
             true,
-            false,
             |item, body| build(item).with_body(body),
+            None,
         )
         .await
         .unwrap()
@@ -525,8 +565,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
         RequestHeadersAndOptions::for_tests(),
         true,
-        false,
         |item, body| CosmosOperation::patch_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap()
@@ -540,8 +580,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         Vec::new(),
         RequestHeadersAndOptions::for_tests(),
         false,
-        false,
         |item, _| CosmosOperation::read_item(item),
+        None,
     )
     .await
     .unwrap()
@@ -570,8 +610,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"id":"item","pk":"A","n":2}"#.to_vec(),
         guarded,
         true,
-        false,
         |item, body| CosmosOperation::replace_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap()
@@ -594,8 +634,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"id":"item","pk":"A","n":3}"#.to_vec(),
         stale,
         true,
-        false,
         |item, body| CosmosOperation::replace_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap()
@@ -613,11 +653,11 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"id":"other","pk":"A"}"#.to_vec(),
         RequestHeadersAndOptions::for_tests(),
         true,
-        false,
         |item, body| {
             assert_eq!(item.partition_key(), &PartitionKey::from("B"));
             CosmosOperation::create_item(item).with_body(body)
         },
+        None,
     )
     .await
     .unwrap()
@@ -626,7 +666,9 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     assert!(mismatched_key.response().is_some());
 
     let mut timed = RequestHeadersAndOptions::for_tests();
-    timed.remaining_binding_timeout = Some(std::time::Duration::from_millis(1));
+    let budget = std::time::Duration::from_millis(1);
+    timed.remaining_binding_timeout = Some(budget);
+    let deadline = tokio::time::Instant::now() + budget;
     let pending = execute_item_on_driver(
         driver.clone(),
         "db".into(),
@@ -636,8 +678,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"id":"expired","pk":"A"}"#.to_vec(),
         timed,
         true,
-        false,
         |_, _| panic!("Expired preparation must not construct an item"),
+        Some(deadline),
     );
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     let expired = pending.await.unwrap_err();
@@ -652,8 +694,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         Vec::new(),
         RequestHeadersAndOptions::for_tests(),
         false,
-        false,
         |item, _| CosmosOperation::delete_item(item),
+        None,
     )
     .await
     .unwrap()
@@ -667,8 +709,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         Vec::new(),
         RequestHeadersAndOptions::for_tests(),
         false,
-        false,
         |item, _| CosmosOperation::read_item(item),
+        None,
     )
     .await
     .unwrap()
@@ -683,8 +725,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"id":"item","pk":"A","n":7}"#.to_vec(),
         RequestHeadersAndOptions::for_tests(),
         true,
-        false,
         |item, body| CosmosOperation::create_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap()
@@ -699,8 +741,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         br#"{"id":"item","pk":"A","n":8}"#.to_vec(),
         RequestHeadersAndOptions::for_tests(),
         true,
-        false,
         |item, body| CosmosOperation::replace_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap()
@@ -720,8 +762,8 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         Vec::new(),
         RequestHeadersAndOptions::for_tests(),
         false,
-        false,
         |item, _| CosmosOperation::read_item(item),
+        None,
     )
     .await
     .unwrap()
@@ -734,55 +776,30 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         7
     );
 
-    for include_attempts in [false, true] {
-        let missing_container = execute_item_on_driver(
-            driver.clone(),
-            "db".into(),
-            "missing".into(),
-            None,
-            "item".into(),
-            br#"{"id":"item","pk":"A"}"#.to_vec(),
-            RequestHeadersAndOptions::for_tests(),
-            true,
-            include_attempts,
-            |_, _| panic!("Metadata failure must not construct or execute an item"),
-        )
-        .await
-        .unwrap_err();
-        Python::with_gil(|py| {
-            assert!(
-                missing_container.is_instance_of::<super::super::errors::_DriverResponseError>(py)
-            );
-            let response = missing_container
-                .value_bound(py)
-                .getattr("args")
-                .unwrap()
-                .get_item(0)
-                .unwrap();
-            assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 404);
-            let error = missing_container.value_bound(py);
-            assert_eq!(
-                error.hasattr("_cosmos_attempt_payload").unwrap(),
-                include_attempts
-            );
-            if include_attempts {
-                let payload = error.getattr("_cosmos_attempt_payload").unwrap();
-                assert!(!payload
-                    .get_item("complete")
-                    .unwrap()
-                    .extract::<bool>()
-                    .unwrap());
-                assert!(
-                    payload
-                        .get_item("request_count")
-                        .unwrap()
-                        .extract::<usize>()
-                        .unwrap()
-                        > 0
-                );
-            }
-        });
-    }
+    let missing_container = execute_item_on_driver(
+        driver.clone(),
+        "db".into(),
+        "missing".into(),
+        None,
+        "item".into(),
+        br#"{"id":"item","pk":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+        true,
+        |_, _| panic!("Metadata failure must not construct or execute an item"),
+        None,
+    )
+    .await
+    .unwrap_err();
+    Python::with_gil(|py| {
+        assert!(missing_container.is_instance_of::<super::super::errors::_DriverResponseError>(py));
+        let response = missing_container
+            .value_bound(py)
+            .getattr("args")
+            .unwrap()
+            .get_item(0)
+            .unwrap();
+        assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 404);
+    });
 }
 
 /// Starts an in-memory account with one region at `host` and a database "db".
@@ -835,8 +852,8 @@ async fn create_order(
         body,
         settings,
         true,
-        false,
         |item, body| CosmosOperation::create_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap()
@@ -858,8 +875,8 @@ async fn read_order(
         Vec::new(),
         settings,
         false,
-        false,
         |item, _| CosmosOperation::read_item(item),
+        None,
     )
     .await
     .unwrap()
@@ -1045,12 +1062,12 @@ async fn create_v1_keys_match_long_and_unicode_routing_vectors() {
             body,
             RequestHeadersAndOptions::for_tests(),
             true,
-            false,
             |item, body| {
                 let range = FeedRange::for_partition(item.partition_key().clone(), &definition);
                 assert_eq!(range.min_inclusive().to_hex(), expected);
                 CosmosOperation::create_item(item).with_body(body)
             },
+            None,
         )
         .await
         .unwrap()
@@ -1341,8 +1358,8 @@ async fn filtered_increment_reaches_transport_as_patch_with_condition() {
         body.to_vec(),
         settings,
         true,
-        false,
         |item, body| CosmosOperation::patch_item(item).with_body(body),
+        None,
     )
     .await
     .unwrap();
@@ -1403,8 +1420,8 @@ async fn surrogate_bodies_reach_write_transport_without_reencoding() {
             body.to_vec(),
             RequestHeadersAndOptions::for_tests(),
             true,
-            false,
             |item, body| build(item).with_body(body),
+            None,
         )
         .await
         .expect("lone surrogates outside the key must not stop the request");
@@ -1500,24 +1517,9 @@ async fn create_preserves_duplicate_error_body_and_minimal_response_headers() {
             Err(error) => assert!(error.response().is_some()),
         }
         Python::with_gil(|py| {
-            let envelope = tuple_from_resolved_result_with_attempts(py, result).unwrap();
-            let response = envelope.get_item(0).unwrap();
-            let response = response.downcast::<PyTuple>().unwrap();
+            let response = tuple_from_result(py, result).unwrap();
             assert_eq!(
                 response.get_item(0).unwrap().extract::<u16>().unwrap(),
-                expected_status
-            );
-            let attempts = envelope.get_item(1).unwrap().get_item("attempts").unwrap();
-            let count = attempts.len().unwrap();
-            assert!(count > 0);
-            assert_eq!(
-                attempts
-                    .get_item(count - 1)
-                    .unwrap()
-                    .get_item("driver_status_code")
-                    .unwrap()
-                    .extract::<u16>()
-                    .unwrap(),
                 expected_status
             );
             let body = response.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
@@ -1608,27 +1610,27 @@ async fn create_lookup_and_write_share_one_deadline() {
         let mut settings = RequestHeadersAndOptions::for_tests();
         settings.remaining_binding_timeout = Some(budget);
         let started = tokio::time::Instant::now();
-        let outcome = with_operation_timeout(
-            Some(budget),
-            execute_item_on_driver(
-                driver,
-                "db".into(),
-                "orders".into(),
-                None,
-                "order".into(),
-                br#"{"id":"order","pk":"A"}"#.to_vec(),
-                settings,
-                true,
-                false,
-                |item, body| CosmosOperation::create_item(item).with_body(body),
-            ),
+        let outcome = timed_item_future(
+            driver,
+            "dbs/db/colls/orders",
+            BindingPartitionKey::Extract,
+            "order".into(),
+            br#"{"id":"order","pk":"A"}"#.to_vec(),
+            settings,
+            true,
+            |item, body| CosmosOperation::create_item(item).with_body(body),
         )
+        .unwrap()
         .await;
         if succeeds {
-            assert_eq!(status_of(&outcome.unwrap().unwrap()), 201);
+            assert_eq!(status_of(&outcome.unwrap()), 201);
             assert!(started.elapsed() < budget);
         } else {
-            let error = outcome.unwrap_err();
+            // The SDK's own limit or the driver's time limit may stop the call first;
+            // either way the caller gets a Python TimeoutError.
+            let error = outcome
+                .and_then(|result| Python::with_gil(|py| tuple_from_result(py, result).map(|_| ())))
+                .unwrap_err();
             Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
             assert!(started.elapsed() <= budget + Duration::from_millis(1));
         }
@@ -1687,27 +1689,27 @@ async fn patch_lookup_and_write_share_one_deadline() {
         settings.remaining_binding_timeout = Some(budget);
         settings.patch_strategy = Some(PatchStrategy::ServerSide);
         let started = tokio::time::Instant::now();
-        let outcome = with_operation_timeout(
-            Some(budget),
-            execute_item_on_driver(
-                driver,
-                "db".into(),
-                "orders".into(),
-                Some(PartitionKey::from("A")),
-                "order".into(),
-                br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
-                settings,
-                true,
-                false,
-                |item, body| CosmosOperation::patch_item(item).with_body(body),
-            ),
+        let outcome = timed_item_future(
+            driver,
+            "dbs/db/colls/orders",
+            BindingPartitionKey::Components(PartitionKey::from("A")),
+            "order".into(),
+            br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
+            settings,
+            true,
+            |item, body| CosmosOperation::patch_item(item).with_body(body),
         )
+        .unwrap()
         .await;
         if succeeds {
-            assert_eq!(status_of(&outcome.unwrap().unwrap()), 200);
+            assert_eq!(status_of(&outcome.unwrap()), 200);
             assert!(started.elapsed() < budget);
         } else {
-            let error = outcome.unwrap_err();
+            // The SDK's own limit or the driver's time limit may stop the call first;
+            // either way the caller gets a Python TimeoutError.
+            let error = outcome
+                .and_then(|result| Python::with_gil(|py| tuple_from_result(py, result).map(|_| ())))
+                .unwrap_err();
             Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
             assert!(started.elapsed() <= budget + Duration::from_millis(1));
         }
@@ -1795,7 +1797,7 @@ async fn create_whose_response_is_lost_after_commit_keeps_the_item() {
                 }
                 drop(pending);
             } else {
-                let outcome = with_operation_timeout(Some(Duration::from_secs(1)), operation).await;
+                let outcome = with_operation_timeout(Duration::from_secs(1), operation).await;
                 if expires {
                     let error = outcome.unwrap_err();
                     Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
@@ -1979,8 +1981,8 @@ async fn item_exclusions_apply_to_cold_metadata_without_item_conditions() {
             br#"{"id":"missing","pk":"A"}"#.to_vec(),
             settings,
             true,
-            false,
             |item, body| CosmosOperation::replace_item(item).with_body(body),
+            None,
         )
         .await
         .unwrap();
@@ -2125,6 +2127,150 @@ async fn create_exclusion_matrix_observes_metadata_and_write_routes() {
     }
 }
 
+/// Builds a driver whose container lookup is slowed down by `lookup_delay`
+/// and whose item reads always get a throttled (429/3200) response that asks
+/// the client to wait 300 ms before retrying.
+async fn throttled_driver_with_slow_lookup(lookup_delay: std::time::Duration) -> Arc<CosmosDriver> {
+    use azure_core::http::StatusCode;
+    use azure_data_cosmos_driver::fault_injection::{
+        CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+        FaultInjectionRuleBuilder, FaultOperationType,
+    };
+
+    pyo3::prepare_freethreaded_python();
+    // Each test uses its own account address so the tests do not share any
+    // cached account or container state when they run at the same time.
+    let url = Url::parse(&format!(
+        "https://throttled-{}.emulator.local",
+        lookup_delay.as_millis()
+    ))
+    .unwrap();
+    let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
+    ));
+    emulator.store().create_database("db1");
+    emulator
+        .store()
+        .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
+    let slow_lookup = FaultInjectionRuleBuilder::new(
+        "slow-container-lookup",
+        FaultInjectionResultBuilder::new()
+            .with_delay(lookup_delay)
+            .build(),
+    )
+    .with_condition(
+        FaultInjectionConditionBuilder::new()
+            .with_operation_type(FaultOperationType::MetadataReadContainer)
+            .build(),
+    )
+    .build();
+    let throttled_read = FaultInjectionRuleBuilder::new(
+        "throttled-read",
+        FaultInjectionResultBuilder::new()
+            .with_custom_response(
+                CustomResponseBuilder::new(StatusCode::TooManyRequests)
+                    .with_sub_status(3200)
+                    .with_header("x-ms-retry-after-ms", "300")
+                    .build(),
+            )
+            .build(),
+    )
+    .with_condition(
+        FaultInjectionConditionBuilder::new()
+            .with_operation_type(FaultOperationType::ReadItem)
+            .build(),
+    )
+    .build();
+    emulator
+        .runtime_builder_with_fault_rules(vec![Arc::new(slow_lookup), Arc::new(throttled_read)])
+        .build()
+        .await
+        .unwrap()
+        .create_driver(
+            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                .build(),
+        )
+        .await
+        .unwrap()
+}
+
+/// Prepare the read before returning its future, as the Python entry points do.
+fn timed_read(
+    driver: Arc<CosmosDriver>,
+    timeout: std::time::Duration,
+) -> impl Future<Output = ItemResult> {
+    timed_item_future(
+        driver,
+        "dbs/db1/colls/coll1",
+        BindingPartitionKey::Components(PartitionKey::from("pk-1")),
+        "item-1".into(),
+        Vec::new(),
+        RequestHeadersAndOptions {
+            remaining_binding_timeout: Some(timeout),
+            ..RequestHeadersAndOptions::for_tests()
+        },
+        false,
+        |item, _| CosmosOperation::read_item(item),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn slow_container_lookup_still_reports_throttling_at_timeout() {
+    // The lookup uses 0.6 s of the 2 s timeout. The driver gets only the 1.4 s
+    // left, so it stops on its own while it is still retrying the 429s, and the
+    // error says the last response was 429/3200.
+    let driver = throttled_driver_with_slow_lookup(std::time::Duration::from_millis(600)).await;
+    let started = std::time::Instant::now();
+    let result = timed_read(driver, std::time::Duration::from_secs(2))
+        .await
+        .expect("the driver should return its diagnostics within the caller's budget");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < std::time::Duration::from_millis(2100),
+        "took {elapsed:?}"
+    );
+    Python::with_gil(|py| {
+        let error = tuple_from_result(py, result).unwrap_err();
+        assert!(error.is_instance_of::<PyTimeoutError>(py));
+        let status: (i64, i64) = error
+            .value_bound(py)
+            .getattr("_cosmos_timeout_throttle_status")
+            .unwrap()
+            .extract()
+            .unwrap();
+        assert_eq!(status, (429, 3200));
+    });
+}
+
+#[tokio::test]
+async fn backup_limit_stops_read_when_less_than_a_second_is_left() {
+    // The lookup uses 1.7 s of the 2 s timeout. The driver never waits less
+    // than one second, so the binding must stop the read at the caller's deadline.
+    let driver = throttled_driver_with_slow_lookup(std::time::Duration::from_millis(1700)).await;
+    let read = timed_read(driver, std::time::Duration::from_secs(2));
+    let guard = tokio::time::sleep(std::time::Duration::from_millis(2050));
+    let result = tokio::select! {
+        biased;
+        result = read => result,
+        _ = guard => panic!("read extended the caller's deadline"),
+    };
+    let error = match result {
+        Err(error) => error,
+        Ok(_) => panic!("the SDK's backup limit should stop the read"),
+    };
+    Python::with_gil(|py| {
+        assert!(error.is_instance_of::<PyTimeoutError>(py));
+        assert!(error
+            .to_string()
+            .contains("before the driver returned diagnostics"));
+        assert!(error
+            .value_bound(py)
+            .getattr("_cosmos_timeout_throttle_status")
+            .is_err());
+    });
+}
+
 /// Records the path of every request sent to the emulator.
 #[derive(Debug, Default)]
 struct AllRequests(Mutex<Vec<String>>);
@@ -2246,6 +2392,38 @@ async fn a_released_driver_forgets_the_containers_it_used() {
 }
 
 #[tokio::test]
+async fn closing_a_client_forgets_the_containers_its_driver_used() {
+    let (emulator, driver, requests) = orders_on_pk().await;
+    let first = create_order(
+        &driver,
+        "first",
+        br#"{"id":"first","PK":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&first), 201);
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/partkey"));
+
+    // A client holds its driver through a handle. Dropping the handle clears the record.
+    drop(crate::runtime::DriverHandle::for_tests(driver.clone()));
+    let sent_before = requests.0.lock().unwrap().len();
+    let replaced = crate::wire::container_metadata::refresh_used_container(
+        driver,
+        "db".into(),
+        "orders".into(),
+        "rid-from-container-read".into(),
+        None,
+        None,
+    )
+    .await;
+
+    assert!(!replaced);
+    assert_eq!(requests.0.lock().unwrap().len(), sent_before);
+}
+
+#[tokio::test]
 async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
     use azure_data_cosmos_driver::fault_injection::{
         CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
@@ -2318,4 +2496,80 @@ async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
 
     assert_eq!(key_mismatch.hit_count(), 1);
     assert_eq!(status_of(&second), 201);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refreshing_after_a_key_mismatch_uses_only_the_time_left() {
+    use azure_data_cosmos_driver::fault_injection::{
+        CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+        FaultInjectionRuleBuilder, FaultOperationType,
+    };
+    use std::time::Duration;
+
+    pyo3::prepare_freethreaded_python();
+    let (emulator, url) = single_region_emulator("refresh-deadline.emulator.local", None);
+    emulator
+        .store()
+        .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
+    let mismatch = Arc::new(
+        FaultInjectionRuleBuilder::new(
+            "delayed key mismatch",
+            FaultInjectionResultBuilder::new()
+                .with_delay(Duration::from_millis(600))
+                .with_custom_response(
+                    CustomResponseBuilder::new(azure_core::http::StatusCode::BadRequest)
+                        .with_sub_status(1001)
+                        .build(),
+                )
+                .build(),
+        )
+        .with_condition(
+            FaultInjectionConditionBuilder::new()
+                .with_operation_type(FaultOperationType::CreateItem)
+                .build(),
+        )
+        .with_hit_limit(1)
+        .build(),
+    );
+    let refresh = delay_rule(
+        "slow metadata refresh",
+        FaultOperationType::MetadataReadContainer,
+        Duration::from_secs(3),
+    );
+    refresh.disable();
+    mismatch.disable();
+    let driver = connect(
+        emulator.runtime_builder_with_fault_rules(vec![refresh.clone(), mismatch.clone()]),
+        account(url),
+    )
+    .await;
+    let seed = create_order(
+        &driver,
+        "seed",
+        br#"{"id":"seed","pk":"A"}"#.to_vec(),
+        RequestHeadersAndOptions::for_tests(),
+    )
+    .await;
+    assert_eq!(status_of(&seed), 201);
+    refresh.enable();
+    mismatch.enable();
+
+    let mut settings = RequestHeadersAndOptions::for_tests();
+    settings.remaining_binding_timeout = Some(Duration::from_secs(2));
+    let result = timed_item_future(
+        driver,
+        "dbs/db/colls/orders",
+        BindingPartitionKey::Extract,
+        "next".into(),
+        br#"{"id":"next","pk":"B"}"#.to_vec(),
+        settings,
+        true,
+        |item, body| CosmosOperation::create_item(item).with_body(body),
+    )
+    .unwrap()
+    .await
+    .expect("a failed refresh should preserve the original write response");
+    assert!(is_partition_key_mismatch(&result));
+    assert_eq!(mismatch.hit_count(), 1);
+    assert_eq!(refresh.hit_count(), 1);
 }

@@ -20,7 +20,10 @@ class UnsupportedQueryError(RuntimeError):
 
 
 class UnsupportedAggregateQueryFormat(ODataV4Format):
-    """Explain unsupported aggregates without changing the service's response."""
+    """Explain unsupported aggregates without changing the service's response.
+
+    :param dict value: The error body returned by the service.
+    """
 
     def __init__(self, value):
         super().__init__(value)

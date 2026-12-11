@@ -30,11 +30,6 @@ PARTITION_KEY = PartitionKey(path='/id', kind='Hash')
 # indexingDirective can be either 'Include', 'Exclude' or 'Default'
 
 
-# To run this Demo, please provide your own CA certs file or download one from
-#     http://curl.haxx.se/docs/caextract.html
-# Setup the certificate file in .pem format.
-# If you still get an SSLError, try disabling certificate verification and suppress warnings
-
 find_entity_by_id_query = {
         "query": "SELECT * FROM r WHERE r.id=@id",
         "parameters": [

@@ -15,7 +15,6 @@ import uuid
 import pytest
 import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceRequestError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 from typing import Any, Dict, Optional
 
