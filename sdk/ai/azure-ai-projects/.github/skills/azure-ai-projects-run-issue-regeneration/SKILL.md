@@ -6,7 +6,7 @@ metadata:
   distribution: local
 description: "Runs the issue-assigned azure-ai-projects TypeSpec regeneration workflow from required issue-description inputs through a reviewable draft pull request, without the interactive prompts the per-step skills normally ask a human developer. WHEN: \"regen from <commit> against <branch>\", \"regenerate azure-ai-projects\" issue assignment, issue titled \"[azure-ai-projects] regen from ... against ...\". DO NOT USE FOR: other Azure SDK packages, interactive/local regeneration where a human can answer the emit skill's questions directly (use azure-ai-projects-emit-from-typespec instead). INVOKES: azure-ai-projects-emit-from-typespec, azure-ai-projects-author-samples, azure-ai-projects-author-tests, git, gh CLI."
 compatibility:
-  requires: "local azure-sdk-for-python clone, git, gh CLI, an already-assigned working branch and draft pull request (as created by GitHub issue assignment to Copilot)"
+  requires: "local azure-sdk-for-python clone, git, gh CLI, an already-assigned working branch and draft pull request (as created by GitHub issue assignment to Copilot), and the TypeSpec input that the repository's Copilot setup steps stage"
 ---
 
 # Run an issue-assigned TypeSpec regeneration for azure-ai-projects
@@ -53,6 +53,25 @@ Confirm a pull request already targets the validated base branch from the curren
 request does not exist, or any of these three checks fails, stop and report the mismatch instead
 of creating a new branch or pull request.
 
+## Use the staged TypeSpec input
+
+The cloud agent must not clone or fetch any other repository, including
+`Azure/azure-rest-api-specs`, and this workflow never asks it to. Before the session starts, the
+repository's Copilot setup steps run this skill's `scripts/StageSpecInput.ps1`. That script reads
+the `TypeSpec commit` from this issue and stages the upstream input in
+`azure-ai-projects-regen-input/`, next to the repository root:
+
+- `input.json`: the staged `commit`, the `baseCommit` that the base branch pins, and the TypeSpec
+  directories.
+- `typespec-commit-descriptions.md`: upstream commit subjects and bodies for
+  `baseCommit..commit`. Use it to describe the upstream changes in the pull request.
+- `spec/`: the TypeSpec sources at `commit`.
+
+Before running any skill, confirm that `input.json` names the validated TypeSpec commit. If
+`error.txt` exists, if the directory or `input.json` is missing, or if the commit differs, stop
+and report it, including the contents of `error.txt`. Never clone, fetch, or download the spec
+yourself.
+
 ## Managed-session overrides for the called skills
 
 The three skills below were written for an interactive human developer. Apply these overrides
@@ -79,10 +98,21 @@ themselves to apply these overrides.
 - **`azure-ai-projects-emit-from-typespec` Step 3 (record `BASE_BRANCH`):** use the validated
   base branch from this issue, not the result of `git branch --show-current` (the current branch
   is the working branch, which is not the pull request's base).
-- **`azure-ai-projects-emit-from-typespec` Step 5 (emit SDK from TypeSpec):** the bare
-  `tsp-client update --debug` command is not on `PATH` either. From `sdk/ai/azure-ai-projects`,
-  run `npm exec --prefix ../../../eng/common/tsp-client --no -- tsp-client update --debug`.
-- **`azure-ai-projects-emit-from-typespec` Steps 7, 9, and 14 (commit message quoting):** each
+- **`azure-ai-projects-emit-from-typespec` Step 5 (emit SDK from TypeSpec):** follow Step 5a
+  (rename `tsp-location.yaml.saved`), set the commit in `tsp-location.yaml` as Step 5b describes,
+  and always finish with Step 5c. Do not run the remote `tsp-client update` command, which clones
+  the spec repository. Emit from the staged sources instead. From `sdk/ai/azure-ai-projects`, run:
+
+  ```bash
+  SPEC_PROJECT="$(pwsh -NoProfile -File .github/skills/azure-ai-projects-run-issue-regeneration/scripts/ResolveStagedSpecInput.ps1 -Commit <validated-commit>)" &&
+    npm exec --prefix ../../../eng/common/tsp-client --no -- tsp-client update --debug --local-spec-repo "$SPEC_PROJECT"
+  ```
+
+  `ResolveStagedSpecInput.ps1` fails if staging failed, if nothing was staged, or if the staged
+  commit or directory does not match the validated commit and `tsp-location.yaml`. In that case,
+  or if `tsp-client` fails, complete Step 5c, then stop and report the failing command and its
+  output.
+- **`azure-ai-projects-emit-from-typespec` Steps 7, 10, and 14 (commit message quoting):** each
   step's `git commit -m "..."` snippet closes its quote after the title instead of after the
   trailer, leaving a stray unmatched quote on the `Co-authored-by` line; executed as shown, this
   breaks the shell. Use two `-m` flags instead, which git joins with a blank line between them:
@@ -93,13 +123,13 @@ themselves to apply these overrides.
   git push -u origin HEAD
   ```
 
-  Substitute the matching title (`Part 2: Apply post-emitter-fixes.cmd` for Step 9, `Part 3:
+  Substitute the matching title (`Part 2: Apply post-emitter-fixes.cmd` for Step 10, `Part 3:
   Additional edits` for Step 14) and use `git push -u origin HEAD` for all three steps.
 - **`azure-ai-projects-emit-from-typespec` Step 13 (cleanup command):** `rmdir /s /q build` is a
   Windows `cmd.exe` command and does not run in this Linux session. Use `rm -rf build` instead.
 - **`azure-ai-projects-emit-from-typespec` Step 15 (create a Pull Request):** do not create a
   new pull request. The issue assignment already owns the working branch and draft pull request
-  confirmed above. Push the commits from Steps 7, 9, and 14 to the current branch and leave
+  confirmed above. Push the commits from Steps 7, 10, and 14 to the current branch and leave
   finalizing the pull request title and description to the last step of this skill, below.
 - All other steps of `azure-ai-projects-emit-from-typespec` (1, 4, and 6 through 14 excluding
   the overridden commands above) run exactly as written, including its own STOP conditions.
@@ -144,8 +174,9 @@ publish partial manual branches or pull requests, and report the failing command
 
 A STOP condition is a failure of the workflow itself, not a finding in the code you are updating:
 a tool or environment that cannot run (for example, the isolated mypy environment cannot be
-created), a failing emit or post-emitter script, or a needed change outside the files these skills
-may edit (for example, generated code under `azure/`). A finding that Black, mypy, or test
+created), missing, failed, or mismatched staged TypeSpec input, a failing emit or post-emitter
+script, or a needed change outside the files these skills may edit (for example, generated code
+under `azure/`). A finding that Black, mypy, or test
 collection reports in a sample or test is a "source problem" to fix, as
 `azure-ai-projects-author-samples` Step 5 already says; the tests skill works the same way. For
 example, when the emitted API makes a model field optional and mypy reports `str | None` passed

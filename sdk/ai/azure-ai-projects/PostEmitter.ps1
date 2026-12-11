@@ -26,6 +26,22 @@ git restore pyproject.toml
 #   recursive-include samples *.py *.md
 git restore MANIFEST.in
 
+# Fix the client's base URL template. azure-rest-api-specs#48043 renamed the server variable to
+# project_endpoint and kept the client parameter name "endpoint" with @clientName. The emitter
+# (@typespec/http-client-python 0.40.1) still writes the base URL with the server variable name,
+# _endpoint = "{project_endpoint}", while every operation formats the URL with the "endpoint" key.
+# PipelineClient.format_url then leaves {project_endpoint} unfilled, and every request fails.
+# Remove this workaround once the emitter writes client parameter names into the base URL template.
+$files = 'azure\ai\projects\_client.py', 'azure\ai\projects\aio\_client.py'
+foreach ($f in $files) {
+    $c = Get-Content $f -Raw -ErrorAction Stop
+    $c = $c.Replace('_endpoint = "{project_endpoint}"', '_endpoint = "{endpoint}"')
+    if (-not $c.Contains('_endpoint = "{endpoint}"')) {
+        throw "Unexpected base URL template in $f. Expected _endpoint = ""{endpoint}"" after this fix."
+    }
+    Set-Content $f $c -NoNewline -ErrorAction Stop
+}
+
 # Force streaming in get_session_log_stream for both sync and async operations.
 $files = 'azure\ai\projects\operations\_operations.py', 'azure\ai\projects\aio\operations\_operations.py'
 foreach ($f in $files) {
