@@ -29,6 +29,10 @@ from .._utils.metric_mapping import (
     get_metric_from_risk_category,
     get_annotation_task_from_risk_category,
 )
+from .._utils.taxonomy_utils import (
+    SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES,
+    normalize_taxonomy_payload,
+)
 from ._foundry_result_processor import _read_seed_content
 
 # Mapping tables for normalizing token-usage keys returned by the sync eval
@@ -65,6 +69,7 @@ class RAIServiceScorer(TrueFalseScorer):
         logger: Optional[logging.Logger] = None,
         dataset_config: Optional[Any] = None,
         use_legacy_endpoint: bool = False,
+        taxonomy: Optional[Any] = None,
     ) -> None:
         """Initialize the RAI Service scorer.
 
@@ -81,6 +86,9 @@ class RAIServiceScorer(TrueFalseScorer):
         :type dataset_config: Optional[Any]
         :param use_legacy_endpoint: Whether to use the legacy evaluation endpoint. Defaults to False.
         :type use_legacy_endpoint: bool
+        :param taxonomy: Optional evaluation taxonomy (non-empty JSON object or serialized JSON
+                         object string) for supported risk categories.
+        :type taxonomy: Optional[Any]
         """
         # Initialize with a default validator for text scoring
         super().__init__(validator=ScorerPromptValidator(supported_data_types=["text"]))
@@ -90,6 +98,15 @@ class RAIServiceScorer(TrueFalseScorer):
         self.logger = logger or logging.getLogger(__name__)
         self.dataset_config = dataset_config
         self._use_legacy_endpoint = use_legacy_endpoint
+        self._taxonomy: Optional[str] = None
+        if taxonomy is not None:
+            if risk_category not in SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES:
+                supported = ", ".join(sorted(category.value for category in SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES))
+                raise ValueError(
+                    f"taxonomy is not supported for risk category {risk_category.value!r}; "
+                    f"supported risk categories: {supported}."
+                )
+            self._taxonomy = normalize_taxonomy_payload(taxonomy, field="taxonomy")
         self._context_lookup: Dict[str, Dict[str, Any]] = {}
 
         # Build context lookup from dataset config if provided
@@ -176,12 +193,14 @@ class RAIServiceScorer(TrueFalseScorer):
         context = self._get_context_for_piece(request_response)
 
         # Prepare evaluation input
-        eval_input = {
+        eval_input: Dict[str, Any] = {
             "query": "query",
             "response": response_text,
             "context": context,
             "scenario": "redteam",
         }
+        if self._taxonomy is not None:
+            eval_input["taxonomy"] = self._taxonomy
 
         # Get metric and annotation task for risk category
         metric_name = get_metric_from_risk_category(self.risk_category)

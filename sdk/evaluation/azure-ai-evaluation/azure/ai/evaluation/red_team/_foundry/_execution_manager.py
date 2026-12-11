@@ -13,6 +13,7 @@ from pyrit.scenario.foundry import FoundryStrategy
 
 from .._attack_objective_generator import RiskCategory
 from .._attack_strategy import AttackStrategy
+from .._utils.taxonomy_utils import normalize_evaluation_taxonomies
 from ._dataset_builder import DatasetConfigurationBuilder
 from ._foundry_result_processor import FoundryResultProcessor
 from ._rai_scorer import RAIServiceScorer
@@ -53,6 +54,7 @@ class FoundryExecutionManager:
         logger: logging.Logger,
         output_dir: str,
         adversarial_chat_target: Optional[PromptChatTarget] = None,
+        evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]] = None,
     ):
         """Initialize the execution manager.
 
@@ -66,12 +68,18 @@ class FoundryExecutionManager:
         :type output_dir: str
         :param adversarial_chat_target: Optional target for multi-turn attacks
         :type adversarial_chat_target: Optional[PromptChatTarget]
+        :param evaluation_taxonomies: Optional mapping of supported RiskCategory keys
+            to JSON objects or serialized JSON object strings for judge evaluation.
+        :type evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]]
         """
         self.credential = credential
         self.azure_ai_project = azure_ai_project
         self.logger = logger
         self.output_dir = output_dir
         self.adversarial_chat_target = adversarial_chat_target
+        self._evaluation_taxonomies: Dict[RiskCategory, str] = (
+            normalize_evaluation_taxonomies(evaluation_taxonomies) if evaluation_taxonomies is not None else {}
+        )
 
         self._scenarios: Dict[str, ScenarioOrchestrator] = {}
         self._dataset_configs: Dict[str, Any] = {}
@@ -151,13 +159,18 @@ class FoundryExecutionManager:
                 self._dataset_configs[risk_value] = dataset_config
 
                 # Create scorer for this risk category
-                scorer = RAIServiceScorer(
-                    credential=self.credential,
-                    azure_ai_project=self.azure_ai_project,
-                    risk_category=risk_category,
-                    logger=self.logger,
-                    dataset_config=dataset_config,
-                )
+                scorer_kwargs: Dict[str, Any] = {
+                    "credential": self.credential,
+                    "azure_ai_project": self.azure_ai_project,
+                    "risk_category": risk_category,
+                    "logger": self.logger,
+                    "dataset_config": dataset_config,
+                }
+                taxonomy = self._evaluation_taxonomies.get(risk_category)
+                if taxonomy is not None:
+                    scorer_kwargs["taxonomy"] = taxonomy
+
+                scorer = RAIServiceScorer(**scorer_kwargs)
 
                 # Create scenario orchestrator
                 orchestrator = ScenarioOrchestrator(

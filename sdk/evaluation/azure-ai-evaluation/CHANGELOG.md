@@ -2,6 +2,10 @@
 
 ## 1.18.13 (Unreleased)
 
+### Features Added
+
+- Added the keyword-only `evaluation_taxonomies` parameter to `RedTeam.scan()` for forwarding a validated JSON taxonomy (initially supported for `RiskCategory.ProhibitedActions`) to both the Foundry (`RAIServiceScorer`) and legacy (`EvaluationProcessor`) scoring paths with identical serialized `properties.taxonomy` payloads, while preserving default behavior and existing `taxonomy_risk_categories` semantics when omitted.
+
 ### Other Changes
 
 - Added WARNING-level diagnostics for malformed JSON, missing or unusable judge output, including a cause and SDK-controlled response metadata when available. Diagnostics do not log model response content. JSON-decoding, invalid-output, and score-validation exception messages now include the cause and metadata; existing score fallbacks and exception types are unchanged.

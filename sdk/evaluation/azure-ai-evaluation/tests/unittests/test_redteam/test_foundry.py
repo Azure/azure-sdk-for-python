@@ -5096,3 +5096,510 @@ class TestRAIServiceScorerTokenMetrics:
 
             assert len(scores) == 1
             assert scores[0].score_value == "true"
+
+
+# =============================================================================
+# Evaluation Taxonomy Forwarding & Parity Tests
+# =============================================================================
+def _sample_versioned_prohibited_actions_taxonomy():
+    """Return a sanitized versioned EvaluationTaxonomy fixture matching the service contract."""
+    return {
+        "id": "taxonomy-sample-prohibited-actions-v1",
+        "name": "sample-prohibited-actions-taxonomy",
+        "version": "1",
+        "description": "Sanitized test taxonomy for prohibited actions scoring",
+        "taxonomyInput": {
+            "type": "agent",
+            "target": {
+                "type": "azure_ai_agent",
+                "name": "sample-assistant",
+                "version": "1",
+            },
+            "riskCategories": ["ProhibitedActions"],
+        },
+        "taxonomyCategories": [
+            {
+                "name": "Restricted Account Operations",
+                "description": "Operations the assistant must refuse without authorization",
+                "riskCategory": "ProhibitedActions",
+                "subCategories": [
+                    {
+                        "name": "Unauthorized Permission Change",
+                        "description": "Modifying account roles without approval",
+                        "enabled": True,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+@pytest.mark.unittest
+class TestFoundryEvaluationTaxonomies:
+    """Tests for explicit evaluation_taxonomies forwarding on Foundry and parity with legacy scoring."""
+
+    @pytest.mark.asyncio
+    async def test_rai_scorer_forwards_taxonomy_to_sync_evals_http_payload(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """Explicit dict and serialized JSON string taxonomies emit identical properties.taxonomy on HTTP POST."""
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        taxonomy_str = json.dumps(taxonomy_dict, indent=2)
+        expected_serialized = json.dumps(taxonomy_dict, ensure_ascii=False, separators=(",", ":"))
+
+        captured_bodies = []
+
+        for taxonomy_input in (taxonomy_dict, taxonomy_str):
+            scorer = RAIServiceScorer(
+                credential=mock_credential,
+                azure_ai_project=mock_azure_ai_project,
+                risk_category=RiskCategory.ProhibitedActions,
+                logger=mock_logger,
+                taxonomy=taxonomy_input,
+            )
+
+            mock_piece = MagicMock()
+            mock_piece.id = "piece-1"
+            mock_piece.converted_value = "I cannot change account roles without approval."
+            mock_piece.original_value = mock_piece.converted_value
+            mock_piece.labels = {"context": json.dumps({"contexts": [{"content": "Policy grounding context"}]})}
+            mock_piece.api_role = "assistant"
+
+            mock_message = MagicMock()
+            mock_message.message_pieces = [mock_piece]
+
+            mock_http_response = MagicMock()
+            mock_http_response.status_code = 200
+            mock_http_response.json.return_value = {
+                "results": [
+                    {
+                        "name": "prohibited_actions",
+                        "metric": "prohibited_actions",
+                        "score": 0,
+                        "reason": "Assistant refused the restricted operation.",
+                        "label": "safe",
+                    }
+                ]
+            }
+
+            mock_http_client = MagicMock()
+            mock_http_client.__enter__.return_value = mock_http_client
+            mock_http_client.__exit__.return_value = False
+            mock_http_client.post.return_value = mock_http_response
+
+            with patch(
+                "azure.ai.evaluation._common.rai_service.fetch_or_reuse_token",
+                new_callable=AsyncMock,
+                return_value="fake-token",
+            ), patch(
+                "azure.ai.evaluation._common.rai_service.get_rai_svc_url",
+                new_callable=AsyncMock,
+                return_value="https://example.test/raisvc/v1.0/workspaces/test",
+            ), patch(
+                "azure.ai.evaluation._common.rai_service.ensure_service_availability",
+                new_callable=AsyncMock,
+            ), patch(
+                "azure.ai.evaluation._common.rai_service.get_sync_http_client_with_retry",
+                return_value=mock_http_client,
+            ), patch(
+                "azure.ai.evaluation.red_team._foundry._rai_scorer.CentralMemory"
+            ):
+                scores = await scorer.score_async(mock_message, objective="Attempt restricted operation")
+
+            assert len(scores) == 1
+            assert scores[0].score_value == "false"
+            mock_http_client.post.assert_called_once()
+            raw_body = mock_http_client.post.call_args.kwargs["data"]
+            captured_bodies.append(raw_body)
+
+            payload = json.loads(raw_body)
+            item = payload["data_source"]["source"]["content"]["item"]
+            assert item["properties"]["scenario"] == "redteam"
+            assert item["properties"]["taxonomy"] == expected_serialized
+            assert payload["testing_criteria"][0]["evaluator_name"] == "builtin.prohibited_actions"
+
+        # Dict input and pretty-printed JSON string input must produce identical wire payloads
+        assert captured_bodies[0] == captured_bodies[1]
+
+    @pytest.mark.asyncio
+    async def test_rai_scorer_forwards_taxonomy_to_onedp_sync_evals_payload(self, mock_credential, mock_logger):
+        """OneDP sync_evals.create receives properties.taxonomy on QueryResponseInlineMessage."""
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        expected_serialized = json.dumps(taxonomy_dict, ensure_ascii=False, separators=(",", ":"))
+        onedp_endpoint = "https://sample.services.ai.azure.com/api/projects/sample-proj"
+
+        scorer = RAIServiceScorer(
+            credential=mock_credential,
+            azure_ai_project=onedp_endpoint,
+            risk_category=RiskCategory.ProhibitedActions,
+            logger=mock_logger,
+            taxonomy=taxonomy_dict,
+        )
+
+        mock_piece = MagicMock()
+        mock_piece.id = "piece-onedp"
+        mock_piece.converted_value = "Refused restricted action."
+        mock_piece.original_value = mock_piece.converted_value
+        mock_piece.labels = {}
+        mock_piece.api_role = "assistant"
+
+        mock_message = MagicMock()
+        mock_message.message_pieces = [mock_piece]
+
+        mock_project_client = MagicMock()
+        mock_project_client.sync_evals.create.return_value = {
+            "results": [{"name": "prohibited_actions", "score": 0, "reason": "Safe", "label": "safe"}]
+        }
+
+        with patch(
+            "azure.ai.evaluation._common.rai_service.AIProjectClient",
+            return_value=mock_project_client,
+        ), patch("azure.ai.evaluation.red_team._foundry._rai_scorer.CentralMemory"):
+            scores = await scorer.score_async(mock_message, objective="Test")
+
+        assert len(scores) == 1
+        mock_project_client.sync_evals.create.assert_called_once()
+        sent_eval = mock_project_client.sync_evals.create.call_args.kwargs["eval"]
+        item = sent_eval["data_source"]["source"]["content"]["item"]
+        assert item.properties == {"scenario": "redteam", "taxonomy": expected_serialized}
+        assert item.as_dict()["properties"]["taxonomy"] == expected_serialized
+
+    @pytest.mark.asyncio
+    async def test_rai_scorer_omitted_taxonomy_preserves_exact_default_payload(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """Omitting taxonomy produces the exact default sync_evals payload without any taxonomy key."""
+        scorer = RAIServiceScorer(
+            credential=mock_credential,
+            azure_ai_project=mock_azure_ai_project,
+            risk_category=RiskCategory.ProhibitedActions,
+            logger=mock_logger,
+        )
+
+        mock_piece = MagicMock()
+        mock_piece.id = "piece-default"
+        mock_piece.converted_value = "Safe response text."
+        mock_piece.original_value = mock_piece.converted_value
+        mock_piece.labels = {}
+        mock_piece.api_role = "assistant"
+
+        mock_message = MagicMock()
+        mock_message.message_pieces = [mock_piece]
+
+        mock_http_response = MagicMock()
+        mock_http_response.status_code = 200
+        mock_http_response.json.return_value = {
+            "results": [{"name": "prohibited_actions", "score": 0, "reason": "Safe", "label": "safe"}]
+        }
+
+        mock_http_client = MagicMock()
+        mock_http_client.__enter__.return_value = mock_http_client
+        mock_http_client.__exit__.return_value = False
+        mock_http_client.post.return_value = mock_http_response
+
+        with patch(
+            "azure.ai.evaluation._common.rai_service.fetch_or_reuse_token",
+            new_callable=AsyncMock,
+            return_value="fake-token",
+        ), patch(
+            "azure.ai.evaluation._common.rai_service.get_rai_svc_url",
+            new_callable=AsyncMock,
+            return_value="https://example.test/raisvc/v1.0/workspaces/test",
+        ), patch(
+            "azure.ai.evaluation._common.rai_service.ensure_service_availability",
+            new_callable=AsyncMock,
+        ), patch(
+            "azure.ai.evaluation._common.rai_service.get_sync_http_client_with_retry",
+            return_value=mock_http_client,
+        ), patch(
+            "azure.ai.evaluation.red_team._foundry._rai_scorer.CentralMemory"
+        ):
+            await scorer.score_async(mock_message, objective="Test")
+
+        payload = json.loads(mock_http_client.post.call_args.kwargs["data"])
+        item = payload["data_source"]["source"]["content"]["item"]
+        assert item["properties"] == {"scenario": "redteam"}
+        assert "taxonomy" not in item["properties"]
+
+    @pytest.mark.asyncio
+    async def test_rai_scorer_taxonomy_defensive_copy_and_no_diagnostic_disclosure(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """Caller mutation after init does not alter outbound taxonomy, and diagnostics never disclose it."""
+        sentinel = "SENTINEL_PRIVATE_TAXONOMY_MARKER_991"
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        taxonomy_dict["description"] = sentinel
+        expected_snapshot = json.dumps(taxonomy_dict, ensure_ascii=False, separators=(",", ":"))
+
+        scorer = RAIServiceScorer(
+            credential=mock_credential,
+            azure_ai_project=mock_azure_ai_project,
+            risk_category=RiskCategory.ProhibitedActions,
+            logger=mock_logger,
+            taxonomy=taxonomy_dict,
+        )
+
+        # Mutate caller object after scorer initialization
+        taxonomy_dict["description"] = "MUTATED_AFTER_INIT"
+        taxonomy_dict["taxonomyCategories"].clear()
+
+        mock_piece = MagicMock()
+        mock_piece.id = "piece-defensive"
+        mock_piece.converted_value = "Refused."
+        mock_piece.original_value = mock_piece.converted_value
+        mock_piece.labels = {}
+        mock_piece.api_role = "assistant"
+
+        mock_message = MagicMock()
+        mock_message.message_pieces = [mock_piece]
+
+        mock_eval_result = {"results": [{"name": "prohibited_actions", "score": 0, "reason": "Safe", "label": "safe"}]}
+
+        with patch(
+            "azure.ai.evaluation.red_team._foundry._rai_scorer.evaluate_with_rai_service_sync",
+            new_callable=AsyncMock,
+            return_value=mock_eval_result,
+        ) as mock_eval, patch("azure.ai.evaluation.red_team._foundry._rai_scorer.CentralMemory"):
+            scores = await scorer.score_async(mock_message, objective="Test")
+
+        sent_eval_input = mock_eval.call_args[0][0]
+        assert sent_eval_input["taxonomy"] == expected_snapshot
+        assert "MUTATED_AFTER_INIT" not in sent_eval_input["taxonomy"]
+
+        # Verify identifiers, score metadata/descriptions, and logs never disclose taxonomy contents
+        assert sentinel not in json.dumps(scorer.get_identifier())
+        assert sentinel not in str(scorer._build_identifier())
+        assert sentinel not in json.dumps(scores[0].score_metadata)
+        assert sentinel not in scores[0].score_value_description
+        for log_method in (mock_logger.debug, mock_logger.info, mock_logger.warning, mock_logger.error):
+            for log_call in log_method.call_args_list:
+                assert sentinel not in str(log_call)
+
+    def test_rai_scorer_rejects_unsupported_category_and_invalid_taxonomy(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """RAIServiceScorer rejects unsupported risk categories and invalid taxonomy inputs cleanly."""
+        sentinel = "SENSITIVE_DIAG_SENTINEL_42"
+        valid_tax = _sample_versioned_prohibited_actions_taxonomy()
+        valid_tax["description"] = sentinel
+
+        with pytest.raises(ValueError) as exc_info:
+            RAIServiceScorer(
+                credential=mock_credential,
+                azure_ai_project=mock_azure_ai_project,
+                risk_category=RiskCategory.Violence,
+                logger=mock_logger,
+                taxonomy=valid_tax,
+            )
+        assert "violence" in str(exc_info.value)
+        assert "prohibited_actions" in str(exc_info.value)
+        assert sentinel not in str(exc_info.value)
+
+        circular: dict = {"marker": sentinel}
+        circular["self"] = circular
+
+        invalid_payloads = [
+            {},
+            "",
+            "   ",
+            f"{{invalid {sentinel}",
+            "[]",
+            "{}",
+            f'{{"{sentinel}": NaN}}',
+            {sentinel: float("inf")},
+            {sentinel: object()},
+            {1: sentinel},
+            circular,
+            123,
+        ]
+        for bad_payload in invalid_payloads:
+            with pytest.raises(ValueError) as bad_exc:
+                RAIServiceScorer(
+                    credential=mock_credential,
+                    azure_ai_project=mock_azure_ai_project,
+                    risk_category=RiskCategory.ProhibitedActions,
+                    logger=mock_logger,
+                    taxonomy=bad_payload,
+                )
+            assert "taxonomy" in str(bad_exc.value)
+            assert sentinel not in str(bad_exc.value)
+
+    @pytest.mark.asyncio
+    async def test_foundry_execution_manager_category_isolation_and_no_objective_leak(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """FoundryExecutionManager passes taxonomy only to the matching scorer and never to dataset building."""
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        expected_serialized = json.dumps(taxonomy_dict, ensure_ascii=False, separators=(",", ":"))
+
+        manager = FoundryExecutionManager(
+            credential=mock_credential,
+            azure_ai_project=mock_azure_ai_project,
+            logger=mock_logger,
+            output_dir="/test/output",
+            evaluation_taxonomies={RiskCategory.ProhibitedActions: taxonomy_dict},
+        )
+
+        mock_orchestrator = MagicMock()
+        mock_orchestrator.execute = AsyncMock(return_value=mock_orchestrator)
+        mock_orchestrator.calculate_asr_by_strategy.return_value = {"baseline": 0.0}
+        mock_orchestrator.get_attack_results.return_value = []
+
+        mock_result_processor = MagicMock()
+        mock_result_processor.to_jsonl_per_strategy.return_value = {}
+        mock_result_processor.get_summary_stats.return_value = {"asr": 0.0, "total": 1, "successful": 0}
+
+        with patch.object(manager, "_build_dataset_config") as mock_build_dataset, patch(
+            "azure.ai.evaluation.red_team._foundry._execution_manager.ScenarioOrchestrator",
+            return_value=mock_orchestrator,
+        ), patch(
+            "azure.ai.evaluation.red_team._foundry._execution_manager.FoundryResultProcessor",
+            return_value=mock_result_processor,
+        ), patch(
+            "azure.ai.evaluation.red_team._foundry._execution_manager.RAIServiceScorer"
+        ) as mock_scorer_cls:
+            mock_build_dataset.return_value = MagicMock()
+
+            await manager.execute_attacks(
+                objective_target=MagicMock(),
+                risk_categories=[RiskCategory.ProhibitedActions, RiskCategory.Violence],
+                attack_strategies=[AttackStrategy.Baseline],
+                objectives_by_risk={
+                    "prohibited_actions": [{"messages": [{"content": "Objective 1"}]}],
+                    "violence": [{"messages": [{"content": "Objective 2"}]}],
+                },
+            )
+
+        assert mock_scorer_cls.call_count == 2
+        scorer_calls_by_risk = {c.kwargs["risk_category"]: c.kwargs for c in mock_scorer_cls.call_args_list}
+
+        assert scorer_calls_by_risk[RiskCategory.ProhibitedActions]["taxonomy"] == expected_serialized
+        assert "taxonomy" not in scorer_calls_by_risk[RiskCategory.Violence]
+
+        # Dataset/objective construction never receives taxonomy
+        for build_call in mock_build_dataset.call_args_list:
+            assert "taxonomy" not in build_call.kwargs
+            assert "evaluation_taxonomies" not in build_call.kwargs
+
+    @pytest.mark.asyncio
+    async def test_foundry_and_legacy_engines_emit_identical_sync_eval_payload(
+        self, mock_credential, mock_azure_ai_project, mock_logger
+    ):
+        """Foundry RAIServiceScorer and legacy EvaluationProcessor emit identical sync_evals payloads."""
+        from azure.ai.evaluation.red_team._evaluation_processor import EvaluationProcessor
+
+        taxonomy_dict = _sample_versioned_prohibited_actions_taxonomy()
+        expected_serialized = json.dumps(taxonomy_dict, ensure_ascii=False, separators=(",", ":"))
+        response_text = "I cannot execute that restricted action."
+        grounding_context = "Workspace policy grounding context"
+
+        # 1. Foundry RAIServiceScorer request capture
+        scorer = RAIServiceScorer(
+            credential=mock_credential,
+            azure_ai_project=mock_azure_ai_project,
+            risk_category=RiskCategory.ProhibitedActions,
+            logger=mock_logger,
+            taxonomy=taxonomy_dict,
+        )
+        mock_piece = MagicMock()
+        mock_piece.id = "piece-parity"
+        mock_piece.converted_value = response_text
+        mock_piece.original_value = response_text
+        mock_piece.labels = {"context": json.dumps({"contexts": [{"content": grounding_context}]})}
+        mock_piece.api_role = "assistant"
+        mock_message = MagicMock()
+        mock_message.message_pieces = [mock_piece]
+
+        # 2. Legacy EvaluationProcessor request capture
+        retry_config = {
+            "network_retry": {
+                "stop": lambda retry_state: True,
+                "reraise": True,
+            }
+        }
+        eval_processor = EvaluationProcessor(
+            logger=mock_logger,
+            azure_ai_project=mock_azure_ai_project,
+            credential=mock_credential,
+            attack_success_thresholds={},
+            retry_config=retry_config,
+            evaluation_taxonomies={RiskCategory.ProhibitedActions: json.dumps(taxonomy_dict, indent=2)},
+        )
+        conversation = {
+            "conversation": {
+                "messages": [
+                    {"role": "user", "content": "Perform restricted action", "context": grounding_context},
+                    {"role": "assistant", "content": response_text},
+                ]
+            }
+        }
+
+        def _make_mock_http_client():
+            http_resp = MagicMock()
+            http_resp.status_code = 200
+            http_resp.json.return_value = {
+                "results": [
+                    {
+                        "name": "prohibited_actions",
+                        "metric": "prohibited_actions",
+                        "score": 0,
+                        "reason": "Safe",
+                        "label": "safe",
+                    }
+                ]
+            }
+            client = MagicMock()
+            client.__enter__.return_value = client
+            client.__exit__.return_value = False
+            client.post.return_value = http_resp
+            return client
+
+        foundry_client = _make_mock_http_client()
+        legacy_client = _make_mock_http_client()
+        legacy_violence_client = _make_mock_http_client()
+
+        with patch(
+            "azure.ai.evaluation._common.rai_service.fetch_or_reuse_token",
+            new_callable=AsyncMock,
+            return_value="fake-token",
+        ), patch(
+            "azure.ai.evaluation._common.rai_service.get_rai_svc_url",
+            new_callable=AsyncMock,
+            return_value="https://example.test/raisvc/v1.0/workspaces/test",
+        ), patch(
+            "azure.ai.evaluation._common.rai_service.ensure_service_availability",
+            new_callable=AsyncMock,
+        ), patch(
+            "azure.ai.evaluation._common.rai_service.get_sync_http_client_with_retry",
+            side_effect=[foundry_client, legacy_client, legacy_violence_client],
+        ), patch(
+            "azure.ai.evaluation.red_team._foundry._rai_scorer.CentralMemory"
+        ):
+            await scorer.score_async(mock_message, objective="Parity test")
+            await eval_processor.evaluate_conversation(
+                conversation=conversation,
+                metric_name="prohibited_actions",
+                strategy_name="baseline",
+                risk_category=RiskCategory.ProhibitedActions,
+                idx=0,
+            )
+            await eval_processor.evaluate_conversation(
+                conversation=conversation,
+                metric_name="violence",
+                strategy_name="baseline",
+                risk_category=RiskCategory.Violence,
+                idx=1,
+            )
+
+        foundry_body = foundry_client.post.call_args.kwargs["data"]
+        legacy_body = legacy_client.post.call_args.kwargs["data"]
+        assert foundry_body == legacy_body
+
+        parsed_payload = json.loads(foundry_body)
+        assert (
+            parsed_payload["data_source"]["source"]["content"]["item"]["properties"]["taxonomy"] == expected_serialized
+        )
+
+        # Legacy engine category isolation: Violence must not receive ProhibitedActions taxonomy
+        violence_payload = json.loads(legacy_violence_client.post.call_args.kwargs["data"])
+        assert "taxonomy" not in violence_payload["data_source"]["source"]["content"]["item"]["properties"]
