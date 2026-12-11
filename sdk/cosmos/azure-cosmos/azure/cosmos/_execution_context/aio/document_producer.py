@@ -41,7 +41,7 @@ class _DocumentProducer(object):
     """
 
     def __init__(self, partition_key_target_range, client, collection_link, query, document_producer_comp, options,
-                 response_hook, raw_response_hook):
+                 response_hook, raw_response_hook, *, query_range=None, continuation=None):
         """
         Constructor
         """
@@ -61,12 +61,17 @@ class _DocumentProducer(object):
         collection_id = _base.GetResourceIdOrFullNameFromLink(collection_link)
 
         async def fetch_fn(options):
+            if query_range is not None:
+                options["_query_range"] = query_range
             return await self._client.QueryFeed(path, collection_id, query, options, partition_key_target_range["id"],
                                                 response_hook=response_hook, raw_response_hook=raw_response_hook)
 
         self._ex_context = _DefaultQueryExecutionContext(client, self._options, fetch_fn,
                                                          resource_link=collection_link,
                                                          retry_on_partition_split=False)
+        if continuation is not None:
+            # Keep the checkpoint private without copying the page's shared timeout state.
+            self._ex_context._continuation = continuation
 
     def __aiter__(self):
         return self

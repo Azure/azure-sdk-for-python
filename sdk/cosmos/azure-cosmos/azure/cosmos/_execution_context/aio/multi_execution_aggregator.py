@@ -235,18 +235,17 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         else:
             query = self._query
 
-        options = dict(self._options, _query_range=partition_key_target_range)
-        if continuation is not None:
-            options = dict(options, continuation=continuation)
         return document_producer._DocumentProducer(
             partition_key_target_range,
             self._client,
             self._resource_link,
             query,
             self._document_producer_comparator,
-            options,
+            self._options,
             self._response_hook,
-            self._raw_response_hook
+            self._raw_response_hook,
+            query_range=partition_key_target_range,
+            continuation=continuation,
         )
 
     async def _get_target_partition_key_range(self):

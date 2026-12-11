@@ -17,8 +17,10 @@ into that real partition. Bounds and independent service continuations must
 survive recovery. This proves EPK-scoped requests, not native merge-token acceptance.
 """
 
+import asyncio
 import copy
 import json
+import time
 import unittest
 from collections import Counter
 
@@ -29,6 +31,7 @@ from _fault_injection_transport import FaultInjectionTransport
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from azure.cosmos import CosmosClient, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from azure.cosmos._constants import TimeoutScope, _Constants
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 
 
@@ -651,6 +654,41 @@ class _ServiceFixture(unittest.TestCase):
 
 @pytest.mark.cosmosEmulator
 class TestQuerySplitFaultInjection(_ServiceFixture):
+    def test_query_page_timeout(self):
+        for merge in (False, True):
+            for scope in (TimeoutScope.PAGE, TimeoutScope.OPERATION):
+                with self.subTest(merge=merge, scope=scope):
+                    scenario = _MergeScenario(self.ranges, self.merge_boundaries[0], after_page=True) if merge else None
+                    page_size = 2 if merge else 7
+                    transport = _SplitTransport(scenario) if scenario else FaultInjectionTransport()
+                    with CosmosClient(self.host, self.key, transport=transport) as client:
+                        client.client_connection._routing_map_provider.clear_cache()
+                        container = client.get_database_client(self.database_id).get_container_client("items")
+                        pages = container.query_items(
+                            "SELECT c.id, c.ordinal FROM c ORDER BY c.ordinal",
+                            enable_cross_partition_query=True,
+                            max_item_count=page_size,
+                            timeout=10,
+                            request_options={_Constants.TimeoutScope: scope},
+                        ).by_page()
+                        pages._ex_context._create_execution_context_with_query_plan()
+                        rows = list(next(pages))
+                        self.assertEqual(rows, self.expected[:page_size])
+                        if scenario:
+                            while len(scenario.checkpoints) < 2:
+                                rows.extend(next(pages))
+                            self.assertLess(len(rows), len(self.expected))
+                        # Caller processing time must not consume the next page's budget.
+                        time.sleep(10.1)
+                        if scope == TimeoutScope.OPERATION:
+                            with self.assertRaises(exceptions.CosmosClientTimeoutError):
+                                next(pages)
+                        else:
+                            rows.extend(row for page in pages for row in page)
+                            self.assertEqual(rows, self.expected)
+                            if scenario:
+                                scenario.assert_recovery(self)
+
     def test_query_recovers_from_range_retirement(self):
         for case in self.recovery_cases():
             with self.subTest(**case):
@@ -682,6 +720,40 @@ class TestQuerySplitFaultInjection(_ServiceFixture):
 
 @pytest.mark.cosmosEmulator
 class TestQuerySplitFaultInjectionAsync(_ServiceFixture, unittest.IsolatedAsyncioTestCase):
+    async def test_query_page_timeout_async(self):
+        for merge in (False, True):
+            for scope in (TimeoutScope.PAGE, TimeoutScope.OPERATION):
+                with self.subTest(merge=merge, scope=scope):
+                    scenario = _MergeScenario(self.ranges, self.merge_boundaries[0], after_page=True) if merge else None
+                    page_size = 2 if merge else 7
+                    transport = _AsyncSplitTransport(scenario) if scenario else FaultInjectionTransportAsync()
+                    async with AsyncCosmosClient(self.host, self.key, transport=transport) as client:
+                        client.client_connection._routing_map_provider.clear_cache()
+                        container = client.get_database_client(self.database_id).get_container_client("items")
+                        pages = container.query_items(
+                            "SELECT c.id, c.ordinal FROM c ORDER BY c.ordinal",
+                            max_item_count=page_size,
+                            timeout=10,
+                            request_options={_Constants.TimeoutScope: scope},
+                        ).by_page()
+                        await pages._ex_context._create_execution_context_with_query_plan()
+                        rows = [row async for row in await pages.__anext__()]
+                        self.assertEqual(rows, self.expected[:page_size])
+                        if scenario:
+                            while len(scenario.checkpoints) < 2:
+                                rows.extend([row async for row in await pages.__anext__()])
+                            self.assertLess(len(rows), len(self.expected))
+                        await asyncio.sleep(10.1)
+                        if scope == TimeoutScope.OPERATION:
+                            with self.assertRaises(exceptions.CosmosClientTimeoutError):
+                                await pages.__anext__()
+                        else:
+                            async for page in pages:
+                                rows.extend([row async for row in page])
+                            self.assertEqual(rows, self.expected)
+                            if scenario:
+                                scenario.assert_recovery(self)
+
     async def test_query_recovers_from_range_retirement_async(self):
         for case in self.recovery_cases():
             with self.subTest(**case):
