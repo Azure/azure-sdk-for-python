@@ -90,7 +90,7 @@ Cosmos DB users and permissions, so the AAD samples remain.
 
 1. Clone or download this repository.
 2. Build and install the SDK from it, as described in
-[Contributing.md](../Contributing.md). The samples use features that are not
+[CONTRIBUTING.md](../CONTRIBUTING.md). The samples use features that are not
 in the version of `azure-cosmos` published on PyPI.
 3. Open the sample folder in Visual Studio Code or your IDE of choice.
 

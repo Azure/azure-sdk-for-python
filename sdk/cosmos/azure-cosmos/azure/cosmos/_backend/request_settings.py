@@ -222,7 +222,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
 
 
 def _request_settings_schema() -> dict[str, tuple[str, ...]]:
-    """Return the field names used to check compatibility with the Rust extension.
+    """Return the field names used to check compatibility with the compiled module.
 
     :return: Mapping from settings class names to ordered dataclass field names.
     :rtype: dict[str, tuple[str, ...]]
@@ -236,7 +236,7 @@ def _request_settings_schema() -> dict[str, tuple[str, ...]]:
 
 
 def binding_settings_contract_error(binding: Any) -> Optional[str]:
-    """Return an error message for a missing or incompatible Rust settings schema, otherwise None.
+    """Return an error message if the compiled module's settings fields are missing or don't match, otherwise None.
 
     :param binding: Compiled module to check.
     :type binding: typing.Any

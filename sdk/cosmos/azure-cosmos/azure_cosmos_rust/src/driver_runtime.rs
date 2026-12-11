@@ -166,6 +166,37 @@ pub(crate) fn create_runtime_async<'py>(
     })
 }
 
+/// Tests only: creates a runtime whose requests go to an in-memory emulator
+/// instead of the network. `endpoint` is the account URL the client must use.
+#[cfg(feature = "test-probes")]
+#[pyfunction(name = "_create_in_memory_emulator_runtime")]
+pub(crate) fn create_in_memory_emulator_runtime(
+    py: Python<'_>,
+    endpoint: &str,
+) -> PyResult<RuntimeHandle> {
+    use azure_data_cosmos_driver::in_memory_emulator::{
+        InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+    };
+    let url = url::Url::parse(endpoint)
+        .map_err(|error| PyValueError::new_err(format!("Invalid endpoint: {error}")))?;
+    let config = VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url)])
+        .map_err(|error| PyValueError::new_err(format!("Invalid emulator config: {error}")))?;
+    let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+    let context = runtime_context();
+    let driver_runtime = py
+        .allow_threads(|| {
+            context
+                .tokio_rt
+                .block_on(emulator.runtime_builder().build())
+        })
+        .map_err(|error| {
+            pyo3::exceptions::PyRuntimeError::new_err(format!(
+                "The SDK could not create the emulator runtime: {error}"
+            ))
+        })?;
+    Ok(RuntimeHandle::new(driver_runtime))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

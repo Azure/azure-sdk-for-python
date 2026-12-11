@@ -4,3 +4,5 @@
 [toolchain]
 channel = "ms-prod-1.97"
 profile = "minimal"
+# The minimal profile leaves out Clippy; the CI native test group runs it.
+components = ["clippy"]

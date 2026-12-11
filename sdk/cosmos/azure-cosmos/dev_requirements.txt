@@ -1,5 +1,6 @@
 aiohttp>=3.8.5,<=3.12.2
 azure-monitor-opentelemetry
+maturin==1.15.0
 ../../core/azure-core
 ../../core/azure-core-tracing-opentelemetry
 ../../identity/azure-identity

@@ -22,12 +22,14 @@ use azure_data_cosmos_driver::{
 use super::container_metadata::{metadata_error, remember_used_container};
 use super::deadline::{check_before_send, deadline_error, driver_time_limit, with_deadline};
 use super::driver_runner::{
-    run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
+    run_prepared_driver_operation_async, run_prepared_driver_operation_sync, ResponseTupleConverter,
 };
 use super::request::{
     build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
 use super::response::tuple_from_result;
+#[cfg(feature = "test-probes")]
+use super::response::tuple_from_result_with_fault_diagnostics;
 
 /// Which item to use: by id, or by its `_self` link.
 #[derive(Clone)]
@@ -77,6 +79,18 @@ impl ItemTarget {
 }
 
 type ItemResult = PyResult<Result<CosmosResponse, CosmosError>>;
+
+/// Picks the response builder for an item call. A test-probes build can also
+/// ask for fault diagnostics.
+fn item_converter(
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
+) -> ResponseTupleConverter<ItemResult> {
+    #[cfg(feature = "test-probes")]
+    if include_fault_diagnostics {
+        return |py, result| tuple_from_result_with_fault_diagnostics(py, result?);
+    }
+    |py, result| tuple_from_result(py, result?)
+}
 
 /// Reads the container link and partition key, and returns the item operation
 /// with the call's time limit applied. Shared by the sync and async versions.
@@ -128,8 +142,13 @@ pub(crate) fn execute_item_operation_sync<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     honor_content_response: bool,
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
+    let convert_response = item_converter(
+        #[cfg(feature = "test-probes")]
+        include_fault_diagnostics,
+    );
     run_prepared_driver_operation_sync(
         py,
         driver_handle,
@@ -146,7 +165,7 @@ pub(crate) fn execute_item_operation_sync<'py>(
                 build_op,
             )
         },
-        |py, result| tuple_from_result(py, result?),
+        convert_response,
     )
 }
 
@@ -165,14 +184,20 @@ pub(crate) fn execute_item_operation_async<'py>(
     body_bytes: Vec<u8>,
     operation_name: &str,
     honor_content_response: bool,
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
+    #[cfg(feature = "test-probes")] lifecycle_probe: Option<Arc<std::sync::atomic::AtomicU8>>,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let convert_response = item_converter(
+        #[cfg(feature = "test-probes")]
+        include_fault_diagnostics,
+    );
     run_prepared_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            timed_item_future(
+            let future = timed_item_future(
                 driver,
                 container_link,
                 partition_key_input,
@@ -181,9 +206,12 @@ pub(crate) fn execute_item_operation_async<'py>(
                 modifiers,
                 honor_content_response,
                 build_op,
-            )
+            )?;
+            #[cfg(feature = "test-probes")]
+            let future = super::lifecycle::LifecycleFuture::new(future, lifecycle_probe)?.run();
+            Ok(future)
         },
-        |py, result| tuple_from_result(py, result?),
+        convert_response,
     )
 }
 

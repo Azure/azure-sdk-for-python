@@ -1,0 +1,285 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Unit tests for what the caller sees when a token credential fails.
+
+The client must raise the credential's own error unchanged, must not report a credential
+timeout as the operation running out of time, and must ask the credential for the right
+token scope. Each test credential fails on purpose, so no request reaches
+a Cosmos DB account.
+"""
+
+import asyncio
+
+import pytest
+from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
+
+from azure.cosmos import CosmosClient
+from azure.cosmos._base import create_scope_from_url
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from azure.cosmos.exceptions import CosmosClientTimeoutError
+
+from common._stand_in_extension import FailingExtension, use_extension
+
+pytest.importorskip("azure.cosmos._rust", reason="The compiled Cosmos extension is not installed.")
+
+_OVERRIDE_ENV = "AZURE_COSMOS_AAD_SCOPE_OVERRIDE"
+_GLOBAL_SCOPE = "https://cosmos.azure.com/.default"
+_OVERRIDE_SCOPE = "https://override.example/.default"
+_ENDPOINTS = [
+    "https://alpha-bank-account.documents.azure.com:443/",
+    "https://alpha-bank-account.documents.azure.cn/",
+    "https://localhost:8081/",
+]
+
+
+class CustomAuthenticationError(ClientAuthenticationError):
+    """A subclass, to check that the client keeps the exact error type."""
+
+
+class CustomTimeoutError(TimeoutError):
+    """A TimeoutError that fails the test if the client reads or sets its own marker on
+    the error through the error's own code. The client must not run code defined by the
+    caller's error class.
+    """
+
+    def __getattribute__(self, name):
+        if name in ("__dict__", "_cosmos_credential_error"):
+            raise AssertionError("the client must not read this attribute through the error's own code")
+        return super().__getattribute__(name)
+
+    def __setattr__(self, name, value):
+        if name == "_cosmos_credential_error":
+            raise AssertionError("the client must not set this attribute through the error's own code")
+        super().__setattr__(name, value)
+
+
+@pytest.mark.parametrize("client_kind", ["sync", "async-sync-credential", "async-credential"])
+@pytest.mark.parametrize("error_type", [
+    ClientAuthenticationError, CustomAuthenticationError,
+    ValueError, TimeoutError, CustomTimeoutError, RuntimeError,
+])
+def test_credential_error_reaches_caller_unchanged(client_kind, error_type):
+    """Both clients raise the credential's own error, with its message, arguments and cause."""
+    endpoint = "https://authentication-error.invalid"
+    scope = f"{endpoint}/.default"
+    error = error_type("AADSTS7000215: offline authentication failure")
+    original_args = error.args
+    original_cause = ValueError("offline credential cause")
+    error.__cause__ = original_cause
+    calls = []
+
+    class Credential:
+        def get_token(self, *scopes, **kwargs):
+            calls.append(scopes)
+            raise error
+
+    class AsyncCredential(Credential):
+        async def get_token(self, *scopes, **kwargs):
+            return super().get_token(*scopes, **kwargs)
+
+    credential = AsyncCredential() if client_kind == "async-credential" else Credential()
+
+    async def async_steps():
+        client = AsyncCosmosClient(endpoint, credential)
+        try:
+            with pytest.raises(error_type) as raised:
+                await client.get_database_client("db").read(timeout=2)
+            assert raised.value is error
+        finally:
+            await client.close()
+
+    if client_kind == "sync":
+        client = CosmosClient(endpoint, credential)
+        try:
+            with pytest.raises(error_type) as raised:
+                client.get_database_client("db").read(timeout=2)
+            assert raised.value is error
+        finally:
+            client.close()
+    else:
+        asyncio.run(async_steps())
+    assert calls == [(scope,)]
+    assert str(error) == "AADSTS7000215: offline authentication failure"
+    assert error.args == original_args
+    assert error.__cause__ is original_cause
+
+
+@pytest.mark.parametrize("async_mode", [False, True])
+@pytest.mark.parametrize("operation", ["single_request", "database_page", "item_page"])
+@pytest.mark.parametrize("has_time_limit", [False, True])
+@pytest.mark.parametrize("credential_error", [False, True])
+def test_credential_timeout_is_not_reported_as_operation_timeout(
+    async_mode, operation, has_time_limit, credential_error
+):
+    """A TimeoutError from the compiled extension becomes CosmosClientTimeoutError only
+    when the operation has a time limit and the error did not come from the
+    credential. Otherwise the original error is raised unchanged. Covers a single
+    request, a page of databases and a page of items, sync and async.
+    """
+    error = CustomTimeoutError("offline timeout")
+    if credential_error:
+        # Mark the error as coming from the credential, the same way the compiled
+        # extension does: write straight into the error's attributes, so the checks
+        # in CustomTimeoutError are not triggered.
+        BaseException.__dict__["__dict__"].__get__(error)["_cosmos_credential_error"] = True
+    extension = FailingExtension(error)
+    endpoint = "https://authentication-error.invalid"
+    options = {"timeout": 10} if has_time_limit else {}
+
+    def sync_steps(client):
+        database = client.get_database_client("db")
+        if operation == "single_request":
+            database.read(**options)
+        elif operation == "database_page":
+            list(client.list_databases(**options))
+        else:
+            list(database.get_container_client("container").read_all_items(**options))
+
+    async def async_steps():
+        async with AsyncCosmosClient(endpoint, "dGVzdC1rZXk=") as client:
+            use_extension(client, extension)
+            database = client.get_database_client("db")
+            if operation == "single_request":
+                await database.read(**options)
+            elif operation == "database_page":
+                [_ async for _ in client.list_databases(**options)]
+            else:
+                [_ async for _ in database.get_container_client("container").read_all_items(**options)]
+
+    becomes_client_timeout = has_time_limit and not credential_error
+    with pytest.raises(CosmosClientTimeoutError if becomes_client_timeout else CustomTimeoutError) as caught:
+        if async_mode:
+            asyncio.run(async_steps())
+        else:
+            with CosmosClient(endpoint, "dGVzdC1rZXk=") as client:
+                use_extension(client, extension)
+                sync_steps(client)
+    if becomes_client_timeout:
+        assert caught.value.__cause__ is error
+    else:
+        assert caught.value is error
+    assert len(extension.calls) == 1
+
+
+def _set_override(monkeypatch, override):
+    if override is None:
+        monkeypatch.delenv(_OVERRIDE_ENV, raising=False)
+    else:
+        monkeypatch.setenv(_OVERRIDE_ENV, override)
+
+
+class _FailingCredential:
+    """A credential that records each scope it is asked for and then fails.
+
+    With ``fallback=True`` it fails with error AADSTS500011 (resource not found),
+    which makes the client try again with the global Cosmos DB scope.
+    """
+
+    def __init__(self, fallback):
+        self.scopes = []
+        self.errors = []
+        self.fallback = fallback
+        self.closed = False
+
+    def get_token(self, *scopes, **kwargs):
+        self.scopes.append(scopes)
+        message = "AADSTS500011: scope-test-stop" if self.fallback else "scope-test-stop"
+        self.errors.append(HttpResponseError(message=message))
+        raise self.errors[-1]
+
+    def close(self):
+        self.closed = True
+
+
+class _AsyncFailingCredential(_FailingCredential):
+    def __init__(self, fallback):
+        super().__init__(fallback)
+        self.loops = []
+
+    async def get_token(self, *scopes, **kwargs):
+        self.loops.append(asyncio.get_running_loop())
+        return super().get_token(*scopes, **kwargs)
+
+    async def close(self):
+        self.closed = True
+
+
+def _expected_scopes(endpoint, override, fallback):
+    """Return the scopes the credential should be asked for.
+
+    First the override if one is set, otherwise the account's own scope. Then the
+    global Cosmos DB scope, if the first try failed with AADSTS500011, no override is
+    set, and the first scope was not already the global one.
+    """
+    initial = override or create_scope_from_url(endpoint)
+    scopes = [(initial,)]
+    if fallback and not override and initial != _GLOBAL_SCOPE:
+        scopes.append((_GLOBAL_SCOPE,))
+    return scopes
+
+
+def _assert_credential_error_preserved(raised, credential):
+    # The caller gets the credential's own error, not a wrapped one.
+    assert type(raised) is HttpResponseError
+    assert raised is credential.errors[-1]
+    assert len(credential.errors) == len(credential.scopes)
+    assert str(raised) == ("AADSTS500011: scope-test-stop" if credential.fallback else "scope-test-stop")
+
+
+@pytest.mark.parametrize("endpoint", _ENDPOINTS)
+@pytest.mark.parametrize("override", [None, "", _OVERRIDE_SCOPE])
+@pytest.mark.parametrize("fallback", [False, True])
+def test_sync_scope_override_is_read_when_client_is_created(monkeypatch, endpoint, override, fallback):
+    """The sync client reads the scope override when it is created.
+
+    Changing the setting later has no effect, and no token is requested until the
+    first call. With no override, or an empty one, the client asks for the account's
+    own scope, then for the global Cosmos DB scope if the first try fails with
+    AADSTS500011. The credential's own error reaches the caller, and closing the
+    client does not close the credential.
+    """
+    _set_override(monkeypatch, override)
+    credential = _FailingCredential(fallback)
+    client = CosmosClient(endpoint, credential)
+    try:
+        assert credential.scopes == []
+        monkeypatch.setenv(_OVERRIDE_ENV, "https://later.example/.default")
+        with pytest.raises(HttpResponseError) as raised:
+            client.get_database_client("alpha-bank-db").read()
+        assert credential.scopes == _expected_scopes(endpoint, override, fallback)
+        _assert_credential_error_preserved(raised.value, credential)
+    finally:
+        client.close()
+    assert not credential.closed
+
+
+@pytest.mark.parametrize("endpoint", _ENDPOINTS)
+@pytest.mark.parametrize("override", [None, "", _OVERRIDE_SCOPE])
+@pytest.mark.parametrize("fallback", [False, True])
+@pytest.mark.parametrize("async_credential", [False, True])
+def test_async_scope_override_is_read_when_client_is_created(
+    monkeypatch, endpoint, override, fallback, async_credential
+):
+    """The async client follows the same scope rules as the sync client, with both sync
+    and async credentials. An async credential is called on the application's own
+    event loop.
+    """
+    _set_override(monkeypatch, override)
+    credential = (_AsyncFailingCredential if async_credential else _FailingCredential)(fallback)
+    client = AsyncCosmosClient(endpoint, credential)
+    assert credential.scopes == []
+    monkeypatch.setenv(_OVERRIDE_ENV, "https://later.example/.default")
+
+    async def run():
+        try:
+            with pytest.raises(HttpResponseError) as raised:
+                await client.get_database_client("alpha-bank-db").read()
+            assert credential.scopes == _expected_scopes(endpoint, override, fallback)
+            _assert_credential_error_preserved(raised.value, credential)
+            if async_credential:
+                assert credential.loops == [asyncio.get_running_loop()] * len(credential.scopes)
+        finally:
+            await client.close()
+
+    asyncio.run(run())
+    assert not credential.closed

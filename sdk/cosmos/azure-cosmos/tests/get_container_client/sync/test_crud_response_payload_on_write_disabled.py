@@ -1,0 +1,169 @@
+# -*- coding: utf-8 -*-
+# The MIT License (MIT)
+# Copyright (c) Microsoft Corporation. All rights reserved.
+
+"""End-to-end test.
+"""
+
+import logging
+import unittest
+import uuid
+
+import pytest
+
+import azure.cosmos.cosmos_client as cosmos_client
+import azure.cosmos.exceptions as exceptions
+import test_config
+from azure.cosmos.http_constants import StatusCodes
+
+
+@pytest.mark.cosmosLong
+@pytest.mark.cosmosAADLong
+class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
+    """Python CRUD Tests.
+    """
+
+    configs = test_config.TestConfig
+    host = configs.host
+    masterKey = configs.masterKey
+    connectionPolicy = configs.connectionPolicy
+    # `client` reads and writes items. `key_client` uses the account key for databases,
+    # containers and throughput. setUpClass creates both.
+    client: cosmos_client.CosmosClient = None
+    key_client: cosmos_client.CosmosClient = None
+    key_databaseForTest = None
+
+    def __AssertHTTPFailureWithStatus(self, status_code, func, *args, **kwargs):
+        """Assert HTTP failure with status.
+
+        :Parameters:
+            - `status_code`: int
+            - `func`: function
+        """
+        try:
+            func(*args, **kwargs)
+            self.assertFalse(True, 'function should fail.')
+        except exceptions.CosmosHttpResponseError as inst:
+            self.assertEqual(inst.status_code, status_code)
+
+    @classmethod
+    def setUpClass(cls):
+        if (cls.masterKey == '[YOUR_KEY_HERE]' or
+                cls.host == '[YOUR_ENDPOINT_HERE]'):
+            raise Exception(
+                "You must specify your Azure Cosmos account values for "
+                "'masterKey' and 'host' at the top of this class to run the "
+                "tests.")
+        # Key-auth client for all control-plane operations (DB / container CRUD,
+        # throughput, account metadata). `no_response_on_write=True` is preserved on
+        # both clients so the SDK feature under test (response-payload suppression on
+        # write) is validated on both auth paths.
+        cls.key_client = cosmos_client.CosmosClient(
+            cls.host, cls.masterKey, no_response_on_write=True)
+        cls.key_databaseForTest = cls.key_client.get_database_client(
+            cls.configs.TEST_DATABASE_ID)
+        # Data-plane client honoring COSMOS_TEST_DATA_AUTH_MODE (AAD when set).
+        cls.client = test_config.TestConfig.create_data_client(no_response_on_write=True)
+        cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
+        cls.logger = logging.getLogger("DisableResponseOnWriteTestLogger")
+        cls.logger.setLevel(logging.DEBUG)
+
+    def setUp(self):
+        self._tracked_container_ids = []
+        self._original_create_container = self.key_databaseForTest.create_container
+
+        def _tracked_create_container(*args, **kwargs):
+            container = self._original_create_container(*args, **kwargs)
+            self._tracked_container_ids.append(container.id)
+            return container
+
+        self.key_databaseForTest.create_container = _tracked_create_container
+
+    def tearDown(self):
+        self.key_databaseForTest.create_container = self._original_create_container
+
+        for container_id in reversed(self._tracked_container_ids):
+            try:
+                self.key_databaseForTest.delete_container(container_id)
+            except exceptions.CosmosHttpResponseError as exc:
+                if exc.status_code != StatusCodes.NOT_FOUND:
+                    raise
+
+
+    def _check_default_indexing_policy_paths(self, indexing_policy):
+        def __get_first(array):
+            if array:
+                return array[0]
+            else:
+                return None
+
+        # '/_etag' is present in excluded paths by default
+        self.assertEqual(1, len(indexing_policy['excludedPaths']))
+        # included paths should be 1: '/'.
+        self.assertEqual(1, len(indexing_policy['includedPaths']))
+
+        root_included_path = __get_first([included_path for included_path in indexing_policy['includedPaths']
+                                          if included_path['path'] == '/*'])
+        self.assertFalse(root_included_path.get('indexes'))
+
+
+    def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
+        # type: (Offer, str, Any) -> None
+        self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
+        self.assertIsNotNone(offer.properties.get('_rid'), 'Resource Id (Rid) cannot be null.')
+        self.assertIsNotNone(offer.properties.get('_self'), 'Self Link cannot be null.')
+        self.assertIsNotNone(offer.properties.get('resource'), 'Resource Link cannot be null.')
+        self.assertTrue(offer.properties['_self'].find(offer.properties['id']) != -1,
+                        'Offer id not contained in offer self link.')
+        self.assertEqual(expected_coll_link.strip('/'), offer.properties['resource'].strip('/'))
+        if (expected_offer_type):
+            self.assertEqual(expected_offer_type, offer.properties.get('offerType'))
+
+
+    def test_get_resource_with_dictionary_and_object(self):
+        created_db = self.databaseForTest
+
+        # read database with id
+        read_db = self.client.get_database_client(created_db.id)
+        self.assertEqual(read_db.id, created_db.id)
+
+        # read database with instance
+        read_db = self.client.get_database_client(created_db)
+        self.assertEqual(read_db.id, created_db.id)
+
+        # read database with properties
+        read_db = self.client.get_database_client(created_db.read())
+        self.assertEqual(read_db.id, created_db.id)
+
+        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+
+        # read container with id
+        read_container = created_db.get_container_client(created_container.id)
+        self.assertEqual(read_container.id, created_container.id)
+
+        # read container with instance
+        read_container = created_db.get_container_client(created_container)
+        self.assertEqual(read_container.id, created_container.id)
+
+        # read container with properties
+        created_properties = created_container.read()
+        read_container = created_db.get_container_client(created_properties)
+        self.assertEqual(read_container.id, created_container.id)
+
+        created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'}, no_response=False)
+
+        # read item with id
+        read_item = created_container.read_item(item=created_item['id'], partition_key=created_item['pk'])
+        self.assertEqual(read_item['id'], created_item['id'])
+
+        # read item with properties
+        read_item = created_container.read_item(item=created_item, partition_key=created_item['pk'])
+        self.assertEqual(read_item['id'], created_item['id'])
+
+
+if __name__ == '__main__':
+    try:
+        unittest.main()
+    except SystemExit as inst:
+        if inst.args[0] is True:  # raised by sys.exit(True) when tests failed
+            raise
