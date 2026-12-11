@@ -1,5 +1,21 @@
 # Release History
 
+## 1.4.0b1 (2026-11-30)
+
+### Features Added
+
+  - Package API versions: Microsoft.DocumentDB: `2026-10-15-preview`.
+  - Model `MongoClusterProperties` added property `service_managed_failover`
+  - Model `MongoClusterUpdateProperties` added property `service_managed_failover`
+  - Added enum `ServiceManagedFailoverMode`
+  - Added model `ServiceManagedFailoverProperties`
+
+## 1.3.0 (2026-11-17)
+
+### Features Added
+
+  - Enum `PromoteOption` added member `PLANNED`
+
 ## 1.3.0b1 (2026-07-28)
 
 ### Features Added

@@ -11,7 +11,6 @@ from opentelemetry.semconv.metrics.http_metrics import (
 )
 from azure.core import CaseInsensitiveEnumMeta
 
-
 _EXPORTER_DOMAIN_SCHEMA_VERSION = 2
 
 # Environment variables
@@ -59,15 +58,18 @@ _REDIRECT_STATUS_CODES = (
     308,  # Permanent redirect
 )
 
-_ALLOWED_REDIRECT_DOMAIN_SUFFIXES = (
-    ".livediagnostics.monitor.azure.com",
-    ".monitor.azure.com",
-    ".services.visualstudio.com",
-    ".applicationinsights.azure.com",
-    ".monitor.azure.us",
-    ".applicationinsights.azure.us",
-    ".monitor.azure.cn",
-    ".applicationinsights.azure.cn",
+_ALLOWED_REDIRECT_DOMAIN_SUFFIX_GROUPS = (
+    (
+        ".livediagnostics.monitor.azure.com",
+        ".monitor.azure.com",
+        ".services.visualstudio.com",
+        ".applicationinsights.azure.com",
+    ),
+    (".monitor.azure.us", ".applicationinsights.azure.us"),
+    (".monitor.azure.cn", ".applicationinsights.azure.cn"),
+)
+_ALLOWED_REDIRECT_DOMAIN_SUFFIXES = tuple(
+    suffix for group in _ALLOWED_REDIRECT_DOMAIN_SUFFIX_GROUPS for suffix in group
 )
 
 _RETRYABLE_STATUS_CODES = (
@@ -183,6 +185,7 @@ _EU_ENDPOINTS = [
     "northeurope",
     "francecentral",
     "francesouth",
+    "germanynorth",
     "germanywestcentral",
     "norwayeast",
     "norwaywest",
@@ -389,6 +392,7 @@ _INSTRUMENTATION_SUPPORTING_METRICS_LIST = (
 # sampleRate
 
 _SAMPLE_RATE_KEY = "_MS.sampleRate"
+_LOG_SAMPLE_RATE_ATTR = "_azure_monitor_sample_rate"
 _SAMPLING_HASH = 5381
 _INT32_MAX: int = 2**31 - 1  # 2147483647
 _INT32_MIN: int = -(2**31)  # -2147483648

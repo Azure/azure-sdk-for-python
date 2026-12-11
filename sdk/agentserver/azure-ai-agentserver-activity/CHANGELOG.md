@@ -1,9 +1,21 @@
 # Release History
 
-## 1.0.0b5 (Unreleased)
+## 1.0.1 (Unreleased)
+
+### Bugs Fixed
+
+- Prefer the platform's public session name (`x-agent-session-id` header, then
+  incoming `azure.ai.agentserver.session_id` baggage) for Activity span,
+  baggage, and structured log (`SessionId`) telemetry, including early request
+  rejections. Core's request-boundary logs require a Core release containing
+  the `TraceContextMiddleware` session-baggage update. Handler-visible session
+  IDs, response headers, and durable keys are unchanged.
+
+## 1.0.0 (2026-11-16)
 
 ### Features Added
 
+- First stable release of `azure-ai-agentserver-activity`.
 - Capture invocation-local original-subject assertions from platform headers,
   independently of Activity payload identity and user-state partition keys.
 
@@ -14,7 +26,7 @@
 
 ### Other Changes
 
-- Require Core `2.3.0b2` or later. Publish that Core version before this package.
+- Require the stable Core `2.3.0` release or later.
 
 ## 1.0.0b4 (2026-10-12)
 

@@ -1,10 +1,22 @@
 # Release History
 
-## 2.5.0b1 (Unreleased)
+## 2.5.0b2 (Unreleased)
 
-### Features Added
+### Bugs Fixed
 
-### Breaking Changes
+- Report the platform's public session name (`x-agent-session-id` header, then
+  incoming `azure.ai.agentserver.session_id` baggage) in request-scoped
+  telemetry across foreground, streaming, background, and recovered durable
+  executions via Core `2.4.0b2`. Handler-visible session IDs, response headers,
+  snapshots, task IDs, and `conversation_chain_id` are unchanged; durable task
+  payloads gain an additive `telemetry_session_id` entry when session baggage
+  is present.
+
+### Other Changes
+
+- Require Core `2.4.0b2` or later. Publish Core first.
+
+## 2.5.0b1 (2026-12-02)
 
 ### Bugs Fixed
 
