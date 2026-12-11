@@ -34,20 +34,14 @@ def main():
         resource_group_name="myResourceGroup",
         registry_name="myRegistry",
         registry_update_parameters={
-            "properties": {
-                "adminUserEnabled": True,
-                "dataEndpointEnabled": True,
-                "endpointProtocol": "IPv4AndIPv6",
-                "regionalEndpoints": "Enabled",
-                "roleAssignmentMode": "AbacRepositoryPermissions",
-            },
-            "sku": {"name": "Premium"},
+            "properties": {"adminUserEnabled": True, "roleAssignmentMode": "AbacRepositoryPermissions"},
+            "sku": {"name": "Standard"},
             "tags": {"key": "value"},
         },
     ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-11-01/RegistryUpdate.json
+# x-ms-original-file: 2027-02-01-preview/RegistryUpdate.json
 if __name__ == "__main__":
     main()
