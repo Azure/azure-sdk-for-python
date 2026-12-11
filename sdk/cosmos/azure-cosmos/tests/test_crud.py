@@ -17,6 +17,7 @@ import requests
 from azure.core import MatchConditions
 from azure.core.exceptions import AzureError, ServiceResponseError, ServiceRequestError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
+from urllib3.exceptions import NewConnectionError, TimeoutError as Urllib3TimeoutError
 from urllib3.util.retry import Retry
 
 import azure.cosmos.cosmos_client as cosmos_client
@@ -1217,17 +1218,19 @@ class TestCRUDOperations(unittest.TestCase):
 
     def test_read_timeout(self):
         connection_policy = documents.ConnectionPolicy()
-        # making timeout 0 ms to make sure it will throw
+        # Account-read retries increase the read timeout and allow initialization to recover.
         connection_policy.DBAReadTimeout = 0.000000000001
-        # this will make a get database account call
-        # this succeeds because the timeout is changed for database account call retries
         with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
             print('initialization')
 
+        connection_policy = documents.ConnectionPolicy()
         connection_policy.DBAConnectionTimeout = 0.000000000001
-        with self.assertRaises(ServiceRequestError):
+        # TLS setup can surface a connection deadline as a read timeout.
+        with self.assertRaises((ServiceRequestError, ServiceResponseError)) as context:
             with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
                 print('initialization')
+        self.assertNotIsInstance(context.exception.inner_exception, NewConnectionError)
+        self.assertIsInstance(context.exception.inner_exception, (requests.exceptions.Timeout, Urllib3TimeoutError))
 
     def test_client_request_timeout_when_connection_retry_configuration_specified(self):
         connection_policy = documents.ConnectionPolicy()

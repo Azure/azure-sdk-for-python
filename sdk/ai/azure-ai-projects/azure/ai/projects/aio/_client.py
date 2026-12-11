@@ -26,6 +26,7 @@ from .operations import (
     EvaluationRulesOperations,
     EvaluatorsOperations,
     IndexesOperations,
+    SkillsOperations,
     ToolboxesOperations,
     VoiceAgentsOperations,
 )
@@ -65,6 +66,8 @@ class AIProjectClient:  # pylint: disable=too-many-instance-attributes,docstring
     :vartype evaluators: azure.ai.projects.aio.operations.EvaluatorsOperations
     :ivar toolboxes: ToolboxesOperations operations
     :vartype toolboxes: azure.ai.projects.aio.operations.ToolboxesOperations
+    :ivar skills: SkillsOperations operations
+    :vartype skills: azure.ai.projects.aio.operations.SkillsOperations
     :param endpoint: Foundry Project endpoint in the form
      "https://{ai-services-account-name}.services.ai.azure.com/api/projects/{project-name}". If you
      only have one Project in your Foundry Hub, or to target the default Project in your Hub, use
@@ -129,6 +132,7 @@ class AIProjectClient:  # pylint: disable=too-many-instance-attributes,docstring
         self.indexes = IndexesOperations(self._client, self._config, self._serialize, self._deserialize)
         self.evaluators = EvaluatorsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.toolboxes = ToolboxesOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.skills = SkillsOperations(self._client, self._config, self._serialize, self._deserialize)
 
     def send_request(
         self, request: HttpRequest, *, stream: bool = False, **kwargs: Any

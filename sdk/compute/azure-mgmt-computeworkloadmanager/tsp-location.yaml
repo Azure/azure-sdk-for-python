@@ -1,4 +1,4 @@
 directory: specification/compute/resource-manager/Microsoft.Compute/WorkloadManager
-commit: 14c2effd362b22573f7567d34ae34f1111d96059
+commit: 411fb227a905864f972d26ab88b21ef69e1f67b2
 repo: Azure/azure-rest-api-specs
 additionalDirectories: 

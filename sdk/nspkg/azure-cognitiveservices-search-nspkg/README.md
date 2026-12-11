@@ -15,5 +15,3 @@ azure.cognitiveservices.search namespace.
 
 If you are looking to install the Azure client libraries, see the
 [azure sdk python release](https://aka.ms/azsdk/python/all).
-
-![image](https://azure-sdk-impressions.azurewebsites.net/api/impressions/azure-sdk-for-python%2Fazure-cognitiveservices-search-nspkg%2FREADME.png)

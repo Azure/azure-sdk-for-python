@@ -4,7 +4,6 @@
 
 ### Features Added
 - Added experimental `MLClient.data.resolve_path()` to resolve AML datastore paths to Blob HTTPS or ADLS Gen2/OneLake ABFSS locations, preserving Blob-backed MLTable sources and transformations.
-- Added Spark runtime 3.5 support for model monitoring serverless Spark compute while retaining runtime 3.4 support.
 
 ### Bugs Fixed
 - Fixed `MLClient.models.get()` for registry models returning `system_metadata` as `None` even when the model has system metadata.
@@ -13,6 +12,16 @@
 - Fixed online and batch endpoint `invoke()` to build request headers for each call.
 - Fixed `MLClient.jobs.download()` to keep each named output inside the `named-outputs` folder of the download path. Outputs whose names would place them elsewhere are skipped with a warning.
 - Changed component and artifact on-disk caches to use a directory that only the current user can access. On Windows, the caches are now in the local application data folder.
+- Validated that workspace discovery and API URLs are HTTPS Azure Machine Learning endpoints for the current cloud before sending authenticated requests. Workspaces whose URLs are on another domain now raise `ValidationException`; to use such endpoints, create `MLClient` with `cloud` and `cloud_metadata` for a custom cloud.
+- Fixed `.amlignore` and `.gitignore` rules not applying to files in symlinked folders when uploading local folders.
+- Fixed `ComponentOperations.prepare_for_sign()` listing files that ignore rules exclude from the uploaded code.
+- Validated the resource provider URL from registry discovery before sending authenticated registry requests. Registries whose URL isn't an HTTPS Azure Machine Learning URL for the current cloud now raise `ValidationException`. `MLClient.deployment_templates` now uses the default endpoint when registry discovery returns an invalid region name.
+- Validate local artifact paths stay within the spec root. When loading entities from YAML spec files, local paths such as `path`, `code`, `conda_file`, `build.path`, `additional_includes` (including internal components' `.additional_includes` files and `flow.dag.yaml` files referenced from flow `run.yaml` files), internal component environment dependency files (`conda_dependencies_file`, `pip_requirements_file` and `file:` dockerfiles), local job and pipeline input paths, referenced component files and `file:` YAML references (including `--set` overrides) must now resolve inside the git repository containing the top-level spec file, or inside the spec file's directory if it isn't in a git repository. Values are only exempted when they are remote references (for example `azureml://`, `https://`, `wasbs://`, `abfss://`, ARM ids or `runs:/` URIs). Uploads, content hashing and additional include copies also reject symbolic links whose targets are outside both the uploaded (or copied) folder and the spec root, and `.amlignore` rules are applied before following symbolic links. Symbolic links in downloaded artifact additional includes must stay within the artifact download folder. This symbolic link check also applies to entities constructed in Python (for example `command(code=...)`, `Data(path=...)`, `Model(path=...)` or components in DSL pipelines), which have no spec root: their local folders can no longer contain symbolic links that point outside of the uploaded folder unless the opt-in below is set. Local job input paths of jobs and components loaded from spec files are checked again when they are uploaded on submission. This may break specs that intentionally reference files outside their repository; set the environment variable `AZUREML_ALLOW_EXTERNAL_ARTIFACT_PATHS=true` to restore the previous behavior. Credential files (`ssh_settings.ssh_private_key_file` of virtual machine computes, `kerberos_keytab` and `hdfs_server_certificate` of HDFS datastores) are deliberately exempt, as they commonly live outside of the repository.
+
+## 1.35.2 (2026-10-08)
+
+### Features Added
+- Added Spark runtime 3.5 support for model monitoring serverless Spark compute while retaining runtime 3.4 support.
 
 ## 1.35.1 (2026-09-30)
 

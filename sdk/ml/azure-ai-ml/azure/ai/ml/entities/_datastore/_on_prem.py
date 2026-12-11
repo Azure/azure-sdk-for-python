@@ -73,6 +73,8 @@ class HdfsDatastore(Datastore):
     def _to_rest_object(self) -> Dict[str, Any]:
         use_this_cert = None
         if self.hdfs_server_certificate:
+            # deliberately exempt from the spec root containment of local paths: credential files legitimately
+            # live outside of the repository, and the value is only returned via listSecrets.
             with open(self.hdfs_server_certificate, "rb") as f:
                 use_this_cert = b64encode(f.read()).decode("utf-8")
         properties: Dict[str, Any] = {

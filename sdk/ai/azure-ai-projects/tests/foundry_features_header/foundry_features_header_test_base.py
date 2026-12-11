@@ -43,7 +43,6 @@ EXPECTED_FOUNDRY_FEATURES: dict[str, str] = {
     "red_teams": "RedTeams=V1Preview",
     "routines": "Routines=V2Preview",
     "schedules": "Schedules=V1Preview",
-    "skills": "Skills=V1Preview",
     "voice_agents": "VoiceAgents=V1Preview",
     "datasets": "DataGenerationJobs=V1Preview",
 }
@@ -91,7 +90,7 @@ _NON_BETA_OPTIONAL_TEST_CASES = [
     #   The test id is derived automatically from method_name.
     pytest.param(
         "agents.create_version",
-        "A2AAgents=V1Preview,WorkflowAgents=V1Preview,DraftAgents=V1Preview,VoiceAgents=V1Preview,DigitalWorker=V1Preview,GitHubCopilot=V1Preview,Skills=V1Preview,MicrosoftCopilot=V1Preview,ModelRouterControls=V1Preview",
+        "A2AAgents=V1Preview,WorkflowAgents=V1Preview,DraftAgents=V1Preview,VoiceAgents=V1Preview,DigitalWorker=V1Preview,GitHubCopilot=V1Preview,Skills=V1Preview,EgressCredentialRules=V1Preview,MicrosoftCopilot=V1Preview,ModelRouterControls=V1Preview",
     ),
     pytest.param(
         "evaluation_rules.create_or_update",

@@ -62,6 +62,7 @@ _AGENT_OPERATION_FEATURE_HEADERS: Final[str] = ",".join(
         _AgentDefinitionOptInKeys.DIGITAL_WORKER_V1_PREVIEW.value,
         _AgentDefinitionOptInKeys.GITHUB_COPILOT_V1_PREVIEW.value,
         _AgentDefinitionOptInKeys.SKILLS_V1_PREVIEW.value,
+        _AgentDefinitionOptInKeys.EGRESS_CREDENTIAL_RULES_V1_PREVIEW.value,
         _AgentDefinitionOptInKeys.MICROSOFT_COPILOT_V1_PREVIEW.value,
         _FoundryFeaturesOptInKeys.MODEL_ROUTER_CONTROLS_V1_PREVIEW.value,
     ]
@@ -76,7 +77,6 @@ _BETA_OPERATION_FEATURE_HEADERS: Final[dict] = {
     "red_teams": _FoundryFeaturesOptInKeys.RED_TEAMS_V1_PREVIEW.value,
     "routines": _FoundryFeaturesOptInKeys.ROUTINES_V2_PREVIEW.value,
     "schedules": _FoundryFeaturesOptInKeys.SCHEDULES_V1_PREVIEW.value,
-    "skills": _FoundryFeaturesOptInKeys.SKILLS_V1_PREVIEW.value,
     "voice_agents": _AgentDefinitionOptInKeys.VOICE_AGENTS_V1_PREVIEW.value,
 }
 """Foundry-Features header values keyed by beta sub-client property name."""
@@ -84,6 +84,11 @@ _BETA_OPERATION_FEATURE_HEADERS: Final[dict] = {
 
 _DATA_GENERATION_JOBS_FEATURE_HEADER: Final[str] = _FoundryFeaturesOptInKeys.DATA_GENERATION_JOBS_V1_PREVIEW.value
 """Foundry-Features header value sent by the data generation job methods on the `.datasets` sub-client."""
+
+_CONNECTION_AUTHORIZATIONS_FEATURE_HEADER: Final[str] = (
+    _FoundryFeaturesOptInKeys.CONNECTION_AUTHORIZATIONS_V1_PREVIEW.value
+)
+"""Foundry-Features header value sent by the connection authorization methods on the `.agents` sub-client."""
 
 
 def _merge_foundry_features_header(headers: Any, foundry_features_value: str) -> MutableMapping[str, Any]:
