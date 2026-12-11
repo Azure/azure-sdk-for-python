@@ -254,9 +254,11 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
             # throttle related response headers and re-throw the exception back arg[0]
             # is the request. It needs to be modified for write forbidden exception
             if not retry_policy.ShouldRetry(e):
-                if args:
+                if args or HttpHeaders.ThrottleRetryCount not in e.headers:
                     # Never mutate a previously published response: another
                     # thread may be iterating it or retaining it for a page.
+                    # Preserve inner-request stats when a callback propagates
+                    # an annotated error, but annotate callback-only failures.
                     e.headers = e.headers.copy()
                     _set_throttle_response_headers(e.headers, resourceThrottle_retry_policy)
                     client.last_response_headers = e.headers
