@@ -132,7 +132,7 @@ def test_explicit_runtimes_initialize_immediately_and_remain_independent():
     duplicate = CosmosRuntime.create(connection_pool=first.connection_pool)
     assert first._handle.timeouts == (2, 8, 20)
     assert second._handle.timeouts == (5, 12, 30)
-    assert duplicate._handle.id != first._handle.id
+    assert duplicate._handle is not first._handle
     assert duplicate != first
 
 
@@ -167,7 +167,7 @@ def test_async_creation_returns_initialized_shareable_runtime():
         )
         assert first._handle.timeouts[0] == 2
         assert second._handle.timeouts[0] == 5
-        assert first._handle.id != second._handle.id
+        assert first._handle is not second._handle
         return first
 
     runtime = asyncio.run(run())

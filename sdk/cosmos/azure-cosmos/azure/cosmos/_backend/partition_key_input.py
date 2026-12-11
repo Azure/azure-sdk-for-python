@@ -2,8 +2,9 @@
 # Licensed under the MIT License.
 """Partition-key inputs for prepared requests.
 
-Only a component key carries values (one to three). Body extraction, cross-partition scope, the
-empty-key sentinel, and an empty sequence are distinct inputs even though none carries a value.
+Only the "components" kind carries values: one to three, one for each level of the partition key.
+The other kinds carry no values, but each means something different: take the key from the item
+body, use all partitions, use the empty key of a migrated container, or use an empty list.
 """
 
 from __future__ import annotations

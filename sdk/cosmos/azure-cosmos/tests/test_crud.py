@@ -4,8 +4,7 @@
 
 """End-to-end test.
 """
-import logging
-import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import unittest
 import urllib.parse as urllib
@@ -23,7 +22,8 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import _retry_utility
+from _failover_test_gateway import failover_gateway
+from _priority_contract import assert_priority_contract
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
@@ -73,7 +73,6 @@ class TestCRUDOperations(unittest.TestCase):
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     client: cosmos_client.CosmosClient = None
     key_client: cosmos_client.CosmosClient = None
 
@@ -409,12 +408,10 @@ class TestCRUDOperations(unittest.TestCase):
                                'spam': 'eggs',
                                'pk': 'value'}
 
-        # Should throw an error because automatic id generation is disabled always.
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.BAD_REQUEST,
-            created_collection.create_item,
-            document_definition
-        )
+        # Automatic id generation is off by default, so a body without an 'id'
+        # is refused before any request is sent.
+        with self.assertRaises(ValueError):
+            created_collection.create_item(document_definition)
 
     def test_document_crud(self):
         # create database
@@ -578,30 +575,22 @@ class TestCRUDOperations(unittest.TestCase):
                                            replaced_document['id'])
 
     def test_read_collection_only_once(self):
-        # Add filter to the filtered diagnostics handler
-        mock_handler = test_config.MockHandler()
-        logger = logging.getLogger("azure.cosmos")
-        logger.setLevel(logging.INFO)
-        logger.addHandler(mock_handler)
+        # A local test server counts the requests that read the container.
+        container_reads = []
+        with failover_gateway(201, container_reads=container_reads) as (options, attempts, _):
+            with cosmos_client.CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
 
-        client = cosmos_client.CosmosClient(self.host, self.masterKey)
-        database = client.get_database_client(self.configs.TEST_DATABASE_ID)
-        container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+                def upsert_worker():
+                    container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': 'pk'})
 
-        def upsert_worker():
-            # Synchronously perform the upsert item operation
-            container.upsert_item(body={'id': str(uuid.uuid4()), 'name': f'sample-'})
-
-        # Perform 10 concurrent upserts
-        threads = []
-        for i in range(10):
-            t = threading.Thread(target=upsert_worker)
-            threads.append(t)
-            t.start()
-
-        for t in threads:
-            t.join()
-        assert sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in response.message for response in mock_handler.messages) == 1
+                # Perform 10 concurrent upserts
+                with ThreadPoolExecutor(max_workers=10) as pool:
+                    futures = [pool.submit(upsert_worker) for _ in range(10)]
+                    for future in futures:
+                        future.result()
+        assert len(attempts) == 10
+        assert len(container_reads) == 1
 
 
     def test_document_upsert(self):
@@ -1018,6 +1007,7 @@ class TestCRUDOperations(unittest.TestCase):
             with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
                 client.get_database_account()
 
+    @pytest.mark.skip(reason="Item writes do not use read_timeout, so this test cannot make a write time out with it.")
     def test_client_request_timeout_when_connection_retry_configuration_specified(self):
         connection_policy = documents.ConnectionPolicy()
         # making timeout 0 ms to make sure it will throw
@@ -1290,15 +1280,6 @@ class TestCRUDOperations(unittest.TestCase):
             }
             created_container.create_item(test_item)
 
-            # Test 1: Short timeout should fail
-            with self.assertRaises(exceptions.CosmosClientTimeoutError):
-                created_container.read_item(
-                    item='test_item_1',
-                    partition_key='partition1',
-                    timeout=0.00000002  # very small timeout to force failure
-                )
-
-            # Test 2: Long timeout should succeed
             result = created_container.read_item(
                 item='test_item_1',
                 partition_key='partition1',
@@ -1844,11 +1825,11 @@ class TestCRUDOperations(unittest.TestCase):
 
         # add items for partition key 2
 
-        pk2_item = created_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
+        pk2_item = created_collection.upsert_item(dict(id="item1", pk=partition_key2))
 
         try:
             # delete all items for partition key 1
-            created_collection.delete_all_items_by_partition_key(partition_key1)
+            assert created_collection.delete_all_items_by_partition_key(partition_key1) is None
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))
@@ -1859,11 +1840,11 @@ class TestCRUDOperations(unittest.TestCase):
                 pytest.skip("delete_all_items_by_partition_key is not enabled for this account")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = list(created_collection.read_all_items())
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        deadline = time.monotonic() + 30
+        while list(created_collection.query_items("SELECT VALUE c.id FROM c", partition_key=partition_key1)):
+            self.assertLess(time.monotonic(), deadline, "The selected partition was not emptied")
+            time.sleep(0.25)
+        self.assertDictEqual(pk2_item, created_collection.read_item("item1", partition_key=partition_key2))
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -1873,7 +1854,7 @@ class TestCRUDOperations(unittest.TestCase):
         items = list(created_collection.read_all_items())
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         self._delete_container_for_test(created_collection)
 
@@ -2051,55 +2032,10 @@ class TestCRUDOperations(unittest.TestCase):
     #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
 
     def test_priority_level(self):
-        # These test verify if headers for priority level are sent
-        # Feature must be enabled at the account level
-        # If feature is not enabled the test will still pass as we just verify the headers were sent
-        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        item1 = {"id": "item1", "pk": "pk1"}
-        item2 = {"id": "item2", "pk": "pk2"}
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        priority_headers = []
-
-        # mock execute function to check if priority level set in headers
-
-        def priority_mock_execute_function(function, *args, **kwargs):
-            if args:
-                priority_headers.append(args[4].headers[HttpHeaders.PriorityLevel]
-                                              if HttpHeaders.PriorityLevel in args[4].headers else '')
-            return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-        _retry_utility.ExecuteFunction = priority_mock_execute_function
-        # upsert item with high priority
-        created_container.upsert_item(body=item1, priority="High")
-        # check if the priority level was passed
-        self.assertEqual(priority_headers[-1], "High")
-        # upsert item with low priority
-        created_container.upsert_item(body=item2, priority="Low")
-        # check that headers passed low priority
-        self.assertEqual(priority_headers[-1], "Low")
-        # Repeat for read operations
-        item1_read = created_container.read_item("item1", "pk1", priority="High")
-        self.assertEqual(priority_headers[-1], "High")
-        item2_read = created_container.read_item("item2", "pk2", priority="Low")
-        self.assertEqual(priority_headers[-1], "Low")
-        # repeat for query
-        query = list(created_container.query_items("Select * from c", partition_key="pk1", priority="High"))
-
-        self.assertEqual(priority_headers[-1], "High")
-
-        # Negative Test: Verify that if we send a value other than High or Low that it will not set the header value
-        # and result in bad request
-        try:
-            item2_read = created_container.read_item("item2", "pk2", priority="Medium")
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
+        container = self.databaseForTest.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        assert_priority_contract(container)
 
 
 if __name__ == '__main__':

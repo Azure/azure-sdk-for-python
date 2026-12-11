@@ -3,6 +3,7 @@
 
 import unittest
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -42,8 +43,10 @@ class TestCosmosResponses(unittest.TestCase):
         # `client.create_database` / `create_container` / `replace_throughput`,
         # which cannot run under an AAD data-plane token).
         cls.client = CosmosClient(cls.host, cls.masterKey)
+        cls.addClassCleanup(cls.client.__exit__, None, None, None)
         cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.data_client = test_config.TestConfig.create_data_client()
+        cls.addClassCleanup(cls.data_client.__exit__, None, None, None)
         cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
 
     def test_point_operation_headers(self):
@@ -51,6 +54,7 @@ class TestCosmosResponses(unittest.TestCase):
         container_id = "responses_test" + str(uuid.uuid4())
         self.test_database.create_container(id=container_id,
                                             partition_key=PartitionKey(path="/company"))
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, container_id)
         container = self.data_test_database.get_container_client(container_id)
         first_response = container.upsert_item({"id": str(uuid.uuid4()), "company": "Microsoft"})
         lsn = first_response.get_response_headers()['lsn']
@@ -83,15 +87,18 @@ class TestCosmosResponses(unittest.TestCase):
 
     def test_create_database_headers(self):
         first_response = self.client.create_database(id=test_config.unique_database_id("responses"), return_properties=True)
+        self.addCleanup(test_config.retry_control_plane, self.client.delete_database, first_response[0])
 
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_database_returns_database_proxy(self):
         first_response = self.client.create_database(id=test_config.unique_database_id("responses"))
+        self.addCleanup(test_config.retry_control_plane, self.client.delete_database, first_response)
         assert isinstance(first_response, DatabaseProxy)
 
     def test_create_database_if_not_exists_headers(self):
         first_response = self.client.create_database_if_not_exists(id=test_config.unique_database_id("responses"), return_properties=True)
+        self.addCleanup(test_config.retry_control_plane, self.client.delete_database, first_response[0])
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_database_if_not_exists_headers_negative(self):
@@ -100,52 +107,62 @@ class TestCosmosResponses(unittest.TestCase):
         # run can't make the first call take that path too.
         database_id = test_config.unique_database_id("responses-negative")
         first_response = self.client.create_database_if_not_exists(id=database_id, return_properties=True)
+        self.addCleanup(test_config.retry_control_plane, self.client.delete_database, first_response[0])
         second_response = self.client.create_database_if_not_exists(id=database_id, return_properties=True)
         assert len(second_response[1].get_response_headers()) > 0
 
     def test_create_container_headers(self):
         first_response = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                              partition_key=PartitionKey(path="/company"), return_properties=True)
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, first_response[0])
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_container_returns_container_proxy(self):
         first_response = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                         partition_key=PartitionKey(path="/company"))
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, first_response)
         assert isinstance(first_response, ContainerProxy)
 
     def test_create_container_if_not_exists_headers(self):
         first_response = self.test_database.create_container_if_not_exists(id="responses_test" + str(uuid.uuid4()),
                                                         partition_key=PartitionKey(path="/company"), return_properties=True)
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, first_response[0])
         assert len(first_response[1].get_response_headers()) > 0
 
     def test_create_container_if_not_exists_headers_negative(self):
-        first_response = self.test_database.create_container_if_not_exists(id="responses_test",
+        container_id = "responses_test" + str(uuid.uuid4())
+        first_response = self.test_database.create_container_if_not_exists(id=container_id,
                                                         partition_key=PartitionKey(path="/company"), return_properties=True)
-        second_response = self.test_database.create_container_if_not_exists(id="responses_test",
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, first_response[0])
+        second_response = self.test_database.create_container_if_not_exists(id=container_id,
                                                         partition_key=PartitionKey(path="/company"), return_properties=True)
         assert len(second_response[1].get_response_headers()) > 0
 
     def test_replace_container_headers(self):
         first_response = self.test_database.create_container_if_not_exists(id="responses_test" + str(uuid.uuid4()),
                                                         partition_key=PartitionKey(path="/company"))
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, first_response)
         second_response = self.test_database.replace_container(first_response.id,
                                                                partition_key=PartitionKey(path="/company"), return_properties=True)
         assert len(second_response[1].get_response_headers()) > 0
 
     def test_database_read_headers(self):
         db = self.client.create_database(id=test_config.unique_database_id("responses"))
+        self.addCleanup(test_config.retry_control_plane, self.client.delete_database, db)
         first_response = db.read()
         assert len(first_response.get_response_headers()) > 0
 
     def test_container_read_headers(self):
         container = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                              partition_key=PartitionKey(path="/company"))
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, container)
         first_response = container.read()
         assert len(first_response.get_response_headers()) > 0
 
     def test_container_replace_throughput(self):
         container = self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                         partition_key=PartitionKey(path="/company"), offer_throughput=400)
+        self.addCleanup(test_config.retry_control_plane, self.test_database.delete_container, container)
         replace_throughput_value = 500
         first_response = container.replace_throughput(replace_throughput_value)
         assert len(first_response.get_response_headers()) > 0
@@ -153,10 +170,34 @@ class TestCosmosResponses(unittest.TestCase):
 
     def test_database_replace_throughput(self):
         db = self.client.create_database(id=test_config.unique_database_id("responses"), offer_throughput=400)
+        self.addCleanup(test_config.retry_control_plane, self.client.delete_database, db)
         replace_throughput_value = 500
         first_response = db.replace_throughput(replace_throughput_value)
         assert len(first_response.get_response_headers()) > 0
         assert replace_throughput_value == db.get_throughput().offer_throughput
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("resource", ["database", "container"])
+@pytest.mark.parametrize("assertion_fails", [False, True])
+def test_response_resources_cleaned_up(resource, assertion_fails):
+    case = TestCosmosResponses("test_create_{}_headers".format(resource))
+    proxy = MagicMock()
+    properties = MagicMock()
+    properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
+    owner = MagicMock()
+    getattr(owner, "create_{}".format(resource)).return_value = (proxy, properties)
+    if resource == "database":
+        case.client = owner
+    else:
+        case.test_database = owner
+    result = unittest.TestResult()
+
+    case.run(result)
+
+    assert not result.errors
+    assert len(result.failures) == int(assertion_fails)
+    getattr(owner, "delete_{}".format(resource)).assert_called_once_with(proxy)
+
 
 if __name__ == '__main__':
     unittest.main()

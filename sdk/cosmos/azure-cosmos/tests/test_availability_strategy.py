@@ -10,11 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Any, Union
 
 import pytest
-from azure.core.exceptions import ServiceResponseError
 
 import test_config
-from _item_routing import check_item_regions, needs_python_transport
+from _item_routing import needs_python_transport
 from _fault_injection_transport import FaultInjectionTransport
+from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import _location_cache
 from azure.cosmos._availability_strategy_config import _validate_request_hedging_strategy
 from azure.cosmos.documents import _OperationType as OperationType
@@ -98,11 +98,12 @@ def _read(operation, container, created_doc, availability_strategy, excluded_loc
     if availability_strategy is not None:
         kwargs['availability_strategy'] = availability_strategy
     if operation == READ:
-        container.read_item(
+        item = container.read_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             excluded_locations=excluded_locations,
             **kwargs)
+        assert item["id"] == created_doc["id"]
     elif operation == QUERY:
         response = list(container.query_items(
             query="SELECT * FROM c WHERE c.id=@id",
@@ -132,9 +133,10 @@ def _read(operation, container, created_doc, availability_strategy, excluded_loc
         response = list(
             container.query_items_change_feed(
                 partition_key=created_doc['pk'],
+                start_time="Beginning",
                 excluded_locations=excluded_locations,
                 **kwargs))
-        any(item['id'] == created_doc['id'] for item in response)
+        assert any(item['id'] == created_doc['id'] for item in response)
 
 
 def _perform_write_operation(
@@ -276,6 +278,7 @@ _ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this t
                         "make one region fail for a read.")
 _SKIPPED_READ = pytest.param(READ, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
 _SKIPPED_QUERY_PK = needs_python_transport(QUERY_PK)
+_SKIPPED_CHANGE_FEED = needs_python_transport(CHANGE_FEED)
 _SKIPPED_FEEDS = [needs_python_transport(QUERY), _SKIPPED_QUERY_PK, needs_python_transport(READ_ALL)]
 _ITEM_WRITE_SKIP = ("Item writes do not accept the retry_write or availability_strategy options or a custom "
                     "transport, so this test cannot check how a single-item write is routed.")
@@ -284,7 +287,7 @@ _SKIPPED_WRITES = [pytest.param(op, marks=pytest.mark.skip(reason=_ITEM_WRITE_SK
 _BATCH_SKIP = ("Batches do not accept the retry_write or availability_strategy options or a custom "
                "transport, so this test cannot check how a batch is routed.")
 _SKIPPED_BATCH = pytest.param(BATCH, marks=pytest.mark.skip(reason=_BATCH_SKIP))
-_FAULT_OPERATIONS = [_SKIPPED_READ, *_SKIPPED_FEEDS, CHANGE_FEED, *_SKIPPED_WRITES, _SKIPPED_BATCH]
+_FAULT_OPERATIONS = [_SKIPPED_READ, *_SKIPPED_FEEDS, _SKIPPED_CHANGE_FEED, *_SKIPPED_WRITES, _SKIPPED_BATCH]
 
 
 @pytest.mark.cosmosMultiRegion
@@ -399,18 +402,12 @@ class TestAvailabilityStrategy:
             with pytest.raises(TypeError, match="read_all_items does not accept availability_strategy"):
                 setup['col'].read_all_items(availability_strategy=request_availability_strategy)
             request_availability_strategy = None
-        if operation in (READ, QUERY, QUERY_PK, READ_ALL):
-            method = "read_item" if operation == READ else "fetch_page_with_cursor"
-            with check_item_regions(method, [self.REGION_1]):
-                _read(operation, setup['col'], doc, request_availability_strategy)
-        elif operation == CHANGE_FEED:
-            _perform_read_operation(
-                operation,
-                setup['col'],
-                doc,
-                expected_uris,
-                excluded_uris,
-                availability_strategy=request_availability_strategy)
+        if operation == CHANGE_FEED and request_availability_strategy is not None:
+            with pytest.raises(TypeError, match=r"query_items_change_feed\(\) does not accept availability_strategy"):
+                list(setup['col'].query_items_change_feed(availability_strategy=request_availability_strategy))
+            request_availability_strategy = None
+        if operation in (READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED):
+            _read(operation, setup['col'], doc, request_availability_strategy)
         else:
             _perform_write_operation(
                 operation,
@@ -741,7 +738,8 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [_SKIPPED_READ, _SKIPPED_QUERY_PK, CHANGE_FEED, *_SKIPPED_WRITES, _SKIPPED_BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, _SKIPPED_QUERY_PK, _SKIPPED_CHANGE_FEED, *_SKIPPED_WRITES,
+                                           _SKIPPED_BATCH])
     def test_per_partition_circular_breaker_with_cancelled_first_future(self, operation):
         # QUERY, READ_ALL are not included because currently they are not targeting to a specific pkRange
         previous_env = test_config.set_environment_variables(

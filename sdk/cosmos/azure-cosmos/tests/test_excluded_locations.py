@@ -6,9 +6,9 @@ import re
 import unittest
 import uuid
 import test_config
-from _item_routing import check_item_regions
 import pytest
 import time
+from _item_routing import ItemRegions
 
 from azure.cosmos.documents import _OperationType as OperationType
 from azure.cosmos.http_constants import ResourceType
@@ -157,11 +157,12 @@ def create_item_with_excluded_locations(container, body, excluded_locations):
     else:
         container.create_item(body=body, excluded_locations=excluded_locations)
 
-def init_container(preferred_locations, client_excluded_locations, multiple_write_locations=True):
+def init_container(preferred_locations, client_excluded_locations, multiple_write_locations=True, **client_options):
     client = test_config.TestConfig.create_data_client(
         preferred_locations=preferred_locations,
         excluded_locations=client_excluded_locations,
         multiple_write_locations=multiple_write_locations,
+        **client_options,
     )
     db = client.get_database_client(DATABASE_ID)
     container = db.get_container_client(CONTAINER_ID)
@@ -255,12 +256,17 @@ class TestExcludedLocations:
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
+        regions = ItemRegions()
+        client, db, container = init_container(preferred_locations, client_excluded_locations,
+                                               **regions.client_options())
 
         # API call: read_all_items
         options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-        with client, check_item_regions("fetch_page_with_cursor", expected_locations):
+        with client:
             assert ITEM_ID in {item["id"] for item in container.read_all_items(**options)}
+
+        # Verify endpoint locations
+        regions.check(expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_with_partition_key(self, test_data):
@@ -268,14 +274,19 @@ class TestExcludedLocations:
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup and create an item
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
+        regions = ItemRegions()
+        client, db, container = init_container(preferred_locations, client_excluded_locations,
+                                               **regions.client_options())
 
         # API call: query_items
         query = 'select * from c'
         options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-        with client, check_item_regions("fetch_page_with_cursor", expected_locations):
+        with client:
             items = list(container.query_items(query, partition_key=PREFIX_PARTITION_KEY, **options))
             assert any(item["id"] == ITEM_ID for item in items)
+
+        # Verify endpoint locations
+        regions.check(expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_with_query_plan(self, test_data):
@@ -283,31 +294,32 @@ class TestExcludedLocations:
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup and create an item
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
+        regions = ItemRegions()
+        client, db, container = init_container(preferred_locations, client_excluded_locations,
+                                               **regions.client_options())
 
         # API call: query_items
         query = 'Select top 10 value count(c.id) from c'
         options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
-        with client, check_item_regions("fetch_page_with_cursor", expected_locations):
+        with client:
             counts = list(container.query_items(query, enable_cross_partition_query=True, **options))
             assert len(counts) == 1 and counts[0] >= 1
 
+        # Verify endpoint locations
+        regions.check(expected_locations)
+
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_change_feed(self, test_data):
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-
-        # Client setup and create an item
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
-
-        # API call: query_items_change_feed
-        if request_excluded_locations is None:
-            items = list(container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY))
-        else:
-            items = list(container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, excluded_locations=request_excluded_locations))
+        preferred, client_excluded, request_excluded, expected_locations = test_data
+        regions = ItemRegions()
+        client, _, container = init_container(preferred, client_excluded, **regions.client_options())
+        options = {} if request_excluded is None else {"excluded_locations": request_excluded}
+        with client:
+            items = container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, **options)
+            assert ITEM_ID in {item["id"] for item in items}
 
         # Verify endpoint locations
-        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
+        regions.check(expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())

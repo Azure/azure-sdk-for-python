@@ -9,10 +9,9 @@
 //! with other settings. If creating the default runtime fails, the next call
 //! tries again.
 
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc,
-};
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use azure_data_cosmos_driver::{driver::CosmosDriverRuntime, options::ConnectionPoolOptions};
@@ -24,44 +23,27 @@ use crate::runtime::{get_config_opt, runtime_context};
 /// The shared default runtime, once created.
 static DEFAULT_RUNTIME: OnceCell<RuntimeHandle> = OnceCell::const_new();
 
-/// The id given to the next runtime.
-static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
-
 /// Tests only: makes the next runtime creation fail once.
 #[cfg(test)]
-static FAIL_NEXT_RUNTIME_BUILD: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static FAIL_NEXT_RUNTIME_BUILD: AtomicBool = AtomicBool::new(false);
 
-/// Python class `_CosmosRuntime`. Holds one driver runtime and an id. The id is
-/// part of the driver cache key, so drivers made for different runtimes stay
-/// separate.
+/// Python class `_CosmosRuntime`. Holds the shared connection pool and its settings.
 #[pyclass(name = "_CosmosRuntime", module = "azure.cosmos._rust", frozen)]
 #[derive(Clone)]
 pub(crate) struct RuntimeHandle {
     /// The driver runtime. Copies of this handle share it.
     pub(crate) driver_runtime: Arc<CosmosDriverRuntime>,
-    /// A number that no other runtime in this process has.
-    pub(crate) id: u64,
 }
 
 impl RuntimeHandle {
-    /// Wraps a driver runtime and gives it the next id.
+    /// Wraps a driver runtime.
     pub(crate) fn new(driver_runtime: Arc<CosmosDriverRuntime>) -> Self {
-        Self {
-            driver_runtime,
-            id: NEXT_RUNTIME_ID.fetch_add(1, Ordering::Relaxed),
-        }
+        Self { driver_runtime }
     }
 }
 
 #[pymethods]
 impl RuntimeHandle {
-    /// The id of this runtime.
-    #[getter]
-    fn id(&self) -> u64 {
-        self.id
-    }
-
     /// The connect, data request, and metadata request timeouts, in seconds.
     #[getter]
     fn timeouts(&self) -> (f64, f64, f64) {
@@ -232,12 +214,10 @@ mod tests {
             let (first, second) = tokio::join!(default_runtime(), default_runtime());
             let first = first.unwrap();
             let second = second.unwrap();
-            assert_eq!(first.id, second.id);
             assert!(Arc::ptr_eq(&first.driver_runtime, &second.driver_runtime));
             let custom = build_runtime(connection_pool_options(None).unwrap())
                 .await
                 .unwrap();
-            assert_ne!(first.id, custom.id);
             assert!(!Arc::ptr_eq(&first.driver_runtime, &custom.driver_runtime));
         });
     }
@@ -289,7 +269,6 @@ mod tests {
 
             FAIL_NEXT_RUNTIME_BUILD.store(true, Ordering::SeqCst);
             let reused = default_runtime().await.unwrap();
-            assert_eq!(recovered.id, reused.id);
             assert!(Arc::ptr_eq(
                 &recovered.driver_runtime,
                 &reused.driver_runtime

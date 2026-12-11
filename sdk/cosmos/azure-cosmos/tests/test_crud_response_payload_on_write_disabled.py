@@ -16,7 +16,7 @@ import uuid
 import pytest
 import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+from azure.core.exceptions import ServiceResponseError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 from typing import Any, Dict, Optional
 
@@ -25,6 +25,7 @@ import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
+from _priority_contract import assert_priority_contract
 from azure.cosmos import _retry_utility
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
@@ -320,13 +321,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            }
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection.create_item(body=document_definition, no_response=False)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["WA"]')
-        del self.last_headers[:]
+        created_collection.read_item(document_definition['id'], partition_key="WA")
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
         self.assertEqual(created_document.get('address').get('state'), document_definition.get('address').get('state'))
@@ -337,13 +334,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=PartitionKey(path='/address', kind=documents.PartitionKind.Hash)
         )
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present as a leaf level property but a dict
         created_document = created_collection1.create_item(document_definition, no_response=False)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -353,13 +346,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=PartitionKey(path='/address/state/city', kind=documents.PartitionKind.Hash)
         )
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # Create document with partitionkey not present in the document
         created_document = created_collection2.create_item(document_definition, no_response=False)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], [{}])
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key={})
 
         # self.assertEqual(options['partitionKey'], documents.Undefined)
 
@@ -380,12 +369,8 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                "level' 1*()": {"le/vel2": 'val1'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         created_document = created_collection1.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val1"]')
-        del self.last_headers[:]
+        created_collection1.read_item(document_definition['id'], partition_key="val1")
 
         collection_definition2 = {
             'id': 'test_partitioned_collection_partition_key_extraction_special_chars2 ' + str(uuid.uuid4()),
@@ -407,13 +392,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'level\" 1*()': {'le/vel2': 'val2'}
                                }
 
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        _retry_utility.ExecuteFunction = self._MockExecuteFunction
         # create document without partition key being specified
         created_document = created_collection2.create_item(body=document_definition)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.last_headers[0], '["val2"]')
-        del self.last_headers[:]
+        created_collection2.read_item(document_definition['id'], partition_key="val2")
 
         created_db.delete_container(created_collection1.id)
         created_db.delete_container(created_collection2.id)
@@ -622,12 +603,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'spam': 'eggs',
                                'pk': 'value'}
 
-        # Should throw an error because automatic id generation is disabled always.
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.BAD_REQUEST,
-            created_collection.create_item,
-            document_definition
-        )
+        # Automatic id generation is off by default, so a body without an 'id'
+        # is refused before any request is sent.
+        with self.assertRaises(ValueError):
+            created_collection.create_item(document_definition)
 
     def test_partitioned_collection_conflict_crud_and_query(self):
         created_db = self.key_databaseForTest
@@ -2605,55 +2584,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     #     self.assertTrue(ttl_key in properties and properties[ttl_key] == -1)
 
     def test_priority_level(self):
-        # These test verify if headers for priority level are sent
-        # Feature must be enabled at the account level
-        # If feature is not enabled the test will still pass as we just verify the headers were sent
-        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        item1 = {"id": "item1", "pk": "pk1"}
-        item2 = {"id": "item2", "pk": "pk2"}
-        self.OriginalExecuteFunction = _retry_utility.ExecuteFunction
-        priority_headers = []
-
-        # mock execute function to check if priority level set in headers
-
-        def priority_mock_execute_function(function, *args, **kwargs):
-            if args:
-                priority_headers.append(args[4].headers[HttpHeaders.PriorityLevel]
-                                              if HttpHeaders.PriorityLevel in args[4].headers else '')
-            return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-        _retry_utility.ExecuteFunction = priority_mock_execute_function
-        # upsert item with high priority
-        created_container.upsert_item(body=item1, priority="High")
-        # check if the priority level was passed
-        self.assertEqual(priority_headers[-1], "High")
-        # upsert item with low priority
-        created_container.upsert_item(body=item2, priority="Low")
-        # check that headers passed low priority
-        self.assertEqual(priority_headers[-1], "Low")
-        # Repeat for read operations
-        item1_read = created_container.read_item("item1", "pk1", priority="High")
-        self.assertEqual(priority_headers[-1], "High")
-        item2_read = created_container.read_item("item2", "pk2", priority="Low")
-        self.assertEqual(priority_headers[-1], "Low")
-        # repeat for query
-        query = list(created_container.query_items("Select * from c", partition_key="pk1", priority="High"))
-
-        self.assertEqual(priority_headers[-1], "High")
-
-        # Negative Test: Verify that if we send a value other than High or Low that it will not set the header value
-        # and result in bad request
-        try:
-            item2_read = created_container.read_item("item2", "pk2", priority="Medium")
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
-        _retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        if HttpHeaders.PartitionKey in args[4].headers:
-            self.last_headers.append(args[4].headers[HttpHeaders.PartitionKey])
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
+        container = self.databaseForTest.get_container_client(
+            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+        assert_priority_contract(container)
 
 
 if __name__ == '__main__':

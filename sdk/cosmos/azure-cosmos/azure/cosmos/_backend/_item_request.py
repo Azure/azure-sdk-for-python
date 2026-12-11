@@ -34,7 +34,7 @@ class PreparedRead:
     headers: dict[str, str]
 
 
-def _scalar(value):
+def normalize_key_component(value):
     if isinstance(value, dict) and not value:
         return UNDEFINED_PARTITION_KEY
     if isinstance(value, str):
@@ -60,10 +60,10 @@ def binding_partition_key(value):
         if not value:
             return BindingPartitionKey("empty_sequence")
         return BindingPartitionKey("components", tuple(
-            None if isinstance(component, (_Undefined, _Empty)) else _scalar(component)
+            None if isinstance(component, (_Undefined, _Empty)) else normalize_key_component(component)
             for component in value
         ))
-    return BindingPartitionKey("components", (_scalar(value),))
+    return BindingPartitionKey("components", (normalize_key_component(value),))
 
 
 def normalized_key(value):
@@ -91,8 +91,9 @@ _OPTIONS = {
     "max_integrated_cache_staleness_in_ms": "maxIntegratedCacheStaleness",
 }
 
-_NON_READ_HEADERS = frozenset({
-    "x-ms-indexing-directive", "x-ms-max-item-count", "x-ms-cosmos-intended-collection-rid",
+
+_MULTI_ITEM_UNSUPPORTED_HEADERS = frozenset({
+    "x-ms-indexing-directive", "x-ms-cosmos-intended-collection-rid",
     "x-ms-offer-throughput", "x-ms-cosmos-offer-autopilot-settings", "x-ms-continuation",
     "x-ms-documentdb-disable-ru-per-minute-usage", "x-ms-documentdb-query-enablecrosspartition",
     "x-ms-documentdb-query-enable-scan", "x-ms-documentdb-script-enable-logging", "x-ms-cosmos-is-query-plan-request",
@@ -107,8 +108,21 @@ _RESERVED_FEED_HEADERS = frozenset({
     "x-ms-start-epk", "x-ms-end-epk", "x-ms-cosmos-query-version", "x-ms-cosmos-supported-query-features",
     "x-ms-documentdb-responsecontinuationtokenlimitinkb",
 })
-_READ_ALL_HEADERS = (_RESERVED_FEED_HEADERS | (_NON_READ_HEADERS - {"x-ms-max-item-count"})
+_READ_ALL_HEADERS = (_RESERVED_FEED_HEADERS | _MULTI_ITEM_UNSUPPORTED_HEADERS
                      | {"if-match", "if-none-match", "x-ms-cosmos-correlated-activityid"})
+
+_READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+    "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+    "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
+}
+_BATCH_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {"x-ms-max-item-count"}
+
+# Keep operation-specific headers off the driver defaults. Otherwise a request with
+# no custom headers of its own can inherit a header that Python already filtered out.
+HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADERS | _BATCH_UNSUPPORTED_HEADERS | {
+    "x-ms-activity-id", "x-ms-session-token", "x-ms-dedicatedgateway-max-age", "x-ms-cosmos-priority-level",
+    "x-ms-cosmos-throughput-bucket", "content-type",
+}
 
 
 def check_timeout(timeout, name="timeout"):
@@ -117,7 +131,8 @@ def check_timeout(timeout, name="timeout"):
         return
     if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
         raise TypeError(f"{name} must be a number of seconds.")
-    if not 1 <= timeout < 2**64:
+    # A large integer below the limit can round up to it when sent as seconds.
+    if not 1 <= timeout < 2**64 or float(timeout) >= 2**64:
         raise ValueError(f"{name} must be finite, at least one second and less than 2**64.")
 
 
@@ -157,6 +172,12 @@ def check_conditions(operation, conditions):
 
     Reads accept only If-None-Match. Writes other than create accept only
     If-Match, and the value must not be blank. Every value must be the same.
+
+    :param str operation: Name of the item operation.
+    :param conditions: Header names and values supplied for this request.
+    :type conditions: list[tuple[str, str]]
+    :return: The agreed header value, or None if no condition was supplied.
+    :rtype: str or None
     """
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
@@ -172,10 +193,7 @@ def check_conditions(operation, conditions):
     return conditions[0][1] if conditions else None
 
 
-def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="read_item", started=None):
-    """Translate the request controls shared by point reads and writes."""
-    if started is None:
-        started = time.monotonic()
+def _operation_options(operation):
     change_feed = operation == "query_items_change_feed"
     feed = operation in ("query_items", "read_all_items") or change_feed
     is_read = operation in ("read_item", "read_items") or feed
@@ -183,7 +201,7 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
         key: value for key, value in _OPTIONS.items()
         if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
     }
-    unsupported_headers = _NON_READ_HEADERS
+    unsupported_headers: frozenset[str] = frozenset()
     if feed:
         excluded = ("access_condition", "content_type")
         if change_feed:
@@ -195,14 +213,50 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
             unsupported_headers = frozenset()
     if operation == "read_items":
         supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
-        unsupported_headers = (unsupported_headers - {"x-ms-max-item-count"}) | {
-            "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
-            "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
-        }
+        unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
     if not is_read:
-        unsupported_headers = unsupported_headers | {"x-ms-dedicatedgateway-max-age"}
-        if operation == "create_item":
-            unsupported_headers = unsupported_headers - {"x-ms-indexing-directive"} | {"if-match", "if-none-match"}
+        # Neither a new item nor a partition-wide delete can match an individual item's ETag.
+        unsupported_headers = frozenset({"x-ms-dedicatedgateway-max-age"})
+        if operation in ("create_item", "delete_all_items_by_partition_key"):
+            unsupported_headers |= {"if-match", "if-none-match"}
+        if operation == "delete_all_items_by_partition_key":
+            # The partition_key argument picks the partition, so routing headers and headers for
+            # options that do not apply to this operation are rejected. The request has no body
+            # and returns none, so content type and text decoding options do not apply either.
+            supported = {
+                key: value for key, value in supported.items() if key not in ("content_type", "utf8_decoding_mode")
+            }
+            unsupported_headers |= _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+                "x-ms-max-item-count", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+                "content-type",
+            }
+        elif operation == "execute_item_batch":
+            unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
+    return is_read, supported, unsupported_headers
+
+
+def item_settings(  # pylint: disable=too-many-branches,too-many-statements
+    kwargs: dict[str, Any], hook, default_headers, *, operation="read_item", started=None, client_headers=None,
+):
+    """Check the request options shared by item reads and writes before doing any network work.
+
+    :param kwargs: The keyword arguments passed to the item operation. Options that are used are removed.
+    :type kwargs: dict[str, Any]
+    :param hook: The response hook, or None.
+    :type hook: Callable or None
+    :param default_headers: The client's default request headers.
+    :type default_headers: Mapping[str, str]
+    :keyword str operation: The name of the item operation, such as "read_item" or "create_item".
+    :keyword started: When the operation started, from time.monotonic(), or None to use the current time.
+    :paramtype started: float or None
+    :keyword client_headers: The headers set on the client for every request, or None.
+    :paramtype client_headers: Mapping[str, str] or None
+    :return: The request headers, the request settings, and the deadline (None when there is no timeout).
+    :rtype: tuple[dict[str, str], RequestSettings, float or None]
+    """
+    if started is None:
+        started = time.monotonic()
+    is_read, supported, unsupported_headers = _operation_options(operation)
     if hook is not None:
         candidate = hook
         while isinstance(candidate, partial):
@@ -220,7 +274,7 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
-    conditions: list[tuple[str, Any]] = []
+    conditions: list[tuple[str, str]] = []
     nested_headers = options.pop("initialHeaders", None)
     if nested_headers is not None:
         _add_headers(headers, conditions, nested_headers, operation, unsupported_headers)
@@ -257,10 +311,16 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
             "prefer", "if-match", "if-none-match",
         )):
             _add_headers(headers, conditions, {name: options.pop(name)}, operation, unsupported_headers)
+    # Client-wide headers come last, so a header set for this request wins. They go through
+    # the same rules below, so a request option still replaces the matching client header.
+    for name, value in (client_headers or {}).items():
+        name = name.lower()
+        if name not in ("x-ms-activity-id", "x-ms-session-token") and name not in unsupported_headers:
+            headers.setdefault(name, value)
     unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
-    if (operation == "read_items" or feed) and conditions:
+    if operation in ("read_items", "query_items", "read_all_items") and conditions:
         raise TypeError(f"{operation} does not support conditional headers.")
     if is_read:
         condition = check_conditions(operation, conditions)
@@ -269,6 +329,12 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
         # including a feed_options that request_options hides.
         condition = conditions[0][1] if conditions else None
 
+    settings = _build_item_settings(options, headers, default_headers, operation, is_read, condition)
+    timeout = settings.timeout_seconds
+    return headers, settings, started + timeout if timeout is not None else None
+
+
+def _build_item_settings(options, headers, default_headers, operation, is_read, condition):
     def named(option, header):
         value = options.get(option)
         if value:
@@ -279,21 +345,36 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
     priority = named("priorityLevel", "x-ms-cosmos-priority-level")
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
-    if operation != "read_item" and type(priority) is str:
+    # Leave str subclasses unchanged so RequestSettings can reject them.
+    if operation != "read_item" and type(priority) is str:  # pylint: disable=unidiomatic-typecheck
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
-    bucket = named("throughputBucket", "x-ms-cosmos-throughput-bucket")
-    max_age = named("maxIntegratedCacheStaleness", "x-ms-dedicatedgateway-max-age")
+    bucket_header = "x-ms-cosmos-throughput-bucket"
+    bucket = options.get("throughputBucket")
+    if bucket is not None:
+        headers.pop(bucket_header, None)
+    elif bucket_header not in headers:
+        bucket = default_headers.get(bucket_header)
+    max_age = options.get("maxIntegratedCacheStaleness")
     if max_age is not None:
         validate_cache_staleness_value(max_age)
+        headers.pop("x-ms-dedicatedgateway-max-age", None)
+        # A value of 0 sends no header, as in earlier versions.
+        if type(max_age) is int and max_age == 0:  # pylint: disable=unidiomatic-typecheck
+            max_age = None
     regions = options.get("excludedLocations")
     if isinstance(regions, str):
         raise TypeError("excluded_locations must be a sequence of region strings.")
     timeout = options.get("timeout")
-    check_timeout(timeout, f"{operation} timeout")
-    settings = RequestSettings(
+    if timeout is not None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
+            raise TypeError(f"{operation} timeout must be a number of seconds.")
+        if not 0 <= timeout < 2**64:
+            raise ValueError(f"{operation} timeout must be finite, not negative and less than 2**64.")
+        # A timeout below one second, including zero, is raised to one second.
+        timeout = max(timeout, 1)
+    return RequestSettings(
         priority=priority,
-        throughput_bucket=bucket or (default_headers.get("x-ms-cosmos-throughput-bucket")
-                                     if "x-ms-cosmos-throughput-bucket" not in headers else None),
+        throughput_bucket=bucket,
         activity_id=headers.pop("x-ms-activity-id", None),
         correlated_activity_id=named("correlatedActivityId", "x-ms-cosmos-correlated-activityid"),
         session_token=named("sessionToken", "x-ms-session-token") or headers.pop("x-ms-session-token", None),
@@ -308,4 +389,3 @@ def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="r
         ),
         resource=ResourceSettings(content_type=named("contentType", "content-type")),
     )
-    return headers, settings, started + timeout if timeout is not None else None

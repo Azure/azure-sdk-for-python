@@ -36,7 +36,6 @@ from .._helpers._resource_conditions import check_conditions, IF_MATCH
 from .._backend._resource_request import resource_options, request_async as resource_request
 from .._helpers._resource_paging import resource_pager
 from .._helpers._resource_create import create_if_absent_async as create_if_absent
-from .._backend._item_telemetry import capture_item_caller
 from ._cosmos_client_connection_async import CosmosClientConnection
 from ._database import DatabaseProxy, _get_database_link
 from ._retry_utility_async import _ConnectionRetryPolicy
@@ -47,7 +46,7 @@ from .._backend.runtime_settings import validate_client_runtime_settings
 from .._cosmos_responses import CosmosDict
 from .._connection_string import parse_connection_string
 from ..cosmos_client import _CONNECTION_STRING_CREDENTIAL_ERROR, _RESPONSE_HOOK_ERROR, _build_auth
-from ..documents import ConnectionPolicy, DatabaseAccount
+from ..documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
 from ..runtime import CosmosRuntime
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -57,12 +56,12 @@ __all__ = ("CosmosClient",)
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
     policy = kwargs.pop('connection_policy', None) or ConnectionPolicy()
+    _validate_endpoint_discovery(kwargs, policy)
 
     policy.ReadTimeout = kwargs.pop(Constants.Kwargs.READ_TIMEOUT, policy.ReadTimeout)
 
     policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
     policy.ProxyConfiguration = kwargs.pop('proxy_config', policy.ProxyConfiguration)
-    policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery', policy.EnableEndpointDiscovery)
     policy.PreferredLocations = kwargs.pop('preferred_locations', policy.PreferredLocations)
     policy.ExcludedLocations = kwargs.pop('excluded_locations', policy.ExcludedLocations)
     policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations', policy.UseMultipleWriteLocations)
@@ -157,8 +156,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Pass ``response_hook`` to each operation instead.
     :keyword bool retry_write: This setting does not apply to single-item writes or transactional batches.
         Passing it to one of those operations raises ``TypeError``.
-    :keyword bool enable_endpoint_discovery: Enable endpoint discovery for
-        geo-replicated database accounts. (Default: True)
+    :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -175,7 +173,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Enables an availability strategy by using cross-region request hedging.
         Can be True (use default values: threshold_ms=500, threshold_steps_ms=100),
         False (disable hedging), or a dict with keys ``threshold_ms`` and ``threshold_steps_ms``.
-        Default value is False (hedging disabled).
+        If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
+        it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
+        off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
+        ``read_item``.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword int availability_strategy_max_concurrency: The max concurrency for parallel requests.
     :keyword bool enable_compact_utf8_item_writes:
@@ -199,7 +200,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             credential: Union[str, dict[str, str], AsyncTokenCredential],
             *,
             read_consistency_strategy: Optional[str] = None,
-            availability_strategy: Union[bool, dict[str, Any]] = False,
+            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             availability_strategy_max_concurrency: Optional[int] = None,
             runtime: Optional[CosmosRuntime] = None,
             **kwargs: Any
@@ -209,7 +210,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         if "response_hook" in kwargs:
             raise TypeError(_RESPONSE_HOOK_ERROR)
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
-        item_client = ItemOperationClient(kwargs, read_consistency_strategy, runtime)
+        item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy, runtime)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
@@ -217,7 +218,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             auth=auth,
             item_client=item_client,
             connection_policy=connection_policy,
-            availability_strategy=availability_strategy,
+            availability_strategy=False if availability_strategy is None else availability_strategy,
             availability_strategy_max_concurrency=availability_strategy_max_concurrency,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs
@@ -371,7 +372,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         **kwargs: Any,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions()
     async def create_database( # pylint:disable=docstring-should-be-keyword
@@ -522,7 +522,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         **kwargs: Any,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions()
     async def create_database_if_not_exists( # pylint:disable=docstring-should-be-keyword
@@ -770,14 +769,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
-        if query is None and parameters is not None:
-            raise ValueError("Query parameters require a query.")
-        query = query if parameters is None or query is None else {"query": query, "parameters": parameters}
         return resource_pager(
-            self.client_connection, "query_databases", "", query, kwargs, response_hook, asynchronous=True
+            self.client_connection, "query_databases", "", query, kwargs, response_hook,
+            asynchronous=True, parameters=parameters,
         )
 
-    @capture_item_caller
     @distributed_trace_async
     @check_conditions(IF_MATCH)
     async def delete_database(

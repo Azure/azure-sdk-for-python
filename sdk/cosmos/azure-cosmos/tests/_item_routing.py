@@ -1,45 +1,57 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-from contextlib import contextmanager
-from unittest.mock import patch
+import logging
+import re
 
 import pytest
 
 
 def needs_python_transport(*case):
     return pytest.param(*case, marks=pytest.mark.skip(
-        reason="Queries and read-all do not accept a custom transport, so this test cannot make one region fail."
+        reason="Queries, read-all and the change feed do not accept a custom transport, so this test cannot make "
+               "one region fail."
     ))
 
 
-@contextmanager
-def check_item_regions(method, expected):
-    """Check which regions the item requests went to."""
-    from azure.cosmos import _rust
+_REGIONS = re.compile(r"\bregions=\[([^\]]*)\]")
 
-    send = getattr(_rust, method)
-    regions = set()
 
-    def record(result, include_attempts):
-        response, diagnostics = result
-        # A query cursor can finish without sending another request.
-        if diagnostics is None:
-            assert method.startswith("fetch_page_with_cursor") and not response[2], "Missing item request diagnostics"
-        else:
-            attempts = diagnostics["attempts"]
-            assert not diagnostics["error"], diagnostics["error"]
-            assert diagnostics["request_count"] == len(attempts), "Missing driver attempts"
-            for attempt in attempts:
-                assert attempt["region"], "Missing region on a driver attempt"
-                regions.add(attempt["region"].replace(" ", "").lower())
-        return result if include_attempts else response
+def _region_key(name):
+    return name.replace(" ", "").lower()
 
-    def sync_send(*args, include_attempts=False, **kwargs):
-        return record(send(*args, include_attempts=True, **kwargs), include_attempts)
 
-    async def async_send(*args, include_attempts=False, **kwargs):
-        return record(await send(*args, include_attempts=True, **kwargs), include_attempts)
+class ItemRegions(logging.Handler):
+    """Collect the regions that item requests went to, using the client's diagnostics log.
 
-    with patch.object(_rust, method, async_send if method.endswith("_async") else sync_send):
-        yield
-    assert regions == {name.replace(" ", "").lower() for name in expected}
+    Pass ``client_options()`` to the client, run the operation, then call ``check``.
+    """
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.logger = logging.getLogger(f"cosmos.tests.item_regions.{id(self)}")
+        self.logger.setLevel(logging.DEBUG)
+        self.logger.propagate = False
+        self.logger.addHandler(self)
+        self.responses = 0
+        self.without_regions = 0
+        self.regions = set()
+
+    def client_options(self):
+        return {"enable_diagnostics_logging": True, "logger": self.logger}
+
+    def emit(self, record):
+        # The same logger also receives HTTP logs for account and container requests; skip those.
+        if getattr(record, "diagnostics", None) is None:
+            return
+        # The SDK hides errors raised by log handlers, so count problems here and check them later.
+        self.responses += 1
+        match = _REGIONS.search(str(record.diagnostics))
+        if not match:
+            self.without_regions += 1
+            return
+        self.regions.update(_region_key(name) for name in match.group(1).split(",") if name)
+
+    def check(self, expected):
+        assert self.responses, "No item responses were logged"
+        assert not self.without_regions, "Some diagnostics log entries have no region list"
+        assert self.regions == {_region_key(name) for name in expected}

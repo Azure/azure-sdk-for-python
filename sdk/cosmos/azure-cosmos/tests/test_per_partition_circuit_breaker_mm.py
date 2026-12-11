@@ -48,7 +48,8 @@ def _skip_item_operations(params):
             return pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
         if BATCH in case:
             return pytest.param(*case, marks=pytest.mark.skip(reason=_BATCH_SKIP))
-        if any(value in (QUERY, QUERY_PK, READ_ALL_ITEMS) for value in case):
+        if any(value in (QUERY, QUERY_PK, READ_ALL_ITEMS, CHANGE_FEED, CHANGE_FEED_PK, CHANGE_FEED_EPK)
+               for value in case):
             return needs_python_transport(*case)
         return case
     return [marked(case) for case in params]
