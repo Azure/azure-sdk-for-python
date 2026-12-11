@@ -939,6 +939,7 @@ namespace azure.ai.evaluation.red_team
                 *, 
                 application_scenario: Optional[str] = ..., 
                 attack_strategies: List[Union[AttackStrategy, List[AttackStrategy]]] = [], 
+                include_scoring_coverage: Optional[bool] = ...,
                 max_parallel_tasks: int = 5, 
                 output_path: Optional[Union[str, PathLike]] = ..., 
                 parallel_execution: bool = True, 
@@ -966,6 +967,8 @@ namespace azure.ai.evaluation.red_team
         def to_json(self) -> str: ...
 
         def to_scorecard(self) -> Optional[RedTeamingScorecard]: ...
+
+        def to_scoring_coverage(self) -> Optional[ScoringCoverage]: ...
 
 
     @experimental

@@ -14,6 +14,7 @@ from pyrit.scenario.foundry import FoundryScenario, FoundryStrategy
 
 from ._foundry_result_processor import _get_attack_type_name
 from ._rai_scorer import RAIServiceScorer
+from .._scoring_coverage import current_coverage
 
 
 class ScenarioOrchestrator:
@@ -144,6 +145,9 @@ class ScenarioOrchestrator:
                         )
             except Exception as recovery_err:
                 self.logger.debug("Failed to retrieve partial scenario result: %s", recovery_err, exc_info=True)
+            coverage = current_coverage.get()
+            if coverage is not None and not any(self.get_attack_results_by_strategy().values()):
+                coverage.failed_tasks.add(("Foundry", self.risk_category))
 
         self.logger.info(f"Attack execution complete for {self.risk_category}")
 

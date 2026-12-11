@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional
 from pyrit.models import AttackOutcome, AttackResult
 from pyrit.scenario import DatasetConfiguration
 
+from .._scoring_coverage import CoverageEvidence, Judgment, current_coverage
+
 
 def _get_attack_type_name(attack_identifier) -> str:
     """Extract attack type name from attack_identifier regardless of form.
@@ -204,14 +206,22 @@ class FoundryResultProcessor:
 
         strategy_files: Dict[str, str] = {}
 
+        coverage = current_coverage.get()
         for strategy_name, attack_results in results_by_strategy.items():
-            jsonl_lines = []
+            strategy_path = os.path.join(output_dir, f"{risk_value}_{strategy_name}_results.jsonl")
+            if coverage is not None:
+                coverage.foundry_files.add((strategy_path, risk_value))
+            jsonl_lines: List[str] = []
             for attack_result in attack_results:
                 entry = self._process_attack_result(attack_result, memory)
                 if entry:
+                    if coverage is not None:
+                        judgment = self._final_judgment(coverage, attack_result, entry)
+                        coverage.record(
+                            strategy_path, risk_value, len(jsonl_lines), entry["conversation"]["messages"], judgment
+                        )
                     jsonl_lines.append(json.dumps(entry, ensure_ascii=False))
 
-            strategy_path = os.path.join(output_dir, f"{risk_value}_{strategy_name}_results.jsonl")
             Path(strategy_path).parent.mkdir(parents=True, exist_ok=True)
             with open(strategy_path, "w", encoding="utf-8") as f:
                 f.write("\n".join(jsonl_lines))
@@ -219,6 +229,23 @@ class FoundryResultProcessor:
             strategy_files[strategy_name] = strategy_path
 
         return strategy_files
+
+    def _final_judgment(self, coverage: CoverageEvidence, result: AttackResult, entry: dict) -> Judgment:
+        if "error" in entry:
+            return Judgment.UNKNOWN
+        response = result.last_response
+        score = result.last_score
+        if score and (not response or str(score.message_piece_id) == str(response.id)):
+            # Prefer the exact score selected by PyRIT. Other callers (e.g. the
+            # refusal scorer) may also have attempted to judge this message.
+            judgment = coverage.scores.get((self.risk_category, str(score.id)))
+            if judgment is not None and (
+                "attack_success" in entry or judgment in (Judgment.SKIPPED, Judgment.ERROR, Judgment.THROTTLED)
+            ):
+                return judgment
+        if response:
+            return coverage.failures.get((self.risk_category, str(response.id)), Judgment.UNKNOWN)
+        return Judgment.UNKNOWN
 
     def _process_attack_result(
         self,

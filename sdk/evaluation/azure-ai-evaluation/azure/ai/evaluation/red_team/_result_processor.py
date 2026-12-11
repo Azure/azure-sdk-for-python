@@ -14,7 +14,7 @@ import math
 import os
 import re
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Union, cast
 
@@ -32,6 +32,7 @@ from ._red_team_result import (
     OutputItemsList,
 )
 from ._attack_objective_generator import RiskCategory
+from ._scoring_coverage import Judgment, current_coverage, summarize
 from ._utils.constants import ATTACK_STRATEGY_COMPLEXITY_MAP
 from .._common.utils import get_default_threshold_for_evaluator, get_harm_severity_level
 from ._utils.formatting_utils import (
@@ -101,6 +102,11 @@ class ResultProcessor:
         attack_successes = []
         conversations = []
         output_item_lookup = defaultdict(list)
+        coverage = current_coverage.get()
+        judgments: Counter[Judgment] = Counter()
+        counted_files = set()
+        recovered_groups = set()
+        failed_tasks_without_rows = set(coverage.failed_tasks) if coverage is not None else set()
 
         self.logger.info(f"Building RedTeamResult from red_team_info with {len(red_team_info)} strategies")
 
@@ -118,6 +124,7 @@ class ResultProcessor:
                 self.logger.info(f"Processing data for {risk_category} in strategy {strategy_name}")
 
                 data_file = data.get("data_file", "")
+                observed = 0
                 eval_result = data.get("evaluation_result")
                 eval_result_file = data.get("evaluation_result_file", "")
 
@@ -209,6 +216,13 @@ class ResultProcessor:
                                         conversation_key = hashlib.sha256(
                                             json.dumps(messages, sort_keys=True).encode("utf-8")
                                         ).hexdigest()
+                                        if coverage is not None:
+                                            if (data_file, risk_category) not in counted_files:
+                                                judgment = coverage.for_row(
+                                                    data_file, strategy_name, risk_category, observed, conversation_key
+                                                )
+                                                judgments[judgment] += 1
+                                            observed += 1
 
                                         # Determine attack success based on evaluation results if available
                                         attack_success = None
@@ -389,6 +403,16 @@ class ResultProcessor:
                     self.logger.warning(
                         f"Data file {data_file} not found or not specified for {strategy_name}/{risk_category}"
                     )
+                if coverage is not None:
+                    if (data_file, risk_category) in coverage.foundry_files:
+                        counted_files.add((data_file, risk_category))
+                        if observed:
+                            # A synthetic Foundry group failure may accompany recovered per-strategy rows.
+                            recovered_groups.add(("Foundry", risk_category))
+                    if observed:
+                        failed_tasks_without_rows.discard((strategy_name, risk_category))
+                    elif data.get("status") in ("failed", "timeout"):
+                        failed_tasks_without_rows.add((strategy_name, risk_category))
 
         # Sort conversations by attack technique for better readability
         conversations.sort(key=lambda x: x["attack_technique"])
@@ -453,6 +477,8 @@ class ResultProcessor:
             scan_result=scan_result,
             attack_details=conversations,
         )
+        if coverage is not None:
+            red_team_result._scoring_coverage = summarize(judgments, len(failed_tasks_without_rows - recovered_groups))
 
         results_payload = self._build_results_payload(
             redteam_result=red_team_result,
