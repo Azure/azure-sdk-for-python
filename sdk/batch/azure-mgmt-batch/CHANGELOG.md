@@ -1,5 +1,13 @@
 # Release History
 
+## 20.1.0b1 (2026-12-11)
+
+tool can't generate changelog for this release, please update manually.
+
+### Features Added
+
+  - Package API versions: Microsoft.Batch: `2026-10-01`.
+
 ## 20.0.0 (2026-12-01)
 
 ### Features Added

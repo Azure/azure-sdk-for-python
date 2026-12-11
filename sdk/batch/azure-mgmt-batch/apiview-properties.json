@@ -273,5 +273,5 @@
         "azure.mgmt.batch.operations.LocationOperations.check_name_availability": "Microsoft.Batch.LocationOperationGroup.checkNameAvailability",
         "azure.mgmt.batch.aio.operations.LocationOperations.check_name_availability": "Microsoft.Batch.LocationOperationGroup.checkNameAvailability"
     },
-    "CrossLanguageVersion": "5ad8fd654333"
+    "CrossLanguageVersion": "0a3495f4eb15"
 }

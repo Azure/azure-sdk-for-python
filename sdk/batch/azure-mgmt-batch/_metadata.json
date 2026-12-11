@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.Batch": "2026-10-01"
   },
-  "commit": "fe03f6284b62c767079c3f750d2e2f6c102dc6c9",
+  "commit": "990b5f40cf5e39be201826cb52b827253b775ed1",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/batch/resource-manager/Microsoft.Batch/Batch",
   "emitterVersion": "0.63.12",
