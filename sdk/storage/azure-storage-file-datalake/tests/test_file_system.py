@@ -35,7 +35,7 @@ from azure.storage.filedatalake import (
 )
 from azure.storage.filedatalake._models import FileSasPermissions
 from test_helpers import CaptureAuthHeader, _find_session_policy
-from azure.storage.filedatalake import ContainerSessionProvider
+from azure.storage.filedatalake import TokenCredentialSessionCache
 
 # ------------------------------------------------------------------------------
 TEST_FILE_SYSTEM_PREFIX = "filesystem"
@@ -1329,7 +1329,7 @@ class TestFileSystem(StorageRecordedTestCase):
             use_session=True,
         ) as service:
             policy = _find_session_policy(service._pipeline)
-            cache = policy._session_provider._cache._entry
+            cache = policy._session_cache._entries
 
             fs1_name = self.get_resource_name("utfs1")
             fs1 = service.get_file_system_client(fs1_name)
@@ -1422,25 +1422,25 @@ class TestFileSystem(StorageRecordedTestCase):
         dfs_url = self.account_url(datalake_storage_account_name, "dfs")
         blob_url = self.account_url(datalake_storage_account_name, "blob")
 
-        session_provider = ContainerSessionProvider(blob_url, credential)
-        cache = session_provider._cache._entry
+        session_cache = TokenCredentialSessionCache(blob_url, credential)
+        cache = session_cache._entries
 
         with (
             DataLakeServiceClient(
                 dfs_url,
                 credential=credential,
                 use_session=True,
-                session_provider=session_provider,
+                session_cache=session_cache,
             ) as service1,
             DataLakeServiceClient(
                 dfs_url,
                 credential=credential,
                 use_session=True,
-                session_provider=session_provider,
+                session_cache=session_cache,
             ) as service2,
         ):
-            assert _find_session_policy(service1._pipeline)._session_provider is session_provider
-            assert _find_session_policy(service2._pipeline)._session_provider is session_provider
+            assert _find_session_policy(service1._pipeline)._session_cache is session_cache
+            assert _find_session_policy(service2._pipeline)._session_cache is session_cache
 
             fs_name = self.get_resource_name("utfs")
             fs1 = service1.get_file_system_client(fs_name)
@@ -1476,10 +1476,10 @@ class TestFileSystem(StorageRecordedTestCase):
 
     def test_session_provider_disables_body_logging(self):
         credential = self.get_credential(DataLakeServiceClient)
-        provider = ContainerSessionProvider(
+        session_cache = TokenCredentialSessionCache(
             "https://account.blob.core.windows.net", credential, logging_enable=True, logging_body=True
         )
-        assert provider._client._config.logging_policy.logging_body is False
+        assert session_cache._client._config.logging_policy.logging_body is False
 
 
 # ------------------------------------------------------------------------------
