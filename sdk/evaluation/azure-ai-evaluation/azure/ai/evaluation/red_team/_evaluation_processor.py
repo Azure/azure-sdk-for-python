@@ -42,6 +42,7 @@ from ._utils.metric_mapping import (
 )
 from ._utils.logging_utils import log_error
 from ._utils.formatting_utils import get_strategy_name
+from ._utils.taxonomy_utils import normalize_evaluation_taxonomies
 
 
 class EvaluationProcessor:
@@ -58,6 +59,7 @@ class EvaluationProcessor:
         scan_output_dir=None,
         taxonomy_risk_categories=None,
         _use_legacy_endpoint=False,
+        evaluation_taxonomies=None,
     ):
         """Initialize the evaluation processor.
 
@@ -70,6 +72,8 @@ class EvaluationProcessor:
         :param scan_output_dir: Directory for scan outputs
         :param taxonomy_risk_categories: Dictionary mapping risk categories to taxonomy values
         :param _use_legacy_endpoint: Whether to use the legacy evaluation endpoint. Defaults to False.
+        :param evaluation_taxonomies: Optional validated mapping from supported RiskCategory keys
+            to serialized JSON taxonomy strings.
         """
         self.logger = logger
         self.azure_ai_project = azure_ai_project
@@ -79,6 +83,15 @@ class EvaluationProcessor:
         self.scan_session_id = scan_session_id
         self.scan_output_dir = scan_output_dir
         self.taxonomy_risk_categories = taxonomy_risk_categories or {}
+        self._evaluation_taxonomies: Dict[RiskCategory, str] = (
+            normalize_evaluation_taxonomies(
+                evaluation_taxonomies,
+                taxonomy_risk_categories=taxonomy_risk_categories if taxonomy_risk_categories else None,
+                use_legacy_endpoint=bool(_use_legacy_endpoint),
+            )
+            if evaluation_taxonomies is not None
+            else {}
+        )
         self._use_legacy_endpoint = _use_legacy_endpoint
 
     async def evaluate_conversation(
@@ -143,8 +156,12 @@ class EvaluationProcessor:
             if risk_sub_type:
                 query_response["risk_sub_type"] = risk_sub_type
 
-            # Add taxonomy to query_response if it exists for this risk category
-            if self.taxonomy_risk_categories and risk_category.value in self.taxonomy_risk_categories:
+            # Add taxonomy to query_response if it exists for this risk category.
+            # Prefer explicit normalized evaluation_taxonomies when provided; otherwise
+            # preserve exact legacy taxonomy_risk_categories behavior.
+            if risk_category in self._evaluation_taxonomies:
+                query_response["taxonomy"] = self._evaluation_taxonomies[risk_category]
+            elif self.taxonomy_risk_categories and risk_category.value in self.taxonomy_risk_categories:
                 taxonomy_value = self.taxonomy_risk_categories[risk_category.value]
                 # Convert taxonomy to string if it's not already a string
                 if taxonomy_value is not None:
