@@ -4,6 +4,7 @@
 
 ### Features Added
 
+* Added `azure.ai.projects.dsl.load_component(component_id)`, which returns a callable step for an existing command component version, such as an `azureml://registries/<registry>/components/<name>/versions/<version>` ID. Calling it inside a `@pipeline` adds a `componentId` node whose inputs bind like authored steps and whose outputs can feed later steps; submission sends the ID unchanged without registration.
 * Added AzureML-style `dsl.parallel_run_function` and `dsl.RunFunction` authoring for a single `uri_folder` input and an optional `uri_file` append output. Pipeline submission resolves local task code and registers parallel components before sending `componentId` nodes on both sync and async surfaces. Registration and runtime execution require backend support; successful registration does not establish runtime availability.
 * Support integration of external Agents (in preview). See new `ExternalAgentDefinition` class.
 * New Agent tool in preview `FabricIQPreviewTool`.

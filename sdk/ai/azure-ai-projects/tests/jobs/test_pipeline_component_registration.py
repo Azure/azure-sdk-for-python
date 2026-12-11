@@ -25,8 +25,8 @@ from azure.core.pipeline.transport import (
 
 from azure.ai.projects import AIProjectClient
 from azure.ai.projects.aio import AIProjectClient as AsyncAIProjectClient
-from azure.ai.projects.dsl import Output as ComponentOutput, component, pipeline
-from azure.ai.projects.models import DatasetVersion, PipelineJob
+from azure.ai.projects.dsl import Output as ComponentOutput, component, load_component, pipeline
+from azure.ai.projects.models import DatasetVersion, Input, InputOutputModes, PipelineJob
 from azure.ai.projects.operations._job_helper import _command_component_versions
 
 from test_pipeline_jobs import (
@@ -35,6 +35,7 @@ from test_pipeline_jobs import (
     _AsyncTransport,
     _COMPUTE,
     _Credential,
+    _DSL_RUNTIME,
     _ENDPOINT,
     _JsonResponse,
     _Transport,
@@ -639,3 +640,96 @@ def test_component_image_is_registered_and_changes_content_version(monkeypatch: 
         "image": "example.azurecr.io/custom:1"
     }
     assert custom.versions != default.versions
+
+
+_REGISTRY_COMPONENT_ID = "azureml://registries/shared/components/greet/versions/2"
+
+
+def test_loaded_component_is_a_component_id_node_sent_without_registration() -> None:
+    greet = load_component(_REGISTRY_COMPONENT_ID)
+
+    @pipeline(**_DSL_RUNTIME)
+    def workflow(audience: str):
+        first = greet(audience=audience)
+        greet(audience="again", previous=first.outputs.greeting)
+
+    job = workflow(audience="docs")
+    assert job.jobs == {
+        "greet": {
+            "type": "command",
+            "componentId": _REGISTRY_COMPONENT_ID,
+            "inputs": {"audience": {"job_input_type": "literal", "value": "${{parent.inputs.audience}}"}},
+            "outputs": {},
+            "identity": {"type": "managed", "msi_resource_id": _DSL_RUNTIME["user_assigned_identity_id"]},
+            "resources": {"instance_type": _DSL_RUNTIME["instance_type"]},
+        },
+        "greet_2": {
+            "type": "command",
+            "componentId": _REGISTRY_COMPONENT_ID,
+            "inputs": {
+                "audience": {"job_input_type": "literal", "value": "again"},
+                "previous": {"job_input_type": "literal", "value": "${{parent.jobs.greet.outputs.greeting}}"},
+            },
+            "outputs": {},
+            "identity": {"type": "managed", "msi_resource_id": _DSL_RUNTIME["user_assigned_identity_id"]},
+            "resources": {"instance_type": _DSL_RUNTIME["instance_type"]},
+        },
+    }
+    expected = deepcopy(job.as_dict(exclude_readonly=True))
+    transport = _Transport([_response("Pipeline")])
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        client.pipeline_jobs.create_or_update(_JOB_NAME, job)
+    assert [request.method for request in transport.requests] == ["PUT"]
+    assert json.loads(transport.requests[0].body) == {"properties": expected}
+
+
+def test_loaded_component_output_feeds_an_authored_component() -> None:
+    greet = load_component(_REGISTRY_COMPONENT_ID)
+
+    @component
+    def shout(greeting: Input(type="uri_file"), loud: ComponentOutput(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(loud).write_text(Path(greeting).read_text(encoding="utf-8").upper(), encoding="utf-8")
+
+    @pipeline(**_DSL_RUNTIME)
+    def workflow():
+        loud = shout(greeting=greet(audience="docs").outputs.greeting)
+        return {"loud": loud.outputs.loud}
+
+    job = workflow()
+    try:
+        assert job.jobs is not None
+        assert job.jobs["shout"]["inputs"]["greeting"] == {
+            "job_input_type": "literal",
+            "value": "${{parent.jobs.greet.outputs.greeting}}",
+        }
+        # The consuming port's type is declared on the loaded node so the service links the edge.
+        assert job.jobs["greet"]["outputs"] == {
+            "greeting": {"job_output_type": "uri_file", "mode": InputOutputModes.READ_WRITE_MOUNT}
+        }
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+def test_loaded_component_output_cannot_be_a_pipeline_output() -> None:
+    greet = load_component(_REGISTRY_COMPONENT_ID)
+
+    @pipeline(**_DSL_RUNTIME)
+    def workflow():
+        return {"greeting": greet(audience="docs").outputs.greeting}
+
+    with pytest.raises(TypeError, match="output of a loaded component"):
+        workflow()
+
+
+@pytest.mark.parametrize("component_id", ("greet", "azureml:greet:2", "azureml://registries/shared/components/greet"))
+def test_load_component_requires_a_component_version_id(component_id: str) -> None:
+    with pytest.raises(ValueError, match="component version ID"):
+        load_component(component_id)
+
+
+def test_loaded_component_must_be_called_inside_a_pipeline() -> None:
+    with pytest.raises(RuntimeError, match="inside a @pipeline"):
+        load_component(_REGISTRY_COMPONENT_ID)(audience="docs")

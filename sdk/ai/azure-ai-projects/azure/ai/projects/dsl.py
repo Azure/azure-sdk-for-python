@@ -8,6 +8,7 @@ import ast
 import base64
 import inspect
 import json
+import re
 import textwrap
 from copy import deepcopy
 from contextvars import ContextVar
@@ -33,7 +34,7 @@ from .models import (
 from .models import Output as _JobOutput
 
 # Keep Input available for explicit imports without documenting the same model twice in Sphinx.
-__all__ = ["Output", "RunFunction", "component", "dynamic", "parallel_run_function", "pipeline"]
+__all__ = ["Output", "RunFunction", "component", "dynamic", "load_component", "parallel_run_function", "pipeline"]
 
 _DYNAMIC_PROPERTY = "azureml.pipelines.dynamic"
 _DYNAMIC_EXECUTOR_MODULE = "azure.ai.projects._dynamic_executor"
@@ -91,8 +92,22 @@ class _OutputRef:
     owner: object
     node: str
     name: str
-    type: str
+    # None for outputs of a loaded component, whose interface is known only to the service.
+    type: Optional[str]
     mode: Union[str, InputOutputModes]
+
+
+class _LoadedOutputs:
+    """Outputs of a loaded component node, resolved by attribute name."""
+
+    def __init__(self, context: "_PipelineContext", node: str) -> None:
+        self._context = context
+        self._node = node
+
+    def __getattr__(self, name: str) -> _OutputRef:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return _OutputRef(self._context, self._node, name, None, InputOutputModes.READ_WRITE_MOUNT)
 
 
 _ACTIVE_PIPELINE: ContextVar[Optional["_PipelineContext"]] = ContextVar("foundry_pipeline", default=None)
@@ -251,8 +266,14 @@ class _PipelineContext:
                     raise ValueError(f"Component input '{port.name}' has an incompatible pipeline input.")
                 serialized = f"${{{{parent.inputs.{value.name}}}}}"
             elif isinstance(value, _OutputRef):
-                if value.owner is not self or value.type != port.type:
+                if value.owner is not self or (value.type is not None and value.type != port.type):
                     raise ValueError(f"Component input '{port.name}' has an incompatible node output.")
+                if value.type is None and port.type in _DATA_PORT_TYPES:
+                    # A loaded component's output takes its type from the authored input it feeds, so the
+                    # node declares it and the graph connects the two steps.
+                    self.jobs[value.node]["outputs"].setdefault(
+                        value.name, {"job_output_type": port.type, "mode": InputOutputModes.READ_WRITE_MOUNT}
+                    )
                 serialized = f"${{{{parent.jobs.{value.node}.outputs.{value.name}}}}}"
             elif port.type in _DATA_PORT_TYPES:
                 raise TypeError(f"Component input '{port.name}' needs a pipeline input or node data output.")
@@ -349,6 +370,43 @@ class _PipelineContext:
                 }
             ),
         )
+
+    def add_loaded(self, component_name: str, component_id: str, arguments: Dict[str, Any]) -> "_Node":
+        name = component_name
+        suffix = 2
+        while name in self.jobs:
+            name = f"{component_name}_{suffix}"
+            suffix += 1
+
+        inputs: Dict[str, Dict[str, str]] = {}
+        for input_name, value in arguments.items():
+            if isinstance(value, _InputRef):
+                if value.owner is not self:
+                    raise ValueError(f"Component input '{input_name}' has an incompatible pipeline input.")
+                serialized = f"${{{{parent.inputs.{value.name}}}}}"
+            elif isinstance(value, _OutputRef):
+                if value.owner is not self:
+                    raise ValueError(f"Component input '{input_name}' has an incompatible node output.")
+                serialized = f"${{{{parent.jobs.{value.node}.outputs.{value.name}}}}}"
+            elif type(value) in _PRIMITIVES:
+                serialized = str(value)
+            else:
+                raise TypeError(
+                    f"Component input '{input_name}' needs a primitive value, pipeline input, or node output."
+                )
+            inputs[input_name] = {"job_input_type": "literal", "value": serialized}
+
+        node: Dict[str, Any] = {
+            "type": "command",
+            "componentId": component_id,
+            "inputs": inputs,
+            "outputs": {},
+            "identity": {"type": "managed", "msi_resource_id": self.identity},
+        }
+        if self.instance_type is not None:
+            node["resources"] = {"instance_type": self.instance_type}
+        self.jobs[name] = node
+        return _Node(self, name, _LoadedOutputs(self, name))  # type: ignore[arg-type]
 
 
 class _Node(SimpleNamespace):
@@ -706,6 +764,50 @@ def component(
 
 command_component = component
 
+_LOADED_COMPONENT_ID = re.compile(r"/components/([^/]+)/versions/[^/]+$")
+
+
+def load_component(component_id: str) -> Callable[..., SimpleNamespace]:
+    """Load an existing command component, such as one in an Azure ML registry, as a pipeline step.
+
+    Calling the result inside a ``@pipeline`` adds a node that references the component by
+    ``componentId`` instead of an inline definition, so its code, image and command come from the
+    registered component. Pass its inputs as keyword arguments: primitive values, pipeline inputs or
+    other nodes' outputs. Read its outputs by name from ``node.outputs``, for example
+    ``node.outputs.greeting``, and pass them to other steps. The service checks the names and types
+    against the registered component when the job is submitted, so an output of a loaded component
+    cannot be returned directly as a pipeline output. When an output feeds an input of an authored
+    ``@component``, the node declares that output with the input's type so the service links the
+    two steps.
+
+    The node is named after the component and inherits the pipeline's compute, identity and
+    instance type. Loading does not call the service.
+
+    :param component_id: ID of the component version, such as
+        ``"azureml://registries/<registry>/components/<name>/versions/<version>"``.
+    :type component_id: str
+    :return: A callable that adds the component as a pipeline node.
+    :rtype: callable
+    :raises ValueError: If ``component_id`` does not end with ``/components/<name>/versions/<version>``.
+    """
+    match = _LOADED_COMPONENT_ID.search(component_id) if isinstance(component_id, str) else None
+    if match is None:
+        raise ValueError(
+            "component_id must be a component version ID ending with /components/<name>/versions/<version>, "
+            f"got {component_id!r}."
+        )
+    component_name = match.group(1)
+
+    def invoke(**kwargs: Any) -> SimpleNamespace:
+        context = _ACTIVE_PIPELINE.get()
+        if context is None:
+            raise RuntimeError(f"Component '{component_name}' must be called inside a @pipeline function.")
+        return context.add_loaded(component_name, component_id, kwargs)
+
+    invoke.__name__ = component_name
+    invoke.__qualname__ = component_name
+    return invoke
+
 
 def _check_display_name(display_name: Optional[str]) -> None:
     if display_name is not None and (not isinstance(display_name, str) or not display_name.strip()):
@@ -882,6 +984,11 @@ def pipeline(  # pylint: disable=too-many-statements
                     for name, value in result.items():
                         if not isinstance(value, _OutputRef) or value.owner is not context:
                             raise TypeError(f"Pipeline output '{name}' must reference an output from this pipeline.")
+                        if value.type is None:
+                            raise TypeError(
+                                f"Pipeline output '{name}' cannot reference '{value.node}.{value.name}', an output "
+                                "of a loaded component; pass it to another step instead."
+                            )
                         node_output = context.jobs[value.node]["outputs"][value.name]
                         if "path" in node_output or "value" in node_output:
                             raise ValueError(
