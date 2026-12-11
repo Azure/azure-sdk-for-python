@@ -184,7 +184,7 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         passed to a client.
     :ivar PreferredLocations:
         Gets or sets the preferred locations for geo-replicated database
-        accounts. When EnableEndpointDiscovery is true and PreferredLocations is
+        accounts. When PreferredLocations is
         non-empty, the client will use this list to evaluate the final location,
         taking into consideration the order specified in PreferredLocations. The
         locations in this list are specified as the names of the azure Cosmos

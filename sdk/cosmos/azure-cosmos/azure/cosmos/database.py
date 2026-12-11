@@ -35,7 +35,6 @@ from ._backend._resource_request import resource_options, request as resource_re
 from ._helpers._resource_paging import resource_pager
 from ._helpers._resource_create import create_if_absent, parse_container_create_args
 from ._helpers._resource_throughput import throughput_operation
-from ._backend._item_telemetry import capture_item_caller
 from ._cosmos_client_connection import CosmosClientConnection
 from ._base import _set_throughput_options
 from .container import ContainerProxy
@@ -121,7 +120,6 @@ class DatabaseProxy(object):
             self._properties = self.read()
         return self._properties
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions(IF_NONE_MATCH)
     def read(  # pylint:disable=docstring-missing-param
@@ -331,7 +329,6 @@ class DatabaseProxy(object):
         """
         ...
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def create_container(  # pylint:disable=docstring-missing-param, too-many-statements, docstring-should-be-keyword
@@ -690,7 +687,6 @@ class DatabaseProxy(object):
         """
         ...
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def create_container_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
@@ -824,7 +820,6 @@ class DatabaseProxy(object):
 
         return create_if_absent(proxy, create, kwargs, return_properties, offer_throughput)
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions(IF_MATCH)
     def delete_container(  # pylint:disable=docstring-missing-param
@@ -925,6 +920,7 @@ class DatabaseProxy(object):
         :param global_secondary_index: The GSI definition object or raw dict.
         :type global_secondary_index:
             ~azure.cosmos.GlobalSecondaryIndexDefinition or dict[str, Any]
+        :param dict read_options: Options for reading the source container.
         :returns: The serialized GSI definition including ``sourceCollectionRid``.
         :rtype: dict[str, Any]
         """
@@ -1076,11 +1072,9 @@ class DatabaseProxy(object):
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
-        if query is None and parameters is not None:
-            raise ValueError("Query parameters require a query.")
-        query = query if parameters is None or query is None else {"query": query, "parameters": parameters}
         return resource_pager(
-            self.client_connection, "query_containers", self.database_link, query, kwargs, response_hook
+            self.client_connection, "query_containers", self.database_link, query, kwargs, response_hook,
+            parameters=parameters,
         )
 
     @overload
@@ -1213,7 +1207,6 @@ class DatabaseProxy(object):
         """
         ...
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions(IF_MATCH)
     def replace_container(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
@@ -1335,7 +1328,6 @@ class DatabaseProxy(object):
             self.database_link, container_properties["id"],
             properties=container_properties), container_properties
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def get_throughput(
@@ -1365,7 +1357,6 @@ class DatabaseProxy(object):
         """
         return throughput_operation(self, None, response_hook, kwargs)
 
-    @capture_item_caller
     @distributed_trace
     @check_conditions()
     def replace_throughput(

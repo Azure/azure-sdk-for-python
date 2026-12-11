@@ -11,11 +11,53 @@
 
 use std::{future::Future, time::Duration};
 
+use azure_data_cosmos_driver::options::EndToEndOperationLatencyPolicy;
 use pyo3::{
     exceptions::{PyTimeoutError, PyValueError},
     PyResult,
 };
 use tokio::time::error::Elapsed;
+
+pub(super) fn deadline_error(_: Elapsed) -> pyo3::PyErr {
+    PyTimeoutError::new_err(
+        "The operation deadline expired before the driver returned diagnostics.",
+    )
+}
+
+pub(super) fn check_before_send(deadline: Option<tokio::time::Instant>) -> PyResult<()> {
+    if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+        return Err(PyTimeoutError::new_err(
+            "The operation timed out before the request was sent.",
+        ));
+    }
+    Ok(())
+}
+
+/// Give the driver slightly less time than is left, so it can finish and report
+/// what happened before the SDK's own time limit ends.
+const DRIVER_REPORT_MARGIN: Duration = Duration::from_millis(5);
+
+/// The driver's time limit for a step that starts now. With a deadline, the
+/// driver gets only the time left, so time already spent, for example looking
+/// up the container, is not given to it again. The driver raises any limit
+/// below one second to one second, so when less than about a second is left,
+/// the SDK's own limit can stop the operation first. Without a deadline,
+/// `configured` is used.
+pub(super) fn driver_time_limit(
+    deadline: Option<tokio::time::Instant>,
+    configured: Option<EndToEndOperationLatencyPolicy>,
+) -> Option<EndToEndOperationLatencyPolicy> {
+    match deadline {
+        Some(deadline) => {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            let timeout = remaining.saturating_sub(DRIVER_REPORT_MARGIN);
+            Some(EndToEndOperationLatencyPolicy::new(
+                configured.map_or(timeout, |policy| timeout.min(policy.timeout())),
+            ))
+        }
+        None => configured,
+    }
+}
 
 /// Turns `timeout_seconds` into a `Duration`. `None` means no limit. Zero,
 /// negative, NaN, infinity, and values too large for the system clock are
@@ -39,18 +81,6 @@ pub(crate) fn parse_remaining_timeout(seconds: Option<f64>) -> PyResult<Option<D
         .transpose()
 }
 
-/// Records the deadline now, not when the returned future first runs. If the time
-/// runs out while waiting to start, the operation never runs.
-pub(super) fn with_timeout<T>(
-    timeout: Option<Duration>,
-    operation: impl Future<Output = T>,
-) -> impl Future<Output = Result<T, Elapsed>> {
-    with_deadline(
-        timeout.map(|duration| tokio::time::Instant::now() + duration),
-        operation,
-    )
-}
-
 /// Runs `operation` until `deadline`. If the deadline has already passed, the
 /// operation never runs. Several steps of one call can share one deadline, so a
 /// later step gets only the time left.
@@ -70,7 +100,7 @@ pub(super) async fn with_deadline<T>(
     }
 }
 
-/// Same as `with_timeout`, but raises Python `TimeoutError` when the time runs out.
+/// Apply the time limit and raise Python `TimeoutError` when the time runs out.
 pub(super) fn with_operation_timeout<T>(
     timeout: Option<Duration>,
     operation: impl Future<Output = T>,
@@ -82,14 +112,15 @@ pub(super) fn with_operation_timeout<T>(
     )
 }
 
-/// Same as `with_timeout`, but raises Python `TimeoutError` with `message` when
+/// Apply the time limit and raise Python `TimeoutError` with `message` when
 /// the time runs out.
 pub(super) fn with_timeout_error<T>(
     timeout: Option<Duration>,
     operation: impl Future<Output = T>,
     message: &'static str,
 ) -> impl Future<Output = PyResult<T>> {
-    let timed = with_timeout(timeout, operation);
+    let deadline = timeout.map(|duration| tokio::time::Instant::now() + duration);
+    let timed = with_deadline(deadline, operation);
     async move {
         timed
             .await
@@ -103,50 +134,4 @@ pub(super) fn with_page_timeout<T>(
     operation: impl Future<Output = T>,
 ) -> impl Future<Output = PyResult<T>> {
     with_timeout_error(timeout, operation, "Page operation timed out")
-}
-
-/// For work that runs inside the SDK and cannot be stopped partway. Raises
-/// `TimeoutError` if the deadline has passed before the work starts. If the work
-/// finishes after the deadline, its result is thrown away and `TimeoutError` is
-/// raised.
-pub(super) fn with_local_deadline<T>(
-    deadline: Option<std::time::Instant>,
-    operation: impl FnOnce() -> T,
-) -> PyResult<T> {
-    let check = || {
-        if deadline.is_some_and(|deadline| deadline <= std::time::Instant::now()) {
-            Err(PyTimeoutError::new_err("Local operation timed out"))
-        } else {
-            Ok(())
-        }
-    };
-    check()?;
-    let result = operation();
-    check()?;
-    Ok(result)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    #[test]
-    fn local_work_checks_the_deadline_before_and_after_it_runs() {
-        pyo3::prepare_freethreaded_python();
-        let ran = AtomicBool::new(false);
-        let expired = Some(std::time::Instant::now());
-        let error = with_local_deadline(expired, || ran.store(true, Ordering::SeqCst)).unwrap_err();
-        assert!(!ran.load(Ordering::SeqCst));
-        pyo3::Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
-
-        let deadline = Some(std::time::Instant::now() + Duration::from_millis(10));
-        let error = with_local_deadline(deadline, || {
-            std::thread::sleep(Duration::from_millis(20));
-            42
-        })
-        .unwrap_err();
-        pyo3::Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
-        assert_eq!(with_local_deadline(None, || 42).unwrap(), 42);
-    }
 }

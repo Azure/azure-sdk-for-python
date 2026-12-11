@@ -3,6 +3,7 @@
 
 import unittest
 import uuid
+import asyncio
 from asyncio import sleep
 from datetime import datetime, timedelta, timezone
 
@@ -73,6 +74,7 @@ class TestChangeFeedAsync:
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
 
+        await asyncio.to_thread(test_config.wait_for_change_feed_access, setup["data_db"].id, created_collection_ref.id)
         if change_feed_filter_param == "partitionKey":
             filter_param = {"partition_key": "pk"}
         elif change_feed_filter_param == "partitionKeyRangeId":

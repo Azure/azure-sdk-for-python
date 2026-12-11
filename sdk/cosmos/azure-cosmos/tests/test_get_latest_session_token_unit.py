@@ -21,6 +21,7 @@ from azure.cosmos._session_token_helpers import get_latest_session_token, parse_
 from azure.cosmos.http_constants import HttpHeaders
 
 
+pytestmark = pytest.mark.cosmosEmulator
 PACKAGE = Path(__file__).resolve().parents[1]
 
 

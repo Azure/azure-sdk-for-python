@@ -18,6 +18,7 @@ from azure.core.pipeline.transport import AioHttpTransport, AioHttpTransportResp
 
 import azure.cosmos.exceptions as exceptions
 import test_config
+from _failover_test_gateway import failover_gateway
 from _priority_contract import assert_priority_contract_async
 from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import StatusCodes
@@ -455,11 +456,21 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         results = await asyncio.gather(*(container.upsert_item(body) for body in orders))
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
 
-    @pytest.mark.skip(reason="Container reads are no longer written to the SDK request log, so the test cannot count them.")
     async def test_read_collection_only_once_async(self):
-        with self.assertLogs("azure.cosmos", level="INFO") as logs:
-            await self.test_concurrent_upsert_results_async()
-        self.assertEqual(sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in line for line in logs.output), 1)
+        # A local test server counts the requests that read the container.
+        container_reads = []
+        with failover_gateway(201, container_reads=container_reads) as (options, attempts, _):
+            async with CosmosClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+
+                # Perform 10 concurrent upserts
+                tasks = [
+                    container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': 'pk'})
+                    for i in range(10)
+                ]
+                await asyncio.gather(*tasks)
+        assert len(attempts) == 10
+        assert len(container_reads) == 1
 
     @pytest.mark.skip(reason="Needs a way to slow down or throttle requests from the test. Custom transports are "
                              "no longer accepted and the replacement is not available yet.")
@@ -706,11 +717,11 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             )
 
         # add items for partition key 2
-        pk2_item = await created_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
+        pk2_item = await created_collection.upsert_item(dict(id="item1", pk=partition_key2))
 
         try:
             # delete all items for partition key 1
-            await created_collection.delete_all_items_by_partition_key(partition_key1)
+            assert await created_collection.delete_all_items_by_partition_key(partition_key1) is None
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))
@@ -721,11 +732,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 pytest.skip("delete_all_items_by_partition_key is not enabled for this account")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = [item async for item in created_collection.read_all_items()]
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        deadline = time.monotonic() + 30
+        while [item async for item in created_collection.query_items("SELECT VALUE c.id FROM c",
+                                                                      partition_key=partition_key1)]:
+            self.assertLess(time.monotonic(), deadline, "The selected partition was not emptied")
+            await asyncio.sleep(0.25)
+        self.assertDictEqual(pk2_item, await created_collection.read_item("item1", partition_key=partition_key2))
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -735,7 +747,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         items = [item async for item in created_collection.read_all_items()]
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         await self._delete_container_for_test(created_collection)
 

@@ -1,6 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Type declarations for the operations in the compiled extension module."""
+# pylint: disable=unused-argument
 
 from typing import Any, Awaitable
 
@@ -10,12 +11,9 @@ from ._backend._read_many import PreparedReadMany
 from ._backend._write_request import PreparedWrite
 from ._helpers._feed_request import PreparedFeed
 
-_Response = tuple[int, int, dict[str, str], bytes, str | None]
-_Result = _Response | tuple[_Response, dict[str, Any] | None]
+_Result = tuple[int, int, dict[str, str], bytes, str | None]
 
 class _CosmosRuntime:
-    @property
-    def id(self) -> int: ...
     @property
     def timeouts(self) -> tuple[float, float, float]: ...
 
@@ -34,66 +32,55 @@ class _ItemFeedCursor:
 
 def fetch_page_with_cursor(
     driver_handle: _DriverHandle, prepared: PreparedFeed, cursor: _ItemFeedCursor, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def fetch_page_with_cursor_async(
     driver_handle: _DriverHandle, prepared: PreparedFeed, cursor: _ItemFeedCursor, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 
 _ReadItemsPage = tuple[_ReadItemsCursor | None, list[str] | None, _Result | None]
 
 def read_items(
     driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _ReadItemsPage: ...
 def read_items_async(
     driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_ReadItemsPage]: ...
 
 def execute_item_batch(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def execute_item_batch_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 
 def delete_all_items_by_partition_key(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def delete_all_items_by_partition_key_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 
 def read_feed_ranges(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def read_feed_ranges_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def feed_range_from_partition_key(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def feed_range_from_partition_key_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
-def is_feed_range_subset(
-    driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
-) -> _Result: ...
-def is_feed_range_subset_async(
-    driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
-) -> Awaitable[_Result]: ...
+def is_feed_range_subset(body: bytes) -> bool: ...
 
 def _request_settings_schema() -> dict[str, list[str]]: ...
 def _create_runtime(options: Any = None) -> _CosmosRuntime: ...
@@ -115,154 +102,142 @@ def refresh_container_if_recreated_async(
 ) -> Awaitable[bool]: ...
 def read_item(
     driver_handle: _DriverHandle, prepared: PreparedRead, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def read_item_async(
     driver_handle: _DriverHandle, prepared: PreparedRead, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def create_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def create_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def replace_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def replace_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def upsert_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def upsert_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def patch_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def patch_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 def delete_item(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> _Result: ...
 def delete_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
-    include_attempts: bool = False,
 ) -> Awaitable[_Result]: ...
 
 def get_throughput(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def get_throughput_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def replace_throughput(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def replace_throughput_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def create_database(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def create_database_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def read_database(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def read_database_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def delete_database(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def delete_database_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def list_databases(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def list_databases_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def query_databases(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def query_databases_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def create_container(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def create_container_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def read_container(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def read_container_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def replace_container(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def replace_container_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def delete_container(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def delete_container_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def list_containers(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def list_containers_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 def query_containers(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> _Result: ...
 def query_containers_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
-    timeout_seconds: float | None = None, include_attempts: bool = False,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...

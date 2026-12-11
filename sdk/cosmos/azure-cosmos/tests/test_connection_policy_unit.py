@@ -151,6 +151,7 @@ def test_policy_and_keywords_give_same_settings(construct_client):
 @pytest.mark.parametrize("from_string", [False, True], ids=["direct", "connection_string"])
 def test_unknown_constructor_keyword(client_module, setup_spies, from_string):
     """A misspelled keyword is refused instead of being ignored."""
+    # cspell:ignore locatons
     with pytest.raises(TypeError, match=r"CosmosClient\(\) got an unexpected keyword argument 'preferred_locatons'"):
         construct(client_module, from_string, preferred_locatons=None)
     assert_no_setup(setup_spies)

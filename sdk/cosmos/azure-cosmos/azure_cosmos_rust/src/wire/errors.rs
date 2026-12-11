@@ -49,15 +49,6 @@ mod unsupported_query_error {
 }
 pub use unsupported_query_error::_UnsupportedQueryFeatureError;
 
-#[allow(unexpected_cfgs)]
-mod authentication_error {
-    pyo3::import_exception!(azure.core.exceptions, ClientAuthenticationError);
-}
-
-/// azure-core's credential error. Used to decide which errors get attempt
-/// diagnostics attached.
-pub(super) use authentication_error::ClientAuthenticationError;
-
 fn panic_to_python_error(payload: Box<dyn std::any::Any + Send>) -> pyo3::PyErr {
     let message = payload
         .downcast_ref::<String>()

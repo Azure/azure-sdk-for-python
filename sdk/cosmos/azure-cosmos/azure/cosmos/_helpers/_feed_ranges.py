@@ -13,13 +13,12 @@ from copy import deepcopy
 from dataclasses import dataclass
 import json
 import threading
-import time
 from typing import Any, ClassVar
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import _scalar, binding_partition_key
-from .._backend._item_telemetry import ItemTelemetry
+from .._backend._item_request import binding_partition_key, normalize_key_component
+from .._backend._item_logging import ItemDiagnosticsLog
 from .._backend._resource_request import budget
 from .._backend.item_client import _remaining, _Response
 from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
@@ -28,7 +27,6 @@ from ..partition_key import NonePartitionKeyValue, _Empty, _Undefined
 
 READ_FEED_RANGES = "read_feed_ranges"
 FROM_PARTITION_KEY = "feed_range_from_partition_key"
-IS_SUBSET = "is_feed_range_subset"
 _READ_KEYWORDS = frozenset({"timeout", "logger", "logging_enable", "tracing_options", "tracing_attributes"})
 _RANGE_KEYS = frozenset({"min", "max", "isMinInclusive", "isMaxInclusive"})
 
@@ -89,13 +87,6 @@ def _parse_partition_key_range(response: _Response) -> dict[str, Any]:
     return _feed_range(minimum, maximum, min_inclusive, max_inclusive)
 
 
-def _parse_subset(response: _Response) -> bool:
-    is_subset = _json_object(response, IS_SUBSET).get("IsSubset")
-    if not isinstance(is_subset, bool):
-        raise ValueError("The is_feed_range_subset response did not say whether the parent range holds the child.")
-    return is_subset
-
-
 def _feed_range_key(value: Any) -> BindingPartitionKey:
     """Convert the partition key given to ``feed_range_from_partition_key``.
 
@@ -117,7 +108,7 @@ def _feed_range_key(value: Any) -> BindingPartitionKey:
         UNDEFINED_PARTITION_KEY
         if (component is NonePartitionKeyValue or isinstance(component, _Undefined)
             or (isinstance(component, Mapping) and not component))
-        else None if isinstance(component, _Empty) else _scalar(component)
+        else None if isinstance(component, _Empty) else normalize_key_component(component)
         for component in value
     ))
 
@@ -166,45 +157,46 @@ def prepare_from_partition_key(container_link: str, partition_key: Any) -> Prepa
     return PreparedFeedRange(FROM_PARTITION_KEY, container_link, _feed_range_key(partition_key), b"")
 
 
-def prepare_subset(parent_feed_range: Any, child_feed_range: Any) -> PreparedFeedRange:
+def is_feed_range_subset(parent_feed_range: Any, child_feed_range: Any) -> bool:
     validate_subset_ranges(parent_feed_range, child_feed_range)
+    from .. import _rust  # pylint: disable=import-outside-toplevel
+
     body = json.dumps({"parent": parent_feed_range, "child": child_feed_range}, separators=(",", ":")).encode()
-    return PreparedFeedRange(IS_SUBSET, "", BindingPartitionKey("cross_partition"), body)
+    return _rust.is_feed_range_subset(body)
 
 
 def read_request(connection, container_link: str, force_refresh: bool, kwargs: dict[str, Any]):
     # The time limit starts when iteration starts, not when the pager is created.
-    _, deadline = budget(connection, kwargs, {}, started_at=time.monotonic())
+    _, deadline = budget(connection, kwargs, {})
     body = json.dumps({"forceRefresh": force_refresh}).encode()
     prepared = PreparedFeedRange(
         READ_FEED_RANGES, container_link.strip("/"), BindingPartitionKey("cross_partition"), body
     )
-    return prepared, deadline, telemetry(connection, kwargs, prepared)
+    return prepared, deadline, diagnostics_log(connection, kwargs, prepared)
 
 
-def telemetry(connection, kwargs: Mapping[str, Any], prepared: PreparedFeedRange) -> ItemTelemetry:
-    return ItemTelemetry(connection.item_client._telemetry, kwargs, prepared.container_link, prepared.op)
+def diagnostics_log(connection, kwargs: Mapping[str, Any], prepared: PreparedFeedRange) -> ItemDiagnosticsLog:
+    return ItemDiagnosticsLog(connection.item_client._log_options, kwargs, prepared.op)  # pylint: disable=protected-access
 
 
-def finish(raw, prepared: PreparedFeedRange, deadline, call_telemetry: ItemTelemetry, connection=None):
+def finish(raw, prepared: PreparedFeedRange, deadline, log: ItemDiagnosticsLog, connection=None):
     """Check the response and read its result.
 
-    :param raw: The driver's response.
+    :param tuple raw: The driver's response.
     :param PreparedFeedRange prepared: The request that was sent.
-    :param deadline: When the call's time limit runs out, or None.
-    :param ItemTelemetry call_telemetry: Logging and tracing for this call.
-    :param connection: Set to keep the response headers as the client's last response headers.
+    :param float deadline: When the call's time limit runs out, or None.
+    :param ItemDiagnosticsLog log: Diagnostic logging for this call.
+    :param object connection: Set to keep the response headers as the client's last response headers.
     :return: The response, and the parsed result.
     :rtype: tuple
     """
-    response = _Response(call_telemetry.response(raw))
-    call_telemetry.log(response)
+    response = _Response(raw)
+    log.log(response)
     if connection is not None:
         connection.last_response_headers = response.headers.copy()
     if not 200 <= response.status_code < 300:
         raise response.error()
-    parse = {READ_FEED_RANGES: _parse_ranges, FROM_PARTITION_KEY: _parse_partition_key_range,
-             IS_SUBSET: _parse_subset}[prepared.op]
+    parse = {READ_FEED_RANGES: _parse_ranges, FROM_PARTITION_KEY: _parse_partition_key_range}[prepared.op]
     result = parse(response)
     _remaining(deadline)
     return response, result
@@ -249,10 +241,11 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
         with result.fetch(continuation_token):
             if result.ranges is not None:
                 return deepcopy(result.ranges)
-            prepared, deadline, call_telemetry = read_request(
+            prepared, deadline, log = read_request(
                 connection, container.container_link, force_refresh, kwargs)
-            raw = connection.item_client._send_raw(connection, prepared, deadline, call_telemetry)
-            return result.keep(*finish(raw, prepared, deadline, call_telemetry))
+            raw = connection.item_client._send_raw(  # pylint: disable=protected-access
+                connection, prepared, deadline, log)
+            return result.keep(*finish(raw, prepared, deadline, log))
 
     def extract_data(ranges):
         return None, iter(ranges)
@@ -263,14 +256,6 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
 def feed_range_from_partition_key(container, partition_key: Any) -> dict[str, Any]:
     connection = container.client_connection
     prepared = prepare_from_partition_key(container.container_link, partition_key)
-    call_telemetry = telemetry(connection, {}, prepared)
-    raw = connection.item_client._send_raw(connection, prepared, None, call_telemetry)
-    return finish(raw, prepared, None, call_telemetry, connection)[1]
-
-
-def is_feed_range_subset(container, parent_feed_range: Any, child_feed_range: Any) -> bool:
-    connection = container.client_connection
-    prepared = prepare_subset(parent_feed_range, child_feed_range)
-    call_telemetry = telemetry(connection, {}, prepared)
-    raw = connection.item_client._send_raw(connection, prepared, None, call_telemetry)
-    return finish(raw, prepared, None, call_telemetry)[1]
+    log = diagnostics_log(connection, {}, prepared)
+    raw = connection.item_client._send_raw(connection, prepared, None, log)  # pylint: disable=protected-access
+    return finish(raw, prepared, None, log, connection)[1]

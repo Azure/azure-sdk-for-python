@@ -12,9 +12,11 @@ import unittest
 import uuid
 from unittest.mock import patch
 
+from azure.core.exceptions import ServiceResponseError
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos.cosmos_client import CosmosClient
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.http_constants import StatusCodes, HttpHeaders
 from azure.cosmos.partition_key import (PartitionKey, _PartitionKeyKind, _PartitionKeyVersion, _Undefined,
                                         NonePartitionKeyValue)
@@ -150,6 +152,70 @@ async def retry_control_plane_async(operation, *args, **kwargs):
                 raise
             await asyncio.sleep(_control_plane_backoff(attempt, error))
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+_CHANGE_FEED_RETRY_DELAYS = (0, 0.5, 1, 2, 4)
+
+
+def wait_for_change_feed_access(database_id, container_id):
+    """Wait for a new container to accept the test's data credential."""
+    if TestConfig.data_auth_mode != "aad" or TestConfig.is_emulator:
+        return
+    with TestConfig.create_data_client() as client:
+        container = client.get_database_client(database_id).get_container_client(container_id)
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                pages = container.query_items_change_feed(partition_key="aad-readiness", start_time="Beginning",
+                                                          max_item_count=1, timeout=5).by_page()
+                next(pages, None)
+                return
+            except CosmosHttpResponseError as error:
+                remaining = deadline - time.monotonic()
+                if (error.status_code, error.sub_status) not in ((403, 5302), (404, 1013)) or remaining <= 0:
+                    raise
+                time.sleep(min(2, remaining))
+
+
+def create_change_feed_test_item(container, item, partition_key):
+    """Retry only timed-out creates. Never upsert: it would add another feed event."""
+    for delay in _CHANGE_FEED_RETRY_DELAYS:
+        if delay:
+            time.sleep(delay)
+        try:
+            return container.create_item(body=item)
+        except exceptions.CosmosResourceExistsError:
+            if not delay:
+                raise
+            stored = container.read_item(item["id"], partition_key=partition_key)
+            if any(key not in stored or stored[key] != value for key, value in item.items()):
+                raise
+            return stored
+        except ServiceResponseError as error:
+            # This transport timeout has no HTTP response or structured status code.
+            message = str(error)
+            if (not message.startswith("Request failed: 503/20003 (TransportGenerated503):")
+                    or not message.endswith("operation timed out") or delay == _CHANGE_FEED_RETRY_DELAYS[-1]):
+                raise
+        except CosmosHttpResponseError as error:
+            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
+                raise
+
+
+async def delete_change_feed_test_item_async(container, item, partition_key):
+    """A missing fixture item is expected only if an earlier delete timed out."""
+    for delay in _CHANGE_FEED_RETRY_DELAYS:
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            return await container.delete_item(item=item, partition_key=partition_key)
+        except exceptions.CosmosResourceNotFoundError:
+            if delay:
+                return
+            raise
+        except CosmosHttpResponseError as error:
+            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
+                raise
 
 
 class TestConfig(object):

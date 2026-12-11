@@ -92,7 +92,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
             http_constants.HttpHeaders.IsContinuationExpected: False,
         }
         throughput_bucket = kwargs.pop("throughput_bucket", None)
-        if throughput_bucket:
+        if throughput_bucket is not None:
             self.default_headers[http_constants.HttpHeaders.ThroughputBucket] = throughput_bucket
         priority = kwargs.pop("priority", None)
         if priority:
