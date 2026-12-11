@@ -4,7 +4,7 @@ parameters:
   - name: ToolchainFeed
     type: string
     default: ''
-  # Directory containing rust-toolchain.toml, which selects the compiler version.
+  # Directory containing public rust-toolchain.toml and matching ms-rust-toolchain.toml.
   - name: WorkingDirectory
     type: string
     default: ''
@@ -22,30 +22,68 @@ parameters:
 steps:
   - pwsh: |
       $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
       if (-not $env:RUST_TOOLCHAIN_FEED) {
         throw 'An organization-local Rust toolchain feed must be configured.'
       }
       if (-not $env:RUST_WORKING_DIRECTORY) {
-        throw 'The directory containing rust-toolchain.toml must be configured.'
+        throw 'The directory containing the public and Microsoft Rust pins must be configured.'
       }
-      if (-not (Test-Path (Join-Path $env:RUST_WORKING_DIRECTORY 'rust-toolchain.toml') -PathType Leaf)) {
-        throw "No rust-toolchain.toml found in $env:RUST_WORKING_DIRECTORY"
-      }
+      python eng/scripts/get_ms_rust_toolchain.py "$env:RUST_WORKING_DIRECTORY" --pipeline --additional-targets "$env:RUST_ADDITIONAL_TARGETS"
+      exit $LASTEXITCODE
     displayName: 'Validate Rust build configuration'
     condition: ${{ parameters.Condition }}
     env:
       RUST_TOOLCHAIN_FEED: ${{ parameters.ToolchainFeed }}
       RUST_WORKING_DIRECTORY: ${{ parameters.WorkingDirectory }}
+      RUST_ADDITIONAL_TARGETS: ${{ parameters.AdditionalTargets }}
 
   # Installs the host toolchain; Linux build containers bootstrap their own.
   - task: RustInstaller@1
     displayName: 'Install internal Rust toolchain'
     condition: ${{ parameters.Condition }}
+    # Install the channel from ms-rust-toolchain.toml explicitly. workingDirectory is omitted
+    # because the checked-in rust-toolchain.toml there selects public Rust.
+    # https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/rustinstallerreference.html
     inputs:
       toolchainFeed: ${{ parameters.ToolchainFeed }}
-      workingDirectory: ${{ parameters.WorkingDirectory }}
-      ${{ if ne(parameters.AdditionalTargets, '') }}:
-        additionalTargets: ${{ parameters.AdditionalTargets }}
+      rustVersion: $(MsRustChannel)
+      components: $(MsRustComponents)
+      additionalTargets: $(MsRustTargets)
+
+  # RustInstaller outputs MSRUSTUP_TOOLCHAIN, which outranks the public rust-toolchain.toml and is
+  # forwarded to Linux build containers. Verify it and the active toolchain match the pin.
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
+      $channel = $env:MS_RUST_CHANNEL
+      if ($channel -notmatch '^ms-prod-\d+\.\d+(?:\.\d+)?$') {
+        throw "No pinned Microsoft Rust channel was selected: '$channel'"
+      }
+      if ($env:MSRUSTUP_TOOLCHAIN -cne $channel) {
+        throw "RustInstaller selected '$env:MSRUSTUP_TOOLCHAIN', expected '$channel'"
+      }
+      # Publish the selection explicitly so later steps and containers don't depend on task internals.
+      $env:MSRUSTUP_TOOLCHAIN = $channel
+      Write-Host "##vso[task.setvariable variable=MSRUSTUP_TOOLCHAIN]$channel"
+      Push-Location $env:RUST_WORKING_DIRECTORY
+      try {
+        $active = @(msrustup show active-toolchain)
+        $active | Write-Host
+        if ($active[0] -notmatch "^$([regex]::Escape($channel))(?:-|\s|$)") {
+          throw "Expected active toolchain $channel, got: $($active[0])"
+        }
+        rustc --version --verbose
+        cargo --version
+      }
+      finally {
+        Pop-Location
+      }
+    displayName: 'Select Microsoft Rust'
+    condition: ${{ parameters.Condition }}
+    env:
+      MS_RUST_CHANNEL: $(MsRustChannel)
+      RUST_WORKING_DIRECTORY: ${{ parameters.WorkingDirectory }}
 
   # Configure Cargo after RustInstaller defines CARGO_HOME.
   - pwsh: |
