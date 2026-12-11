@@ -26,14 +26,16 @@ from azure.ai.agentserver.invocations import InvocationAgentServerHost
 from azure.ai.agentserver.invocations import _invocation
 
 
-def test_original_subject_core_dependency_floor():
+def test_original_subject_and_snapshot_core_dependency_floor():
     requirements = (Requirement(value) for value in requires("azure-ai-agentserver-invocations") or [])
     core = next(value for value in requirements if value.name == "azure-ai-agentserver-core")
     package_version = Version(version("azure-ai-agentserver-invocations"))
     if package_version.pre and package_version.pre[0] == "a":
         assert core.specifier.contains(Version(version("azure-ai-agentserver-core")), prereleases=True)
     else:
-        assert "2.3.0" in core.specifier
+        assert "2.4.0b2" in core.specifier
+        assert "2.4.0b1" not in core.specifier
+        assert "2.3.0" not in core.specifier
     assert "2.3.0b3" not in core.specifier
     assert "2.3.0b2" not in core.specifier
     assert "2.3.0b1" not in core.specifier

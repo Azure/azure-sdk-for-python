@@ -141,6 +141,14 @@ steps:
       python scripts/devops_tasks/create_coverage.py
     displayName: Report Coverage
     condition: and(succeeded(), ${{ parameters.RunCoverage }})
+    continueOnError: true
+
+  - task: PythonScript@0
+    displayName: Clean Up Test Isolates
+    condition: and(always(), ${{ parameters.RunCoverage }})
+    continueOnError: true
+    inputs:
+      scriptPath: eng/scripts/cleanup_isolate_dirs.py
 
   - ${{ if eq('true', parameters.UseFederatedAuth) }}:
     - task: AzurePowerShell@5

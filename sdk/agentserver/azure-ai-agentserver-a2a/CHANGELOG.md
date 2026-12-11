@@ -1,5 +1,19 @@
 # Release History
 
+## 1.0.0b2 (Unreleased)
+
+### Bugs Fixed
+
+- Report the platform's public session name (`x-agent-session-id` header, then
+  incoming `azure.ai.agentserver.session_id` baggage) in A2A hosted
+  `invoke_agent`, semantic, and handler span telemetry rather than falling back
+  to `FOUNDRY_AGENT_SESSION_ID`. Handler-visible session IDs, response headers,
+  request context (`session_id` remains `None`), and durable keys are unchanged.
+
+### Other Changes
+
+- Require Core `2.4.0b2` or later. Publish Core first.
+
 ## 1.0.0b1 (2026-11-02)
 
 ### Features Added

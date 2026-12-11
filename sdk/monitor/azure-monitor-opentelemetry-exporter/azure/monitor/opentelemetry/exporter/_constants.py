@@ -11,7 +11,6 @@ from opentelemetry.semconv.metrics.http_metrics import (
 )
 from azure.core import CaseInsensitiveEnumMeta
 
-
 _EXPORTER_DOMAIN_SCHEMA_VERSION = 2
 
 # Environment variables
@@ -27,6 +26,7 @@ _APPLICATIONINSIGHTS_METRIC_NAMESPACE_OPT_IN = "APPLICATIONINSIGHTS_METRIC_NAMES
 _SUPPORTED_EXPERIMENTAL_FEATURES: FrozenSet[str] = frozenset(
     {
         "gen_ai_input_output_limit_increase",
+        "multi_endpoint_routing",
     }
 )
 
@@ -36,6 +36,7 @@ _MICROSOFT_OPENTELEMETRY_VERSION = "MICROSOFT_OPENTELEMETRY_VERSION"
 
 _APPLICATIONINSIGHTS_METRICS_TO_LOGANALYTICS_ENABLED = "APPLICATIONINSIGHTS_METRICS_TO_LOGANALYTICS_ENABLED"
 _APPLICATIONINSIGHTS_AUTHENTICATION_STRING = "APPLICATIONINSIGHTS_AUTHENTICATION_STRING"
+_APPLICATIONINSIGHTS_MULTI_ENDPOINT_AAD_AUDIENCE = "APPLICATIONINSIGHTS_MULTI_ENDPOINT_AAD_AUDIENCE"
 
 # RPs
 
@@ -57,15 +58,18 @@ _REDIRECT_STATUS_CODES = (
     308,  # Permanent redirect
 )
 
-_ALLOWED_REDIRECT_DOMAIN_SUFFIXES = (
-    ".livediagnostics.monitor.azure.com",
-    ".monitor.azure.com",
-    ".services.visualstudio.com",
-    ".applicationinsights.azure.com",
-    ".monitor.azure.us",
-    ".applicationinsights.azure.us",
-    ".monitor.azure.cn",
-    ".applicationinsights.azure.cn",
+_ALLOWED_REDIRECT_DOMAIN_SUFFIX_GROUPS = (
+    (
+        ".livediagnostics.monitor.azure.com",
+        ".monitor.azure.com",
+        ".services.visualstudio.com",
+        ".applicationinsights.azure.com",
+    ),
+    (".monitor.azure.us", ".applicationinsights.azure.us"),
+    (".monitor.azure.cn", ".applicationinsights.azure.cn"),
+)
+_ALLOWED_REDIRECT_DOMAIN_SUFFIXES = tuple(
+    suffix for group in _ALLOWED_REDIRECT_DOMAIN_SUFFIX_GROUPS for suffix in group
 )
 
 _RETRYABLE_STATUS_CODES = (
@@ -103,6 +107,16 @@ _APPLICATION_INSIGHTS_EVENT_MARKER_ATTRIBUTE = "APPLICATION_INSIGHTS_EVENT_MARKE
 _AZURE_MONITOR_DISTRO_VERSION_ARG = "distro_version"
 _MICROSOFT_CUSTOM_EVENT_NAME = "microsoft.custom_event.name"
 _MICROSOFT_CUSTOM_MEASUREMENTS = "microsoft.custom_measurements"
+_MICROSOFT_INSTRUMENTATION_KEY = "microsoft.instrumentation_key"
+_MICROSOFT_INGESTION_ENDPOINT = "microsoft.ingestion_endpoint"
+_MICROSOFT_MULTI_ENDPOINT_CLOUD_ROLE = "microsoft.multi_endpoint_cloud_role"
+_MICROSOFT_INGESTION_AUTH = "microsoft.ingestion_auth"
+_MULTI_ENDPOINT_ROUTING_ATTRIBUTES = (
+    _MICROSOFT_INSTRUMENTATION_KEY,
+    _MICROSOFT_INGESTION_ENDPOINT,
+    _MICROSOFT_MULTI_ENDPOINT_CLOUD_ROLE,
+    _MICROSOFT_INGESTION_AUTH,
+)
 
 # Track Availability telemetry constants
 _MICROSOFT_AVAILABILITY_ID = "microsoft.availability.id"
@@ -171,6 +185,7 @@ _EU_ENDPOINTS = [
     "northeurope",
     "francecentral",
     "francesouth",
+    "germanynorth",
     "germanywestcentral",
     "norwayeast",
     "norwaywest",
@@ -377,6 +392,7 @@ _INSTRUMENTATION_SUPPORTING_METRICS_LIST = (
 # sampleRate
 
 _SAMPLE_RATE_KEY = "_MS.sampleRate"
+_LOG_SAMPLE_RATE_ATTR = "_azure_monitor_sample_rate"
 _SAMPLING_HASH = 5381
 _INT32_MAX: int = 2**31 - 1  # 2147483647
 _INT32_MIN: int = -(2**31)  # -2147483648

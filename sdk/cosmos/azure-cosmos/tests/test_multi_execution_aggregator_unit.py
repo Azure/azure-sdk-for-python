@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
+from unittest.mock import Mock
 
 from azure.cosmos import exceptions
 from azure.cosmos._execution_context.multi_execution_aggregator import _MultiExecutionContextAggregator
@@ -82,6 +83,9 @@ class _ReplayAwareProducer:
     def get_target_range(self):
         return self._target_range
 
+    def get_continuation(self):
+        return None
+
 
 class TestMultiExecutionAggregatorUnit(unittest.TestCase):
     def test_returns_fetched_item_when_peek_hits_partition_split(self):
@@ -150,7 +154,7 @@ class TestMultiExecutionAggregatorUnit(unittest.TestCase):
 
         created = {"count": 0}
 
-        def _create(range_dict):
+        def _create(range_dict, **_kwargs):
             created["count"] += 1
             return child1 if range_dict["id"] == "1a" else child2
 
@@ -176,23 +180,13 @@ class TestMultiExecutionAggregatorUnit(unittest.TestCase):
         aggregator._orderByPQ = _MultiExecutionContextAggregator.PriorityQueue()
         aggregator._MAX_REBUILD_SPLIT_RETRIES = 3
 
-        calls = {"count": 0, "context": None, "retry": None}
-
-        def _repair(failed_query_ex_context=None, split_retry_count=0):
-            calls["count"] += 1
-            calls["context"] = failed_query_ex_context
-            calls["retry"] = split_retry_count
-
-        aggregator._repair_document_producer = _repair
+        aggregator._get_replacement_producers = Mock(return_value=[])
 
         producer = _SplitOnPeekProducer({"id": "doc-1"})
         aggregator._rebuild_priority_queue([producer], split_retry_count=0)
 
-        self.assertEqual(calls["count"], 1)
-        self.assertIs(calls["context"], producer)
-        self.assertEqual(calls["retry"], 1)
+        aggregator._get_replacement_producers.assert_called_once_with(producer)
 
 
 if __name__ == "__main__":
     unittest.main()
-
