@@ -22,7 +22,10 @@ from azure.cosmos._backend.request_settings import _request_settings_schema
 from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 from azure.cosmos.http_constants import SubStatusCodes
+import _item_feed_fixture
 from _resource_fixture import CONTAINER, DATABASE, OFFER, ResourceCase
+
+recording = _item_feed_fixture.recording
 
 
 pytestmark = pytest.mark.cosmosEmulator
@@ -835,6 +838,26 @@ def test_metadata_query_snapshots_parameters_and_routing_options_before_iteratio
         assert prepared.settings.excluded_locations == ("West US",) and prepared.settings.priority == "Low"
         assert prepared.settings.read_consistency_strategy == "LatestCommitted"
         assert json.loads(prepared.body_bytes)["parameters"] == [{"name": "@id", "value": "original"}]
+
+
+@pytest.mark.parametrize("kind", ["databases", "containers"])
+def test_metadata_fetch_spans_belong_to_the_caller_and_cover_each_page(case, recording, kind):
+    """An empty first page and a second page with results each get their own fetch span, under the caller's span."""
+    trace, _, exporter = recording
+    owner, field = (case.client, "Databases") if kind == "databases" else (case.database, "DocumentCollections")
+    operation = "list_" + kind
+    hook = Mock()
+    pager = getattr(owner, operation)(response_hook=hook, tracing_options={"enabled": True})
+    exporter.clear()
+    with trace.get_tracer("test").start_as_current_span("caller") as caller:
+        pages = pager.by_page()
+        case.reply({field: []}, headers={"x-ms-continuation": "next"})
+        case.reply({field: [{"id": "last"}]})
+        assert case.page(pages) == [{"id": "last"}]
+    span_name = ("CosmosClient" if kind == "databases" else "DatabaseProxy") + "." + operation + ".fetch"
+    fetches = [span for span in exporter.get_finished_spans() if span.name == span_name]
+    assert len(fetches) == hook.call_count == 2
+    assert all(span.parent == caller.context for span in fetches)
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
