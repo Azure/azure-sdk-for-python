@@ -261,6 +261,22 @@ class BlobAuditingPolicyState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Disabled."""
 
 
+class BlockDropWhenImmutablePitrBackupInRetention(  # pylint: disable=name-too-long
+    str, Enum, metaclass=CaseInsensitiveEnumMeta
+):
+    """Opt-in state for protecting a logical server or managed instance from deletion while immutable
+    point-in-time restore backups remain within retention.
+    """
+
+    ENABLED = "enabled"
+    """Deletion protection is enabled. Once enabled, it cannot be disabled. Deletion of the logical
+    server or managed instance is blocked while immutable point-in-time restore backups remain
+    within retention."""
+    DISABLED = "disabled"
+    """Deletion protection has not been enabled. Requesting disabled before opt-in leaves the setting
+    unchanged."""
+
+
 class CapabilityGroup(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Type of CapabilityGroup."""
 
@@ -505,6 +521,13 @@ class DatabaseLicenseType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """BasePrice."""
 
 
+class DatabaseOperationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The type of the operation."""
+
+    CREATE = "Create"
+    """Create."""
+
+
 class DatabaseReadScale(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The state of read-only routing. If enabled, connections that have application intent set to
     readonly in their connection string may be routed to a readonly secondary replica in the same
@@ -730,6 +753,30 @@ class ErrorType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """None."""
     USER = "User"
     """User."""
+
+
+class ExecutionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Requested execution type of top queries."""
+
+    ANY = "any"
+    """Any execution type."""
+    REGULAR = "regular"
+    """Regular execution type."""
+    IRREGULAR = "irregular"
+    """Irregular execution type."""
+    ABORTED = "aborted"
+    """Aborted execution type."""
+    EXCEPTION = "exception"
+    """Exception execution type."""
+
+
+class ExternalAdminStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The status of the external administrator."""
+
+    ENABLED = "Enabled"
+    """The external administrator is enabled."""
+    DISABLED = "Disabled"
+    """The external administrator is disabled."""
 
 
 class ExternalGovernanceStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -1089,9 +1136,10 @@ class LongTermRetentionPolicyName(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 class ManagedDatabaseCreateMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Managed database create mode. PointInTimeRestore: Create a database by restoring a point in
-    time backup of an existing database. SourceDatabaseName, SourceManagedInstanceName and
-    PointInTime must be specified. RestoreExternalBackup: Create a database by restoring from
-    external backup files. Collation, StorageContainerUri and StorageContainerSasToken must be
+    time backup. Specify sourceDatabaseId for an existing database or restorableDroppedDatabaseId
+    for a dropped database, and specify restorePointInTime. The dropped database can be on an
+    existing or dropped managed instance. RestoreExternalBackup: Create a database by restoring
+    from external backup files. Collation, StorageContainerUri and StorageContainerSasToken must be
     specified. Recovery: Creates a database by restoring a geo-replicated backup.
     RecoverableDatabaseId must be specified as the recoverable database resource ID to restore.
     RestoreLongTermRetentionBackup: Create a database by restoring from a long term retention
@@ -1453,6 +1501,21 @@ class QueryTimeGrainType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """PT1H."""
     P1_D = "P1D"
     """P1D."""
+
+
+class ReaderEndpointProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Provisioning state of the reader endpoint."""
+
+    CREATED = "Created"
+    """The reader endpoint has been created."""
+    IN_PROGRESS = "InProgress"
+    """An operation is in progress."""
+    SUCCEEDED = "Succeeded"
+    """The last operation succeeded."""
+    FAILED = "Failed"
+    """The last operation failed."""
+    CANCELED = "Canceled"
+    """The last operation was canceled."""
 
 
 class ReadOnlyEndpointFailoverPolicy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -1841,6 +1904,13 @@ class ServerNetworkAccessFlag(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Disabled."""
     SECURED_BY_PERIMETER = "SecuredByPerimeter"
     """SecuredByPerimeter."""
+
+
+class ServerProtectionSettingsName(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The singleton name for logical server or managed instance protection settings."""
+
+    DEFAULT = "default"
+    """The only supported protection settings resource, matched case-insensitively."""
 
 
 class ServerPublicNetworkAccessFlag(str, Enum, metaclass=CaseInsensitiveEnumMeta):
