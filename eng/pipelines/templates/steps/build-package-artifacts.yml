@@ -179,7 +179,7 @@ steps:
     condition: and(succeeded(), or(eq(variables['ENABLE_EXTENSION_BUILD'], 'true'), eq('${{ parameters.ArtifactSuffix }}', 'linux')))
     env:
       ${{ if parameters.InstallMsRustToolchain }}:
-        RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+        RUST_ENVIRONMENT_PASS: MSRUSTUP_TOOLCHAIN MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
   # Linux Rust builds: keep the Cargo target directory between runs so unchanged dependencies
   # aren't recompiled (aarch64 compiles under QEMU). Every build container gets
@@ -199,7 +199,7 @@ steps:
       displayName: 'Cache Cargo target directories'
       condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
       inputs:
-        key: 'cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
+        key: 'cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml, sdk/${{ parameters.ServiceDirectory }}/**/ms-rust-toolchain.toml'
         restoreKeys: |
           cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
         path: $(CARGO_TARGET_CACHE)
@@ -229,9 +229,17 @@ steps:
         # enforce source-trust and credential permissions through external ADO controls.
         MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
         MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+        MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
         # CargoAuthenticate exports the registry token and credential-provider variables.
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
+
+  - ${{ if parameters.InstallMsRustToolchain }}:
+    - pwsh: |
+        python eng/scripts/check_rust_sdists.py "$(Build.ArtifactStagingDirectory)"
+        exit $LASTEXITCODE
+      displayName: 'Verify public Rust selection in source archives'
+      condition: and(succeeded(), or(eq(variables['ENABLE_EXTENSION_BUILD'], 'true'), eq('${{ parameters.ArtifactSuffix }}', 'linux')))
 
   # Build containers write the cache as root. Give root-owned entries back to the agent so the
   # workspace can be cleaned. Cargo incremental state is disposable and can make the cache large.
