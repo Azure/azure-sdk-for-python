@@ -10,20 +10,29 @@ words:
   - azmonitordcr
   - azmonitorlogsws
   - blrp
+  - closefd
   - configurators
   - ctxt
   - dbapi
   - dcrrole
+  - EINVAL
+  - ENOENT
   - euap
+  - EVTONLY
   - Exceps
+  - fchmod
+  - geteuid
   - grpc
   - ikey
   - iowait
+  - libc
   - milli
   - msecs
   - mycontainer
   - nbconvert
   - nbformat
+  - ntsecuritycon
+  - OICI
   - opentelemetry
   - otel
   - OTELRESOURCE
@@ -38,6 +47,7 @@ words:
   - processiorate
   - psutil
   - psycopg
+  - RDONLY
   - resourceid
   - rollupby
   - scputimes

@@ -280,8 +280,6 @@
 
 # PRLabel: %Hosted Agents
 /sdk/agentserver/    @Shivakishore14 @ankitbko @vangarp @RaviPidaparthi
-# PRLabel: %Hosted Agents
-/sdk/agentserver/azure-ai-agentserver-ghcopilot/    @jodeklotzms @pradeepkintali @tendau @ganeshyb @code-vicar
 
 # ServiceLabel: %Hosted Agents
 # ServiceOwners: @Shivakishore14 @ankitbko @vangarp @RaviPidaparthi
@@ -789,7 +787,7 @@
 /sdk/videoanalyzer/    @hivyas
 
 # PRLabel: %WebPubSub
-/sdk/webpubsub/    @chenkennt @Y-Sindo
+/sdk/webpubsub/    @chenkennt @JialinXin @vicancy @Y-Sindo
 
 # ServiceLabel: %SQL
 # ServiceOwners: @azureSQLGitHub
@@ -826,6 +824,7 @@
 ###########
 /eng/                                                                @JennyPng @l0lawrence @danieljurek
 /eng/common/                                                         @JennyPng @l0lawrence @Azure/azure-sdk-eng @Azure/azure-sdk-sync-approvers
+/eng/scripts/docs/                                                   @XiaofeiCao @live1206
 /eng/tools/                                                          @JennyPng @l0lawrence @danieljurek @laiapat
 /.github/workflows/                                                  @JennyPng @l0lawrence @Azure/azure-sdk-eng
 /.github/workflows/typespec-python-regenerate.yml                    @JennyPng @l0lawrence @Azure/azure-sdk-eng @tadelesh @msyyc @iscai-msft @ChenxiJiang333

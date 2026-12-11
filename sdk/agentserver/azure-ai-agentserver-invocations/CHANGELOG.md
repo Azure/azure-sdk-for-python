@@ -1,5 +1,37 @@
 # Release History
 
+## 1.4.0b2 (Unreleased)
+
+### Bugs Fixed
+
+- Report the platform's public session name (`x-agent-session-id` header, then
+  incoming `azure.ai.agentserver.session_id` baggage) in HTTP, streaming,
+  WebSocket, Voice, and durable-task telemetry instead of overwriting it with
+  the query parameter or `FOUNDRY_AGENT_SESSION_ID`. Handler-visible session
+  IDs, response headers, request context, task IDs, and `conversation_chain_id`
+  are unchanged; durable task payloads gain an additive `telemetry_session_id`
+  entry when session baggage is present.
+
+### Other Changes
+
+- Require Core `2.4.0b2` or later. Publish Core first.
+
+## 1.4.0b1 (2026-12-02)
+
+### Bugs Fixed
+
+- Omit exception details from streaming and HTTP invocation error telemetry when
+  sensitive-data capture is disabled. Use Core's configured capture policy when
+  available, with an environment-variable fallback for older Core versions.
+
+### Other Changes
+
+- Require Core `2.4.0b1` or later for memory snapshot task integration:
+  with `FOUNDRY_MEMORY_SNAPSHOT_ENABLED=true`, resilient tasks enabled through
+  `set_resilient_tasks_enabled(True)` defer startup until after-restore and can
+  be submitted from `after_restore_handler`. Absent or `false` keeps ordinary
+  cold startup. Publish that Core version before this package.
+
 ## 1.3.0 (2026-10-29)
 
 ### Other Changes

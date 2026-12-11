@@ -136,7 +136,14 @@ All configuration options can be passed through the constructors of exporters th
 
 * `connection_string`: The connection string used for your Application Insights resource.
 * `disable_offline_storage`: Boolean value to determine whether to disable storing failed telemetry records for retry. Defaults to `False`.
-* `storage_directory`: Storage directory in which to store retry files. Defaults to `<tempfile.gettempdir()>/Microsoft/AzureMonitor/opentelemetry-python-<your-instrumentation-key>`.
+* `storage_directory`: Directory for offline retry files. By default the exporter creates a private directory under the system temporary directory. If you configure a path, use a dedicated directory owned by the service account under parents that other users cannot replace. Use the physical directory path, not a symlink or Windows junction. If the path cannot be secured or the directory is replaced while the exporter is running, live export continues without disk-backed retries.
+
+  On Windows, the default permissions on `%ProgramData%` let `Users` create entries and write directory attributes.
+  The exporter rejects this ancestor even if the application and cache directories beneath it are private.
+  If your cache uses this layout, let pending retries drain, then point `storage_directory` at a private path outside
+  `%ProgramData%` before upgrading. For example, use a dedicated directory under the service account's local
+  application data folder. The exporter does not migrate pending files to the new location.
+
 * `credential`: Token credential, such as ManagedIdentityCredential or ClientSecretCredential, used for [Azure Active Directory (AAD) authentication][aad_for_ai_docs]. Defaults to None. See [samples][exporter_samples] for examples. The credential will be automatically created from the `APPLICATIONINSIGHTS_AUTHENTICATION_STRING` environment variable if not explicitly passed in. See [documentation][aad_env_var_docs] for more.
 
 ### Experimental features
@@ -180,9 +187,21 @@ custom pipelines and `HTTPPolicy` instances supplied through named, per-call, or
 per-retry policy options are rejected because routing must construct an independent
 policy chain for each destination. `SansIOHTTPPolicy` entries remain supported.
 
+#### Routing attributes
+
+| Attribute | Required | Value |
+| --- | --- | --- |
+| `microsoft.instrumentation_key` | Yes | Destination instrumentation key: a nonempty string, at most 200 characters before trimming. |
+| `microsoft.ingestion_endpoint` | Yes | Absolute HTTPS ingestion endpoint, at most 2048 characters before trimming, without credentials, query, or fragment. |
+| `microsoft.ingestion_auth` | No | `"aad"` selects Microsoft Entra authentication; other or missing values select key-only authentication. |
+| `microsoft.multi_endpoint_cloud_role` | No | Cloud-role name; missing, blank, or non-string values use `unknown_service`. |
+
 Items are grouped by normalized endpoint and authentication mode. Set
 `microsoft.ingestion_auth` to `"aad"` to use the exporter's configured credential;
-other values use key-only authentication. AAD groups without a credential fail.
+the value is trimmed and case-insensitive. Other values use key-only authentication
+and do not receive the exporter's token, even when a credential is configured.
+AAD groups without a credential fail without being sent or stored; other groups
+continue exporting.
 Span events follow their parent span's destination, instrumentation key, and
 authentication mode, not routing attributes on the events themselves.
 Metrics use routing attributes on each data point, not the resource or
@@ -190,6 +209,57 @@ instrumentation scope. Points without valid routing attributes are dropped.
 Cloud-role names come from the item's `microsoft.multi_endpoint_cloud_role` attribute;
 missing, blank, or non-string values use `unknown_service`. Span events inherit their
 parent span's role name. Cloud-role instances remain resource-derived.
+
+Attach these attributes to each log record, each span, and each metric measurement
+(for example, `counter.add(1, attributes=destination)`). Resource attributes, baggage,
+and the current span do not automatically supply routing attributes to other
+records or child spans. Span events are the exception: they inherit the parent
+span's route. For observable metrics, set the attributes on each observation.
+If a metric view filters attributes, retain the routing attributes.
+Exporters in multi-endpoint routing mode drop application telemetry without valid
+routing attributes instead of sending it to the host connection string.
+This does not apply to Live Metrics: when enabled with a host connection string,
+it can still show log and span samples in the host resource without routing
+attributes. Statsbeat and customer SDK
+statistics do not use per-item routing and are not copied to every destination;
+their host-configuration requirements are described above.
+
+#### Route logs, spans, and metrics
+
+See the [multi-endpoint routing sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry/samples/multi_endpoint_routing.py).
+
+Resources may share an ingestion endpoint while using different instrumentation
+keys. They share a transport route within each exporter, but each telemetry item
+retains its own key and cloud-role name. An existing
+`APPLICATIONINSIGHTS_CONNECTION_STRING` is still parsed and validated; it is not
+a fallback for items without routing attributes. When routing is disabled, the
+exporter uses its normal single destination instead.
+
+#### Microsoft Entra authentication
+
+1. Pass a token credential, such as `DefaultAzureCredential`, through `credential`,
+   or configure managed identity using `APPLICATIONINSIGHTS_AUTHENTICATION_STRING`.
+2. Set `microsoft.ingestion_auth` to `"aad"` on telemetry that requires Microsoft
+   Entra authentication, including resources with local authentication disabled.
+3. Assign the identity the **Monitoring Metrics Publisher** role on each destination resource.
+
+The default audience is Azure public cloud. For another cloud, set the audience
+before constructing the exporter, for example:
+
+```powershell
+$env:APPLICATIONINSIGHTS_MULTI_ENDPOINT_AAD_AUDIENCE = "https://monitor.azure.cn/"
+```
+
+All AAD destinations within an exporter share its credential and audience. Use
+separately configured exporters when identities or clouds differ. The host connection
+string's `AadAudience` does not apply to routed telemetry. Custom
+`authentication_policy` is not supported in routing mode.
+
+> **Security:** Use only trusted routing destinations. Custom headers, policies,
+> hooks, transports, or sessions may send credentials to any routed destination,
+> including key-only routes.
+
+#### Retry storage and recovery
 
 Retry storage is separate from the host storage, partitioned by endpoint and
 authentication mode, and shares the configured storage capacity across routed
@@ -211,7 +281,44 @@ enabled, those cached routes also receive offline-storage partitions. Different
 keys using the same normalized endpoint and authentication mode share a route.
 Additional destinations still transmit through short-lived clients without
 offline persistence.
-Routing is disabled by default.
+
+With offline storage enabled, the routed storage root admits a new partition only
+while it contains fewer than 64 partition directories. Retained directories,
+including empty directories from previous exporter lifetimes, count toward this
+limit. Existing partitions can reopen at or above the limit, subject to the
+client-cache limit. No partitions or pending batches are evicted to admit another
+destination. New destinations at capacity use the same short-lived,
+non-persisting overflow path; storage admission errors also use this path and log
+an error. Admission is coordinated between exporters in the same process, not
+across processes sharing a directory. Single-endpoint storage behavior is unchanged.
+
+#### Delivery guarantees and limitations
+
+Routing provides best-effort delivery, not a transactional or exactly-once
+delivery guarantee:
+
+* Each destination group is attempted independently. One failed group does not
+  roll back successful groups. Export results describe the aggregate attempt,
+  not individual destination receipts; a failure can coexist with successful
+  delivery or persistence for other groups.
+* After configured HTTP retries, retryable items can be saved for later replay
+  only when offline storage is enabled and available. Non-retryable items are
+  not saved for replay. Storage disabled through configuration, unavailable
+  disk space or permissions, retention expiry, and capacity limits can cause loss.
+* Retried items can arrive more than once if the service accepted an earlier
+  request but its response was lost. Do not rely on global ordering across
+  destinations, batches, or retries.
+* Provider `force_flush()` requests processing of queued logs/spans or metric
+  collection and export. Completion does not confirm that every item was
+  ingested, nor does it drain all offline retry files.
+* Shut down providers before exiting so their processors and exporters can
+  finish pending work and stop background workers. Shutdown does not wait for
+  an unavailable destination to recover or guarantee that retry storage is empty.
+  Abrupt process termination can lose in-memory telemetry.
+
+Treat local retry files as sensitive telemetry and restrict access to their
+storage directory. For restart recovery and the route-cache limit, see
+[Retry storage and recovery](#retry-storage-and-recovery).
 
 ## Examples
 
@@ -717,6 +824,27 @@ Span, span event, and log record attributes are exported as custom properties. V
 
 When the `gen_ai_input_output_limit_increase` experimental feature is enabled, GenAI messages with multimodal content (for example, base64-encoded images or audio) can produce large telemetry items. If you capture such content, consider increasing the exporter `timeout` and `storage_max_size` settings, reducing the batch processor's `max_export_batch_size`, or bounding attribute size at the source with `OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT`.
 
+### Multi-endpoint routing
+
+If routed telemetry is missing:
+
+* Confirm that `multi_endpoint_routing` was selected before the first exporter
+  was constructed. Changing the environment afterward does not change the
+  selection in that process.
+* Check the attributes on the actual log, span, or metric data point, not just
+  its resource or parent span. Missing or invalid destinations are dropped.
+* For Microsoft Entra destinations, check the `"aad"` marker, exporter
+  credential, audience, and destination role assignment.
+* Check exporter warnings/errors for authentication, storage, and route-capacity
+  failures. Enable DEBUG logging for `azure.monitor.opentelemetry.exporter`
+  to see invalid-routing-attribute diagnostics. Keep exporter diagnostics on a
+  console or separate handler rather than sending them back through the same
+  exporter.
+* If retry files remain after a restart, open their destination route with new
+  telemetry so background replay can resume. A successful provider flush is not
+  proof of ingestion; verify arrival in each destination resource.
+
+
 ## Next steps
 
 ### More sample code
@@ -763,13 +891,13 @@ contact [opencode@microsoft.com](mailto:opencode@microsoft.com) with any additio
 [opentelemetry_spec]: https://opentelemetry.io/
 [instrumentation_library]: https://github.com/open-telemetry/opentelemetry-specification/blob/master/specification/overview.md#instrumentation-libraries
 [log_concept]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/overview.md#log-signal
-[log_record]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/_logs.html#opentelemetry.sdk._logs.LogRecord
-[logger]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/_logs.html#opentelemetry.sdk._logs.Logger
-[logger_provider]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/_logs.html#opentelemetry.sdk._logs.LoggerProvider
-[log_record_processor]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/_logs.html#opentelemetry.sdk._logs.LogRecordProcessor
-[logging_handler]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/_logs.html#opentelemetry.sdk._logs.LoggingHandler
+[log_record]: https://opentelemetry-python.readthedocs.io/en/stable/api/logs.html#opentelemetry.logs.LogRecord
+[logger]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/logs.html#opentelemetry.sdk.logs.Logger
+[logger_provider]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/logs.html#opentelemetry.sdk.logs.LoggerProvider
+[log_record_processor]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/logs.html#opentelemetry.sdk.logs.LogRecordProcessor
+[logging_handler]: https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/logging/logging.html
 [log_reference]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry-exporter/azure/monitor/opentelemetry/exporter/export/logs/_exporter.py
-[ot_logging_sdk]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/_logs.html
+[ot_logging_sdk]: https://opentelemetry-python.readthedocs.io/en/stable/sdk/logs.html
 [metric_concept]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/overview.md#metric-signal
 [measurement]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/api.md#measurement
 [instrument]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/api.md#instrument

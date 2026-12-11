@@ -5,7 +5,7 @@
 # --------------------------------------------------------------------------
 """Tests for the SDK sampling rate-limit handling.
 
-Covers the two behaviors added for Redis-based server rate limiting:
+Covers the two behaviors added for server rate limiting:
 
 1. A sample submit throttled with HTTP 429 is retried in place (honoring
    ``Retry-After`` + jitter) until a wall-clock throttle deadline, then raises
@@ -25,6 +25,7 @@ import pytest
 
 from azure.ai.finetuningsessions._exceptions import (
     _classify_http_error,
+    MalformedResponseError,
     NoCapacityError,
     RateLimitedError,
 )
@@ -128,6 +129,7 @@ async def test_throttled_submit_retries_then_succeeds(clock):
         client,
         "/fine_tuning/sessions/session_deadbeef/sample",
         _aio_mod.SamplingParams(),
+        session_id="session_deadbeef",
     )
     assert request_id == "req-9"
     assert client.calls == 3
@@ -143,6 +145,7 @@ async def test_throttled_submit_raises_rate_limited_past_deadline(clock, monkeyp
             client,
             "/fine_tuning/sessions/session_deadbeef/sample",
             _aio_mod.SamplingParams(),
+            session_id="session_deadbeef",
         )
 
 
@@ -163,6 +166,7 @@ async def test_throttle_sleep_clamped_to_remaining_deadline(clock, monkeypatch):
             client,
             "/fine_tuning/sessions/session_deadbeef/sample",
             _aio_mod.SamplingParams(),
+            session_id="session_deadbeef",
         )
     # The loop may sleep once (clamped to <= the 10s remaining budget) before the
     # next iteration crosses the deadline; total elapsed must stay near the cap,
@@ -198,6 +202,7 @@ async def test_sample_submit_retries_transient_5xx_then_succeeds(clock):
         client,
         "/fine_tuning/sessions/session_deadbeef/sample",
         _aio_mod.SamplingParams(),
+        session_id="session_deadbeef",
     )
     assert request_id == "req-ok"
     assert client.calls == 2
@@ -218,9 +223,48 @@ async def test_sample_submit_retries_transient_network_error_then_succeeds(clock
         client,
         "/fine_tuning/sessions/session_deadbeef/sample",
         _aio_mod.SamplingParams(),
+        session_id="session_deadbeef",
     )
     assert request_id == "req-net"
     assert client.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_sample_submit_retries_malformed_success_then_succeeds(clock):
+    client = _FakeAsyncClient(
+        [
+            _FakeResponse(200, {"detail": "translated upstream response"}),
+            _FakeResponse(200, {"request_id": "req-ok"}),
+        ]
+    )
+    request_id, _op = await _post_sample(
+        client,
+        "/fine_tuning/sessions/session_deadbeef/sample",
+        _aio_mod.SamplingParams(),
+        session_id="session_deadbeef",
+    )
+    assert request_id == "req-ok"
+    assert client.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_sample_malformed_success_shares_fault_retry_budget(clock):
+    client = _FakeAsyncClient(
+        [
+            _FakeResponse(500, {"reason": "boom"}),
+            _FakeResponse(200, {}),
+            _FakeResponse(200, {}),
+            _FakeResponse(200, {"request_id": "must-not-be-reached"}),
+        ]
+    )
+    with pytest.raises(MalformedResponseError):
+        await _post_sample(
+            client,
+            "/fine_tuning/sessions/session_deadbeef/sample",
+            _aio_mod.SamplingParams(),
+            session_id="session_deadbeef",
+        )
+    assert client.calls == 3
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +281,7 @@ async def test_sample_bounds_concurrency_over_full_lifecycle(monkeypatch):
     state = {"live": 0, "peak": 0}
     gate = asyncio.Event()
 
-    async def _fake_post_sample(self, subpath, body, extra_params=None):
+    async def _fake_post_sample(self, subpath, body, extra_params=None, *, session_id):
         state["live"] += 1
         state["peak"] = max(state["peak"], state["live"])
         await gate.wait()  # hold the permit until released
@@ -253,6 +297,7 @@ async def test_sample_bounds_concurrency_over_full_lifecycle(monkeypatch):
         error_budget_sec=None,
         operation_started_at=None,
         poll_started_at=None,
+        _wire_session_id=None,
     ):
         state["live"] -= 1
         return object()
@@ -285,7 +330,7 @@ async def test_sample_posts_to_sample_endpoint(monkeypatch):
     which is what holds the throttle-in-place backpressure."""
     seen = {}
 
-    async def _fake_post_sample(self, subpath, body, extra_params=None):
+    async def _fake_post_sample(self, subpath, body, extra_params=None, *, session_id):
         seen["subpath"] = subpath
         return "req", "sample"
 
@@ -299,6 +344,7 @@ async def test_sample_posts_to_sample_endpoint(monkeypatch):
         error_budget_sec=None,
         operation_started_at=None,
         poll_started_at=None,
+        _wire_session_id=None,
     ):
         return object()
 
@@ -319,7 +365,7 @@ async def test_sample_resubmits_through_throttled_post_path(clock, monkeypatch):
     post_calls = []
     poll_calls = []
 
-    async def _fake_post_sample(self, subpath, body, extra_params=None):
+    async def _fake_post_sample(self, subpath, body, extra_params=None, *, session_id):
         assert self._sample_semaphore.locked()
         post_calls.append((subpath, extra_params))
         return f"req-{len(post_calls)}", "sample"
@@ -337,6 +383,7 @@ async def test_sample_resubmits_through_throttled_post_path(clock, monkeypatch):
         error_budget_sec=None,
         operation_started_at=None,
         poll_started_at=None,
+        _wire_session_id=None,
     ):
         assert self._sample_semaphore.locked()
         poll_calls.append(request_id)
@@ -396,6 +443,72 @@ def test_sync_sample_posts_to_sample_endpoint():
         checkpoint_id="ckpt-1",
     )
     assert seen["subpath"].endswith("/sample")
+
+
+def test_sync_sample_submit_retries_malformed_success(monkeypatch):
+    from azure.ai.finetuningsessions._patch import FineTuningSession
+
+    responses = iter(
+        [
+            _FakeResponse(200, {}),
+            _FakeResponse(200, {"request_id": "req-ok"}),
+        ]
+    )
+    client = SimpleNamespace(send_request=lambda _request: next(responses))
+    session = object.__new__(FineTuningSession)
+    session._client = client
+    monkeypatch.setattr(_patch_mod._time, "sleep", lambda _delay: None)
+
+    response, data = session._submit(object(), "/fine_tuning/sessions/session_deadbeef/sample")
+
+    assert response.status_code == 200
+    assert data == {"request_id": "req-ok"}
+
+
+def test_sync_sample_submit_raises_after_malformed_retry_budget(monkeypatch):
+    from azure.ai.finetuningsessions._patch import FineTuningSession
+
+    calls = 0
+
+    def _send_request(_request):
+        nonlocal calls
+        calls += 1
+        return _FakeResponse(200, {})
+
+    session = object.__new__(FineTuningSession)
+    session._client = SimpleNamespace(send_request=_send_request)
+    monkeypatch.setattr(_patch_mod._time, "sleep", lambda _delay: None)
+
+    with pytest.raises(MalformedResponseError):
+        session._submit(object(), "/fine_tuning/sessions/session_deadbeef/sample")
+    assert calls == 3
+
+
+def test_sync_sample_malformed_success_shares_fault_retry_budget(monkeypatch):
+    from azure.ai.finetuningsessions._patch import FineTuningSession
+
+    responses = iter(
+        [
+            _FakeResponse(500, {"reason": "boom"}),
+            _FakeResponse(200, {}),
+            _FakeResponse(200, {}),
+            _FakeResponse(200, {"request_id": "must-not-be-reached"}),
+        ]
+    )
+    calls = 0
+
+    def _send_request(_request):
+        nonlocal calls
+        calls += 1
+        return next(responses)
+
+    session = object.__new__(FineTuningSession)
+    session._client = SimpleNamespace(send_request=_send_request)
+    monkeypatch.setattr(_patch_mod._time, "sleep", lambda _delay: None)
+
+    with pytest.raises(MalformedResponseError):
+        session._submit(object(), "/fine_tuning/sessions/session_deadbeef/sample")
+    assert calls == 3
 
 
 def test_sync_sample_preserves_structured_prompt():
