@@ -241,3 +241,7 @@ def query_containers_async(
     driver_handle: _DriverHandle, prepared: PreparedResource, *,
     timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
+
+# Source commits this extension was built from. "unknown" when not recorded.
+__python_commit__: str
+__driver_commit__: str

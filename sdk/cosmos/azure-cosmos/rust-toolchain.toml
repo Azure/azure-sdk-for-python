@@ -1,4 +1,5 @@
-# Microsoft toolchains require msrustup rather than public rustup.
+# Public Rust, so anyone can build from a checkout with rustup.
+# Official builds replace this file with ms-rust-toolchain.toml before installing Rust.
 [toolchain]
-channel = "ms-prod-1.97"
+channel = "1.97"
 profile = "minimal"

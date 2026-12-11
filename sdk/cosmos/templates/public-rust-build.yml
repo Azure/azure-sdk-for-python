@@ -1,0 +1,84 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+# cspell:ignore msrust msrustup rustup rustc
+#
+# Checks that a customer without Microsoft access can build the SDK from its
+# release source archive. Earlier steps in this job built the archive and pointed
+# Cargo and pip at Azure Artifacts feeds. This step removes those settings,
+# installs public Rust with rustup, and builds the archive with pip the way a
+# customer's machine would. Python packages come from PyPI, crates from crates.io,
+# and the Rust driver from its public GitHub repository.
+
+parameters:
+  - name: Condition
+    type: string
+    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'), eq(variables['PythonVersion'], '3.13'))
+
+steps:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
+      $root = '$(Agent.TempDirectory)/cosmos-public-rust'
+      New-Item -ItemType Directory -Force $root | Out-Null
+
+      # The job replaced rust-toolchain.toml in the checkout, so read the committed file.
+      $channel = (git show HEAD:sdk/cosmos/azure-cosmos/rust-toolchain.toml |
+        Select-String -Pattern '^channel\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+      if ($channel -like 'ms-*') {
+        throw "rust-toolchain.toml selects '$channel'. The committed file must select public Rust."
+      }
+
+      # Remove the feed settings earlier steps added, so this build uses only public sources.
+      Get-ChildItem Env: |
+        Where-Object Name -match '^(CARGO|RUSTUP|MSRUSTUP|PIP|UV)_' |
+        ForEach-Object { Remove-Item "Env:$($_.Name)" }
+      $env:PIP_INDEX_URL = 'https://pypi.org/simple'
+      $env:PIP_CONFIG_FILE = 'nul'
+
+      # Separate rustup and Cargo folders keep the Microsoft toolchain and the
+      # job's Cargo feed settings out of this build.
+      $env:RUSTUP_HOME = "$root/rustup"
+      $env:CARGO_HOME = "$root/cargo"
+      New-Item -ItemType Directory -Force $env:CARGO_HOME | Out-Null
+      $rustupInit = "$root/rustup-init.exe"
+      Invoke-WebRequest 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile $rustupInit
+      & $rustupInit -y --no-modify-path --profile minimal --default-toolchain none
+      $env:PATH = "$env:CARGO_HOME/bin;$env:PATH"
+
+      $archives = @(Get-ChildItem '$(Build.ArtifactStagingDirectory)' -Recurse -Filter 'azure_cosmos-*.tar.gz')
+      if ($archives.Count -ne 1) {
+        throw "Expected one release source archive; found $($archives.Count)."
+      }
+      $customer = "$root/customer"
+      New-Item -ItemType Directory -Force $customer | Out-Null
+      $archive = Copy-Item -LiteralPath $archives[0].FullName -Destination $customer -PassThru
+
+      # The installed package must report the driver revision pinned in the committed Cargo.toml.
+      $driverRevision = git show HEAD:sdk/cosmos/azure-cosmos/Cargo.toml |
+        python -I -c "import sys, tomllib; print(tomllib.loads(sys.stdin.read())['workspace']['dependencies']['azure_data_cosmos_driver']['rev'])"
+
+      # Build outside the checkout, so Cargo cannot read a .cargo/config.toml from it.
+      Push-Location $customer
+      try {
+        python -m venv "$customer/build-venv"
+        $python = (Resolve-Path "$customer/build-venv/Scripts/python.exe").Path
+        $archiveChannel = & $python -I -c "import sys, tarfile, tomllib; t = tarfile.open(sys.argv[1]); names = [n for n in t.getnames() if n.count('/') == 1 and n.endswith('/rust-toolchain.toml')]; assert len(names) == 1, names; print(tomllib.load(t.extractfile(names[0]))['toolchain']['channel'])" $archive.FullName
+        if ($archiveChannel -ne $channel) {
+          throw "The release source archive selects Rust '$archiveChannel'; customers need public '$channel'."
+        }
+        # rustup reads rust-toolchain.toml from the unpacked archive and installs that version.
+        & $python -m pip wheel $archive.FullName --no-deps --wheel-dir "$customer/wheel"
+        $rustcVersion = & "$env:CARGO_HOME/bin/rustc" "+$channel" -V
+        if ($rustcVersion -match '-ms-' -or $rustcVersion -notmatch "^rustc $([regex]::Escape($channel))\.") {
+          throw "Expected public Rust $channel; got '$rustcVersion'."
+        }
+        Write-Host $rustcVersion
+        & $python -m venv "$customer/venv"
+        $customerPython = (Resolve-Path "$customer/venv/Scripts/python.exe").Path
+        & $customerPython -m pip install (Get-ChildItem "$customer/wheel" -Filter 'azure_cosmos-*.whl').FullName
+        & $customerPython -I -c "import pathlib, sys; from azure.cosmos import CosmosClient, _rust; assert pathlib.Path(_rust.__file__).resolve().is_relative_to(pathlib.Path(r'$customer/venv').resolve()), _rust.__file__; assert _rust.__driver_commit__ == sys.argv[1], (_rust.__driver_commit__, sys.argv[1]); print(_rust.__python_commit__, _rust.__driver_commit__)" $driverRevision
+      } finally {
+        Pop-Location
+      }
+    displayName: Build Release Source Archive With Public Rust
+    condition: ${{ parameters.Condition }}
