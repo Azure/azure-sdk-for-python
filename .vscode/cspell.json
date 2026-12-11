@@ -280,6 +280,7 @@
     "himds",
     "hmac",
     "hnstestscope",
+    "holdon",
     "howto",
     "Hololens",
     "httpx",
@@ -303,6 +304,8 @@
     "iterrows",
     "ivar",
     "ivars",
+    "jialin",
+    "jiaqi",
     "jwks",
     "kashifkhan",
     "liftr",
@@ -457,6 +460,7 @@
     "substringof",
     "surrogated",
     "systemperf",
+    "tadelesh",
     "tenvparallel",
     "Teradata",
     "timegm",
@@ -2229,11 +2233,6 @@
     {
       "filename": ".github/**",
       "words": ["llms", "DIFC", "XPIA", "svcowner", "toddysm", "chenkennt", "sffamily", "pygen"]
-    },
-    {
-      "filename": "sdk/agentserver/azure-ai-agentserver-githubcopilot/**",
-      "filename": "sdk/agentserver/azure-ai-agentserver-ghcopilot/**",
-      "words": ["RAPI", "BYOK", "byok", "NCUS", "ncusacr", "fstring", "ename", "valeriepham", "coreai", "Vnext", "PYTHONIOENCODING"]
     }
   ],
   "allowCompoundWords": true

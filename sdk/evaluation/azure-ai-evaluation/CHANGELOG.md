@@ -6,6 +6,10 @@
 
 - The agent evaluators (`ToolCallAccuracyEvaluator`, `IntentResolutionEvaluator`, `TaskAdherenceEvaluator`, `_ToolSelectionEvaluator`, `_ToolInputAccuracyEvaluator` and `_ToolCallSuccessEvaluator`) accept assistant messages that contain `reasoning` content items, which agents on reasoning models produce. Input validation rejected them with `Invalid content type 'reasoning' for message with role 'assistant'`, so those rows got no score. Message preprocessing drops the items, also from the conversation history in `query`, so they do not reach the judge model. `_ToolCallSuccessEvaluator` also reports a response whose only other items are text as not applicable, as it does without reasoning items. Fixes [#49957](https://github.com/Azure/azure-sdk-for-python/issues/49957).
 
+### Other Changes
+
+- Added WARNING-level diagnostics for malformed JSON, missing or unusable judge output, including a cause and SDK-controlled response metadata when available. Diagnostics do not log model response content. JSON-decoding, invalid-output, and score-validation exception messages now include the cause and metadata; existing score fallbacks and exception types are unchanged.
+
 ## 1.18.12 (2026-11-09)
 
 ### Bugs Fixed

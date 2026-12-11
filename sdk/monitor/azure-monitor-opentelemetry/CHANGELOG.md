@@ -1,14 +1,19 @@
 # Release History
 
-## 1.8.13 (Unreleased)
-
-### Features Added
-
-### Breaking Changes
+## 1.8.13 (2026-12-14)
 
 ### Bugs Fixed
 
-### Other Changes
+- Normalize `OTEL_TRACES_SAMPLER` values to lowercase and trim surrounding whitespace
+- Accept the OpenTelemetry specification sampler names `traceidratio` and `parentbased_traceidratio` for
+  `OTEL_TRACES_SAMPLER`. Previously they were rejected and tracing fell back to the Rate Limited sampler at
+  5.0 traces per second.
+  ([#50170](https://github.com/Azure/azure-sdk-for-python/pull/50170))
+- With `enable_trace_based_sampling_for_logs=True`, retained logs now carry the matching span's sampling rate so
+  Application Insights reports the correct `ItemCount`. A 5% span rate counts as 20 items per retained log.
+  Without a usable rate from a matching span, each log still counts as one, regardless of the configured trace
+  sampling ratio. This fix does not change which logs are exported.
+  ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
 
 ## 1.8.12 (2026-11-05)
 
