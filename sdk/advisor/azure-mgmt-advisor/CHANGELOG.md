@@ -1,5 +1,28 @@
 # Release History
 
+## 10.1.0b1 (2026-12-07)
+
+### Features Added
+
+- Client `AdvisorManagementClient` now targets API version `2026-08-01-preview`
+- Operation group `RecommendationsOperations` added parameter `mode` in method `list`
+- Operation group `RecommendationsOperations` added method `list_by_service_group`
+- Operation group `RecommendationsOperations` added method `get_by_service_group`
+- Operation group `RecommendationsOperations` added method `update_by_service_group`
+- Operation group `RecommendationMetadataOperations` added parameter `filter` in method `list`
+- Model `RecommendationProperties` added properties `criticality_score`, `criticality`, `score_changed_at`, `service_group_id` and `savings`
+- Added model `ResourceRecommendationSavings`
+- Added model `ResourceRecommendationSavingsDetails`
+- Added enum `RecommendationListMode`
+
+### Breaking Changes
+
+- Module `azure.mgmt.advisor.types` no longer contains the `TypedDict` classes for models that are only returned by the service (`AdvisorScoreEntity`, `AdvisorScoreEntityProperties`, `ArmErrorResponse`, `ARMErrorResponseBody`, `AssessmentTypeResult`, `ErrorAdditionalInfo`, `ErrorDetail`, `ErrorResponse`, `MetadataEntity`, `MetadataEntityProperties`, `MetadataSupportedValueDetail`, `OperationDisplayInfo`, `OperationEntity`, `PredictionResponse`, `PredictionResponseProperties`, `RecommendationProperties`, `RecommendationPropertiesResourceWorkload`, `RecommendationPropertiesReview`, `ResiliencyReview`, `ResiliencyReviewProperties`, `ResourceMetadata`, `ResourceRecommendationBase`, `ScoreEntity`, `ShortDescription`, `TimeSeriesEntity`, `TrackedRecommendationProperties` and `WorkloadResult`). Operations still return the corresponding classes in `azure.mgmt.advisor.models`.
+
+### Other Changes
+
+- The generated operation group class `resiliencyReviewsOperations` keeps its lowercase name (pylint C4727 `client-incorrect-naming-convention`). This finding already exists in the released package and comes from the service spec.
+
 ## 10.0.0b2 (2026-07-07)
 
 ### Features Added
