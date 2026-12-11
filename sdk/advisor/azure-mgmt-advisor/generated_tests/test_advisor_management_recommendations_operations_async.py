@@ -57,16 +57,6 @@ class TestAdvisorManagementRecommendationsOperationsAsync(AzureMgmtRecordedTestC
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_recommendations_list_by_tenant(self, resource_group):
-        response = self.client.recommendations.list_by_tenant(
-            resource_uri="str",
-        )
-        result = [r async for r in response]
-        # please add some check logic here by yourself
-        # ...
-
-    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy_async
     async def test_recommendations_generate(self, resource_group):
         response = await self.client.recommendations.generate()
 
