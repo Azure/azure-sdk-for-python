@@ -40,7 +40,7 @@ from ._read_many import ReadManyRequest
 from ._write_request import DELETE_ALL, prepare_write
 from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
 from .read_consistency import validate_read_consistency_strategy
-from .request_settings import binding_settings_contract_error, reject_unsupported_header
+from .request_settings import binding_settings_contract_error
 
 
 def _remaining(deadline):
@@ -277,10 +277,6 @@ class ItemOperationClient:
             credential = connection.aad_credentials
             if connection.master_key is None and credential is None:
                 raise TypeError("Item operations require an account key or a token credential.")
-            for name in self._config["headers"]:
-                reject_unsupported_header(name)
-                if name.lower() in ("if-match", "if-none-match"):
-                    raise TypeError(f"{name} cannot be a client-wide header.")
             config = SimpleNamespace(
                 # Client-wide headers are added to each request in Python, where the request options
                 # can replace them. The driver keeps only the others, for the lookups it makes itself.

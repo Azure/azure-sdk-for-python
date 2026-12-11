@@ -412,9 +412,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             # We must consume the async iterator to get the list of partition key ranges.
             pk_ranges = [
                 pk_range async for pk_range in
-                multi_partition_container.client_connection._ReadPartitionKeyRanges(
-                    multi_partition_container.container_link
-                )
+                multi_partition_container.read_feed_ranges()
             ]
             self.assertGreater(len(pk_ranges), 1, "Container should have multiple physical partitions.")
 
@@ -434,13 +432,12 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
 
             # 3. Check item distribution across physical partitions
             partition_item_map = {}
-            for pk_range in pk_ranges:
-                pk_range_id = pk_range['id']
+            for pk_range_id, pk_range in enumerate(pk_ranges):
                 # Query items within this specific physical partition
                 items_in_partition = [
                     item async for item in multi_partition_container.query_items(
                         "SELECT c.id FROM c",
-                        partition_key_range_id=pk_range_id
+                        feed_range=pk_range
                     )
                 ]
                 if items_in_partition:

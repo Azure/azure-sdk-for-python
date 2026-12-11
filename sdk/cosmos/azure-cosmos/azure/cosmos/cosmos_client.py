@@ -22,7 +22,7 @@
 """Create, read, and delete databases in the Azure Cosmos DB SQL API service.
 """
 
-import warnings
+from copy import copy
 from typing import Any, Mapping, Optional, Union, Callable, overload, Literal, TYPE_CHECKING
 
 from azure.core.credentials import TokenCredential
@@ -39,14 +39,25 @@ from ._base import _set_throughput_options
 from ._constants import _Constants as Constants
 from ._backend.credentials import resolve_credential
 from ._backend.item_client import ItemOperationClient
+from ._connection_policy import (
+    copy_connection_policy,
+    reject_removed_options,
+    reject_unknown_client_keywords,
+    reject_unsupported_client_arguments,
+    reject_unsupported_connection_options,
+    resolve_connection_policy_kwargs,
+    resolve_retry_option,
+)
 from ._connection_string import parse_connection_string
 from ._cosmos_client_connection import CosmosClientConnection, CredentialDict
 from ._cosmos_responses import CosmosDict
+from ._retry_options import RetryOptions
 from ._retry_utility import ConnectionRetryPolicy
 from ._backend.runtime_settings import validate_client_runtime_settings
 from .database import DatabaseProxy, _get_database_link
-from .documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
+from .documents import ConnectionPolicy
 from .runtime import CosmosRuntime
+from ._helpers._removed_attributes import REMOVED_CLIENT_ATTRIBUTES, missing_attribute
 
 if TYPE_CHECKING:
     from . import ThroughputProperties
@@ -55,12 +66,6 @@ __all__ = ("CosmosClient",)
 
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
-
-_RESPONSE_HOOK_ERROR = (
-    "response_hook is not supported on CosmosClient; omit this keyword. "
-    "To receive response headers, pass response_hook to each operation, "
-    "for example read_item(..., response_hook=hook)."
-)
 
 _CONNECTION_STRING_CREDENTIAL_ERROR = (
     "from_connection_string() does not accept 'credential'; "
@@ -82,69 +87,54 @@ def _build_auth(credential: Any, *, allow_async: bool) -> CredentialDict:
         return {"masterKey": master_key}
     return {"clientSecretCredential": token_credential}
 
+def _default_connection_retry_policy(policy_type: Any) -> Any:
+    """Build the semantic reranker's connection retry policy from default values only.
+
+    :param policy_type: The sync or async connection retry policy class.
+    :type policy_type: type
+    :return: A retry policy that uses the default settings.
+    :rtype: typing.Any
+    """
+    return policy_type(
+        retry_backoff_max=RetryOptions().MaxWaitTimeInSeconds,
+        retry_mode=RetryMode.Fixed,
+        retry_on_status_codes=[],
+        retry_backoff_factor=1,
+    )
+
 
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
-    policy = kwargs.pop('connection_policy', ConnectionPolicy())
-    _validate_endpoint_discovery(kwargs, policy)
+    policy = copy_connection_policy(kwargs.pop('connection_policy', None))
 
-    policy.ReadTimeout = kwargs.pop(Constants.Kwargs.READ_TIMEOUT, policy.ReadTimeout)
-
+    # Connection config
     policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
-    policy.ProxyConfiguration = kwargs.pop('proxy_config', policy.ProxyConfiguration)
-    policy.PreferredLocations = kwargs.pop('preferred_locations', policy.PreferredLocations)
+    if 'enable_endpoint_discovery' in kwargs:
+        policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery')
+    policy.PreferredLocations = copy(kwargs.pop('preferred_locations', policy.PreferredLocations))
     # TODO: Consider storing callback method instead, such as 'Supplier' in JAVA SDK
-    excluded_locations = kwargs.pop('excluded_locations', policy.ExcludedLocations)
-    if excluded_locations:
-        policy.ExcludedLocations = excluded_locations
-    policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations', policy.UseMultipleWriteLocations)
-
-    # SSL config
-    verify = kwargs.pop('connection_verify', None)
-    policy.DisableSSLVerification = not bool(verify if verify is not None else True)
-    ssl = kwargs.pop('ssl_config', policy.SSLConfiguration)
-    if ssl:
-        ssl.SSLCertFile = kwargs.pop('connection_cert', ssl.SSLCertFile)
-        ssl.SSLCaCerts = verify or ssl.SSLCaCerts
-        policy.SSLConfiguration = ssl
+    policy.ExcludedLocations = copy(kwargs.pop('excluded_locations', policy.ExcludedLocations))
+    if 'multiple_write_locations' in kwargs:
+        policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations')
 
     # Retry config
-    retry_options = kwargs.pop('retry_options', None)
-    if retry_options is not None:
-        warnings.warn(
-            "'retry_options' has been deprecated and will be removed from the SDK in a future release.",
-            DeprecationWarning
-        )
     retry_options = policy.RetryOptions
-    total_retries = kwargs.pop('retry_total', None)
-    total_throttle_retries = kwargs.pop('retry_throttle_total', None)
-    retry_options._max_retry_attempt_count = \
-        total_throttle_retries or total_retries or retry_options._max_retry_attempt_count
+    throttle_count = resolve_retry_option(
+        kwargs, 'retry_throttle_total', 'retry_total', retry_options.MaxRetryAttemptCount
+    )
+    throttle_wait = resolve_retry_option(
+        kwargs, 'throttle_retry_wait_threshold_seconds', 'retry_backoff_max', retry_options.MaxWaitTimeInSeconds
+    )
+    kwargs.pop('retry_throttle_total', None)
+    retry_options._max_retry_attempt_count = throttle_count
     retry_options._fixed_retry_interval_in_milliseconds = kwargs.pop('retry_fixed_interval', None) or \
         retry_options._fixed_retry_interval_in_milliseconds
-    max_backoff = kwargs.pop('retry_backoff_max', None)
-    max_throttle_backoff = kwargs.pop('retry_throttle_backoff_max', None)
-    retry_options._max_wait_time_in_seconds = \
-        max_throttle_backoff or max_backoff or retry_options._max_wait_time_in_seconds
+    kwargs.pop('throttle_retry_wait_threshold_seconds', None)
+    retry_options._max_wait_time_in_seconds = throttle_wait
     policy.RetryOptions = retry_options
-    connection_retry = kwargs.pop('connection_retry_policy', None)
-    if connection_retry is not None:
-        warnings.warn(
-            "'connection_retry_policy' has been deprecated and will be removed from the SDK in a future release.",
-            DeprecationWarning
-        )
-    if not connection_retry:
-        connection_retry = ConnectionRetryPolicy(
-            retry_total=total_retries,
-            retry_connect=kwargs.pop('retry_connect', None),
-            retry_read=kwargs.pop('retry_read', None),
-            retry_status=kwargs.pop('retry_status', None),
-            retry_backoff_max=max_backoff or retry_options._max_wait_time_in_seconds,
-            retry_mode=kwargs.pop('retry_mode', RetryMode.Fixed),
-            retry_on_status_codes=kwargs.pop('retry_on_status_codes', []),
-            retry_backoff_factor=kwargs.pop('retry_backoff_factor', 1),
-        )
-    policy.ConnectionRetryConfiguration = connection_retry
+    # The semantic reranker uses its own HTTP pipeline and needs a connection retry policy.
+    # It is built from defaults only and set on the copy, so the caller's policy is unchanged.
+    policy.ConnectionRetryConfiguration = _default_connection_retry_policy(ConnectionRetryPolicy)
     policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', False)
     policy.RetryNonIdempotentWrites = kwargs.pop(Constants.Kwargs.RETRY_WRITE, False)
     return policy
@@ -176,29 +166,48 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         To set how long to wait when opening a connection, use
         ConnectionPoolOptions(connection_timeout=...) with CosmosRuntime.create(),
         then pass that runtime with runtime=.
-    :keyword float read_timeout: The socket read timeout in seconds. This is the time the client will wait for a
-        response from the server after a connection has been established. If not specified, the default value of
-        65 seconds is used. This can be overridden at the request level.
     :keyword str connection_mode: The connection mode for the client - currently only supports 'Gateway'.
-    :keyword proxy_config: Connection proxy configuration.
-    :paramtype proxy_config: ~azure.cosmos.ProxyConfiguration
-    :keyword ssl_config: Connection SSL configuration.
-    :paramtype ssl_config: ~azure.cosmos.SSLConfiguration
-    :keyword bool connection_verify: Whether to verify the connection, default value is True.
-    :keyword str connection_cert: An alternative certificate to verify the connection.
-    :keyword int retry_total: Maximum retry attempts.
-    :keyword int retry_backoff_max: Maximum retry wait time in seconds.
-    :keyword int retry_fixed_interval: Fixed retry interval in milliseconds.
-    :keyword int retry_read: Maximum number of socket read retry attempts.
-    :keyword int retry_connect: Maximum number of connection error retry attempts.
-    :keyword int retry_status: Maximum number of retry attempts on error status codes.
-    :keyword list[int] retry_on_status_codes: A list of specific status codes to retry on.
-    :keyword float retry_backoff_factor: Factor to calculate wait time between retry attempts.
+    :keyword int retry_total: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Use ``retry_throttle_total``.
+    :keyword retry_options: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Use ``retry_throttle_total`` and ``throttle_retry_wait_threshold_seconds``.
     :keyword response_hook: Not supported. Passing it raises ``TypeError``, even with ``None``.
         Pass ``response_hook`` to each operation instead.
-    :keyword int retry_write: This setting does not apply to single-item writes or transactional batches.
-        Passing it to one of those operations raises ``TypeError``.
-    :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
+    :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
+        (HTTP 429). Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
+    :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK retries failed connections itself.
+    :keyword int retry_backoff_max: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Use ``throttle_retry_wait_threshold_seconds``.
+    :keyword float throttle_retry_wait_threshold_seconds: Threshold for the total time spent waiting
+        between retries after HTTP 429 responses, in seconds. The old name ``retry_throttle_backoff_max``
+        raises ``TypeError``.
+    :keyword int retry_fixed_interval: Not supported. Passing it raises ``TypeError``, even with
+        ``None`` or zero. Fixed throttle retry intervals are not supported.
+    :keyword int retry_read: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK has no read retry count setting.
+    :keyword int retry_connect: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK has no connection retry count setting.
+    :keyword int retry_status: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK chooses which status codes to retry.
+    :keyword list[int] retry_on_status_codes: Not supported. Passing it raises ``TypeError``, even
+        with ``None``. The SDK chooses which status codes to retry.
+    :keyword str retry_mode: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK has no connection-retry delay setting.
+    :keyword float retry_backoff_factor: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK has no connection-retry delay setting.
+    :keyword int retry_write: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK chooses which write failures to retry.
+    :keyword bool enable_endpoint_discovery: Not supported. Passing it raises ``TypeError``, even with
+        the default value. The SDK chooses regions from the account settings.
+    :keyword bool multiple_write_locations: Not supported. Passing it raises ``TypeError``, even with
+        the default value. The SDK chooses regions from the account settings.
+    :keyword ~azure.cosmos.documents.ConnectionPolicy connection_policy:
+        Grouped client settings. The preferred and excluded regions and the HTTP 429 retry
+        limits are used; a keyword setting wins over the same policy field, and zero retry
+        limits are kept. Changing ``RequestTimeout``, or setting removed fields such as
+        ``ReadTimeout`` or the proxy and TLS fields, raises ``TypeError``; set connection
+        timeouts with ConnectionPoolOptions on a CosmosRuntime. The policy object is not changed.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -210,18 +219,32 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword bool no_response_on_write: Indicates whether service should be instructed to skip sending 
         response payloads on write operations for items.
     :keyword int throughput_bucket: The desired throughput bucket for the client.
-    :keyword str user_agent_suffix: Allows user agent suffix to be specified when creating client
+    :keyword str user_agent_suffix: Application label added to the end of the SDK's User-Agent.
+        Use up to 25 characters: ASCII letters, digits, ``-``, ``_``, ``.`` or ``~``.
+        An empty string or ``None`` adds no label. Any other type raises ``TypeError``, and a
+        string that is too long or has another character raises ``ValueError``, when you
+        create the client.
+    :keyword str user_agent: Not supported. Passing it raises ``TypeError``, even with an empty
+        string or ``None``. The SDK sets the user agent itself; use ``user_agent_suffix`` to add
+        an application label.
+    :keyword bool user_agent_overwrite: Not supported. Passing it raises ``TypeError``, even with
+        ``False`` or ``None``. The SDK sets the user agent itself.
+    :keyword bool user_agent_use_env: Not supported. Passing it raises ``TypeError``, even with
+        ``False`` or ``None``. The SDK does not add ``AZURE_HTTP_USER_AGENT`` to the user agent.
+    :keyword callable network_span_namer: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK cannot pass the HTTP request to this callback.
     :keyword Union[bool, dict[str, Any]] availability_strategy:
         Enables an availability strategy by using cross-region request hedging.
-        Can be True (use default values: threshold_ms=500, threshold_steps_ms=100),
-        False (disable hedging), or a dict with keys ``threshold_ms`` and ``threshold_steps_ms``.
+        Can be True (use default values: threshold_ms=500),
+        False (disable hedging), or a dict with key ``threshold_ms``.
         If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
         it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
         off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
         ``read_item``.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword ~concurrent.futures.thread.ThreadPoolExecutor availability_strategy_executor:
-        Optional ThreadPoolExecutor for handling concurrent operations.
+        Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK manages requests to other regions itself.
     :keyword bool enable_compact_utf8_item_writes:
         Use compact UTF-8 when serializing item bodies for create, upsert, replace, patch, and transactional batch
         operations. The default is False.
@@ -248,9 +271,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """Instantiate a new CosmosClient.
         """
         auth = _build_auth(credential, allow_async=False)
-        if "response_hook" in kwargs:
-            raise TypeError(_RESPONSE_HOOK_ERROR)
+        reject_removed_options(kwargs)
+        kwargs = resolve_connection_policy_kwargs(kwargs)
+        reject_unsupported_connection_options(kwargs)
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
+        reject_unsupported_client_arguments(kwargs)
+        reject_unknown_client_keywords(kwargs)
         availability_strategy = kwargs.pop("availability_strategy", None)
         item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy, runtime)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
@@ -261,7 +287,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             item_client=item_client,
             connection_policy=connection_policy,
             availability_strategy=False if availability_strategy is None else availability_strategy,
-            availability_strategy_executor=kwargs.pop("availability_strategy_executor", None),
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs
         )
@@ -269,28 +294,21 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     def __repr__(self) -> str:
         return "<CosmosClient [{}]>".format(self.client_connection.url_connection)[:1024]
 
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so they still report misspelled attribute names.
+        def __getattr__(self, name):
+            raise missing_attribute(self, name, REMOVED_CLIENT_ATTRIBUTES)
+
     def __enter__(self):
-        self.client_connection.pipeline_client.__enter__()
         return self
 
     def __exit__(self, *args):
-        try:
-            return self.client_connection.pipeline_client.__exit__(*args)
-        finally:
-            try:
-                self.client_connection._routing_map_provider.release()  # pylint: disable=protected-access
-            except Exception:  # pylint: disable=broad-except
-                pass
-            finally:
-                self.client_connection.item_client.close()
+        self.client_connection.item_client.close()
 
     def close(self) -> None:
         """Close this instance of CosmosClient.
 
-        Provides a deterministic teardown path equivalent to using the client
-        as a context manager. Releases pipeline resources and decrements the
-        process-global shared partition-key-range cache refcount for this
-        endpoint (see ``_routing.routing_map_provider`` module docstring).
+        Releases the client's local resources, as on leaving a ``with`` block.
         Safe to call multiple times.
         """
         self.__exit__(None, None, None)  # pylint: disable=specify-parameter-names-in-call
@@ -858,21 +876,3 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         database_link = _get_database_link(database)
         resource_request(self.client_connection, "delete_database", database_link,
                                   None, request_options, kwargs)
-
-    @distributed_trace
-    def get_database_account(
-            self,
-            *,
-            response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
-            **kwargs) -> DatabaseAccount:
-        """Retrieve the database account information.
-
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, Any]], None]
-        :returns: A `DatabaseAccount` instance representing the Cosmos DB Database Account.
-        :rtype: ~azure.cosmos.DatabaseAccount
-        """
-        result = self.client_connection.GetDatabaseAccount(**kwargs)
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers)
-        return result

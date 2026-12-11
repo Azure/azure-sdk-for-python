@@ -9,20 +9,18 @@ Assertions made on ``request.data`` before it reaches a transport cannot
 observe re-encoding performed by the transport itself, so the checks here are
 made against the wire bytes.
 
-Three properties are covered:
+Two properties are covered:
 
 * A compact body is handed to the transport as ``bytes``, not ``str``. The
   supported dependency range still permits urllib3 1.x (``requests`` declares
   ``urllib3<3,>=1.26``), where a ``str`` body is encoded as Latin-1 by
-  ``http.client`` (RFC 2616 3.7.1). Passing ``bytes`` leaves no re-encoding
+  ``http.client``. Passing ``bytes`` leaves no re-encoding
   step for any transport to get wrong.
 * The server receives the exact UTF-8 encoding of the body, with a
   ``Content-Length`` matching those bytes. Two payloads are used: CJK text,
   which has no Latin-1 representation, and ``é``, which has one and so would be
   sent as the single byte 0xE9 instead of the UTF-8 pair 0xC3 0xA9 without
   raising anything.
-* A PATCH request carries the explicit Cosmos media type, so the body type
-  cannot change the ``Content-Type`` a transport infers for it.
 """
 # pylint: disable=invalid-name,missing-class-docstring,too-few-public-methods
 
@@ -41,9 +39,7 @@ from azure.core.pipeline.transport import (  # pylint: disable=no-name-in-module
     RequestsTransport,
 )
 
-from azure.cosmos import _base, http_constants
 from azure.cosmos._backend._write_body import serialize_body_to_bytes
-from azure.cosmos.documents import _OperationType
 
 # One payload that cannot be represented in Latin-1 at all, and one that can be
 # but encodes to different bytes than UTF-8. Written as escapes so the intent
@@ -75,12 +71,9 @@ def _make_echo_handler(captured):
             length = int(self.headers.get("Content-Length") or 0)
             captured["body"] = self.rfile.read(length)
             captured["content_length"] = self.headers.get("Content-Length")
-            captured["content_type"] = self.headers.get("Content-Type")
             self.send_response(200)
             self.send_header("Content-Length", "0")
             self.end_headers()
-
-        do_PATCH = do_POST  # pylint: disable=invalid-name
 
         def log_message(self, *args):
             """Silence the default stderr request logging."""
@@ -112,35 +105,6 @@ def _compact_body(document):
     """
     body = serialize_body_to_bytes(document, ensure_ascii=False)
     return body, len(body)
-
-
-class _DummyHeaderClient:
-    """Minimal connection object for generating Cosmos request headers."""
-
-    UseMultipleWriteLocations = False
-    master_key = None
-    resource_tokens = None
-    client_id = None
-
-    class connection_policy:
-        ResponsePayloadOnWriteDisabled = False
-
-
-def _patch_headers(content_type=None):
-    """Generate the headers used by a Cosmos item PATCH request."""
-    options = {"partitionKey": "pk"}
-    if content_type:
-        options["contentType"] = content_type
-    return _base.GetHeaders(
-        _DummyHeaderClient(),
-        {},
-        "patch",
-        "dbs/db/colls/container/docs",
-        "item",
-        http_constants.ResourceType.Document,
-        _OperationType.Patch,
-        options,
-    )
 
 
 class _LocalServer:
@@ -201,21 +165,6 @@ class TestCompactBodyReachesTransportIntact(unittest.TestCase):
             with RequestsTransport() as transport:
                 transport.send(request)
             return body, byte_length, server.captured
-
-    def _round_trip_patch_sync(self, document, compact):
-        """Send a PATCH body through the real sync transport."""
-        if compact:
-            body, byte_length = _compact_body(document)
-        else:
-            body = json.dumps(document, separators=(",", ":"))
-            byte_length = len(body.encode("utf-8"))
-        with _LocalServer() as server:
-            request = HttpRequest("PATCH", server.url, headers=_patch_headers())
-            request.data = body
-            request.headers["Content-Length"] = str(byte_length)
-            with RequestsTransport() as transport:
-                transport.send(request)
-            return server.captured
 
     def test_payload_constants_are_the_intended_characters(self):
         """Guard against this file being rewritten with the wrong encoding,
@@ -278,25 +227,6 @@ class TestCompactBodyReachesTransportIntact(unittest.TestCase):
         self.assertEqual(int(captured["content_length"]), len(captured["body"]))
         self.assertEqual(int(captured["content_length"]), byte_length)
 
-    def test_patch_content_type_is_json_patch_for_str_and_bytes(self):
-        """The explicit Cosmos media type prevents transport auto-detection
-        from changing PATCH semantics when compact mode changes the body type."""
-        for compact in (False, True):
-            with self.subTest(compact=compact):
-                captured = self._round_trip_patch_sync(_CJK, compact)
-                self.assertEqual(
-                    captured["content_type"],
-                    "application/json-patch+json",
-                )
-
-    def test_patch_content_type_override_is_preserved(self):
-        """Caller-supplied content types remain authoritative."""
-        custom_content_type = "application/vnd.contoso.patch+json"
-        self.assertEqual(
-            _patch_headers(custom_content_type)[http_constants.HttpHeaders.ContentType],
-            custom_content_type,
-        )
-
 
 @pytest.mark.cosmosEmulator
 class TestCompactBodyReachesTransportIntactAsync(unittest.IsolatedAsyncioTestCase):
@@ -322,21 +252,6 @@ class TestCompactBodyReachesTransportIntactAsync(unittest.IsolatedAsyncioTestCas
             # complete once the response has been received.
             return body, byte_length, server.captured
 
-    async def _round_trip_patch_async(self, document, compact):
-        """Send a PATCH body through the real async transport."""
-        if compact:
-            body, byte_length = _compact_body(document)
-        else:
-            body = json.dumps(document, separators=(",", ":"))
-            byte_length = len(body.encode("utf-8"))
-        with _LocalServer() as server:
-            request = HttpRequest("PATCH", server.url, headers=_patch_headers())
-            request.data = body
-            request.headers["Content-Length"] = str(byte_length)
-            async with AioHttpTransport() as transport:
-                await transport.send(request)
-            return server.captured
-
     async def test_cjk_body_arrives_as_utf8_over_async_transport(self):
         """Async twin of the CJK check."""
         body, byte_length, captured = await self._round_trip_async(_CJK)
@@ -355,16 +270,6 @@ class TestCompactBodyReachesTransportIntactAsync(unittest.IsolatedAsyncioTestCas
         self.assertNotEqual(captured["body"], _LATIN1_REPRESENTABLE_LATIN1)
         self.assertEqual(int(captured["content_length"]), len(captured["body"]))
         self.assertEqual(int(captured["content_length"]), byte_length)
-
-    async def test_patch_content_type_is_json_patch_for_str_and_bytes(self):
-        """Async transport sees the same explicit media type in both modes."""
-        for compact in (False, True):
-            with self.subTest(compact=compact):
-                captured = await self._round_trip_patch_async(_CJK, compact)
-                self.assertEqual(
-                    captured["content_type"],
-                    "application/json-patch+json",
-                )
 
 
 if __name__ == "__main__":

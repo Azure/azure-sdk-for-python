@@ -24,7 +24,7 @@
 import asyncio  # pylint: disable=do-not-import-asyncio
 from datetime import datetime
 from typing import (Any, Mapping, Optional, Sequence, Union, Tuple, cast, overload,
-                    Callable)
+                    Callable, TYPE_CHECKING)
 from typing_extensions import Literal
 
 from azure.core import MatchConditions
@@ -40,10 +40,8 @@ from ._helpers._change_feed import change_feed_pager
 from .._helpers._feed_ranges import is_feed_range_subset
 from ._helpers import _feed_ranges as feed_ranges
 from ._cosmos_client_connection_async import CosmosClientConnection
-from ._scripts import ScriptsProxy
 from .. import _utils as utils
-from .._base import (_build_properties_cache,
-                     build_options as _build_options)
+from .._base import _build_properties_cache
 
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .._global_secondary_index import _normalize_gsi_container_properties
@@ -53,6 +51,7 @@ from ..exceptions import CosmosHttpResponseError
 from ..offer import ThroughputProperties
 from ..partition_key import (PartitionKeyType,
                              _return_undefined_or_empty_partition_key, NonePartitionKeyValue, NullPartitionKeyValue)
+from .._helpers._removed_attributes import REMOVED_ASYNC_CONTAINER_ATTRIBUTES, missing_attribute
 
 __all__ = ("ContainerProxy",)
 
@@ -90,8 +89,6 @@ class ContainerProxy:
         self.id = id
         self.database_link = database_link
         self.container_link = "{}/colls/{}".format(database_link, self.id)
-        self._is_system_key: Optional[bool] = None
-        self._scripts: Optional[ScriptsProxy] = None
         if properties:
             self.client_connection._set_container_properties_cache(self.container_link,
                                                                    _build_properties_cache(properties,
@@ -99,6 +96,11 @@ class ContainerProxy:
 
     def __repr__(self) -> str:
         return "<ContainerProxy [{}]>".format(self.container_link)[:1024]
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so they still report misspelled attribute names.
+        def __getattr__(self, name):
+            raise missing_attribute(self, name, REMOVED_ASYNC_CONTAINER_ATTRIBUTES)
 
     async def _get_properties_with_options(self, options: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         kwargs = {}
@@ -122,40 +124,21 @@ class ContainerProxy:
                     await self.read(**kwargs)
         return self.client_connection._container_properties_cache[self.container_link]
 
-    @property
-    async def is_system_key(self) -> bool:
-        if self._is_system_key is None:
-            properties = await self._get_properties()
-            self._is_system_key = (
-                properties["partitionKey"]["systemKey"] if "systemKey" in properties["partitionKey"] else False
-            )
-        return self._is_system_key
-
     def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
         return self.client_connection._container_properties_cache
-
-    @property
-    def scripts(self) -> ScriptsProxy:
-        if self._scripts is None:
-            self._scripts = ScriptsProxy(self, self.client_connection, self.container_link)
-        return self._scripts
 
     def _get_document_link(self, item_or_link: Union[str, Mapping[str, Any]]) -> str:
         if isinstance(item_or_link, str):
             return "{}/docs/{}".format(self.container_link, item_or_link)
         return item_or_link["_self"]
 
-    def _get_conflict_link(self, conflict_or_link: Union[str, Mapping[str, Any]]) -> str:
-        if isinstance(conflict_or_link, str):
-            return "{}/conflicts/{}".format(self.container_link, conflict_or_link)
-        return conflict_or_link["_self"]
-
     async def _set_partition_key(
         self,
         partition_key: PartitionKeyType
     ) -> PartitionKeyType:
         if partition_key == NonePartitionKeyValue:
-            return _return_undefined_or_empty_partition_key(await self.is_system_key)
+            properties = await self._get_properties()
+            return _return_undefined_or_empty_partition_key(properties["partitionKey"].get("systemKey", False))
         if partition_key == NullPartitionKeyValue:
             return None
         return cast(Union[str, int, float, bool, list[Union[str, int, float, bool]]], partition_key)
@@ -226,6 +209,7 @@ class ContainerProxy:
         await self.client_connection.item_client.refresh_recreated_container_async(
             self.container_link, container.get("_rid"), refresh_options)
         return container
+
     @distributed_trace_async
     async def create_item(
         self,
@@ -1218,6 +1202,7 @@ class ContainerProxy:
         )
 
         return result
+
     @distributed_trace_async
     async def replace_item(
         self,
@@ -1279,6 +1264,7 @@ class ContainerProxy:
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
+
     @distributed_trace_async
     async def patch_item(
         self,
@@ -1346,6 +1332,7 @@ class ContainerProxy:
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
+
     @distributed_trace_async
     async def delete_item(
         self,
@@ -1460,145 +1447,6 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
         return await throughput_operation(self, throughput, response_hook, kwargs, replace=True)
-
-    @distributed_trace
-    def list_conflicts(
-        self,
-        *,
-        max_item_count: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """List all the conflicts in the container.
-
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[dict[str, str], AsyncItemPaged[dict[str, Any]]], None]
-        :returns: An AsyncItemPaged of conflicts (dicts).
-        :rtype: AsyncItemPaged[dict[str, Any]]
-        """
-        feed_options = _build_options(kwargs)
-        if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-        if self.container_link in self.__get_client_container_caches():
-            feed_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        result = self.client_connection.ReadConflicts(
-            collection_link=self.container_link, feed_options=feed_options, **kwargs
-        )
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, result)
-        return result
-
-    @distributed_trace
-    def query_conflicts(
-        self,
-        query: str,
-        *,
-        parameters: Optional[list[dict[str, object]]] = None,
-        partition_key: Optional[PartitionKeyType] = None,
-        max_item_count: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Return all conflicts matching a given `query`.
-
-        :param str query: The Azure Cosmos DB SQL query to execute.
-        :keyword parameters: Optional array of parameters to the query. Ignored if no query is provided.
-        :paramtype parameters: list[dict[str, Any]]
-        :keyword partition_key: Specifies the partition key value for the item. If the partition key is set to None,
-            it will perform a cross partition query. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
-        :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[dict[str, str], AsyncItemPaged[dict[str, Any]]], None]
-        :returns: An AsyncItemPaged of conflicts (dicts).
-        :rtype: AsyncItemPaged[dict[str, Any]]
-        """
-        feed_options = _build_options(kwargs)
-        if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-        if partition_key is not None:
-            feed_options["partitionKey"] = self._set_partition_key(partition_key)
-        else:
-            feed_options["enableCrossPartitionQuery"] = True
-        if self.container_link in self.__get_client_container_caches():
-            feed_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        result = self.client_connection.QueryConflicts(
-            collection_link=self.container_link,
-            query=query if parameters is None else {"query": query, "parameters": parameters},
-            options=feed_options,
-            **kwargs
-        )
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, result)
-        return result
-
-    @distributed_trace_async
-    async def get_conflict(
-        self,
-        conflict: Union[str, Mapping[str, Any]],
-        partition_key: PartitionKeyType,
-        **kwargs: Any,
-    ) -> CosmosDict:
-        """Get the conflict identified by `conflict`.
-
-        :param conflict: The ID (name) or dict representing the conflict to retrieve.
-        :type conflict: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the conflict to retrieve. If the partition key is set to None,
-            it will try to fetch a conflict with a partition key of null. To learn more about using partition keys, see
-            `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[dict[str, str], dict[str, Any]], None]
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given conflict couldn't be retrieved.
-        :returns: A CosmosDict representing the retrieved conflict.
-        :rtype: ~azure.cosmos.CosmosDict[str, Any]
-        """
-        request_options = _build_options(kwargs)
-        request_options["partitionKey"] = await self._set_partition_key(partition_key)
-        await self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        result = await self.client_connection.ReadConflict(
-            conflict_link=self._get_conflict_link(conflict), options=request_options, **kwargs
-        )
-        return result
-
-    @distributed_trace_async
-    async def delete_conflict(
-        self,
-        conflict: Union[str, Mapping[str, Any]],
-        partition_key: PartitionKeyType,
-        **kwargs: Any,
-    ) -> None:
-        """Delete a specified conflict from the container.
-
-        If the conflict does not already exist in the container, an exception is raised.
-
-        :param conflict: The ID (name) or dict representing the conflict to retrieve.
-        :type conflict: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the conflict to delete. If the partition key is set to None, it will
-            try to delete a conflict with a partition key value of null. To learn more about using partition keys, see
-            `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[dict[str, str], None], None]
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The conflict wasn't deleted successfully.
-        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The conflict does not exist in the container.
-        :rtype: None
-        """
-        request_options = _build_options(kwargs)
-        request_options["partitionKey"] = await self._set_partition_key(partition_key)
-        await self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        await self.client_connection.DeleteConflict(
-            conflict_link=self._get_conflict_link(conflict), options=request_options, **kwargs
-        )
 
     @distributed_trace_async
     @reject_item_conditions()

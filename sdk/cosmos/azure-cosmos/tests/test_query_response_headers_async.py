@@ -3,7 +3,6 @@
 
 import asyncio
 import gc
-import os
 import tracemalloc
 import unittest
 import uuid
@@ -31,17 +30,9 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
     masterKey = config.masterKey
     TEST_DATABASE_ID = config.TEST_DATABASE_ID
 
-    @classmethod
-    def setUpClass(cls):
-        cls.use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            cls.use_multiple_write_locations = True
-
     async def asyncSetUp(self):
         # Key-auth client for control-plane (container create/delete)
-        self.key_client = CosmosClient(
-            self.host, self.masterKey, multiple_write_locations=self.use_multiple_write_locations
-        )
+        self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
         self.key_db = self.key_client.get_database_client(self.TEST_DATABASE_ID)
 

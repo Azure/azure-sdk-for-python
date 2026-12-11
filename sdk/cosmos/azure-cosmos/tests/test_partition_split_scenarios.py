@@ -9,7 +9,6 @@ import pytest
 from _split_test_utils import (
     assert_no_stage_failures,
     create_item,
-    snapshot_split_routing_map,
     split_stage,
     wait_for_split_ranges,
 )
@@ -52,7 +51,7 @@ class TestPartitionSplitScenarios(unittest.TestCase):
         container = self.database.get_container_client(container_ref.id)
         key_container_for_split = self.key_database.get_container_client(container.id)
 
-        # Keep continuation and session state separate; routing maps are endpoint-shared.
+        # Use separate clients so continuation and session state stay separate.
         change_feed_client = test_config.TestConfig.create_data_client()
         self.addCleanup(change_feed_client.close)
         created_collection = change_feed_client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
@@ -118,18 +117,14 @@ class TestPartitionSplitScenarios(unittest.TestCase):
             assert continuation != ''
 
         with split_stage("split_and_convergence"):
-            initial_ranges = list(key_container_for_split.client_connection._ReadPartitionKeyRanges(
-                key_container_for_split.container_link))
+            initial_ranges = list(key_container_for_split.read_feed_ranges(force_refresh=True))
             self.assertEqual(len(initial_ranges), 1)
-            collection_rid = key_container_for_split.read()["_rid"]
-            restore_routing_map = snapshot_split_routing_map(container, collection_rid)
             deadline = time.monotonic() + test_config.SPLIT_TIMEOUT
             test_config.TestConfig.trigger_split(key_container_for_split, 11000)
-            wait_for_split_ranges(key_container_for_split, initial_ranges[0]["id"], deadline)
+            wait_for_split_ranges(key_container_for_split, initial_ranges[0], deadline)
 
         failures = []
         with split_stage("read_items_after", failures) as diagnostics:
-            restore_routing_map()
             final_read_items = read_items_container.read_items(items=items_to_read)
             diagnostics.update(expected_count=len(items_to_read), actual_count=len(final_read_items))
             self.assertEqual(len(final_read_items), len(items_to_read))
@@ -141,14 +136,12 @@ class TestPartitionSplitScenarios(unittest.TestCase):
             self.assertSetEqual(final_read_ids, set(item_ids))
 
         with split_stage("change_feed_after", failures) as diagnostics:
-            restore_routing_map()
             # The token from before the split now covers two partitions. Reading it must fail
             # instead of returning only part of the feed.
             with pytest.raises(ValueError, match="more than one partition"):
                 list(created_collection.query_items_change_feed(continuation=continuation))
 
         with split_stage("logical_session_token_after", failures) as diagnostics:
-            restore_routing_map()
             target_session_token, _ = self.create_items_logical_pk(
                 container, target_feed_range, session_token, feed_ranges_and_session_tokens)
             target_feed_range = container.feed_range_from_partition_key(target_pk)

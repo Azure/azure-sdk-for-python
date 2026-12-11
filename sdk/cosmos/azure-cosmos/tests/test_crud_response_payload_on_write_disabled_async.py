@@ -9,14 +9,12 @@ import logging
 import os.path
 import time
 import unittest
-import urllib.parse as urllib
 import uuid
 from typing import Any, Dict, Optional
 
 import pytest
 import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceResponseError
 from azure.core.pipeline.transport import AsyncioRequestsTransport, AsyncioRequestsTransportResponse
 
 import azure.cosmos._base as base
@@ -24,7 +22,7 @@ import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
 from _priority_contract import assert_priority_contract_async
-from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
+from azure.cosmos.aio import CosmosClient, DatabaseProxy
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
@@ -77,7 +75,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     host = configs.host
     masterKey = configs.masterKey
     connectionPolicy = configs.connectionPolicy
-    last_headers = []
     database_for_test: DatabaseProxy = None
     key_database_for_test: DatabaseProxy = None
 
@@ -113,7 +110,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             self.configs.TEST_DATABASE_ID)
         self._tracked_container_ids = []
         self._original_create_container = self.key_database_for_test.create_container
-        self._original_execute_function_async = _retry_utility_async.ExecuteFunctionAsync
 
         async def _tracked_create_container(*args, **kwargs):
             container = await self._original_create_container(*args, **kwargs)
@@ -129,7 +125,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         self.logger.setLevel(logging.DEBUG)
 
     async def asyncTearDown(self):
-        _retry_utility_async.ExecuteFunctionAsync = self._original_execute_function_async
         self.key_database_for_test.create_container = self._original_create_container
 
         for container_id in reversed(self._tracked_container_ids):
@@ -139,7 +134,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                 if exc.status_code != StatusCodes.NOT_FOUND:
                     raise
 
-        self.last_headers.clear()
         await self.client.close()
         await self.key_client.close()
 
@@ -505,37 +499,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert len(document_list) == 1
         await self.key_database_for_test.delete_container(created_collection.id)
 
-    async def test_partitioned_collection_execute_stored_procedure_async(self):
-
-        created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        document_id = str(uuid.uuid4())
-
-        sproc = {
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': (
-                    'function () {' +
-                    '   var client = getContext().getCollection();' +
-                    '   client.createDocument(client.getSelfLink(), { id: "' + document_id + '", pk : 2}, ' +
-                    '   {}, function(err, docCreated, options) { ' +
-                    '   if(err) throw new Error(\'Error while creating document: \' + err.message);' +
-                    '   else {' +
-                    '   getContext().getResponse().setBody(1);' +
-                    '        }' +
-                    '   });}')
-        }
-
-        created_sproc = await created_collection.scripts.create_stored_procedure(body=sproc)
-
-        # Partiton Key value same as what is specified in the stored procedure body
-        result = await created_collection.scripts.execute_stored_procedure(sproc=created_sproc['id'], partition_key=2)
-        assert result == 1
-
-        # Partiton Key value different than what is specified in the stored procedure body will cause a bad request(400) error
-        await self.__assert_http_failure_with_status(
-            StatusCodes.BAD_REQUEST,
-            created_collection.scripts.execute_stored_procedure,
-            created_sproc['id'])
-
     async def test_partitioned_collection_partition_key_value_types_async(self):
 
         created_db = self.key_database_for_test
@@ -587,55 +550,9 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                                'spam': 'eggs',
                                'pk': 'value'}
 
-        # Automatic id generation is off by default, so a body without an 'id'
-        # is refused before any request is sent.
-        with self.assertRaises(ValueError):
+        # An item without an id is rejected before it is sent, because automatic id generation is off.
+        with self.assertRaisesRegex(ValueError, "non-empty 'id'"):
             await created_collection.create_item(document_definition)
-
-    async def test_partitioned_collection_conflict_crud_and_query_async(self):
-
-        created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        conflict_definition = {'id': 'new conflict',
-                               'resourceId': 'doc1',
-                               'operationType': 'create',
-                               'resourceType': 'document'
-                               }
-
-        # read conflict here will return resource not found(404) since there is no conflict here
-        await self.__assert_http_failure_with_status(
-            StatusCodes.NOT_FOUND,
-            created_collection.get_conflict,
-            conflict_definition['id'],
-            conflict_definition['id']
-        )
-
-        # Read conflict feed doesn't require partitionKey to be specified as it's a cross partition thing
-        conflict_list = [conflict async for conflict in created_collection.list_conflicts()]
-        assert len(conflict_list) == 0
-
-        # delete conflict here will return resource not found(404) since there is no conflict here
-        await self.__assert_http_failure_with_status(
-            StatusCodes.NOT_FOUND,
-            created_collection.delete_conflict,
-            conflict_definition['id'],
-            conflict_definition['id']
-        )
-
-        conflict_list = [conflict async for conflict in created_collection.query_conflicts(
-            query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'')]
-
-        assert len(conflict_list) == 0
-
-        # query conflicts by providing the partitionKey value
-        options = {'partitionKey': conflict_definition.get('id')}
-        conflict_list = [conflict async for conflict in created_collection.query_conflicts(
-            query='SELECT * FROM root r WHERE r.resourceType=\'' + conflict_definition.get('resourceType') + '\'',
-            # nosec
-            partition_key=conflict_definition['id']
-        )]
-
-        assert len(conflict_list) == 0
 
     async def test_document_crud_async(self):
 
@@ -948,426 +865,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
     # CRUD test for User resource
 
-    @_skip_under_aad
-
-    async def test_user_crud_async(self):
-
-        # Should do User CRUD operations successfully.
-        # create database
-        db = self.key_database_for_test
-        # list users
-        users = [user async for user in db.list_users()]
-        before_create_count = len(users)
-        # create user
-        user_id = 'new user' + str(uuid.uuid4())
-        user = await db.create_user(body={'id': user_id})
-        assert user.id == user_id
-        # list users after creation
-        users = [user async for user in db.list_users()]
-        assert len(users) == before_create_count + 1
-        # query users
-        results = [user async for user in db.query_users(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': user_id}
-            ]
-        )]
-        assert results is not None
-
-        # replace user
-        replaced_user_id = 'replaced user' + str(uuid.uuid4())
-        user_properties = await user.read()
-        user_properties['id'] = replaced_user_id
-        replaced_user = await db.replace_user(user_id, user_properties)
-        assert replaced_user.id == replaced_user_id
-        assert user_properties['id'] == replaced_user.id
-
-        # read user
-        user = db.get_user_client(replaced_user.id)
-        assert replaced_user.id == user.id
-
-        # delete user
-        await db.delete_user(user.id)
-
-        # read user after deletion
-        deleted_user = db.get_user_client(user.id)
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     deleted_user.read)
-
-    @_skip_under_aad
-
-    async def test_user_upsert_async(self):
-
-        # create database
-        db = self.key_database_for_test
-
-        # read users and check count
-        users = [user async for user in db.list_users()]
-        before_create_count = len(users)
-
-        # create user using Upsert API
-        user_id = 'user' + str(uuid.uuid4())
-        user = await db.upsert_user(body={'id': user_id})
-
-        # verify id property
-        assert user.id == user_id
-
-        # read users after creation and verify updated count
-        users = [user async for user in db.list_users()]
-        assert len(users) == before_create_count + 1
-
-        # Should replace the user since it already exists, there is no public property to change here
-        user_properties = await user.read()
-        upserted_user = await db.upsert_user(user_properties)
-
-        # verify id property
-        assert upserted_user.id == user.id
-
-        # read users after upsert and verify count doesn't increase again
-        users = [user async for user in db.list_users()]
-        assert len(users) == before_create_count + 1
-
-        user_properties = await user.read()
-        user_properties['id'] = 'new user' + str(uuid.uuid4())
-        user.id = user_properties['id']
-
-        # Upsert should create new user since id is different
-        new_user = await db.upsert_user(user_properties)
-
-        # verify id property
-        assert new_user.id == user.id
-
-        # read users after upsert and verify count increases
-        users = [user async for user in db.list_users()]
-        assert len(users) == before_create_count + 2
-
-        # delete users
-        await db.delete_user(upserted_user.id)
-        await db.delete_user(new_user.id)
-
-        # read users after delete and verify count remains the same
-        users = [user async for user in db.list_users()]
-        assert len(users) == before_create_count
-
-    @_skip_under_aad
-
-    async def test_permission_crud_async(self):
-
-        # create database
-        db = self.key_database_for_test
-        # create user
-        user = await db.create_user(body={'id': 'new user' + str(uuid.uuid4())})
-        # list permissions
-        permissions = [permission async for permission in user.list_permissions()]
-        before_create_count = len(permissions)
-        permission = {
-            'id': 'new permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': 'dbs/AQAAAA==/colls/AQAAAJ0fgTc='  # A random one.
-        }
-        # create permission
-        permission = await user.create_permission(permission)
-        assert permission.id == 'new permission'
-        # list permissions after creation
-        permissions = [permission async for permission in user.list_permissions()]
-        assert len(permissions) == before_create_count + 1
-        # query permissions
-        results = [permission async for permission in user.query_permissions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': permission.id}
-            ]
-        )]
-        assert results is not None
-
-        # replace permission
-        change_permission = permission.properties.copy()
-        permission.properties['id'] = 'replaced permission'
-        permission.id = permission.properties['id']
-        replaced_permission = await user.replace_permission(change_permission['id'], permission.properties)
-        assert replaced_permission.id == 'replaced permission'
-        assert permission.id == replaced_permission.id
-        # read permission
-        permission = await user.get_permission(replaced_permission.id)
-        assert replaced_permission.id == permission.id
-        # delete permission
-        await user.delete_permission(replaced_permission.id)
-        # read permission after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     user.get_permission,
-                                                     permission.id)
-
-    @_skip_under_aad
-
-    async def test_permission_upsert_async(self):
-
-        # create database
-        db = self.key_database_for_test
-
-        # create user
-        user = await db.create_user(body={'id': 'new user' + str(uuid.uuid4())})
-
-        # read permissions and check count
-        permissions = [permission async for permission in user.list_permissions()]
-        before_create_count = len(permissions)
-
-        permission_definition = {
-            'id': 'permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': 'dbs/AQAAAA==/colls/AQAAAJ0fgTc='  # A random one.
-        }
-
-        # create permission using Upsert API
-        created_permission = await user.upsert_permission(permission_definition)
-
-        # verify id property
-        assert created_permission.id == permission_definition['id']
-
-        # read permissions after creation and verify updated count
-        permissions = [permission async for permission in user.list_permissions()]
-        assert len(permissions) == before_create_count + 1
-
-        # update permission mode
-        permission_definition['permissionMode'] = documents.PermissionMode.All
-
-        # should repace the permission since it already exists
-        upserted_permission = await user.upsert_permission(permission_definition)
-        # verify id property
-        assert upserted_permission.id == created_permission.id
-
-        # verify changed property
-        assert upserted_permission.permission_mode == permission_definition['permissionMode']
-
-        # read permissions and verify count doesn't increase again
-        permissions = [permission async for permission in user.list_permissions()]
-        assert len(permissions) == before_create_count + 1
-
-        # update permission id
-        created_permission.properties['id'] = 'new permission'
-        created_permission.id = created_permission.properties['id']
-        # resource needs to be changed along with the id in order to create a new permission
-        created_permission.properties['resource'] = 'dbs/N9EdAA==/colls/N9EdAIugXgA='
-        created_permission.resource_link = created_permission.properties['resource']
-
-        # should create new permission since id has changed
-        new_permission = await user.upsert_permission(created_permission.properties)
-
-        # verify id and resource property
-        assert new_permission.id == created_permission.id
-
-        assert new_permission.resource_link == created_permission.resource_link
-
-        # read permissions and verify count increases
-        permissions = [permission async for permission in user.list_permissions()]
-        assert len(permissions) == before_create_count + 2
-
-        # delete permissions
-        await user.delete_permission(upserted_permission.id)
-        await user.delete_permission(new_permission.id)
-
-        # read permissions and verify count remains the same
-        permissions = [permission async for permission in user.list_permissions()]
-        assert len(permissions) == before_create_count
-
-    async def test_trigger_crud_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read triggers
-        triggers = [trigger async for trigger in collection.scripts.list_triggers()]
-        # create a trigger
-        before_create_triggers_count = len(triggers)
-        trigger_definition = {
-            'id': 'sample trigger',
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        }
-        trigger = await collection.scripts.create_trigger(body=trigger_definition)
-        for property in trigger_definition:
-            if property != "serverScript":
-                assert trigger[property] == trigger_definition[property]
-            else:
-                assert trigger['body'] == 'function() {var x = 10;}'
-
-        # read triggers after creation
-        triggers = [trigger async for trigger in collection.scripts.list_triggers()]
-        assert len(triggers) == before_create_triggers_count + 1
-        # query triggers
-        triggers = [trigger async for trigger in collection.scripts.query_triggers(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': trigger_definition['id']}
-            ]
-        )]
-        assert triggers is not None
-
-        # replace trigger
-        change_trigger = trigger.copy()
-        trigger['body'] = 'function() {var x = 20;}'
-        replaced_trigger = await collection.scripts.replace_trigger(change_trigger['id'], trigger)
-        for property in trigger_definition:
-            if property != "serverScript":
-                assert replaced_trigger[property] == trigger[property]
-            else:
-                assert replaced_trigger['body'] == 'function() {var x = 20;}'
-
-        # read trigger
-        trigger = await collection.scripts.get_trigger(replaced_trigger['id'])
-        assert replaced_trigger['id'] == trigger['id']
-        # delete trigger
-        await collection.scripts.delete_trigger(replaced_trigger['id'])
-        # read triggers after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     collection.scripts.delete_trigger,
-                                                     replaced_trigger['id'])
-
-    @_skip_under_aad
-
-    async def test_udf_crud_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read udfs
-        udfs = [udf async for udf in collection.scripts.list_user_defined_functions()]
-        # create a udf
-        before_create_udfs_count = len(udfs)
-        udf_definition = {
-            'id': 'sample udf',
-            'body': 'function() {var x = 10;}'
-        }
-        udf = await collection.scripts.create_user_defined_function(body=udf_definition)
-        for property in udf_definition:
-            assert udf[property] == udf_definition[property]
-
-        # read udfs after creation
-        udfs = [udf async for udf in collection.scripts.list_user_defined_functions()]
-        assert len(udfs) == before_create_udfs_count + 1
-        # query udfs
-        results = [udf async for udf in collection.scripts.query_user_defined_functions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': udf_definition['id']}
-            ]
-        )]
-        assert results is not None
-        # replace udf
-        udf['body'] = 'function() {var x = 20;}'
-        replaced_udf = await collection.scripts.replace_user_defined_function(udf=udf['id'], body=udf)
-        for property in udf_definition:
-            assert replaced_udf[property] == udf[property]
-        # read udf
-        udf = await collection.scripts.get_user_defined_function(replaced_udf['id'])
-        assert replaced_udf['body'] == udf['body']
-        # delete udf
-        await collection.scripts.delete_user_defined_function(replaced_udf['id'])
-        # read udfs after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     collection.scripts.get_user_defined_function,
-                                                     replaced_udf['id'])
-
-    @_skip_under_aad
-
-    async def test_sproc_crud_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # read sprocs
-        sprocs = [sproc async for sproc in collection.scripts.list_stored_procedures()]
-        # create a sproc
-        before_create_sprocs_count = len(sprocs)
-        sproc_definition = {
-            'id': 'sample sproc',
-            'serverScript': 'function() {var x = 10;}'
-        }
-        sproc = await collection.scripts.create_stored_procedure(body=sproc_definition)
-        for property in sproc_definition:
-            if property != "serverScript":
-                assert sproc[property] == sproc_definition[property]
-            else:
-                assert sproc['body'] == 'function() {var x = 10;}'
-
-        # read sprocs after creation
-        sprocs = [sproc async for sproc in collection.scripts.list_stored_procedures()]
-        assert len(sprocs) == before_create_sprocs_count + 1
-        # query sprocs
-        sprocs = [sproc async for sproc in collection.scripts.query_stored_procedures(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': sproc_definition['id']}
-            ]
-        )]
-        assert sprocs is not None
-        # replace sproc
-        change_sproc = sproc.copy()
-        sproc['body'] = 'function() {var x = 20;}'
-        replaced_sproc = await collection.scripts.replace_stored_procedure(sproc=change_sproc['id'], body=sproc)
-        for property in sproc_definition:
-            if property != 'serverScript':
-                assert replaced_sproc[property] == sproc[property]
-            else:
-                assert replaced_sproc['body'] == "function() {var x = 20;}"
-        # read sproc
-        sproc = await collection.scripts.get_stored_procedure(replaced_sproc['id'])
-        assert replaced_sproc['id'] == sproc['id']
-        # delete sproc
-        await collection.scripts.delete_stored_procedure(replaced_sproc['id'])
-        # read sprocs after deletion
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     collection.scripts.get_stored_procedure,
-                                                     replaced_sproc['id'])
-
-    @_skip_under_aad
-
-    async def test_script_logging_execute_stored_procedure_async(self):
-
-        created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        sproc = {
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': (
-                    'function () {' +
-                    '   var mytext = \'x\';' +
-                    '   var myval = 1;' +
-                    '   try {' +
-                    '       console.log(\'The value of %s is %s.\', mytext, myval);' +
-                    '       getContext().getResponse().setBody(\'Success!\');' +
-                    '   }' +
-                    '   catch (err) {' +
-                    '       getContext().getResponse().setBody(\'inline err: [\' + err.number + \'] \' + err);' +
-                    '   }'
-                    '}')
-        }
-
-        created_sproc = await created_collection.scripts.create_stored_procedure(body=sproc)
-
-        result = await created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            partition_key=1
-        )
-
-        assert result == 'Success!'
-        assert HttpHeaders.ScriptLogResults not in created_collection.scripts.client_connection.last_response_headers
-
-        result = await created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            enable_script_logging=True,
-            partition_key=1
-        )
-
-        assert result == 'Success!'
-        assert urllib.quote('The value of x is 1.') == created_collection.scripts.client_connection. \
-            last_response_headers.get(HttpHeaders.ScriptLogResults)
-
-        result = await created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            enable_script_logging=False,
-            partition_key=1
-        )
-
-        assert result == 'Success!'
-        assert HttpHeaders.ScriptLogResults not in created_collection.scripts.client_connection.last_response_headers
-
     async def test_collection_indexing_policy_async(self):
 
         # create database
@@ -1581,41 +1078,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                                           if included_path['path'] == '/*'])
         assert root_included_path.get('indexes') is None
 
-    async def test_client_request_timeout_async(self):
-        # Test is flaky on Emulator
-        if not ('localhost' in self.host or '127.0.0.1' in self.host):
-            connection_policy = documents.ConnectionPolicy()
-            # making timeout 0 ms to make sure it will throw
-            connection_policy.ReadTimeout = 0.000000000001
-
-            # The account read before the first request has its own fixed timeouts, so it does not time out
-            async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
-                with self.assertRaises(ServiceResponseError):
-                    databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
-                    container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-                    item = {'id': str(uuid.uuid4()), 'name': 'sample'}
-                    await container.create_item(body=item)
-                    await container.read_item(item=item['id'], partition_key=item['id'])
-                    print('Async initialization')
-
-    @pytest.mark.skip(reason="Item writes do not use read_timeout, so this test cannot make a write time out with it.")
-    async def test_client_request_timeout_when_connection_retry_configuration_specified_async(self):
-        connection_policy = documents.ConnectionPolicy()
-        # making timeout 0 ms to make sure it will throw
-        connection_policy.ReadTimeout = 0.000000000001
-        async with CosmosClient(TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.host,
-                                TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.masterKey,
-                                connection_policy=connection_policy,
-                                retry_total=3, retry_connect=3, retry_read=3, retry_backoff_max=0.3,
-                                retry_on_status_codes=[500, 502, 504]) as client:
-            with self.assertRaises(ServiceResponseError):
-                databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
-                container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-                item = {'id': str(uuid.uuid4()), 'name': 'sample'}
-                await container.create_item(body=item)
-                await container.read_item(item=item['id'], partition_key=item['id'])
-                print('Async Initialization')
-
     async def test_query_iterable_functionality_async(self):
 
         collection = await self.key_database_for_test.create_container("query-iterable-container-async",
@@ -1670,175 +1132,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
         await self.key_database_for_test.delete_container(collection.id)
 
-    @_skip_under_aad
-
-    async def test_trigger_functionality_async(self):
-
-        triggers_in_collection1 = [
-            {
-                'id': 't1',
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toUpperCase() + \'t1\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response1',
-                'body': (
-                        'function() {' +
-                        '    var prebody = getContext().getRequest().getBody();' +
-                        '    if (prebody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';' +
-                        '    var postbody = getContext().getResponse().getBody();' +
-                        '    if (postbody.id != \'TESTING POST TRIGGERt1\')'
-                        '        throw \'id mismatch\';'
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': 'response2',
-                # can't be used because setValue is currently disabled
-                'body': (
-                        'function() {' +
-                        '    var predoc = getContext().getRequest().getBody();' +
-                        '    var postdoc = getContext().getResponse().getBody();' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'predocname\', predoc.id + \'response2\');' +
-                        '    getContext().getResponse().setValue(' +
-                        '        \'postdocname\', postdoc.id + \'response2\');' +
-                        '}'),
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.All,
-            }]
-        triggers_in_collection2 = [
-            {
-                'id': "t2",
-                'body': "function() { }",  # trigger already stringified
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            },
-            {
-                'id': "t3",
-                'body': (
-                        'function() {' +
-                        '    var item = getContext().getRequest().getBody();' +
-                        '    item.id = item.id.toLowerCase() + \'t3\';' +
-                        '    getContext().getRequest().setBody(item);' +
-                        '}'),
-                'triggerType': documents.TriggerType.Pre,
-                'triggerOperation': documents.TriggerOperation.All
-            }]
-        triggers_in_collection3 = [
-            {
-                'id': 'triggerOpType',
-                'body': 'function() { }',
-                'triggerType': documents.TriggerType.Post,
-                'triggerOperation': documents.TriggerOperation.Delete,
-            }]
-
-        async def __create_triggers(collection, triggers):
-            """Creates triggers.
-
-            :Parameters:
-                - `client`: cosmos_client_connection.CosmosClientConnection
-                - `collection`: dict
-
-            """
-            for trigger_i in triggers:
-                trigger = await collection.scripts.create_trigger(body=trigger_i)
-                for property in trigger_i:
-                    assert trigger[property] == trigger_i[property]
-
-        # create database
-        db = self.key_database_for_test
-        # create collections
-        collection1 = await db.create_container(id='test_trigger_functionality 1 ' + str(uuid.uuid4()),
-                                                partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection2 = await db.create_container(id='test_trigger_functionality 2 ' + str(uuid.uuid4()),
-                                                partition_key=PartitionKey(path='/key', kind='Hash'))
-        collection3 = await db.create_container(id='test_trigger_functionality 3 ' + str(uuid.uuid4()),
-                                                partition_key=PartitionKey(path='/key', kind='Hash'))
-        # create triggers
-        await __create_triggers(collection1, triggers_in_collection1)
-        await __create_triggers(collection2, triggers_in_collection2)
-        await __create_triggers(collection3, triggers_in_collection3)
-        triggers_1 = [trigger async for trigger in collection1.scripts.list_triggers()]
-        assert len(triggers_1) == 3
-        triggers_2 = [trigger async for trigger in collection2.scripts.list_triggers()]
-        assert len(triggers_2) == 2
-        triggers_3 = [trigger async for trigger in collection3.scripts.list_triggers()]
-        assert len(triggers_3) == 1
-
-        for option, trigger in (('pre_trigger_include', 't1'), ('post_trigger_include', 'response1')):
-            with self.subTest(option=option), self.assertRaisesRegex(TypeError, option):
-                await collection1.create_item({'id': 'doc1', 'key': 'value'}, no_response=False, **{option: trigger})
-        self.assertEqual([item async for item in collection1.read_all_items()], [])
-
-        await db.delete_container(collection1)
-        await db.delete_container(collection2)
-        await db.delete_container(collection3)
-
-    @_skip_under_aad
-
-    async def test_stored_procedure_functionality_async(self):
-
-        # create collection
-        collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        sproc1 = {
-            'id': 'storedProcedure1' + str(uuid.uuid4()),
-            'body': (
-                    'function () {' +
-                    '  for (var i = 0; i < 1000; i++) {' +
-                    '    var item = getContext().getResponse().getBody();' +
-                    '    if (i > 0 && item != i - 1) throw \'body mismatch\';' +
-                    '    getContext().getResponse().setBody(i);' +
-                    '  }' +
-                    '}')
-        }
-
-        retrieved_sproc = await collection.scripts.create_stored_procedure(body=sproc1)
-        result = await collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc['id'],
-            partition_key=1
-        )
-        assert result == 999
-        sproc2 = {
-            'id': 'storedProcedure2' + str(uuid.uuid4()),
-            'body': (
-                    'function () {' +
-                    '  for (var i = 0; i < 10; i++) {' +
-                    '    getContext().getResponse().appendValue(\'Body\', i);' +
-                    '  }' +
-                    '}')
-        }
-        retrieved_sproc2 = await collection.scripts.create_stored_procedure(body=sproc2)
-        result = await collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc2['id'],
-            partition_key=1
-        )
-        assert int(result) == 123456789
-        sproc3 = {
-            'id': 'storedProcedure3' + str(uuid.uuid4()),
-            'body': (
-                    'function (input) {' +
-                    '  getContext().getResponse().setBody(' +
-                    '      \'a\' + input.temp);' +
-                    '}')
-        }
-        retrieved_sproc3 = await collection.scripts.create_stored_procedure(body=sproc3)
-        result = await collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc3['id'],
-            parameters={'temp': 'so'},
-            partition_key=1
-        )
-        assert result == 'aso'
-
     def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
         # type: (Offer, str, Any) -> None
         assert offer.properties.get('id') is not None
@@ -1879,22 +1172,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             'content').get('offerThroughput')
         assert expected_offer.offer_throughput + 100 == replaced_offer.offer_throughput
 
-    async def test_database_account_functionality_async(self):
-
-        # Validate database account functionality.
-        database_account = await self.client._get_database_account()
-        assert database_account.DatabasesLink == '/dbs/'
-        assert database_account.MediaLink == '/media/'
-        if (HttpHeaders.MaxMediaStorageUsageInMB in
-                self.client.client_connection.last_response_headers):
-            assert database_account.MaxMediaStorageUsageInMB == self.client.client_connection.last_response_headers[
-                HttpHeaders.MaxMediaStorageUsageInMB]
-        if (HttpHeaders.CurrentMediaStorageUsageInMB in
-                self.client.client_connection.last_response_headers):
-            assert database_account.CurrentMediaStorageUsageInMB == self.client.client_connection.last_response_headers[
-                HttpHeaders.CurrentMediaStorageUsageInMB]
-        assert database_account.ConsistencyPolicy['defaultConsistencyLevel'] is not None
-
     async def test_index_progress_headers_async(self):
 
         created_db = self.key_database_for_test
@@ -1922,7 +1199,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     async def test_get_resource_with_dictionary_and_object_async(self):
 
         created_db = self.database_for_test
-        key_db = self.key_database_for_test
 
         # read database with id
         read_db = self.client.get_database_client(created_db.id)
@@ -1937,7 +1213,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert read_db.id == created_db.id
 
         created_container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        key_container = self.key_database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         # read container with id
         read_container = created_db.get_container_client(created_container.id)
@@ -1961,84 +1236,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         # read item with properties
         read_item = await created_container.read_item(item=created_item, partition_key=created_item['pk'])
         assert read_item['id'] == created_item['id']
-
-        # Sproc/trigger/UDF operations are control-plane; route through setup container.
-        created_sproc = await key_container.scripts.create_stored_procedure({
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': 'function () { }'
-        })
-
-        # read sproc with id
-        read_sproc = await key_container.scripts.get_stored_procedure(created_sproc['id'])
-        assert read_sproc['id'] == created_sproc['id']
-
-        # read sproc with properties
-        read_sproc = await key_container.scripts.get_stored_procedure(created_sproc)
-        assert read_sproc['id'] == created_sproc['id']
-
-        created_trigger = await key_container.scripts.create_trigger({
-            'id': 'sample trigger' + str(uuid.uuid4()),
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        })
-
-        # read trigger with id
-        read_trigger = await key_container.scripts.get_trigger(created_trigger['id'])
-        assert read_trigger['id'] == created_trigger['id']
-
-        # read trigger with properties
-        read_trigger = await key_container.scripts.get_trigger(created_trigger)
-        assert read_trigger['id'] == created_trigger['id']
-
-        created_udf = await key_container.scripts.create_user_defined_function({
-            'id': 'sample udf' + str(uuid.uuid4()),
-            'body': 'function() {var x = 10;}'
-        })
-
-        # read udf with id
-        read_udf = await key_container.scripts.get_user_defined_function(created_udf['id'])
-        assert created_udf['id'] == read_udf['id']
-
-        # read udf with properties
-        read_udf = await key_container.scripts.get_user_defined_function(created_udf)
-        assert created_udf['id'] == read_udf['id']
-
-        # User/permission operations are control-plane; route through setup database.
-        created_user = await key_db.create_user({
-            'id': 'user' + str(uuid.uuid4())})
-
-        # read user with id
-        read_user = key_db.get_user_client(created_user.id)
-        assert read_user.id == created_user.id
-
-        # read user with instance
-        read_user = key_db.get_user_client(created_user)
-        assert read_user.id == created_user.id
-
-        # read user with properties
-        created_user_properties = await created_user.read()
-        read_user = key_db.get_user_client(created_user_properties)
-        assert read_user.id == created_user.id
-
-        created_permission = await created_user.create_permission({
-            'id': 'all permission' + str(uuid.uuid4()),
-            'permissionMode': documents.PermissionMode.All,
-            'resource': created_container.container_link,
-            'resourcePartitionKey': [1]
-        })
-
-        # read permission with id
-        read_permission = await created_user.get_permission(created_permission.id)
-        assert read_permission.id == created_permission.id
-
-        # read permission with instance
-        read_permission = await created_user.get_permission(created_permission)
-        assert read_permission.id == created_permission.id
-
-        # read permission with properties
-        read_permission = await created_user.get_permission(created_permission.properties)
-        assert read_permission.id == created_permission.id
 
 
     async def test_delete_all_items_by_partition_key_async(self):
@@ -2289,7 +1486,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )
         await assert_priority_contract_async(container)
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -22,7 +22,7 @@
 """Interact with databases in the Azure Cosmos DB SQL API service.
 """
 
-from typing import Any, Union, Optional, Mapping, Callable, overload, Literal
+from typing import Any, Union, Optional, Mapping, Callable, overload, Literal, TYPE_CHECKING
 
 import warnings
 from azure.core.tracing.decorator import distributed_trace
@@ -36,13 +36,13 @@ from ._helpers._resource_paging import resource_pager
 from ._helpers._resource_create import create_if_absent, parse_container_create_args
 from ._helpers._resource_throughput import throughput_operation
 from ._cosmos_client_connection import CosmosClientConnection
-from ._base import build_options, _set_throughput_options
+from ._base import _set_throughput_options
 from .container import ContainerProxy
-from .offer import Offer, ThroughputProperties
-from .user import UserProxy
+from .offer import ThroughputProperties
 from .documents import IndexingMode
 from ._cosmos_responses import CosmosDict
 from ._global_secondary_index import GlobalSecondaryIndexDefinition, _normalize_gsi_container_properties
+from ._helpers._removed_attributes import REMOVED_DATABASE_ATTRIBUTES, missing_attribute
 
 __all__ = ("DatabaseProxy",)
 
@@ -68,10 +68,6 @@ class DatabaseProxy(object):
 
     A database contains one or more containers, each of which can contain items,
     stored procedures, triggers, and user-defined functions.
-
-    A database can also have associated users, each of which is configured with
-    a set of permissions for accessing certain containers, stored procedures,
-    triggers, user-defined functions, or items.
 
     :ivar id: The ID (name) of the database.
 
@@ -104,6 +100,11 @@ class DatabaseProxy(object):
     def __repr__(self) -> str:
         return "<DatabaseProxy [{}]>".format(self.database_link)[:1024]
 
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so they still report misspelled attribute names.
+        def __getattr__(self, name):
+            raise missing_attribute(self, name, REMOVED_DATABASE_ATTRIBUTES)
+
     def _get_container_id(self, container_or_id: Union[str, ContainerProxy, Mapping[str, Any]]) -> str:
         if isinstance(container_or_id, str):
             return container_or_id
@@ -113,13 +114,6 @@ class DatabaseProxy(object):
 
     def _get_container_link(self, container_or_id: Union[str, ContainerProxy, Mapping[str, Any]]) -> str:
         return "{}/colls/{}".format(self.database_link, self._get_container_id(container_or_id))
-
-    def _get_user_link(self, user_or_id: Union[UserProxy, str, Mapping[str, Any]]) -> str:
-        if isinstance(user_or_id, str):
-            return "{}/users/{}".format(self.database_link, user_or_id)
-        if isinstance(user_or_id, UserProxy):
-            return user_or_id.user_link
-        return "{}/users/{}".format(self.database_link, user_or_id["id"])
 
     def _get_properties(self) -> dict[str, Any]:
         if self._properties is None:
@@ -1333,205 +1327,6 @@ class DatabaseProxy(object):
             self.client_connection,
             self.database_link, container_properties["id"],
             properties=container_properties), container_properties
-
-    @distributed_trace
-    def list_users(
-            self,
-            max_item_count: Optional[int] = None,
-            *,
-            response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = None,
-            **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
-        """List all the users in the container.
-
-        :param int max_item_count: Max number of users to be returned in the enumeration operation.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]
-        :returns: An Iterable of user properties (dicts).
-        :rtype: Iterable[dict[str, Any]]
-        """
-        feed_options = build_options(kwargs)
-        if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-
-        result = self.client_connection.ReadUsers(
-            database_link=self.database_link, options=feed_options, **kwargs
-        )
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, result)
-        return result
-
-    @distributed_trace
-    def query_users(
-        self,
-        query: str,
-        parameters: Optional[list[dict[str, Any]]] = None,
-        max_item_count: Optional[int] = None,
-        *,
-        response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = None,
-        **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
-        """Return all users matching the given `query`.
-
-        :param str query: The Azure Cosmos DB SQL query to execute.
-        :param parameters: Optional array of parameters to the query. Ignored if no query is provided.
-        :type parameters: list[dict[str, Any]]
-        :param int max_item_count: Max number of users to be returned in the enumeration operation.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]
-        :returns: An Iterable of user properties (dicts).
-        :rtype: Iterable[dict[str, Any]]
-        """
-        feed_options = build_options(kwargs)
-        if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-
-        result = self.client_connection.QueryUsers(
-            database_link=self.database_link,
-            query=query if parameters is None else {"query": query, "parameters": parameters},
-            options=feed_options,
-            **kwargs
-        )
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, result)
-        return result
-
-    def get_user_client(self, user: Union[str, UserProxy, Mapping[str, Any]]) -> UserProxy:
-        """Get a `UserProxy` for a user with specified ID.
-
-        :param user: The ID (name), dict representing the properties or :class:`~azure.cosmos.UserProxy`
-            instance of the user to be retrieved.
-        :type user: Union[str, ~azure.cosmos.UserProxy, dict[str, Any]]
-        :returns: A `UserProxy` instance representing the retrieved user.
-        :rtype: ~azure.cosmos.UserProxy
-        """
-        if isinstance(user, UserProxy):
-            id_value = user.id
-        elif isinstance(user, str):
-            id_value = user
-        else:
-            id_value = user["id"]
-        return UserProxy(client_connection=self.client_connection, id=id_value, database_link=self.database_link)
-
-    @distributed_trace
-    def create_user(self, body: dict[str, Any], **kwargs: Any) -> UserProxy:
-        """Create a new user in the container.
-
-        To update or replace an existing user, use the
-        :func:`ContainerProxy.upsert_user` method.
-
-        :param dict[str, Any] body: A dict-like object with an `id` key and value representing the user to be created.
-            The user ID must be unique within the database, and consist of no more than 255 characters.
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :returns: A `UserProxy` instance representing the new user.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the given user couldn't be created.
-        :rtype: ~azure.cosmos.UserProxy
-
-        .. admonition:: Example:
-
-            .. literalinclude:: ../samples/examples.py
-                :start-after: [START create_user]
-                :end-before: [END create_user]
-                :language: python
-                :dedent: 0
-                :caption: Create a database user:
-        """
-        request_options = build_options(kwargs)
-
-        user = self.client_connection.CreateUser(
-            database_link=self.database_link, user=body, options=request_options, **kwargs)
-
-        return UserProxy(
-            client_connection=self.client_connection, id=user["id"], database_link=self.database_link, properties=user
-        )
-
-    @distributed_trace
-    def upsert_user(self, body: dict[str, Any], **kwargs: Any) -> UserProxy:
-        """Insert or update the specified user.
-
-        If the user already exists in the container, it is replaced. If the user
-        does not already exist, it is inserted.
-
-        :param dict[str, Any] body: A dict-like object representing the user to update or insert.
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :returns: A `UserProxy` instance representing the upserted user.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the given user could not be upserted.
-        :rtype: ~azure.cosmos.UserProxy
-        """
-        request_options = build_options(kwargs)
-
-        user = self.client_connection.UpsertUser(
-            database_link=self.database_link, user=body, options=request_options, **kwargs)
-
-        return UserProxy(
-            client_connection=self.client_connection, id=user["id"], database_link=self.database_link, properties=user
-        )
-
-    @distributed_trace
-    def replace_user(
-            self,
-            user: Union[str, UserProxy, Mapping[str, Any]],
-            body: dict[str, Any],
-            **kwargs: Any
-    ) -> UserProxy:
-        """Replaces the specified user if it exists in the container.
-
-        :param user: The ID (name), dict representing the properties or :class:`~azure.cosmos.UserProxy`
-            instance of the user to be replaced.
-        :type user: Union[str, ~azure.cosmos.UserProxy, dict[str, Any]]
-        :param dict[str, Any] body: A dict-like object representing the user to replace.
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :returns: A `UserProxy` instance representing the user after replace went through.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError:
-            If the replace operation failed or the user with given ID does not exist.
-        :rtype: ~azure.cosmos.UserProxy
-        """
-        request_options = build_options(kwargs)
-
-        replaced_user = self.client_connection.ReplaceUser(
-            user_link=self._get_user_link(user), user=body, options=request_options, **kwargs
-        )
-
-        return UserProxy(
-            client_connection=self.client_connection,
-            id=replaced_user["id"],
-            database_link=self.database_link,
-            properties=replaced_user
-        )
-
-    @distributed_trace
-    def delete_user(self, user: Union[str, UserProxy, Mapping[str, Any]], **kwargs: Any) -> None:
-        """Delete the specified user from the container.
-
-        :param user: The ID (name), dict representing the properties or :class:`~azure.cosmos.UserProxy`
-            instance of the user to be deleted.
-        :type user: Union[str, ~azure.cosmos.UserProxy, dict[str, Any]]
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The user wasn't deleted successfully.
-        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The user does not exist in the container.
-        :rtype: None
-        """
-        request_options = build_options(kwargs)
-
-        self.client_connection.DeleteUser(user_link=self._get_user_link(user), options=request_options, **kwargs)
-
-    @distributed_trace
-    def read_offer(self, **kwargs: Any) -> Offer:
-        """Get the ThroughputProperties object for this database.
-
-        If no ThroughputProperties already exist for the database, an exception is raised.
-
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :returns: ThroughputProperties for the database.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exists for the container or
-            the throughput properties could not be retrieved.
-        :rtype: ~azure.cosmos.ThroughputProperties
-        """
-        warnings.warn(
-            "read_offer is a deprecated method name, use get_throughput instead",
-            DeprecationWarning
-        )
-        return self.get_throughput(**kwargs)
 
     @distributed_trace
     @check_conditions()

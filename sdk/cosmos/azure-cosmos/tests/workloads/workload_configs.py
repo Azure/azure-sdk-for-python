@@ -35,6 +35,8 @@ CIRCUIT_BREAKER_ENABLED = (
 USE_MULTIPLE_WRITABLE_LOCATIONS = (
     os.environ.get("COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS", "false").lower() == "true"
 )
+if USE_MULTIPLE_WRITABLE_LOCATIONS:
+    raise ValueError("COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS is unsupported; the client uses account settings")
 CONCURRENT_REQUESTS = _safe_int(os.environ.get("COSMOS_CONCURRENT_REQUESTS", "100"), 100)
 CONCURRENT_QUERIES = _safe_int(os.environ.get("COSMOS_CONCURRENT_QUERIES", "2"), 2)
 WORKLOAD_NUM_CLIENTS = _safe_int(os.environ.get("WORKLOAD_NUM_CLIENTS", "1"), 1)
@@ -57,6 +59,8 @@ if _unknown_ops:
         f"Unknown WORKLOAD_OPERATIONS: {_unknown_ops}. Valid: {_VALID_OPERATIONS}"
     )
 WORKLOAD_USE_PROXY = os.environ.get("WORKLOAD_USE_PROXY", "false").lower() == "true"
+if WORKLOAD_USE_PROXY:
+    raise ValueError("WORKLOAD_USE_PROXY requires a custom aiohttp transport, which the client does not support")
 WORKLOAD_USE_SYNC = os.environ.get("WORKLOAD_USE_SYNC", "false").lower() == "true"
 
 # When true, the client is created without a context manager (no automatic close).

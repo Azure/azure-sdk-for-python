@@ -1,7 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import asyncio
 import unittest
 import uuid
 
@@ -9,9 +8,9 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 from azure.cosmos import http_constants, exceptions, PartitionKey
-from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 import test_config
+from _account_discovery import read_account
 from test_config import TestConfig
 
 _CONSISTENCY_LEVEL_SKIP = ("The client no longer accepts consistency_level, so this test cannot set a "
@@ -43,54 +42,11 @@ class TestUserConfigs(unittest.TestCase):
         cls.key_client = cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey)
         cls.data_client = TestConfig.create_data_client()
 
-    def test_invalid_connection_retry_configuration(self):
-        try:
-            cosmos_client.CosmosClient(url=TestConfig.host, credential=TestConfig.masterKey,
-                                       read_consistency_strategy="Session", connection_retry_policy="Invalid Policy")
-        except TypeError as e:
-            self.assertTrue(str(e).startswith('Unsupported retry policy'))
-
-    @pytest.mark.cosmosEmulator
-    def test_enable_endpoint_discovery(self):
-        for client in (cosmos_client.CosmosClient, AsyncCosmosClient):
-            for value in (True, False, None):
-                with self.subTest(client=client, value=value):
-                    with self.assertRaisesRegex(TypeError, "enable_endpoint_discovery is not supported"):
-                        client(TestConfig.host, TestConfig.masterKey, enable_endpoint_discovery=value)
-                    policy = ConnectionPolicy()
-                    with self.assertRaisesRegex(TypeError, r"connection_policy\.EnableEndpointDiscovery is not supported"):
-                        policy.EnableEndpointDiscovery = value
-
-    @pytest.mark.cosmosEmulator
-    def test_endpoint_discovery_cannot_be_disabled_after_construction(self):
-        def verify(policy, client):
-            with self.assertRaisesRegex(TypeError, r"connection_policy\.EnableEndpointDiscovery is not supported"):
-                policy.EnableEndpointDiscovery = False
-            self.assertIs(client.client_connection.connection_policy.EnableEndpointDiscovery, True)
-
-        policy = ConnectionPolicy()
-        with cosmos_client.CosmosClient(TestConfig.host, TestConfig.masterKey, connection_policy=policy) as client:
-            verify(policy, client)
-
-        async def verify_async():
-            async_policy = ConnectionPolicy()
-            async with AsyncCosmosClient(TestConfig.host, TestConfig.masterKey, connection_policy=async_policy) as client:
-                verify(async_policy, client)
-
-        asyncio.run(verify_async())
-
-    def test_authentication_error(self):
-        try:
-            # Creating a client sends no request, so the wrong key is reported by the first request
-            cosmos_client.CosmosClient(url=TestConfig.host, credential="wrong_key").get_database_account()
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, http_constants.StatusCodes.UNAUTHORIZED)
-
     def test_default_account_consistency(self):
         database_id = test_config.unique_database_id("user-config")
         container_id = "PythonSDKTestContainer-" + str(uuid.uuid4())
-        database_account = self.key_client.get_database_account()
-        account_consistency_level = database_account.ConsistencyPolicy["defaultConsistencyLevel"]
+        database_account = read_account(TestConfig.host, TestConfig.masterKey)
+        account_consistency_level = database_account["userConsistencyPolicy"]["defaultConsistencyLevel"]
         self.assertEqual(account_consistency_level, "Session")
 
         # Testing the session token logic works without user passing in Session explicitly
@@ -124,8 +80,8 @@ class TestUserConfigs(unittest.TestCase):
         eventual_consistency_client = cosmos_client.CosmosClient(url=TestConfig.host,
                                                                  credential=TestConfig.masterKey,
                                                                  consistency_level=custom_level)
-        database_account = eventual_consistency_client.get_database_account()
-        account_consistency_level = database_account.ConsistencyPolicy["defaultConsistencyLevel"]
+        database_account = read_account(TestConfig.host, TestConfig.masterKey)
+        account_consistency_level = database_account["userConsistencyPolicy"]["defaultConsistencyLevel"]
         # Here they're not equal, since the headers being used make the client use a different level of consistency
         self.assertNotEqual(
             eventual_consistency_client

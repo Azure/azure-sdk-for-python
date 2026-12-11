@@ -5,7 +5,7 @@
 
 Environment variables:
   WORKLOAD_OPERATIONS  comma-separated list of operations (default: read,write,query)
-  WORKLOAD_USE_PROXY   route through Envoy proxy (default: false)
+  WORKLOAD_USE_PROXY   not supported; the client does not accept a custom transport
   WORKLOAD_USE_SYNC    use sync client instead of async (default: false)
 """
 
@@ -15,17 +15,16 @@ import asyncio
 import time
 
 from azure.cosmos.aio import CosmosClient as AsyncClient
-from azure.cosmos import CosmosClient as SyncClient, documents
-from azure.core.pipeline.transport import AioHttpTransport
+from azure.cosmos import CosmosClient as SyncClient
 
 from workload_utils import *
+from workload_utils import get_user_agent_suffix
 from workload_configs import *
 
 
 async def run_workload_async(client_id, client_logger, stats=None, reporter=None):
     """Async workload loop — default mode."""
     ops = WORKLOAD_OPERATIONS
-    use_proxy = WORKLOAD_USE_PROXY
 
     owns_reporter = False
     if stats is None:
@@ -44,26 +43,16 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
         except ImportError as e:
             logging.getLogger(__name__).info("Perf reporting disabled: %s", e)
 
-    session = None
-    transport = None
     try:
-        if use_proxy:
-            session = create_custom_session()
-            transport = AioHttpTransport(session=session, session_owner=False)
-
-        client_kwargs = dict(
+        client = AsyncClient(
+            COSMOS_URI,
+            COSMOS_CREDENTIAL,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
             enable_diagnostics_logging=True,
             logger=client_logger,
-            user_agent=get_user_agent(client_id),
+            user_agent_suffix=get_user_agent_suffix(client_id),
         )
-        if use_proxy and transport:
-            client_kwargs["transport"] = transport
-        if USE_MULTIPLE_WRITABLE_LOCATIONS:
-            client_kwargs["multiple_write_locations"] = True
-
-        client = AsyncClient(COSMOS_URI, COSMOS_CREDENTIAL, **client_kwargs)
         if not WORKLOAD_SKIP_CLOSE:
             await client.__aenter__()
 
@@ -98,15 +87,10 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
                 reporter.stop()
             except Exception:
                 pass
-        if session:
-            await session.close()
 
 
 def run_workload_sync(client_id, client_logger):
     """Sync workload loop — used when WORKLOAD_USE_SYNC=true."""
-    if WORKLOAD_USE_PROXY:
-        raise RuntimeError("Proxy mode is not supported with sync client. "
-                           "Set WORKLOAD_USE_SYNC=false or WORKLOAD_USE_PROXY=false.")
     ops = WORKLOAD_OPERATIONS
 
     stats = None
@@ -128,18 +112,14 @@ def run_workload_sync(client_id, client_logger):
         logging.getLogger(__name__).info("Perf reporting disabled: %s", e)
 
     try:
-        connection_policy = documents.ConnectionPolicy()
-        connection_policy.UseMultipleWriteLocations = USE_MULTIPLE_WRITABLE_LOCATIONS
-
         with SyncClient(
             COSMOS_URI,
             COSMOS_CREDENTIAL,
-            connection_policy=connection_policy,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
             enable_diagnostics_logging=True,
             logger=client_logger,
-            user_agent=get_user_agent(client_id),
+            user_agent_suffix=get_user_agent_suffix(client_id),
         ) as client:
             db = client.get_database_client(COSMOS_DATABASE)
             cont = db.get_container_client(COSMOS_CONTAINER)

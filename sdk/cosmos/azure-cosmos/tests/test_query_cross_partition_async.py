@@ -1,7 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import os
 import unittest
 import uuid
 
@@ -43,12 +42,9 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
                 "tests.")
 
     async def asyncSetUp(self):
-        use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            use_multiple_write_locations = True
         # Key-auth client for control-plane operations (create/delete containers)
         self.key_client, self.key_db, self.client, self.created_db = (
-            test_config.TestConfig.create_test_clients_async(self.TEST_DATABASE_ID, multiple_write_locations=use_multiple_write_locations))
+            test_config.TestConfig.create_test_clients_async(self.TEST_DATABASE_ID))
         await self.key_client.__aenter__()
         await self.client.__aenter__()
         # Create container via key-auth (control-plane), get data container via data client

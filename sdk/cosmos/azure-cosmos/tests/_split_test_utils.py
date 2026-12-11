@@ -14,7 +14,6 @@ import uuid
 from collections import Counter
 from contextlib import contextmanager
 
-from azure.cosmos import _base
 from azure.cosmos.http_constants import HttpHeaders
 
 
@@ -149,90 +148,47 @@ def assert_no_stage_failures(failures):
         raise AssertionError("Post-split checks failed: " + ", ".join(summaries)) from None
 
 
-def snapshot_split_routing_map(container, collection_rid):
-    """Return a reset callback scoped to this container's name/RID cache entries."""
-    cache = (
-        container.client_connection._routing_map_provider._collection_routing_map_by_item
-    )
-    keys = (
-        _base.GetResourceIdOrFullNameFromLink(container.container_link),
-        collection_rid,
-    )
-    previous = {key: cache[key] for key in keys if key in cache}
-    if not previous:
-        raise AssertionError(
-            "The split test must warm this container's routing map before taking a snapshot"
-        )
-
-    def restore():
-        # Endpoint-shared maps would otherwise let one behavior refresh routing for the next.
-        for key in keys:
-            cache.pop(key, None)
-        cache.update(previous)
-
-    return restore
-
-
-def _split_observed(ranges, parent_id):
+def _split_observed(ranges, parent):
+    if len(ranges) != 2:
+        return False
+    children = sorted((item["Range"] for item in ranges), key=lambda item: item["min"])
+    original = parent["Range"]
     return (
-        len(ranges) == 2
-        and len({r["id"] for r in ranges}) == 2
-        and all(parent_id in r.get("parents", []) for r in ranges)
+        children[0]["min"] == original["min"]
+        and children[1]["max"] == original["max"]
+        and children[0]["max"] == children[1]["min"]
+        and children[0]["min"] < children[0]["max"] < children[1]["max"]
     )
 
 
-def _timeout(parent_id, ranges):
-    observed = [
-        {"id": r.get("id"), "parents": r.get("parents"), "status": r.get("status")}
-        for r in ranges
-    ]
+def _timeout(ranges):
     return unittest.SkipTest(
-        "Physical split did not converge from parent {} to two children; last ranges: {}".format(
-            parent_id, observed
-        )
+        "Physical split did not converge to two child ranges; last ranges: {}".format(ranges)
     )
 
 
-def wait_for_split_ranges(container, parent_id, deadline, poll_interval=5):
-    """Poll live key-auth range metadata without refreshing the data client's routing cache."""
+def wait_for_split_ranges(container, parent, deadline, poll_interval=5):
+    """Wait until two child feed ranges together cover the parent feed range."""
     while True:
-        ranges = list(
-            container.client_connection._ReadPartitionKeyRanges(
-                container.container_link
-            )
-        )
-        if _split_observed(ranges, parent_id):
-            _record(
-                "physical_ranges",
-                "passed",
-                parent_id=parent_id,
-                child_ids=[r["id"] for r in ranges],
-            )
+        ranges = list(container.read_feed_ranges(force_refresh=True))
+        if _split_observed(ranges, parent):
+            _record("physical_ranges", "passed", child_ranges=ranges)
             return
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise _timeout(parent_id, ranges)
+            raise _timeout(ranges)
         time.sleep(min(poll_interval, remaining))
 
 
-async def wait_for_split_ranges_async(container, parent_id, deadline, poll_interval=5):
+async def wait_for_split_ranges_async(container, parent, deadline, poll_interval=5):
     """Async counterpart of wait_for_split_ranges."""
     while True:
-        ranges = [
-            r
-            async for r in container.client_connection._ReadPartitionKeyRanges(
-                container.container_link
-            )
-        ]
-        if _split_observed(ranges, parent_id):
-            _record(
-                "physical_ranges",
-                "passed",
-                parent_id=parent_id,
-                child_ids=[r["id"] for r in ranges],
-            )
+        ranges = [item async for item in container.read_feed_ranges(force_refresh=True)]
+        if _split_observed(ranges, parent):
+            _record("physical_ranges", "passed", child_ranges=ranges)
             return
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise _timeout(parent_id, ranges)
+            raise _timeout(ranges)
         await asyncio.sleep(min(poll_interval, remaining))
+

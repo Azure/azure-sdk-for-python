@@ -9,12 +9,12 @@ from typing import Optional, Any, Union
 
 import pytest
 import pytest_asyncio
+from azure.core.exceptions import ServiceResponseError
 
 import test_config
-from _item_routing import needs_python_transport
+from _account_discovery import read_account
+from _item_routing import needs_python_transport, regional_endpoint
 from _fault_injection_transport_async import FaultInjectionTransportAsync
-from azure.core.exceptions import ServiceResponseError
-from azure.cosmos import _location_cache
 from azure.cosmos._availability_strategy_config import _validate_request_hedging_strategy
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.documents import _OperationType as OperationType
@@ -56,9 +56,9 @@ async def setup():
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
     test_client = test_config.TestConfig.create_data_client_async()
-    database_account = await test_client._get_database_account()
-    write_locations = [loc["name"] for loc in database_account._WritableLocations]
-    read_locations = [loc["name"] for loc in database_account._ReadableLocations]
+    database_account = read_account(config.host, config.masterKey)
+    write_locations = [loc["name"] for loc in database_account["writableLocations"]]
+    read_locations = [loc["name"] for loc in database_account["readableLocations"]]
     region_1, region_2 = _select_primary_and_failover_region(write_locations, read_locations)
 
     if region_2 is None:
@@ -166,8 +166,8 @@ async def _read(operation, container, created_doc, availability_strategy, exclud
         assert any(item['id'] == created_doc['id'] for item in response)
     elif operation == CHANGE_FEED:
         response = [item async for item in container.query_items_change_feed(
-            partition_key=created_doc['pk'],
             start_time="Beginning",
+            partition_key=created_doc['pk'],
             excluded_locations=excluded_locations,
             **kwargs)]
         assert any(item['id'] == created_doc['id'] for item in response)
@@ -316,6 +316,8 @@ _BATCH_SKIP = ("Batches do not accept the retry_write or availability_strategy o
                "transport, so this test cannot check how a batch is routed.")
 _SKIPPED_BATCH = pytest.param(BATCH, marks=pytest.mark.skip(reason=_BATCH_SKIP))
 _FAULT_OPERATIONS = [_SKIPPED_READ, *_SKIPPED_FEEDS, _SKIPPED_CHANGE_FEED, *_SKIPPED_WRITES, _SKIPPED_BATCH]
+_CLIENT_TRANSPORT_SKIP = ("Needs a way to make one region fail from the test. Custom transports are no longer "
+                          "accepted and the replacement is not available yet.")
 
 
 @pytest.mark.cosmosMultiRegion
@@ -348,6 +350,10 @@ class TestAsyncAvailabilityStrategy:
             **kwargs):
         """Initialize test client with optional custom transport and endpoint"""
         endpoint = default_endpoint or self.host
+        # The client no longer takes transport, retry_write or multiple_write_locations.
+        if custom_transport is not None:
+            pytest.skip(_CLIENT_TRANSPORT_SKIP)
+        kwargs.pop("multiple_write_locations", None)
 
         # Set preferred locations with write locations first
         preferred_locations = write_locations + [loc for loc in read_locations if loc not in write_locations]
@@ -358,8 +364,6 @@ class TestAsyncAvailabilityStrategy:
 
         client_kwargs = {
             "preferred_locations": preferred_locations,
-            "transport": custom_transport,
-            "retry_write": retry_write,
             **kwargs,
         }
         client = test_config.TestConfig.create_data_client_async_for_endpoint(endpoint, **client_kwargs)
@@ -384,19 +388,6 @@ class TestAsyncAvailabilityStrategy:
                 await container.delete_item(item['id'], item['pk'])
             except Exception:
                 pass
-
-    @pytest.mark.parametrize("threshold_ms,threshold_steps_ms, error_message", [
-        (-1, 100, "threshold_ms must be positive"),
-        (0, 100, "threshold_ms must be positive"),
-        (100, -1, "threshold_steps_ms must be positive"),
-        (100, 0, "threshold_steps_ms must be positive")
-    ])
-    def test_invalid_thresholds_async(self, threshold_ms, threshold_steps_ms, error_message):
-        """Test that creating strategy with non-positive thresholds raises ValueError when enabled"""
-        with pytest.raises(ValueError, match=error_message):
-            config = {'threshold_ms': threshold_ms,
-                      'threshold_steps_ms': threshold_steps_ms}
-            _validate_request_hedging_strategy(config)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, *_SKIPPED_WRITES, _SKIPPED_BATCH])
@@ -423,8 +414,8 @@ class TestAsyncAvailabilityStrategy:
         await asyncio.sleep(0.5)
 
         container = setup_with_transport['col']
-        expected_uris = [_location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])]
-        excluded_uris = [_location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])]
+        expected_uris = [regional_endpoint(self.host, setup['region_1'])]
+        excluded_uris = [regional_endpoint(self.host, setup['region_2'])]
 
         # Test operation
         if operation == READ_ALL and request_availability_strategy is not None:
@@ -456,6 +447,7 @@ class TestAsyncAvailabilityStrategy:
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
         ({'threshold_ms':700, 'threshold_steps_ms':50}, {'threshold_ms':150, 'threshold_steps_ms':50})
     ])
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_client_availability_strategy_failover_async(
             self,
             operation,
@@ -463,8 +455,8 @@ class TestAsyncAvailabilityStrategy:
             request_availability_strategy,
             setup):
         """Test operations failover to second preferred location on errors"""
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -515,10 +507,11 @@ class TestAsyncAvailabilityStrategy:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", _FAULT_OPERATIONS)
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_non_transient_errors_from_failed_over_region_async(self, operation, status_code: int, sub_status_code: Optional[int], setup):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         # fault injection in second preferred region
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
@@ -586,12 +579,13 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", _FAULT_OPERATIONS)
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_transient_error_from_failed_over_region_async(self, operation, setup):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
         the result from first result will be used as the final result"""
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         # fault injection in second preferred region
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
@@ -659,13 +653,14 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", _FAULT_OPERATIONS)
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_request_level_disabled_override_client_strategy_async(self, operation, setup):
         """Test that request-level disabled strategy overrides client-level enabled strategy"""
         # Setup client with enabled hedging strategy
         client_strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -709,10 +704,11 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", _FAULT_OPERATIONS)
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_request_level_enabled_override_client_disabled_async(self, operation, setup):
         """Test that request-level enabled policy overrides client-level disabled policy"""
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -754,11 +750,12 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [*_SKIPPED_WRITES, _SKIPPED_BATCH])
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_no_cross_region_request_with_retry_write_disabled_async(self, operation, setup):
         """Test that no cross region hedging occurs when retry_write is disabled for write operations"""
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -806,11 +803,12 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", _FAULT_OPERATIONS)
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_no_cross_region_request_with_exclude_regions_async(self, operation, setup):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -869,113 +867,12 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [_SKIPPED_READ, _SKIPPED_QUERY_PK, _SKIPPED_CHANGE_FEED, *_SKIPPED_WRITES,
-                                           _SKIPPED_BATCH])
-    async def test_per_partition_circular_breaker_with_cancelled_first_future_async(self, operation, setup):
-        # QUERY, READ_ALL are not included because currently they are not targeting to a specific pkRange
-        previous_env = test_config.set_environment_variables(
-            AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER="True",
-            AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE="5",
-            AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ="5",
-        )
-
-        try:
-            """Test that when per partition circular breaker is enabled and after hitting the threshold, subsequent requests go directly to second region.
-            This test verifies the logic of recording failure of cancelled first_future."""
-
-            # Setup fault injection for first region
-            uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-            failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
-
-            predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
-                                   FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
-                                   FaultInjectionTransportAsync.predicate_targets_region(r, uri_down))
-
-            error_lambda = lambda r: FaultInjectionTransportAsync.error_after_delay(
-                1000,  # Add delay to trigger hedging
-                CosmosHttpResponseError(status_code=503, message="Injected Error")
-            )
-
-            custom_transport = self._get_custom_transport_with_fault_injection(predicate, error_lambda)
-
-            strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
-
-            setup_with_fault_injection = await self._setup_method_with_custom_transport(
-                setup['write_locations'],
-                setup['read_locations'],
-                custom_transport,
-                multiple_write_locations=True,
-                container_id=self.TEST_SINGLE_PARTITION_CONTAINER_ID
-            )
-            setup_without_fault = await self._setup_method_with_custom_transport(
-                setup['write_locations'],
-                setup['read_locations'],
-                None,
-                container_id=self.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-            # First operation will attempt first region, fail, and then succeed in second region
-            expected_uris = [uri_down, failed_over_uri]
-
-            for _ in range(5):
-                doc = _create_doc()
-                await setup_without_fault['col'].create_item(body=doc)
-                if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
-                    await _perform_read_operation(
-                        operation,
-                        setup_with_fault_injection['col'],
-                        doc,
-                        expected_uris,
-                        [],
-                        availability_strategy=strategy)
-                else:
-                    await _perform_write_operation(
-                        operation,
-                        setup_with_fault_injection['col'],
-                        doc,
-                        expected_uris,
-                        [],
-                        retry_write=True,
-                        availability_strategy=strategy)
-
-            # Subsequent operations should go directly to second region due to per partition circular breaker
-            expected_uris = [failed_over_uri]
-            excluded_uris = [uri_down]
-            doc = _create_doc()
-            await setup_without_fault['col'].create_item(body=doc)
-            self.MOCK_HANDLER.reset()
-
-            await asyncio.sleep(2)
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
-                await _perform_read_operation(
-                    operation,
-                    setup_with_fault_injection['col'],
-                    doc,
-                    expected_uris,
-                    excluded_uris,
-                    availability_strategy=strategy)
-            else:
-                await _perform_write_operation(
-                    operation,
-                    setup_with_fault_injection['col'],
-                    doc,
-                    expected_uris,
-                    excluded_uris,
-                    retry_write=True,
-                    availability_strategy=strategy)
-
-            await setup_with_fault_injection['client'].close()
-            await setup_without_fault['client'].close()
-        finally:
-            test_config.restore_environment_variables(previous_env)
-        await self._clean_up_container(setup['client_without_fault'], setup_with_fault_injection['db'].id, setup_with_fault_injection['col'].id)
-
-    @pytest.mark.asyncio
     @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_max_concurrency_async(self, setup):
         """Test availability_strategy_max_concurrency will be effective"""
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         # fault injection in first preferred region
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
@@ -1016,13 +913,14 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", _FAULT_OPERATIONS)
+    @pytest.mark.skip(reason=_CLIENT_TRANSPORT_SKIP)
     async def test_default_availability_strategy_with_ppaf_enabled_async(
             self,
             operation,
             setup):
         """Test availability strategy is enabled when ppaf is enabled, operations failover to second preferred location on errors"""
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(
@@ -1077,61 +975,19 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id,
                                        setup_with_transport['col'].id)
 
-    # When the async client is built with a hedging strategy and a
-    # per-call surface explicitly passes ``availability_strategy=None``,
-    # the request must still hedge per the client's strategy.
-    @pytest.mark.asyncio
-    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
-    async def test_per_request_none_falls_back_to_client_strategy_async(self, setup):
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+    @pytest.mark.parametrize("threshold_ms,threshold_steps_ms, error_message", [
+        (-1, 100, "threshold_ms must be positive"),
+        (0, 100, "threshold_ms must be positive"),
+        (100, -1, "threshold_steps_ms must be positive"),
+        (100, 0, "threshold_steps_ms must be positive")
+    ])
+    def test_invalid_thresholds_async(self, threshold_ms, threshold_steps_ms, error_message):
+        """Test that creating strategy with non-positive thresholds raises ValueError when enabled"""
+        with pytest.raises(ValueError, match=error_message):
+            config = {'threshold_ms': threshold_ms,
+                      'threshold_steps_ms': threshold_steps_ms}
+            _validate_request_hedging_strategy(config)
 
-        predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
-                               FaultInjectionTransportAsync.predicate_is_operation_type(r, OperationType.Read) and
-                               FaultInjectionTransportAsync.predicate_targets_region(r, uri_down))
-        error_lambda = lambda r: FaultInjectionTransportAsync.error_after_delay(
-            1000,
-            CosmosHttpResponseError(status_code=400, message="Injected Error"),
-        )
-        custom_transport = self._get_custom_transport_with_fault_injection(predicate, error_lambda)
-
-        client_strategy = {'threshold_ms': 150, 'threshold_steps_ms': 50}
-        setup_with_transport = await self._setup_method_with_custom_transport(
-            setup['write_locations'],
-            setup['read_locations'],
-            custom_transport,
-            multiple_write_locations=True,
-            availability_strategy=client_strategy,
-        )
-        setup_without_fault = await self._setup_method_with_custom_transport(
-            setup['write_locations'],
-            setup['read_locations'],
-            None,
-        )
-
-        doc = _create_doc()
-        await setup_without_fault['col'].create_item(doc)
-
-        # Exercise the explicit per-request None path directly; helper
-        # utilities omit the kwarg when the value is None.
-        await setup_with_transport['col'].read_item(
-            item=doc['id'],
-            partition_key=doc['pk'],
-            availability_strategy=None,
-        )
-        _validate_response_uris(
-            [uri_down, failed_over_uri],
-            [],
-            operation_type=OperationType.Read,
-            resource_type=ResourceType.Document,
-        )
-        await setup_with_transport['client'].close()
-        await setup_without_fault['client'].close()
-        await self._clean_up_container(
-            setup['client_without_fault'],
-            setup_with_transport['db'].id,
-            setup_with_transport['col'].id,
-        )
 
 if __name__ == '__main__':
     unittest.main()

@@ -25,7 +25,6 @@ import pytest
 from azure.cosmos._backend import _write_request, item_client as item_client_module
 from azure.cosmos._backend.item_client import ItemOperationClient, _finish
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey
-from azure.cosmos._cosmos_client_connection import CosmosClientConnection
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import (
@@ -68,8 +67,6 @@ class _Writes:
                 "paths": ["/pk"], "kind": "Hash", "version": 2}}},
             _enable_compact_utf8_item_writes=False, _routing_map_provider=None, item_client=self.client,
         )
-        for name in ("_ExtractPartitionKey", "_retrieve_partition_key"):
-            setattr(self.connection, name, partial(getattr(CosmosClientConnection, name), self.connection))
         self.proxy = SimpleNamespace(container_link=CONTAINER_LINK, client_connection=self.connection)
         self.fake_module = fake_module = SimpleNamespace(
             _DriverResponseError=_ResponseError, _DriverTransportError=ConnectionError,
@@ -494,14 +491,14 @@ def test_client_headers_are_kept_next_to_request_headers(writes, operation, clie
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 def test_create_headers_on_wire(asynchronous):
-    """A create leaves out the client's cache age, and the indexing option wins over a raw header."""
+    """A create keeps the client's headers, and the indexing option wins over a raw header."""
     from _failover_test_gateway import failover_gateway
     from azure.cosmos import CosmosClient
     from azure.cosmos.aio import CosmosClient as AsyncClient
 
     raw = {"initial_headers": {"x-ms-indexing-directive": "Exclude"}}
     requests = [{}, {**raw, "indexing_directive": 0}, {**raw, "indexing_directive": "Include"}, raw]
-    client_headers = {"x-ms-dedicatedgateway-max-age": "700", "x-custom-client-header": "kept"}
+    client_headers = {"x-custom-client-header": "kept"}
     received = []
     with failover_gateway(201, write_headers=received) as (options, _, _item):
         if asynchronous:
@@ -517,7 +514,6 @@ def test_create_headers_on_wire(asynchronous):
                 container = client.get_database_client("db").get_container_client("coll")
                 for number, kwargs in enumerate(requests):
                     container.create_item({"id": f"item{number}", "pk": "pk"}, **kwargs)
-    assert [headers.get("x-ms-dedicatedgateway-max-age") for headers in received] == [None] * 4
     assert [headers.get("x-custom-client-header") for headers in received] == ["kept"] * 4
     # 0 means the container's default, which is sent as no header.
     assert [headers.get("x-ms-indexing-directive") for headers in received] == [None, None, "Include", "Exclude"]

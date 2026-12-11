@@ -157,11 +157,10 @@ def create_item_with_excluded_locations(container, body, excluded_locations):
     else:
         container.create_item(body=body, excluded_locations=excluded_locations)
 
-def init_container(preferred_locations, client_excluded_locations, multiple_write_locations=True, **client_options):
+def init_container(preferred_locations, client_excluded_locations, **client_options):
     client = test_config.TestConfig.create_data_client(
         preferred_locations=preferred_locations,
         excluded_locations=client_excluded_locations,
-        multiple_write_locations=multiple_write_locations,
         **client_options,
     )
     db = client.get_database_client(DATABASE_ID)
@@ -310,12 +309,20 @@ class TestExcludedLocations:
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_change_feed(self, test_data):
-        preferred, client_excluded, request_excluded, expected_locations = test_data
+        # Init test variables
+        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+
+        # Client setup and create an item
         regions = ItemRegions()
-        client, _, container = init_container(preferred, client_excluded, **regions.client_options())
-        options = {} if request_excluded is None else {"excluded_locations": request_excluded}
+        client, db, container = init_container(preferred_locations, client_excluded_locations,
+                                               **regions.client_options())
+
+        # API call: query_items_change_feed
+        # Use the full partition key so the change feed reads a single partition.
+        options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
         with client:
-            items = container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, **options)
+            items = list(container.query_items_change_feed(
+                start_time="Beginning", partition_key=PARTITION_KEY_VALUES, **options))
             assert ITEM_ID in {item["id"] for item in items}
 
         # Verify endpoint locations
@@ -327,18 +334,18 @@ class TestExcludedLocations:
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
-        for multiple_write_locations in [True, False]:
-            # Client setup and create an item
-            client, db, container = init_container(preferred_locations, client_excluded_locations, multiple_write_locations)
+        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
+        # Client setup and create an item
+        client, db, container = init_container(preferred_locations, client_excluded_locations)
 
-            # API call: replace_item
-            if request_excluded_locations is None:
-                container.replace_item(ITEM_ID, body=TEST_ITEM)
-            else:
-                container.replace_item(ITEM_ID, body=TEST_ITEM, excluded_locations=request_excluded_locations)
+        # API call: replace_item
+        if request_excluded_locations is None:
+            container.replace_item(ITEM_ID, body=TEST_ITEM)
+        else:
+            container.replace_item(ITEM_ID, body=TEST_ITEM, excluded_locations=request_excluded_locations)
 
-            # Verify endpoint locations
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
+        # Verify endpoint locations
+        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
@@ -346,20 +353,20 @@ class TestExcludedLocations:
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
-        for multiple_write_locations in [True, False]:
-            # Client setup and create an item
-            client, db, container = init_container(preferred_locations, client_excluded_locations, multiple_write_locations)
+        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
+        # Client setup and create an item
+        client, db, container = init_container(preferred_locations, client_excluded_locations)
 
-            # API call: upsert_item
-            body = {'id': f'doc2-{str(uuid.uuid4())}'}
-            body.update(PARTITION_KEY_ITEMS)
-            if request_excluded_locations is None:
-                container.upsert_item(body=body)
-            else:
-                container.upsert_item(body=body, excluded_locations=request_excluded_locations)
+        # API call: upsert_item
+        body = {'id': f'doc2-{str(uuid.uuid4())}'}
+        body.update(PARTITION_KEY_ITEMS)
+        if request_excluded_locations is None:
+            container.upsert_item(body=body)
+        else:
+            container.upsert_item(body=body, excluded_locations=request_excluded_locations)
 
-            # get location from mock_handler
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
+        # get location from mock_handler
+        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
@@ -367,17 +374,17 @@ class TestExcludedLocations:
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
-        for multiple_write_locations in [True, False]:
-            # Client setup and create an item
-            client, db, container = init_container(preferred_locations, client_excluded_locations, multiple_write_locations)
+        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
+        # Client setup and create an item
+        client, db, container = init_container(preferred_locations, client_excluded_locations)
 
-            # API call: create_item
-            body = {'id': f'doc2-{str(uuid.uuid4())}'}
-            body.update(PARTITION_KEY_ITEMS)
-            create_item_with_excluded_locations(container, body, request_excluded_locations)
+        # API call: create_item
+        body = {'id': f'doc2-{str(uuid.uuid4())}'}
+        body.update(PARTITION_KEY_ITEMS)
+        create_item_with_excluded_locations(container, body, request_excluded_locations)
 
-            # Single write
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
+        # Single write
+        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
@@ -385,25 +392,24 @@ class TestExcludedLocations:
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
-        for multiple_write_locations in [True, False]:
-            # Client setup and create an item
-            client, db, container = init_container(preferred_locations, client_excluded_locations,
-                                                   multiple_write_locations)
+        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
+        # Client setup and create an item
+        client, db, container = init_container(preferred_locations, client_excluded_locations)
 
-            # API call: patch_item
-            operations = [
-                {"op": "add", "path": "/test_data", "value": f'Data-{str(uuid.uuid4())}'},
-            ]
-            if request_excluded_locations is None:
-                container.patch_item(item=ITEM_ID, partition_key=PARTITION_KEY_VALUES,
-                                     patch_operations=operations)
-            else:
-                container.patch_item(item=ITEM_ID, partition_key=PARTITION_KEY_VALUES,
-                                     patch_operations=operations,
-                                     excluded_locations=request_excluded_locations)
+        # API call: patch_item
+        operations = [
+            {"op": "add", "path": "/test_data", "value": f'Data-{str(uuid.uuid4())}'},
+        ]
+        if request_excluded_locations is None:
+            container.patch_item(item=ITEM_ID, partition_key=PARTITION_KEY_VALUES,
+                                 patch_operations=operations)
+        else:
+            container.patch_item(item=ITEM_ID, partition_key=PARTITION_KEY_VALUES,
+                                 patch_operations=operations,
+                                 excluded_locations=request_excluded_locations)
 
-            # get location from mock_handler
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
+        # get location from mock_handler
+        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
@@ -411,30 +417,29 @@ class TestExcludedLocations:
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
-        for multiple_write_locations in [True, False]:
-            # Client setup and create an item
-            client, db, container = init_container(preferred_locations, client_excluded_locations,
-                                                   multiple_write_locations)
+        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
+        # Client setup and create an item
+        client, db, container = init_container(preferred_locations, client_excluded_locations)
 
-            # API call: execute_item_batch
-            batch_operations = []
-            for i in range(3):
-                body = {'id': f'doc2-{str(uuid.uuid4())}'}
-                body.update(PARTITION_KEY_ITEMS)
-                batch_operations.append(("create", (
-                    body,
-                )))
+        # API call: execute_item_batch
+        batch_operations = []
+        for i in range(3):
+            body = {'id': f'doc2-{str(uuid.uuid4())}'}
+            body.update(PARTITION_KEY_ITEMS)
+            batch_operations.append(("create", (
+                body,
+            )))
 
-            if request_excluded_locations is None:
-                container.execute_item_batch(batch_operations=batch_operations,
-                                            partition_key=PARTITION_KEY_VALUES,)
-            else:
-                container.execute_item_batch(batch_operations=batch_operations,
-                                            partition_key=PARTITION_KEY_VALUES,
-                                     excluded_locations=request_excluded_locations)
+        if request_excluded_locations is None:
+            container.execute_item_batch(batch_operations=batch_operations,
+                                        partition_key=PARTITION_KEY_VALUES,)
+        else:
+            container.execute_item_batch(batch_operations=batch_operations,
+                                        partition_key=PARTITION_KEY_VALUES,
+                                 excluded_locations=request_excluded_locations)
 
-            # get location from mock_handler
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
+        # get location from mock_handler
+        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', write_item_test_data())
@@ -442,27 +447,27 @@ class TestExcludedLocations:
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
-        for multiple_write_locations in [True, False]:
-            # Client setup
-            client, db, container = init_container(preferred_locations, client_excluded_locations, multiple_write_locations)
+        # The client no longer takes multiple_write_locations, so the account's own setting decides where writes go.
+        # Client setup
+        client, db, container = init_container(preferred_locations, client_excluded_locations)
 
-            # create before delete
-            item_id = f'doc2-{str(uuid.uuid4())}'
-            body = {'id': item_id}
-            body.update(PARTITION_KEY_ITEMS)
-            create_item_with_excluded_locations(container, body, request_excluded_locations)
-            MOCK_HANDLER.reset()
+        # create before delete
+        item_id = f'doc2-{str(uuid.uuid4())}'
+        body = {'id': item_id}
+        body.update(PARTITION_KEY_ITEMS)
+        create_item_with_excluded_locations(container, body, request_excluded_locations)
+        MOCK_HANDLER.reset()
 
-            # API call: delete_item
-            container.upsert_item(body)
-            if request_excluded_locations is None:
-                container.delete_item(item_id, PARTITION_KEY_VALUES)
-            else:
-                container.delete_item(item_id, PARTITION_KEY_VALUES, excluded_locations=request_excluded_locations)
+        # API call: delete_item
+        container.upsert_item(body)
+        if request_excluded_locations is None:
+            container.delete_item(item_id, PARTITION_KEY_VALUES)
+        else:
+            container.delete_item(item_id, PARTITION_KEY_VALUES, excluded_locations=request_excluded_locations)
 
-            # Verify endpoint locations
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations,
-                            operation_type=OperationType.Delete, resource_type=ResourceType.Document)
+        # Verify endpoint locations
+        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations,
+                        operation_type=OperationType.Delete, resource_type=ResourceType.Document)
 
 if __name__ == "__main__":
     unittest.main()

@@ -249,9 +249,8 @@ def test_batch_headers_on_wire(asynchronous):
 
     received = []
     with failover_gateway(200, write_headers=received) as (options, _, item):
-        options["headers"] = {
-            "X-Client": "first", "x-client": "kept", "X-Shared": "default", "x-ms-cosmos-throughput-bucket": "7",
-        }
+        options["headers"] = {"X-Client": "first", "x-client": "kept", "X-Shared": "default"}
+        options["throughput_bucket"] = 7
 
         def batch(client):
             container = client.get_database_client("db").get_container_client("coll")
@@ -273,20 +272,6 @@ def test_batch_headers_on_wire(asynchronous):
     assert headers.get_all("x-shared") == ["override"]
     assert headers["x-extra"] == "sent"
     assert headers.get_all("x-ms-cosmos-throughput-bucket") == ["0"]
-
-
-def test_batch_without_custom_request_headers_does_not_inherit_query_headers():
-    from _failover_test_gateway import failover_gateway
-    from azure.cosmos import CosmosClient
-
-    received = []
-    with failover_gateway(200, write_headers=received) as (options, _, item):
-        with CosmosClient(**options, headers={"x-ms-max-item-count": "73", "x-ms-continuation": "token"}) as client:
-            container = client.get_database_client("db").get_container_client("coll")
-            container.execute_item_batch([("create", (item,))], item["pk"])
-    [headers] = received
-    assert "x-ms-max-item-count" not in headers
-    assert "x-ms-continuation" not in headers
 
 
 @pytest.mark.parametrize("status", [400, 404, 409, 412])

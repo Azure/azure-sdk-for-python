@@ -3,14 +3,13 @@
 import os
 
 from azure.cosmos import PartitionKey, ThroughputProperties
-from workload_utils import create_logger, create_random_item
+from workload_utils import create_logger, create_random_item, get_user_agent_suffix
 from workload_configs import COSMOS_URI, COSMOS_KEY, PREFERRED_LOCATIONS, COSMOS_CONTAINER, COSMOS_DATABASE, \
     NUMBER_OF_LOGICAL_PARTITIONS, PARTITION_KEY, THROUGHPUT
 
 from azure.cosmos.aio import CosmosClient as AsyncClient
 import asyncio
 
-from datetime import datetime
 
 async def write_item_concurrently_initial(container, num_upserts):
     tasks = []
@@ -27,7 +26,7 @@ async def run_workload(client_id: str):
     # operations using the dataplane sdk is not supported.
     async with AsyncClient(COSMOS_URI, COSMOS_KEY, preferred_locations=PREFERRED_LOCATIONS,
                            enable_diagnostics_logging=True, logger=logger,
-                           user_agent=str(client_id) + "-" + datetime.now().strftime("%Y%m%d-%H%M%S")) as client:
+                           user_agent_suffix=get_user_agent_suffix(client_id)) as client:
         db = await client.create_database_if_not_exists(COSMOS_DATABASE)
         cont = await db.create_container_if_not_exists(COSMOS_CONTAINER, PartitionKey("/" + PARTITION_KEY),
                                                        offer_throughput=ThroughputProperties(THROUGHPUT))

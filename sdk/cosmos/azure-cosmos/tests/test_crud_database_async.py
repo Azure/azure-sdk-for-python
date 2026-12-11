@@ -22,7 +22,7 @@ import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes
+from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
 
@@ -180,23 +180,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         await self.key_client.delete_database(db1.id)
         await self.key_client.delete_database(db2.id)
-
-    async def test_database_account_functionality_async(self):
-        # Validate database account functionality.
-        database_account = await self.key_client._get_database_account()
-        assert database_account.DatabasesLink == '/dbs/'
-        assert database_account.MediaLink == '/media/'
-        if (HttpHeaders.MaxMediaStorageUsageInMB in
-                self.key_client.client_connection.last_response_headers):
-            assert database_account.MaxMediaStorageUsageInMB == self.key_client.client_connection.last_response_headers[
-                HttpHeaders.MaxMediaStorageUsageInMB]
-        if (HttpHeaders.CurrentMediaStorageUsageInMB in
-                self.key_client.client_connection.last_response_headers):
-            assert database_account.CurrentMediaStorageUsageInMB == self.key_client.client_connection.last_response_headers[
-                HttpHeaders.CurrentMediaStorageUsageInMB]
-        assert database_account.ConsistencyPolicy['defaultConsistencyLevel'] is not None
-
-
 
 if __name__ == '__main__':
     unittest.main()

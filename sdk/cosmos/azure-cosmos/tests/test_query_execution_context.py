@@ -12,14 +12,6 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
 
-def get_database_link(database):
-    return 'dbs/' + database.id
-
-
-def get_document_collection_link(database, document_collection):
-    return get_database_link(database) + '/colls/' + document_collection.id
-
-
 @pytest.mark.cosmosEmulator
 class TestQueryExecutionContextEndToEnd(unittest.TestCase):
     """Routing Map Functionalities end-to-end Tests.
@@ -76,9 +68,8 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
 
     def setUp(self):
         # sanity check:
-        partition_key_ranges = list(self.client.client_connection._ReadPartitionKeyRanges(
-            get_document_collection_link(self.created_db, self.created_collection)))
-        self.assertGreaterEqual(len(partition_key_ranges), 1)
+        feed_ranges = list(self.created_collection.read_feed_ranges())
+        self.assertGreaterEqual(len(feed_ranges), 1)
 
         # sanity check: read documents after creation
         queried_docs = list(self.created_collection.read_all_items())

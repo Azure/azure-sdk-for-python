@@ -7,6 +7,7 @@ import pytest
 
 from azure.cosmos.aio import CosmosClient
 import test_config
+from _partition_delete import assert_remaining_items_async, partition_delete_enabled
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
@@ -18,11 +19,11 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
     connectionPolicy = configs.connectionPolicy
 
     async def asyncSetUp(self):
-        # Key-auth client for control-plane operations (get_throughput, list_conflicts, query_conflicts)
+        # Key-auth client for control-plane operations such as get_throughput
         self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
         key_database = self.key_client.get_database_client(self.configs.TEST_DATABASE_ID)
-        # get_throughput, list_conflicts, query_conflicts are routed here for control-plane validation.
+        # get_throughput is routed here for control-plane validation.
         self.key_container = key_database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
         # AAD data client for data-plane operations
@@ -136,19 +137,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         tp = await self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0
 
-    async def test_list_conflicts_none_options_async(self):
-        # list_conflicts is routed through key-auth key_container.
-        pager = self.key_container.list_conflicts(max_item_count=None, response_hook=None)
-        conflicts = [c async for c in pager]
-        assert conflicts == conflicts  # simple sanity (may be empty)
-
-    async def test_query_conflicts_none_options_async(self):
-        # query_conflicts is routed through key-auth key_container.
-        pager = self.key_container.query_conflicts("SELECT * FROM c", parameters=None, partition_key=None,
-                                               max_item_count=None, response_hook=None)
-        conflicts = [c async for c in pager]
-        assert conflicts == conflicts
-
     async def test_delete_all_items_by_partition_key_none_options_async(self):
         pk_value = "delete-pk"
         for _ in range(2):
@@ -156,17 +144,16 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             await self.container.create_item(item, indexing_directive=None, enable_automatic_id_generation=False,
                                              session_token=None, initial_headers=None, priority=None, no_response=None,
                                              throughput_bucket=None)
-        await self.container.delete_all_items_by_partition_key(pk_value, pre_trigger_include=None,
-                                                               post_trigger_include=None, session_token=None,
-                                                               throughput_bucket=None)
-        # Just ensure query still works with None options
-        pager = self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
+        with partition_delete_enabled():
+            await self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
+        await assert_remaining_items_async(
+            lambda: self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
                                            partition_key=None, continuation_token_limit=None, enable_scan_in_query=None,
                                            initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
                                            populate_index_metrics=None, populate_query_advice=None, populate_query_metrics=None, priority=None,
-                                           response_hook=None, session_token=None, throughput_bucket=None)
-        _items = [doc async for doc in pager]
-        assert _items == _items
+                                           response_hook=None, session_token=None, throughput_bucket=None),
+            [],
+        )
 
     async def test_execute_item_batch_none_options_async(self):
         pk_value = "batch-pk"
@@ -183,14 +170,14 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_query_items_change_feed_none_options_async(self):
-        for _ in range(15):
-            await self.container.create_item({"id": str(uuid.uuid4()), "pk": "cf-pk", "value": 100},
-                                             indexing_directive=None,
-                                             enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                             priority=None, no_response=None, throughput_bucket=None)
-        # Obtain the change feed pager with all optional parameters set to None (including partition_key)
+        # partition_key=None reads the items whose partition key is null.
+        item_id = str(uuid.uuid4())
+        await self.container.create_item({"id": item_id, "pk": None, "value": 100},
+                                         indexing_directive=None,
+                                         enable_automatic_id_generation=False, session_token=None, initial_headers=None,
+                                         priority=None, no_response=None, throughput_bucket=None)
         pager = self.container.query_items_change_feed(max_item_count=None, start_time="Beginning", partition_key=None,
                                                        priority=None, mode=None, response_hook=None)
-
         changes = [doc async for doc in pager]
-        assert len(changes) >= 1
+        assert item_id in [change["id"] for change in changes]
+        assert all(change["pk"] is None for change in changes)

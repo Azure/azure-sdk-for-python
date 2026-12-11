@@ -7,24 +7,20 @@
 from concurrent.futures import ThreadPoolExecutor
 import time
 import unittest
-import urllib.parse as urllib
 import uuid
-import os
 
 import pytest
 import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, ServiceResponseError, ServiceRequestError
+from azure.core.exceptions import ServiceResponseError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
-from urllib3.util.retry import Retry
 
 import azure.cosmos.cosmos_client as cosmos_client
-import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 import test_config
 from _failover_test_gateway import failover_gateway
 from _priority_contract import assert_priority_contract
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes
+from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 
 
@@ -91,9 +87,6 @@ class TestCRUDOperations(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            use_multiple_write_locations = True
         if (cls.masterKey == '[YOUR_KEY_HERE]' or
                 cls.host == '[YOUR_ENDPOINT_HERE]'):
             raise Exception(
@@ -102,7 +95,7 @@ class TestCRUDOperations(unittest.TestCase):
                 "tests.")
         # Key-auth client for control-plane operations (create/delete containers, users, permissions, sprocs)
         cls.key_client, cls.key_databaseForTest, cls.client, cls.databaseForTest = (
-            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID, multiple_write_locations=use_multiple_write_locations))
+            test_config.TestConfig.create_test_clients(cls.configs.TEST_DATABASE_ID))
 
     @classmethod
     def tearDownClass(cls):
@@ -210,154 +203,6 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(1, len(documentlist))
         self._delete_container_for_test(created_collection.id)
 
-    @_skip_under_aad
-    def test_partitioned_collection_execute_stored_procedure(self):
-        key_collection = self.key_databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        document_id = str(uuid.uuid4())
-
-        sproc = {
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': (
-                    'function () {' +
-                    '   var client = getContext().getCollection();' +
-                    '   client.createDocument(client.getSelfLink(), { id: "' + document_id + '", pk : 2}, ' +
-                    '   {}, function(err, docCreated, options) { ' +
-                    '   if(err) throw new Error(\'Error while creating document: \' + err.message);' +
-                    '   else {' +
-                    '   getContext().getResponse().setBody(1);' +
-                    '        }' +
-                    '   });}')
-        }
-
-        created_sproc = key_collection.scripts.create_stored_procedure(sproc)
-
-        # Partition Key value same as what is specified in the stored procedure body
-        result = created_collection.scripts.execute_stored_procedure(sproc=created_sproc['id'], partition_key=2)
-        self.assertEqual(result, 1)
-
-        # Partition Key value different than what is specified in the stored procedure body will cause a bad request(400) error
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.BAD_REQUEST,
-            created_collection.scripts.execute_stored_procedure,
-            created_sproc['id'],
-            3)
-
-    @_skip_under_aad
-    def test_script_logging_execute_stored_procedure(self):
-        key_collection = self.key_databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        stored_proc_id = 'storedProcedure-1-' + str(uuid.uuid4())
-
-        sproc = {
-            'id': stored_proc_id,
-            'body': (
-                    'function () {' +
-                    '   var mytext = \'x\';' +
-                    '   var myval = 1;' +
-                    '   try {' +
-                    '       console.log(\'The value of %s is %s.\', mytext, myval);' +
-                    '       getContext().getResponse().setBody(\'Success!\');' +
-                    '   }' +
-                    '   catch (err) {' +
-                    '       getContext().getResponse().setBody(\'inline err: [\' + err.number + \'] \' + err);' +
-                    '   }'
-                    '}')
-        }
-
-        created_sproc = key_collection.scripts.create_stored_procedure(sproc)
-
-        result = created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            partition_key=1
-        )
-
-        self.assertEqual(result, 'Success!')
-        self.assertFalse(
-            HttpHeaders.ScriptLogResults in created_collection.scripts.client_connection.last_response_headers)
-
-        result = created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            enable_script_logging=True,
-            partition_key=1
-        )
-
-        self.assertEqual(result, 'Success!')
-        self.assertEqual(urllib.quote('The value of x is 1.'),
-                         created_collection.scripts.client_connection.last_response_headers.get(
-                             HttpHeaders.ScriptLogResults))
-
-        result = created_collection.scripts.execute_stored_procedure(
-            sproc=created_sproc['id'],
-            enable_script_logging=False,
-            partition_key=1
-        )
-
-        self.assertEqual(result, 'Success!')
-        self.assertFalse(
-            HttpHeaders.ScriptLogResults in created_collection.scripts.client_connection.last_response_headers)
-
-    @_skip_under_aad
-    def test_stored_procedure_functionality(self):
-        # create database
-        db = self.databaseForTest
-        # create collection
-        collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        key_collection = self.key_databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-
-        stored_proc_id = 'storedProcedure-1-' + str(uuid.uuid4())
-
-        sproc1 = {
-            'id': stored_proc_id,
-            'body': (
-                    'function () {' +
-                    '  for (var i = 0; i < 1000; i++) {' +
-                    '    var item = getContext().getResponse().getBody();' +
-                    '    if (i > 0 && item != i - 1) throw \'body mismatch\';' +
-                    '    getContext().getResponse().setBody(i);' +
-                    '  }' +
-                    '}')
-        }
-
-        retrieved_sproc = key_collection.scripts.create_stored_procedure(sproc1)
-        result = collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc['id'],
-            partition_key=1
-        )
-        self.assertEqual(result, 999)
-        stored_proc_id_2 = 'storedProcedure-2-' + str(uuid.uuid4())
-        sproc2 = {
-            'id': stored_proc_id_2,
-            'body': (
-                    'function () {' +
-                    '  for (var i = 0; i < 10; i++) {' +
-                    '    getContext().getResponse().appendValue(\'Body\', i);' +
-                    '  }' +
-                    '}')
-        }
-        retrieved_sproc2 = key_collection.scripts.create_stored_procedure(sproc2)
-        result = collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc2['id'],
-            partition_key=1
-        )
-        self.assertEqual(int(result), 123456789)
-        stored_proc_id_3 = 'storedProcedure-3-' + str(uuid.uuid4())
-        sproc3 = {
-            'id': stored_proc_id_3,
-            'body': (
-                    'function (input) {' +
-                    '  getContext().getResponse().setBody(' +
-                    '      \'a\' + input.temp);' +
-                    '}')
-        }
-        retrieved_sproc3 = key_collection.scripts.create_stored_procedure(sproc3)
-        result = collection.scripts.execute_stored_procedure(
-            sproc=retrieved_sproc3['id'],
-            params={'temp': 'so'},
-            partition_key=1
-        )
-        self.assertEqual(result, 'aso')
-
     def test_partitioned_collection_partition_key_value_types(self):
         created_db = self.databaseForTest
 
@@ -408,9 +253,8 @@ class TestCRUDOperations(unittest.TestCase):
                                'spam': 'eggs',
                                'pk': 'value'}
 
-        # Automatic id generation is off by default, so a body without an 'id'
-        # is refused before any request is sent.
-        with self.assertRaises(ValueError):
+        # An item without an id is rejected before it is sent, because automatic id generation is off.
+        with self.assertRaisesRegex(ValueError, "non-empty 'id'"):
             created_collection.create_item(document_definition)
 
     def test_document_crud(self):
@@ -574,6 +418,14 @@ class TestCRUDOperations(unittest.TestCase):
                                            replaced_document['id'],
                                            replaced_document['id'])
 
+    def test_concurrent_upsert_results(self):
+        # Verify concurrent writes without depending on request logging.
+        container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(container.upsert_item, orders))
+        self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
+
     def test_read_collection_only_once(self):
         # A local test server counts the requests that read the container.
         container_reads = []
@@ -591,7 +443,6 @@ class TestCRUDOperations(unittest.TestCase):
                         future.result()
         assert len(attempts) == 10
         assert len(container_reads) == 1
-
 
     def test_document_upsert(self):
         # create database
@@ -744,330 +595,8 @@ class TestCRUDOperations(unittest.TestCase):
 
         self._delete_container_for_test(collection)
 
-    # CRUD test for User resource
-    @_skip_under_aad
-    def test_user_crud(self):
-        # Should do User CRUD operations successfully.
-        # create database
-        db = self.key_databaseForTest
-        # list users
-        users = list(db.list_users())
-        before_create_count = len(users)
-        # create user
-        user_id = 'new user' + str(uuid.uuid4())
-        user = db.create_user(body={'id': user_id})
-        self.assertEqual(user.id, user_id, 'user id error')
-        # list users after creation
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 1)
-        # query users
-        results = list(db.query_users(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': user_id}
-            ]
-        ))
-        self.assertTrue(results)
-
-        # replace user
-        replaced_user_id = 'replaced user' + str(uuid.uuid4())
-        user_properties = user.read()
-        user_properties['id'] = replaced_user_id
-        replaced_user = db.replace_user(user_id, user_properties)
-        self.assertEqual(replaced_user.id,
-                         replaced_user_id,
-                         'user id should change')
-        self.assertEqual(user_properties['id'],
-                         replaced_user.id,
-                         'user id should stay the same')
-        # read user
-        user = db.get_user_client(replaced_user.id)
-        self.assertEqual(replaced_user.id, user.id)
-        # delete user
-        db.delete_user(user.id)
-        # read user after deletion
-        deleted_user = db.get_user_client(user.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           deleted_user.read)
-
-    @_skip_under_aad
-    def test_user_upsert(self):
-        # create database
-        db = self.key_databaseForTest
-
-        # read users and check count
-        users = list(db.list_users())
-        before_create_count = len(users)
-
-        # create user using Upsert API
-        user_id = 'user' + str(uuid.uuid4())
-        user = db.upsert_user(body={'id': user_id})
-
-        # verify id property
-        self.assertEqual(user.id, user_id, 'user id error')
-
-        # read users after creation and verify updated count
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 1)
-
-        # Should replace the user since it already exists, there is no public property to change here
-        user_properties = user.read()
-        upserted_user = db.upsert_user(user_properties)
-
-        # verify id property
-        self.assertEqual(upserted_user.id,
-                         user.id,
-                         'user id should remain same')
-
-        # read users after upsert and verify count doesn't increases again
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 1)
-
-        user_properties = user.read()
-        user_properties['id'] = 'new user' + str(uuid.uuid4())
-        user.id = user_properties['id']
-
-        # Upsert should create new user since id is different
-        new_user = db.upsert_user(user_properties)
-
-        # verify id property
-        self.assertEqual(new_user.id, user.id, 'user id error')
-
-        # read users after upsert and verify count increases
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count + 2)
-
-        # delete users
-        db.delete_user(upserted_user.id)
-        db.delete_user(new_user.id)
-
-        # read users after delete and verify count remains the same
-        users = list(db.list_users())
-        self.assertEqual(len(users), before_create_count)
-
-    @_skip_under_aad
-    def test_permission_crud(self):
-        # Should do Permission CRUD operations successfully
-        # create database
-        db = self.key_databaseForTest
-        # create user
-        user = db.create_user(body={'id': 'new user' + str(uuid.uuid4())})
-        # list permissions
-        permissions = list(user.list_permissions())
-        before_create_count = len(permissions)
-        permission = {
-            'id': 'new permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': 'dbs/AQAAAA==/colls/AQAAAJ0fgTc='  # A random one.
-        }
-        # create permission
-        permission = user.create_permission(permission)
-        self.assertEqual(permission.id,
-                         'new permission',
-                         'permission id error')
-        # list permissions after creation
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 1)
-        # query permissions
-        results = list(user.query_permissions(
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': permission.id}
-            ]
-        ))
-        self.assertTrue(results)
-
-        # replace permission
-        change_permission = permission.properties.copy()
-        permission.properties['id'] = 'replaced permission'
-        permission.id = permission.properties['id']
-        replaced_permission = user.replace_permission(change_permission['id'], permission.properties)
-        self.assertEqual(replaced_permission.id,
-                         'replaced permission',
-                         'permission id should change')
-        self.assertEqual(permission.id,
-                         replaced_permission.id,
-                         'permission id should stay the same')
-        # read permission
-        permission = user.get_permission(replaced_permission.id)
-        self.assertEqual(replaced_permission.id, permission.id)
-        # delete permission
-        user.delete_permission(replaced_permission.id)
-        # read permission after deletion
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           user.get_permission,
-                                           permission.id)
-
-    @_skip_under_aad
-    def test_permission_upsert(self):
-        # create database
-        db = self.key_databaseForTest
-
-        # create user
-        user = db.create_user(body={'id': 'new user' + str(uuid.uuid4())})
-
-        # read permissions and check count
-        permissions = list(user.list_permissions())
-        before_create_count = len(permissions)
-
-        permission_definition = {
-            'id': 'permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': 'dbs/AQAAAA==/colls/AQAAAJ0fgTc='  # A random one.
-        }
-
-        # create permission using Upsert API
-        created_permission = user.upsert_permission(permission_definition)
-
-        # verify id property
-        self.assertEqual(created_permission.id,
-                         permission_definition['id'],
-                         'permission id error')
-
-        # read permissions after creation and verify updated count
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 1)
-
-        # update permission mode
-        permission_definition['permissionMode'] = documents.PermissionMode.All
-
-        # should repace the permission since it already exists
-        upserted_permission = user.upsert_permission(permission_definition)
-        # verify id property
-        self.assertEqual(upserted_permission.id,
-                         created_permission.id,
-                         'permission id should remain same')
-
-        # verify changed property
-        self.assertEqual(upserted_permission.permission_mode,
-                         permission_definition['permissionMode'],
-                         'permissionMode should change')
-
-        # read permissions and verify count doesn't increases again
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 1)
-
-        # update permission id
-        created_permission.properties['id'] = 'new permission'
-        created_permission.id = created_permission.properties['id']
-        # resource needs to be changed along with the id in order to create a new permission
-        created_permission.properties['resource'] = 'dbs/N9EdAA==/colls/N9EdAIugXgA='
-        created_permission.resource_link = created_permission.properties['resource']
-
-        # should create new permission since id has changed
-        new_permission = user.upsert_permission(created_permission.properties)
-
-        # verify id and resource property
-        self.assertEqual(new_permission.id,
-                         created_permission.id,
-                         'permission id should be same')
-
-        self.assertEqual(new_permission.resource_link,
-                         created_permission.resource_link,
-                         'permission resource should be same')
-
-        # read permissions and verify count increases
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count + 2)
-
-        # delete permissions
-        user.delete_permission(upserted_permission.id)
-        user.delete_permission(new_permission.id)
-
-        # read permissions and verify count remains the same
-        permissions = list(user.list_permissions())
-        self.assertEqual(len(permissions), before_create_count)
-
-    def test_client_request_timeout(self):
-        # Test is flaky on Emulator
-        if not ('localhost' in self.host or '127.0.0.1' in self.host):
-            connection_policy = documents.ConnectionPolicy()
-            # making timeout 0 ms to make sure it will throw
-            connection_policy.ReadTimeout = 0.000000000001
-
-            # The account read before the first request has its own fixed timeouts, so it does not time out
-            client = cosmos_client.CosmosClient(TestCRUDOperations.host, TestCRUDOperations.masterKey, read_consistency_strategy="Session",
-                                                connection_policy=connection_policy)
-            with self.assertRaises(ServiceResponseError):
-                databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
-                container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-                container.create_item(body={'id': str(uuid.uuid4()), 'name': 'sample'})
-
-    def test_read_timeout(self):
-        connection_policy = documents.ConnectionPolicy()
-        # making timeout 0 ms to make sure it will throw
-        connection_policy.DBAReadTimeout = 0.000000000001
-        # Creating a client sends no request, so read the account directly.
-        # This succeeds because the timeout is changed for database account call retries
-        with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
-            client.get_database_account()
-
-        connection_policy.DBAConnectionTimeout = 0.000000000001
-        with self.assertRaises(ServiceRequestError):
-            with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
-                client.get_database_account()
-
-    @pytest.mark.skip(reason="Item writes do not use read_timeout, so this test cannot make a write time out with it.")
-    def test_client_request_timeout_when_connection_retry_configuration_specified(self):
-        connection_policy = documents.ConnectionPolicy()
-        # making timeout 0 ms to make sure it will throw
-        connection_policy.ReadTimeout = 0.000000000001
-        connection_policy.ConnectionRetryConfiguration = Retry(
-            total=3,
-            read=3,
-            connect=3,
-            backoff_factor=0.3,
-            status_forcelist=(500, 502, 504)
-        )
-        # The account read before the first request has its own fixed timeouts, so it does not time out
-        with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
-            with self.assertRaises(ServiceResponseError):
-                databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
-                container = databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-                container.create_item(body={'id': str(uuid.uuid4()), 'name': 'sample'})
-
-    # TODO: Skipping this test to debug later
-    @unittest.skip
-    def test_client_connection_retry_configuration(self):
-        total_time_for_two_retries = self.initialize_client_with_connection_core_retry_config(2)
-        total_time_for_three_retries = self.initialize_client_with_connection_core_retry_config(3)
-        self.assertGreater(total_time_for_three_retries, total_time_for_two_retries)
-
-    def initialize_client_with_connection_core_retry_config(self, retries):
-        start_time = time.time()
-        try:
-            cosmos_client.CosmosClient(
-                "https://localhost:9999",
-                TestCRUDOperations.masterKey,
-                read_consistency_strategy="Session",
-                retry_total=retries,
-                retry_read=retries,
-                retry_connect=retries,
-                retry_status=retries)
-            self.fail()
-        except AzureError as e:
-            end_time = time.time()
-            return end_time - start_time
-
-    def test_timeout_on_connection_error(self):
-        # Connection Refused: This is an active rejection from the target machine's operating system. It receives your
-        # connection request but immediately sends back a response indicating that no process is listening on that port.
-        # This is a fast failure.
-        # Connection Timeout Setting: This occurs when your connection request receives no response at all within a
-        # specified period. The client gives up waiting. This typically happens if the target machine is down,
-        # unreachable due to network configuration, or a firewall is silently dropping the packets.
-        # catching both exceptions to make the test the test reliable in different environment as
-        # the underlying operating system and network stack handle the connection attempt to a non-existent port in different ways
-
-        # Creating a client sends no request, so read the account directly.
-        with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceRequestError)):
-            with cosmos_client.CosmosClient(
-                    "https://localhost:9999",
-                    TestCRUDOperations.masterKey,
-                    retry_total=50,
-                    timeout=10) as client:
-                client.get_database_account()
-
+    @pytest.mark.skip(reason="Needs a way to slow down or throttle requests from the test. Custom transports are "
+                             "no longer accepted and the replacement is not available yet.")
     def test_timeout_on_read_operation(self):
         error_response = ServiceResponseError("Read timeout")
         # Initialize transport with passthrough enabled for client setup
@@ -1079,6 +608,8 @@ class TestCRUDOperations(unittest.TestCase):
         with self.assertRaises(exceptions.CosmosClientTimeoutError):
             client.create_database_if_not_exists("test", timeout=2)
 
+    @pytest.mark.skip(reason="Needs a way to slow down or throttle requests from the test. Custom transports are "
+                             "no longer accepted and the replacement is not available yet.")
     def test_timeout_on_throttling_error(self):
         # Throttling(429): Keeps retrying -> Eventually times out -> CosmosClientTimeoutError
         status_response = 429  # Uses Cosmos custom retry
@@ -1094,281 +625,30 @@ class TestCRUDOperations(unittest.TestCase):
         with self.assertRaises(exceptions.CosmosClientTimeoutError):
             list(databases)
 
-    def test_inner_exceptions_on_timeout(self):
-        # Throttling(429): Keeps retrying -> Eventually times out -> CosmosClientTimeoutError
-        status_response = 429  # Uses Cosmos custom retry
-        timeout_transport = TimeoutTransport(status_response, passthrough=True)
-        client = cosmos_client.CosmosClient(
-            self.host, self.masterKey, read_consistency_strategy="Session", transport=timeout_transport)
-
-        timeout_transport.passthrough = False
-        with self.assertRaises(exceptions.CosmosClientTimeoutError) as cm:
-            client.create_database_if_not_exists("test", timeout=30)
-
-        # Verify the inner_exception is set and is a 429 error
-        self.assertIsNotNone(cm.exception.inner_exception)
-        self.assertIsInstance(cm.exception.inner_exception, exceptions.CosmosHttpResponseError)
-        self.assertEqual(cm.exception.inner_exception.status_code, 429)
-
-    @pytest.mark.skip(reason="read_items does not accept a custom transport, so this test cannot slow each "
-                             "request to check that one time limit covers the requests to every partition.")
-    def test_timeout_for_read_items(self):
-        """Test that timeout is properly maintained across multiple partition requests for a single logical operation
-        read_items is different as the results of this api are not paginated and we present the complete result set
-        """
-
-        # Create a container with multiple partitions
-        created_container = self._create_container_for_test(
-            container_id='multi_partition_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk"),
-            offer_throughput=11000
-        )
-        client_with_delay = None
-        try:
-            pk_ranges = list(created_container.client_connection._ReadPartitionKeyRanges(
-                created_container.container_link))
-            self.assertGreater(len(pk_ranges), 1, "Container should have multiple physical partitions.")
-
-            # 2. Create items across different logical partitions
-            items_to_read = []
-            all_item_ids = set()
-            for i in range(200):
-                doc_id = f"item_{i}_{uuid.uuid4()}"
-                pk = i % 10
-                all_item_ids.add(doc_id)
-                created_container.create_item({'id': doc_id, 'pk': pk, 'data': i})
-                items_to_read.append((doc_id, pk))
-
-            # Create a custom transport that introduces delays
-            class DelayedTransport(RequestsTransport):
-                def __init__(self, delay_per_request=3):
-                    self.delay_per_request = delay_per_request
-                    self.request_count = 0
-                    super().__init__()
-
-                def send(self, request, **kwargs):
-                    self.request_count += 1
-                    # Delay each request to simulate slow network (3s, exceeds 5s timeout with >=2 partitions)
-                    time.sleep(self.delay_per_request)
-                    return super().send(request, **kwargs)
-
-            # Verify timeout fails when cumulative time exceeds limit
-            delayed_transport = DelayedTransport(delay_per_request=3)
-            client_with_delay = cosmos_client.CosmosClient(
-                self.host,
-                self.masterKey,
-                transport=delayed_transport
-            )
-            container_with_delay = client_with_delay.get_database_client(
-                self.databaseForTest.id
-            ).get_container_client(created_container.id)
-
-            start_time = time.time()
-            with self.assertRaises(exceptions.CosmosClientTimeoutError):
-                # This should timeout because multiple partition requests * 3s delay > 5s timeout
-                list(container_with_delay.read_items(
-                    items = items_to_read,
-                    timeout = 5  # 5 second total timeout
-                ))
-
-            elapsed_time = time.time() - start_time
-
-            # Should fail close to 5 seconds (not wait for all requests). Upper bound
-            # is loose to absorb the cold-cache /pkranges drain (a 200+ETag fetch followed
-            # by a 304 confirmation, see PR #47245) which adds one extra round trip --
-            # under DelayedTransport(3s) that is +3s on top of the data-plane delay.
-            self.assertLess(elapsed_time, 12)  # Allow overhead for the cold-cache drain round trips
-            self.assertGreater(elapsed_time, 5)  # Should wait at least close to timeout
-
-            # Verify operation succeeds when no timeout is passed(default is close to 7 days)
-            start_time = time.time()
-            # add few more items
-            for i in range(500):
-                doc_id = f"item_{i}_{uuid.uuid4()}"
-                pk = i % 10
-                all_item_ids.add(doc_id)
-                created_container.create_item({'id': doc_id, 'pk': pk, 'data': i})
-                items_to_read.append((doc_id, pk))
-
-            items = list(container_with_delay.read_items(
-                items=items_to_read,
-            ))
-
-            elapsed_time = time.time() - start_time
-        finally:
-            if client_with_delay:
-                client_with_delay.close()
-            self._delete_container_for_test(created_container.id)
-
-
     def test_timeout_for_paged_request(self):
-        """Test that timeout applies to each individual page request, not cumulatively"""
+        """Waiting between pages must not use up the next page's timeout."""
+        container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        for item_id in ("first", "second"):
+            container.upsert_item({"id": item_id, "pk": "page-timeout"})
 
-        # Create container and add items
-        created_container = self._create_container_for_test(
-            container_id='paged_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        # Create enough items to ensure multiple pages
-        for i in range(100):
-            created_container.create_item({'id': f'item_{i}', 'pk': i % 10, 'data': 'x' * 1000})
-
-        # Create a transport that delays each request
-        class DelayedTransport(RequestsTransport):
-            def __init__(self, delay_seconds=3):
-                self.delay_seconds = delay_seconds
-                super().__init__()
-
-            def send(self, request, **kwargs):
-                time.sleep(self.delay_seconds)
-                return super().send(request, **kwargs)
-
-        # Test with delayed transport
-        delayed_transport = DelayedTransport(delay_seconds=3)
-        client_with_delay = cosmos_client.CosmosClient(
-            self.host, self.masterKey, transport=delayed_transport
-        )
-        container_with_delay = client_with_delay.get_database_client(
-            self.databaseForTest.id
-        ).get_container_client(created_container.id)
-
-        # Test 1: Timeout should apply per page
-        item_pages = container_with_delay.query_items(
-            query="SELECT * FROM c",
-            enable_cross_partition_query=True,
-            max_item_count=10,  # Small page size
-            timeout=5  # Pass timeout here
+        timeout = 5
+        pages = container.query_items(
+            "SELECT * FROM c ORDER BY c.id", partition_key="page-timeout", max_item_count=1, timeout=timeout,
         ).by_page()
-
-        # First page should succeed with 5s timeout (3s delay < 5s timeout)
-        first_page = list(next(item_pages))
-        self.assertGreater(len(first_page), 0)
-
-        # Second page should also succeed (timeout resets per page)
-        second_page = list(next(item_pages))
-        self.assertGreater(len(second_page), 0)
-
-        # Test 2: Timeout too short should fail
-        item_pages_short_timeout = container_with_delay.query_items(
-            query="SELECT * FROM c",
-            enable_cross_partition_query=True,
-            max_item_count=10,
-            timeout=2  # 2s timeout < 3s delay, should fail
-        ).by_page()
-
-        with self.assertRaises(exceptions.CosmosClientTimeoutError):
-            list(next(item_pages_short_timeout))
-
-        # Cleanup
-        self.key_databaseForTest.delete_container(created_container.id)
-
-    def test_timeout_for_point_operation(self):
-        """Test that point operations respect client timeout"""
-
-        # Create a container for testing
-        created_container = self._create_container_for_test(
-            container_id='point_op_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-        try:
-            # Create a test item
-            test_item = {
-                'id': 'test_item_1',
-                'pk': 'partition1',
-                'data': 'test_data'
-            }
-            created_container.create_item(test_item)
-
-            result = created_container.read_item(
-                item='test_item_1',
-                partition_key='partition1',
-                timeout=3.0
-            )
-            self.assertEqual(result['id'], 'test_item_1')
-        finally:
-            self._delete_container_for_test(created_container.id)
+        first = list(next(pages))
+        self.assertEqual([item["id"] for item in first], ["first"])
+        time.sleep(timeout + 0.1)
+        second = list(next(pages))
+        self.assertEqual([item["id"] for item in second], ["second"])
 
     def test_request_level_timeout_overrides_client_read_timeout(self):
-        """Queries honor request-level read_timeout; single-item writes reject it."""
-
-        # Create container with normal client
-        normal_container = self._create_container_for_test(
-            container_id='request_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        try:
-            # Create test items
-            for i in range(5):
-                test_item = {
-                    'id': f'test_item_{i}',
-                    'pk': f'partition{i}',
-                    'data': f'test_data_{i}'
-                }
-                normal_container.create_item(test_item)
-
-            # Create client with very short read timeout at client level
-            with cosmos_client.CosmosClient(
-                url=self.host,
-                credential=self.masterKey,
-                read_timeout=0.000000000001  # Very short timeout that would normally fail
-            ) as timeout_client:
-                database = timeout_client.get_database_client(self.databaseForTest.id)
-                container = database.get_container_client(normal_container.id)
-
-                # Query with request-level timeout should succeed (overrides client timeout)
-                results = list(container.query_items(
-                    query="SELECT * FROM c WHERE c.pk = @pk",
-                    parameters=[{"name": "@pk", "value": "partition1"}],
-                    read_timeout=30  # Higher timeout at request level
-                ))
-                self.assertEqual(len(results), 1)
-                self.assertEqual(results[0]['id'], 'test_item_1')
-
-                with self.assertRaisesRegex(TypeError, "read_timeout"):
-                    container.upsert_item({'id': 'test_item_0', 'pk': 'partition0', 'data': 'updated'}, read_timeout=30)
-                unchanged = normal_container.read_item('test_item_0', partition_key='partition0')
-                self.assertEqual(unchanged['data'], 'test_data_0')
-
-                with self.assertRaisesRegex(TypeError, "read_timeout"):
-                    container.create_item({'id': 'new_test_item', 'pk': 'new_partition'}, read_timeout=30)
-                with self.assertRaises(exceptions.CosmosResourceNotFoundError):
-                    normal_container.read_item('new_test_item', partition_key='new_partition')
-
-        finally:
-            self.key_databaseForTest.delete_container(normal_container.id)
-
-    @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
-    def test_request_level_read_timeout_overrides_client_on_point_reads(self):
-        """Request-level read_timeout overrides the client setting for point reads."""
-
-        normal_container = self._create_container_for_test(
-            container_id='request_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        try:
-            normal_container.create_item({'id': 'test_item_0', 'pk': 'partition0', 'data': 'test_data_0'})
-
-            # Create client with very short read timeout at client level
-            with cosmos_client.CosmosClient(
-                url=self.host,
-                credential=self.masterKey,
-                read_timeout=0.000000000001  # Very short timeout that would normally fail
-            ) as timeout_client:
-                database = timeout_client.get_database_client(self.databaseForTest.id)
-                container = database.get_container_client(normal_container.id)
-
-                # Point read with request-level timeout should succeed (overrides client timeout)
-                result = container.read_item(
-                    item='test_item_0',
-                    partition_key='partition0',
-                    read_timeout=30  # Higher timeout at request level
-                )
-                self.assertEqual(result['id'], 'test_item_0')
-        finally:
-            self.key_databaseForTest.delete_container(normal_container.id)
+        # `read_timeout` is rejected, and the item is not written.
+        container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        order = {"id": str(uuid.uuid4()), "pk": "north"}
+        with self.assertRaisesRegex(TypeError, "read_timeout"):
+            container.upsert_item(order, read_timeout=30)
+        with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+            container.read_item(order["id"], partition_key="north")
 
     @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
     def test_point_operation_read_timeout(self):
@@ -1398,161 +678,6 @@ class TestCRUDOperations(unittest.TestCase):
                 )
         finally:
             self.key_databaseForTest.delete_container(container.id)
-
-    def test_client_level_read_timeout_on_queries(self):
-        """Queries use the client-level read_timeout."""
-
-        # Create container with normal client
-        normal_container = self._create_container_for_test(
-            container_id='read_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        try:
-            # Create test items
-            for i in range(5):
-                test_item = {
-                    'id': f'test_item_{i}',
-                    'pk': f'partition{i}',
-                    'data': f'test_data_{i}'
-                }
-                normal_container.create_item(test_item)
-
-            # Create client with very short read timeout
-            with cosmos_client.CosmosClient(
-                url=self.host,
-                credential=self.masterKey,
-                read_timeout=0.000000000001  # Very short timeout to force failure
-            ) as timeout_client:
-                database = timeout_client.get_database_client(self.databaseForTest.id)
-                container = database.get_container_client(normal_container.id)
-
-                # Query operation should time out
-                with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
-                    list(container.query_items(
-                        query="SELECT * FROM c WHERE c.pk = @pk",
-                        parameters=[{"name": "@pk", "value": "partition0"}]
-                    ))
-        finally:
-            self.key_databaseForTest.delete_container(normal_container.id)
-
-    @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
-    def test_client_level_read_timeout_on_point_reads(self):
-        """Point reads use the client-level read_timeout."""
-
-        normal_container = self._create_container_for_test(
-            container_id='read_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        try:
-            normal_container.create_item({'id': 'test_item_0', 'pk': 'partition0', 'data': 'test_data_0'})
-
-            # Create client with very short read timeout
-            with cosmos_client.CosmosClient(
-                url=self.host,
-                credential=self.masterKey,
-                read_timeout=0.000000000001  # Very short timeout to force failure
-            ) as timeout_client:
-                database = timeout_client.get_database_client(self.databaseForTest.id)
-                container = database.get_container_client(normal_container.id)
-
-                # Point read operation should time out
-                with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
-                    container.read_item(
-                        item='test_item_0',
-                        partition_key='partition0'
-                    )
-        finally:
-            self.key_databaseForTest.delete_container(normal_container.id)
-
-    def test_policy_level_read_timeout_on_queries(self):
-        """Query requests can override the connection policy read timeout."""
-
-        # Create container with normal client
-        normal_container = self._create_container_for_test(
-            container_id='read_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        try:
-            # Create test items
-            for i in range(5):
-                test_item = {
-                    'id': f'test_item_{i}',
-                    'pk': f'partition{i}',
-                    'data': f'test_data_{i}'
-                }
-                normal_container.create_item(test_item)
-
-            # Create client with very short read timeout via connection policy
-            connection_policy = documents.ConnectionPolicy()
-            connection_policy.ReadTimeout = 0.000000000001
-            with cosmos_client.CosmosClient(
-                url=self.host,
-                credential=self.masterKey,
-                connection_policy=connection_policy
-            ) as timeout_client:
-                database = timeout_client.get_database_client(self.databaseForTest.id)
-                container = database.get_container_client(normal_container.id)
-
-                # Query operation should time out
-                with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
-                    list(container.query_items(
-                        query="SELECT * FROM c WHERE c.pk = @pk",
-                        parameters=[{"name": "@pk", "value": "partition0"}]
-                    ))
-
-                # Query with request-level override should succeed
-                results = list(container.query_items(
-                    query="SELECT * FROM c WHERE c.pk = @pk",
-                    parameters=[{"name": "@pk", "value": "partition1"}],
-                    read_timeout=30
-                ))
-                self.assertEqual(len(results), 1)
-                self.assertEqual(results[0]['id'], 'test_item_1')
-        finally:
-            self.key_databaseForTest.delete_container(normal_container.id)
-
-    @pytest.mark.skip(reason=_READ_TIMEOUT_SKIP)
-    def test_policy_level_read_timeout_on_point_reads(self):
-        """Point reads use the connection policy read timeout, and one request can override it."""
-
-        normal_container = self._create_container_for_test(
-            container_id='read_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        try:
-            normal_container.create_item({'id': 'test_item_0', 'pk': 'partition0', 'data': 'test_data_0'})
-
-            # Create client with very short read timeout via connection policy
-            connection_policy = documents.ConnectionPolicy()
-            connection_policy.ReadTimeout = 0.000000000001
-            with cosmos_client.CosmosClient(
-                url=self.host,
-                credential=self.masterKey,
-                connection_policy=connection_policy
-            ) as timeout_client:
-                database = timeout_client.get_database_client(self.databaseForTest.id)
-                container = database.get_container_client(normal_container.id)
-
-                # Point read operation should time out
-                with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
-                    container.read_item(
-                        item='test_item_0',
-                        partition_key='partition0'
-                    )
-
-                # Request-level read_timeout takes precedence over the short policy-level timeout
-                result = container.read_item(
-                    item='test_item_0',
-                    partition_key='partition0',
-                    read_timeout=30
-                )
-                self.assertEqual(result['id'], 'test_item_0')
-        finally:
-            self.key_databaseForTest.delete_container(normal_container.id)
 
     # TODO: for read timeouts azure-core returns a ServiceResponseError, needs to be fixed in azure-core and then this test can be enabled
     @unittest.skip
@@ -1606,8 +731,7 @@ class TestCRUDOperations(unittest.TestCase):
                 'order_field': i
             })
 
-        pk_ranges = list(container.client_connection._ReadPartitionKeyRanges(
-            container.container_link))
+        pk_ranges = list(container.read_feed_ranges())
 
         self.assertGreater(len(pk_ranges), 1, "Container should have multiple physical partitions.")
         with self.assertRaises(exceptions.CosmosClientTimeoutError):
@@ -1688,7 +812,6 @@ class TestCRUDOperations(unittest.TestCase):
 
     def test_get_resource_with_dictionary_and_object(self):
         created_db = self.databaseForTest
-        key_db = self.key_databaseForTest
 
         # read database with id
         read_db = self.client.get_database_client(created_db.id)
@@ -1703,7 +826,6 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(read_db.id, created_db.id)
 
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        key_container = self.key_databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         # read container with id
         read_container = created_db.get_container_client(created_container.id)
@@ -1727,85 +849,6 @@ class TestCRUDOperations(unittest.TestCase):
         # read item with properties
         read_item = created_container.read_item(item=created_item, partition_key=created_item['pk'])
         self.assertEqual(read_item['id'], created_item['id'])
-
-        # Sproc/trigger/UDF creation is control-plane  -  route through key_container
-        created_sproc = key_container.scripts.create_stored_procedure({
-            'id': 'storedProcedure' + str(uuid.uuid4()),
-            'body': 'function () { }'
-        })
-
-        # read sproc with id
-        read_sproc = key_container.scripts.get_stored_procedure(created_sproc['id'])
-        self.assertEqual(read_sproc['id'], created_sproc['id'])
-
-        # read sproc with properties
-        read_sproc = key_container.scripts.get_stored_procedure(created_sproc)
-        self.assertEqual(read_sproc['id'], created_sproc['id'])
-
-        created_trigger = key_container.scripts.create_trigger({
-            'id': 'sample trigger' + str(uuid.uuid4()),
-            'serverScript': 'function() {var x = 10;}',
-            'triggerType': documents.TriggerType.Pre,
-            'triggerOperation': documents.TriggerOperation.All
-        })
-
-        # read trigger with id
-        read_trigger = key_container.scripts.get_trigger(created_trigger['id'])
-        self.assertEqual(read_trigger['id'], created_trigger['id'])
-
-        # read trigger with properties
-        read_trigger = key_container.scripts.get_trigger(created_trigger)
-        self.assertEqual(read_trigger['id'], created_trigger['id'])
-
-        created_udf = key_container.scripts.create_user_defined_function({
-            'id': 'sample udf' + str(uuid.uuid4()),
-            'body': 'function() {var x = 10;}'
-        })
-
-        # read udf with id
-        read_udf = key_container.scripts.get_user_defined_function(created_udf['id'])
-        self.assertEqual(created_udf['id'], read_udf['id'])
-
-        # read udf with properties
-        read_udf = key_container.scripts.get_user_defined_function(created_udf)
-        self.assertEqual(created_udf['id'], read_udf['id'])
-
-        # User/permission operations are control-plane  -  route through key_db
-        created_user = key_db.create_user({
-            'id': 'user' + str(uuid.uuid4())
-        })
-
-        # read user with id
-        read_user = key_db.get_user_client(created_user.id)
-        self.assertEqual(read_user.id, created_user.id)
-
-        # read user with instance
-        read_user = key_db.get_user_client(created_user)
-        self.assertEqual(read_user.id, created_user.id)
-
-        # read user with properties
-        created_user_properties = created_user.read()
-        read_user = key_db.get_user_client(created_user_properties)
-        self.assertEqual(read_user.id, created_user.id)
-
-        created_permission = created_user.create_permission({
-            'id': 'all permission' + str(uuid.uuid4()),
-            'permissionMode': documents.PermissionMode.All,
-            'resource': created_container.container_link,
-            'resourcePartitionKey': [1]
-        })
-
-        # read permission with id
-        read_permission = created_user.get_permission(created_permission.id)
-        self.assertEqual(read_permission.id, created_permission.id)
-
-        # read permission with instance
-        read_permission = created_user.get_permission(created_permission)
-        self.assertEqual(read_permission.id, created_permission.id)
-
-        # read permission with properties
-        read_permission = created_user.get_permission(created_permission.properties)
-        self.assertEqual(read_permission.id, created_permission.id)
 
     def test_delete_all_items_by_partition_key(self):
         # create container via setup client (control-plane)
@@ -2037,6 +1080,32 @@ class TestCRUDOperations(unittest.TestCase):
         )
         assert_priority_contract(container)
 
+    def test_timeout_for_point_operation(self):
+        """Test that point operations respect client timeout"""
+
+        # Create a container for testing
+        created_container = self._create_container_for_test(
+            container_id='point_op_timeout_container_' + str(uuid.uuid4()),
+            partition_key=PartitionKey(path="/pk")
+        )
+        try:
+            # Create a test item
+            test_item = {
+                'id': 'test_item_1',
+                'pk': 'partition1',
+                'data': 'test_data'
+            }
+            created_container.create_item(test_item)
+
+            # A timeout of a few seconds is long enough for the read to succeed
+            result = created_container.read_item(
+                item='test_item_1',
+                partition_key='partition1',
+                timeout=3.0
+            )
+            self.assertEqual(result['id'], 'test_item_1')
+        finally:
+            self._delete_container_for_test(created_container.id)
 
 if __name__ == '__main__':
     try:

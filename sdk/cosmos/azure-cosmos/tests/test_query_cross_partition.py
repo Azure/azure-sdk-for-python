@@ -1,7 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-import os
 import unittest
 import uuid
 
@@ -38,11 +37,8 @@ class TestCrossPartitionQuery(unittest.TestCase):
                 "'masterKey' and 'host' at the top of this class to run the "
                 "tests.")
 
-        use_multiple_write_locations = False
-        if os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "False") == "True":
-            use_multiple_write_locations = True
         cls.key_client, cls.key_db, cls.client, cls.created_db = (
-            test_config.TestConfig.create_test_clients(cls.TEST_DATABASE_ID, multiple_write_locations=use_multiple_write_locations))
+            test_config.TestConfig.create_test_clients(cls.TEST_DATABASE_ID))
 
     def setUp(self):
         self.container_id = self.TEST_CONTAINER_ID_PREFIX + str(uuid.uuid4())

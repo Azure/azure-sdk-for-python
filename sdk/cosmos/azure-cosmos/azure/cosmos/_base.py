@@ -24,40 +24,26 @@
 
 import base64
 import time
-from email.utils import formatdate
 import json
-import uuid
 import re
 import binascii
-from typing import Any, Mapping, Optional, Sequence, Union, Tuple, TYPE_CHECKING
+from typing import Any, Mapping, Optional, Sequence, Union, Tuple
 
 from urllib.parse import quote as urllib_quote
 from urllib.parse import urlsplit
 from azure.core import MatchConditions
 
-from . import documents
-from . import http_constants
-from . import _runtime_constants
 from ._constants import _Constants as Constants
-from .auth import _get_authorization_header
 from .offer import ThroughputProperties
-from .partition_key import _Empty, _Undefined
 
-if TYPE_CHECKING:
-    from ._cosmos_client_connection import CosmosClientConnection
-    from .aio._cosmos_client_connection_async import CosmosClientConnection as AsyncClientConnection
-    from ._request_object import RequestObject
 
 # pylint: disable=protected-access
 #cspell:ignore PPAF, ppaf
 
 _COMMON_OPTIONS = {
     'initial_headers': 'initialHeaders',
-    'pre_trigger_include': 'preTriggerInclude',
-    'post_trigger_include': 'postTriggerInclude',
     'access_condition': 'accessCondition',
     'session_token': 'sessionToken',
-    'resource_token_expiry_seconds': 'resourceTokenExpirySeconds',
     'offer_enable_ru_per_minute_throughput': 'offerEnableRUPerMinuteThroughput',
     'disable_ru_per_minute_usage': 'disableRUPerMinuteUsage',
     'continuation': 'continuation',
@@ -126,264 +112,6 @@ def build_options(kwargs: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
-def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        default_headers: Mapping[str, Any],
-        verb: str,
-        path: str,
-        resource_id: Optional[str],
-        resource_type: str,
-        operation_type: str,
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None,
-        client_id: Optional[str] = None,
-) -> dict[str, Any]:
-    """Gets HTTP request headers.
-
-    :param _cosmos_client_connection.CosmosClientConnection cosmos_client_connection:
-    :param dict default_headers:
-    :param str verb:
-    :param str path:
-    :param str resource_id:
-    :param str resource_type:
-    :param str operation_type:
-    :param dict options:
-    :param str partition_key_range_id:
-    :param str client_id:
-    :return: The HTTP request headers.
-    :rtype: dict
-    """
-    headers = dict(default_headers)
-    options = options or {}
-
-    # SDK supported capabilities header for partition merge support
-    headers[http_constants.HttpHeaders.SDKSupportedCapabilities] = \
-        http_constants.SDKSupportedCapabilities.PARTITION_MERGE
-
-    # Generate a new activity ID for each request client side.
-    headers[http_constants.HttpHeaders.ActivityId] = GenerateGuidId()
-    if cosmos_client_connection.UseMultipleWriteLocations:
-        headers[http_constants.HttpHeaders.AllowTentativeWrites] = "true"
-
-    pre_trigger_include = options.get("preTriggerInclude")
-    if pre_trigger_include:
-        headers[http_constants.HttpHeaders.PreTriggerInclude] = (
-            pre_trigger_include if isinstance(pre_trigger_include, str) else (",").join(pre_trigger_include)
-        )
-
-    post_trigger_include = options.get("postTriggerInclude")
-    if post_trigger_include:
-        headers[http_constants.HttpHeaders.PostTriggerInclude] = (
-            post_trigger_include if isinstance(post_trigger_include, str) else (",").join(post_trigger_include)
-        )
-
-    if options.get("maxItemCount"):
-        headers[http_constants.HttpHeaders.PageSize] = options["maxItemCount"]
-
-    access_condition = options.get("accessCondition")
-    if access_condition:
-        if access_condition["type"] == "IfMatch":
-            headers[http_constants.HttpHeaders.IfMatch] = access_condition["condition"]
-        else:
-            headers[http_constants.HttpHeaders.IfNoneMatch] = access_condition["condition"]
-
-    if options.get("indexingDirective"):
-        headers[http_constants.HttpHeaders.IndexingDirective] = options["indexingDirective"]
-
-    # set request consistency level - if session consistency, the client should be setting this on its own
-    if options.get("consistencyLevel"):
-        headers[http_constants.HttpHeaders.ConsistencyLevel] = options["consistencyLevel"]
-
-    if options.get("enableScanInQuery"):
-        headers[http_constants.HttpHeaders.EnableScanInQuery] = options["enableScanInQuery"]
-
-    if options.get("resourceTokenExpirySeconds"):
-        headers[http_constants.HttpHeaders.ResourceTokenExpiry] = options["resourceTokenExpirySeconds"]
-
-    if options.get("offerType"):
-        headers[http_constants.HttpHeaders.OfferType] = options["offerType"]
-
-    if options.get("offerThroughput"):
-        headers[http_constants.HttpHeaders.OfferThroughput] = options["offerThroughput"]
-
-    if options.get("contentType"):
-        headers[http_constants.HttpHeaders.ContentType] = options['contentType']
-
-    if options.get("isQueryPlanRequest"):
-        headers[http_constants.HttpHeaders.IsQueryPlanRequest] = options['isQueryPlanRequest']
-
-    if options.get("supportedQueryFeatures"):
-        headers[http_constants.HttpHeaders.SupportedQueryFeatures] = options['supportedQueryFeatures']
-
-    if options.get("queryVersion"):
-        headers[http_constants.HttpHeaders.QueryVersion] = options['queryVersion']
-
-    if "partitionKey" in options:
-        # if partitionKey value is Undefined, serialize it as [{}] to be consistent with other SDKs.
-        if isinstance(options["partitionKey"], _Undefined):
-            headers[http_constants.HttpHeaders.PartitionKey] = [{}]
-        # If partitionKey value is Empty, serialize it as [], which is the equivalent sent for migrated collections
-        elif isinstance(options["partitionKey"], _Empty):
-            headers[http_constants.HttpHeaders.PartitionKey] = []
-        # else serialize using json dumps method which apart from regular values will serialize None into null
-        else:
-            # single partitioning uses a string and needs to be turned into a list
-            is_sequence_not_string = (isinstance(options["partitionKey"], Sequence) and
-                                      not isinstance(options["partitionKey"], str))
-
-            if is_sequence_not_string and options["partitionKey"]:
-                pk_val = json.dumps(list(options["partitionKey"]), separators=(',', ':'))
-            else:
-                pk_val = json.dumps([options["partitionKey"]])
-            headers[http_constants.HttpHeaders.PartitionKey] = pk_val
-
-    if options.get("enableCrossPartitionQuery"):
-        headers[http_constants.HttpHeaders.EnableCrossPartitionQuery] = options["enableCrossPartitionQuery"]
-
-    if options.get("populateQueryMetrics"):
-        headers[http_constants.HttpHeaders.PopulateQueryMetrics] = options["populateQueryMetrics"]
-
-    if options.get("populateIndexMetrics"):
-        headers[http_constants.HttpHeaders.PopulateIndexMetrics] = options["populateIndexMetrics"]
-
-    if options.get("populateQueryAdvice"):
-        headers[http_constants.HttpHeaders.PopulateQueryAdvice] = options["populateQueryAdvice"]
-
-    if options.get("responseContinuationTokenLimitInKb"):
-        headers[http_constants.HttpHeaders.ResponseContinuationTokenLimitInKb] = options[
-            "responseContinuationTokenLimitInKb"]
-
-    if options.get("priorityLevel"):
-        headers[http_constants.HttpHeaders.PriorityLevel] = options["priorityLevel"]
-
-    # formatdate guarantees RFC 1123 date format regardless of current locale
-    headers[http_constants.HttpHeaders.XDate] = formatdate(timeval=None, localtime=False, usegmt=True)
-
-    if cosmos_client_connection.master_key:
-        resource_type = _internal_resourcetype(resource_type)
-        authorization = _get_authorization_header(
-            cosmos_client_connection, verb, path, resource_id, IsNameBased(resource_id), resource_type, headers
-        )
-        # urllib.quote throws when the input parameter is None
-        if authorization:
-            # -_.!~*'() are valid characters in url, and shouldn't be quoted.
-            authorization = urllib_quote(authorization, "-_.!~*'()")
-        headers[http_constants.HttpHeaders.Authorization] = authorization
-
-    if verb == "patch":
-        if not headers.get(http_constants.HttpHeaders.ContentType):
-            headers[http_constants.HttpHeaders.ContentType] = (
-                _runtime_constants.MediaTypes.JsonPatch
-            )
-    elif verb in ("post", "put"):
-        if not headers.get(http_constants.HttpHeaders.ContentType):
-            headers[http_constants.HttpHeaders.ContentType] = _runtime_constants.MediaTypes.Json
-
-    if not headers.get(http_constants.HttpHeaders.Accept):
-        headers[http_constants.HttpHeaders.Accept] = _runtime_constants.MediaTypes.Json
-
-    if partition_key_range_id is not None:
-        headers[http_constants.HttpHeaders.PartitionKeyRangeID] = partition_key_range_id
-
-    if client_id is not None:
-        headers[http_constants.HttpHeaders.ClientId] = client_id
-    elif cosmos_client_connection and cosmos_client_connection.client_id:
-        headers[http_constants.HttpHeaders.ClientId] = cosmos_client_connection.client_id
-
-    if options.get("enableScriptLogging"):
-        headers[http_constants.HttpHeaders.EnableScriptLogging] = options["enableScriptLogging"]
-
-    if options.get("offerEnableRUPerMinuteThroughput"):
-        headers[http_constants.HttpHeaders.OfferIsRUPerMinuteThroughputEnabled] = options[
-            "offerEnableRUPerMinuteThroughput"
-        ]
-
-    if options.get("disableRUPerMinuteUsage"):
-        headers[http_constants.HttpHeaders.DisableRUPerMinuteUsage] = options["disableRUPerMinuteUsage"]
-
-    if options.get("continuation"):
-        headers[http_constants.HttpHeaders.Continuation] = options["continuation"]
-
-    if options.get("populatePartitionKeyRangeStatistics"):
-        headers[http_constants.HttpHeaders.PopulatePartitionKeyRangeStatistics] = options[
-            "populatePartitionKeyRangeStatistics"
-        ]
-
-    if options.get("populateQuotaInfo"):
-        headers[http_constants.HttpHeaders.PopulateQuotaInfo] = options["populateQuotaInfo"]
-
-    if options.get("maxIntegratedCacheStaleness"):
-        headers[http_constants.HttpHeaders.DedicatedGatewayCacheStaleness] = options["maxIntegratedCacheStaleness"]
-
-    if options.get("autoUpgradePolicy"):
-        headers[http_constants.HttpHeaders.AutoscaleSettings] = options["autoUpgradePolicy"]
-
-    if options.get("correlatedActivityId"):
-        headers[http_constants.HttpHeaders.CorrelatedActivityId] = options["correlatedActivityId"]
-
-    if options.get("throughputBucket"):
-        headers[http_constants.HttpHeaders.ThroughputBucket] = options["throughputBucket"]
-
-    if resource_type == "docs" and verb != "get":
-        if "responsePayloadOnWriteDisabled" in options:
-            responsePayloadOnWriteDisabled = options["responsePayloadOnWriteDisabled"]
-        else:
-            responsePayloadOnWriteDisabled = cosmos_client_connection.connection_policy.ResponsePayloadOnWriteDisabled
-
-        if responsePayloadOnWriteDisabled:
-            headers[http_constants.HttpHeaders.Prefer] = "return=minimal"
-
-    # If it is an operation at the container level, verify the rid of the container to see if the cache needs to be
-    # refreshed.
-    if resource_type != 'dbs' and options.get(Constants.ContainerRID):
-        headers[http_constants.HttpHeaders.IntendedCollectionRID] = options[Constants.ContainerRID]
-
-    if resource_type == "":
-        resource_type = http_constants.ResourceType.DatabaseAccount
-    headers[http_constants.HttpHeaders.ThinClientProxyResourceType] = resource_type
-    headers[http_constants.HttpHeaders.ThinClientProxyOperationType] = operation_type
-
-    return headers
-
-def _is_session_token_request(
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        headers: dict,
-        request_object: "RequestObject") -> bool:
-    consistency_level = headers.get(http_constants.HttpHeaders.ConsistencyLevel)
-    # A request without a consistency level uses the account default, which may be session.
-    is_session_consistency = consistency_level in (None, documents.ConsistencyLevel.Session)
-
-    return (is_session_consistency is True and not IsMasterResource(request_object.resource_type)
-            and (documents._OperationType.IsReadOnlyOperation(request_object.operation_type)
-                 or cosmos_client_connection._global_endpoint_manager.can_use_multiple_write_locations(request_object)))
-
-
-def set_session_token_header(
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        headers: dict,
-        path: str,
-        request_object: "RequestObject",
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None) -> None:
-    # set session token if required
-    if _is_session_token_request(cosmos_client_connection, headers, request_object):
-        # if there is a token set via option, then use it to override default
-        if options.get("sessionToken"):
-            headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
-
-async def set_session_token_header_async(
-        cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
-        headers: dict,
-        path: str,
-        request_object: "RequestObject",
-        options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None) -> None:
-    # set session token if required
-    if _is_session_token_request(cosmos_client_connection, headers, request_object):
-        # if there is a token set via option, then use it to override default
-        if options.get("sessionToken"):
-            headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
-
 def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
     """Gets resource id or full name from resource link.
 
@@ -418,19 +146,6 @@ def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
         # /[resourceType]/[resourceId]/ .... /[resourceType]/[resourceId]/.
         return str(path_parts[-2])
     raise ValueError("Failed Parsing ResourceID from link: {0}".format(resource_link))
-
-
-def GenerateGuidId() -> str:
-    """Gets a random GUID.
-
-    Note that here we use python's UUID generation library. Basically UUID
-    is the same as GUID when represented as a string.
-
-    :return:
-        The generated random GUID.
-    :rtype: str
-    """
-    return str(uuid.uuid4())
 
 
 def GetPathFromLink(resource_link: str, resource_type: str = "") -> str:
@@ -491,80 +206,6 @@ def IsNameBased(link: Optional[str]) -> bool:
         return True
 
     return not IsValidBase64String(str(databaseID))
-
-
-def IsMasterResource(resourceType: str) -> bool:
-    return resourceType in (
-        http_constants.ResourceType.Offer,
-        http_constants.ResourceType.Database,
-        http_constants.ResourceType.User,
-        http_constants.ResourceType.Permission,
-        http_constants.ResourceType.Topology,
-        http_constants.ResourceType.DatabaseAccount,
-        http_constants.ResourceType.PartitionKeyRange,
-        http_constants.ResourceType.Collection,
-    )
-
-
-def GetItemContainerInfo(self_link: str, alt_content_path: str, resource_id: str) -> Tuple[str, str]:
-    """Given the self link and alt_content_path from the response header and
-    result extract the collection name and collection id.
-
-    Every response header has an alt-content-path that is the owner's path in
-    ASCII. For document create / update requests, this can be used to get the
-    collection name, but for collection create response, we can't use it.
-
-    :param str self_link:
-        Self link of the resource, as obtained from response result.
-    :param str alt_content_path:
-        Owner path of the resource, as obtained from response header.
-    :param str resource_id:
-        'id' as returned from the response result. This is only used if it is
-        deduced that the request was to create a collection.
-    :return: tuple of (collection rid, collection name)
-    :rtype: tuple
-    """
-
-    self_link = TrimBeginningAndEndingSlashes(self_link) + "/"
-
-    end_index = IndexOfNth(self_link, "/", 4)
-    start_index = IndexOfNth(self_link, "/", 3)
-
-    if start_index != -1 and end_index != -1:
-        # parse only the collection rid from the path as it's unique across databases
-        collection_rid = self_link[start_index + 1:end_index]
-
-        if "colls" in self_link:
-            # this is a collection request
-            index_second_slash = IndexOfNth(alt_content_path, "/", 2)
-            if index_second_slash == -1:
-                collection_name = alt_content_path + "/colls/" + urllib_quote(resource_id)
-                return collection_rid, collection_name
-            collection_name = alt_content_path
-            return collection_rid, collection_name
-        raise ValueError(
-            "Response Not from Server Partition, self_link: {0}, alt_content_path: {1}, id: {2}".format(
-                self_link, alt_content_path, resource_id
-            )
-        )
-
-    raise ValueError("Unable to parse document collection link from " + self_link)
-
-
-def GetItemContainerLink(link: str) -> str:
-    """Gets the document collection link.
-
-    :param str link: Resource link
-    :return: Document collection link.
-    :rtype: str
-    """
-    link = TrimBeginningAndEndingSlashes(link) + "/"
-
-    index = IndexOfNth(link, "/", 4)
-
-    if index != -1:
-        return link[0:index]
-    raise ValueError("Unable to parse document collection link from " + link)
 
 
 def IndexOfNth(s: str, value: str, n: int) -> int:
@@ -809,19 +450,6 @@ def _replace_throughput(
                 policy["incrementPercent"] = increment
 
 
-def _internal_resourcetype(resource_type: str) -> str:
-    """Partition key is used as the resource type for deleting all items by partition key in other SDKs,
-    but the colls (collection) resource type needs to be sent for the feature to work. In order to keep it consistent
-    with other SDKs, we switch it here.
-    :param str resource_type: the resource type
-    :return: the resource type after checking if we're doing partition key delete.
-    :rtype: str
-    """
-    if resource_type.lower() == "partitionkey":
-        return "colls"
-    return resource_type
-
-
 def _format_batch_operations(
     operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]]
 ) -> list[dict[str, Any]]:
@@ -924,16 +552,3 @@ def _build_properties_cache(properties: dict[str, Any], container_link: str) -> 
         "partitionKey": properties.get("partitionKey", None), "container_link": container_link
     }
 
-def format_pk_range_options(query_options: Mapping[str, Any]) -> dict[str, Any]:
-    """Formats the partition key range options to be used internally from the query ones.
-    :param dict query_options: The query options being used.
-    :return: The relevant partition key range options.
-    :rtype: dict
-    """
-    pk_range_options: dict[str, Any] = {}
-    if query_options is not None:
-        if Constants.ContainerRID in query_options:
-            pk_range_options[Constants.ContainerRID] = query_options[Constants.ContainerRID]
-        if "excludedLocations" in query_options:
-            pk_range_options["excludedLocations"] = query_options["excludedLocations"]
-    return pk_range_options
