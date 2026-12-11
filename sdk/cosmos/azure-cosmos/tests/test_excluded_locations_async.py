@@ -109,9 +109,9 @@ class TestExcludedLocationsAsync:
     async def test_read_all_items_async(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-        regions = ItemRegions()
 
         # Client setup
+        regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
@@ -130,9 +130,9 @@ class TestExcludedLocationsAsync:
     async def test_query_items_with_partition_key_async(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-        regions = ItemRegions()
 
         # Client setup
+        regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
@@ -153,9 +153,9 @@ class TestExcludedLocationsAsync:
     async def test_query_items_with_query_plan_async(self, test_data):
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-        regions = ItemRegions()
 
         # Client setup
+        regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
