@@ -7,6 +7,7 @@ pub(crate) mod deadline;
 mod diagnostics;
 mod driver_runner;
 mod errors;
+pub(crate) mod item_feed;
 mod items;
 pub(crate) mod partition_key_input;
 pub(crate) mod read_many;
@@ -17,7 +18,7 @@ pub(crate) use container_metadata::{
     forget_used_containers, metadata_error, refresh_container_if_recreated,
     refresh_container_if_recreated_async,
 };
-pub use errors::{_DriverResponseError, _DriverTransportError};
+pub use errors::{_DriverResponseError, _DriverTransportError, _UnsupportedQueryFeatureError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use request::{
     extract_body_bytes, extract_create_item_id, extract_item_operation_inputs,

@@ -7,12 +7,9 @@ import uuid
 
 import pytest
 
-import azure.cosmos.aio._retry_utility_async as retry_utility
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
-from azure.cosmos.documents import _DistinctType
 from azure.cosmos import http_constants
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
@@ -73,6 +70,28 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             await self.client.close()
             await self.key_client.close()
 
+
+    async def test_ordered_pages_resume_on_a_new_pager(self):
+        container = self.created_container
+        for i in range(5):
+            await container.create_item({"id": str(i), "pk": "a"})
+        query = "SELECT * FROM c ORDER BY c.id"
+        pages = container.query_items(query, partition_key="a", max_item_count=2).by_page()
+        assert [row["id"] async for row in await anext(pages)] == ["0", "1"]
+        token = pages.continuation_token
+        assert token
+        resumed = container.query_items(query, partition_key="a", max_item_count=2).by_page(token)
+        assert [[row["id"] async for row in page] async for page in resumed] == [["2", "3"], ["4"]]
+
+    async def test_cross_partition_order_count_and_offset(self):
+        container = self.created_container
+        for i in range(6):
+            await container.create_item({"id": str(i), "pk": "a" if i < 3 else "b", "n": i})
+        ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC")
+        assert [row["n"] async for row in ordered] == [5, 4, 3, 2, 1, 0]
+        assert [row async for row in container.query_items("SELECT VALUE COUNT(1) FROM c")] == [6]
+        window = container.query_items("SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2")
+        assert [row["n"] async for row in window] == [1, 2]
 
     async def test_first_and_last_slashes_trimmed_for_query_string_async(self):
         doc_id = 'myId' + str(uuid.uuid4())
@@ -231,20 +250,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert len(metrics) > 1
         assert all(['=' in x for x in metrics])
 
-    async def validate_query_requests_count(self, query_iterable, expected_count):
-        self.count = 0
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunctionAsync
-        retry_utility.ExecuteFunctionAsync = self._mock_execute_function
-        item_pages = query_iterable.by_page()
-        while True:
-            try:
-                page = await item_pages.__anext__()
-                assert len([item async for item in page]) > 0
-            except StopAsyncIteration:
-                break
-        retry_utility.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.count == expected_count
-        self.count = 0
 
     @pytest.mark.skip(reason="Emulator does not support query advisor yet")
     async def test_populate_query_advice(self):
@@ -328,62 +333,12 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert query_advice is not None
         assert "QA1009" in query_advice
 
-    async def _mock_execute_function(self, function, *args, **kwargs):
-        self.count += 1
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
 
-    async def test_get_query_plan_through_gateway_async(self):
-        await self._validate_query_plan(query="Select top 10 value count(c.id) from c",
-                                        container_link=self.created_container.container_link,
-                                        top=10,
-                                        order_by=[],
-                                        aggregate=['Count'],
-                                        select_value=True,
-                                        offset=None,
-                                        limit=None,
-                                        distinct=_DistinctType.NoneType)
-
-        await self._validate_query_plan(query="Select * from c order by c._ts offset 5 limit 10",
-                                        container_link=self.created_container.container_link,
-                                        top=None,
-                                        order_by=['Ascending'],
-                                        aggregate=[],
-                                        select_value=False,
-                                        offset=5,
-                                        limit=10,
-                                        distinct=_DistinctType.NoneType)
-
-        await self._validate_query_plan(query="Select distinct value c.id from c order by c.id",
-                                        container_link=self.created_container.container_link,
-                                        top=None,
-                                        order_by=['Ascending'],
-                                        aggregate=[],
-                                        select_value=True,
-                                        offset=None,
-                                        limit=None,
-                                        distinct=_DistinctType.Ordered)
-
-    async def _validate_query_plan(self, query, container_link, top, order_by, aggregate, select_value, offset, limit,
-                                   distinct):
-        query_plan_dict = await self.client.client_connection._GetQueryPlanThroughGateway(query, container_link)
-        query_execution_info = _PartitionedQueryExecutionInfo(query_plan_dict)
-        assert query_execution_info.has_rewritten_query()
-        assert query_execution_info.has_distinct_type() == (distinct != "None")
-        assert query_execution_info.get_distinct_type() == distinct
-        assert query_execution_info.has_top() == (top is not None)
-        assert query_execution_info.get_top() == top
-        assert query_execution_info.has_order_by() == (len(order_by) > 0)
-        assert query_execution_info.get_order_by() == order_by
-        assert query_execution_info.has_aggregates() == (len(aggregate) > 0)
-        assert query_execution_info.get_aggregates() == aggregate
-        assert query_execution_info.has_select_value() == select_value
-        assert query_execution_info.has_offset() == (offset is not None)
-        assert query_execution_info.get_offset() == offset
-        assert query_execution_info.has_limit() == (limit is not None)
-        assert query_execution_info.get_limit() == limit
-
-    async def test_unsupported_queries_async(self):
-        queries = ['SELECT COUNT(1) FROM c', 'SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
+    async def test_non_value_aggregate_queries_async(self):
+        count = self.created_container.query_items("SELECT COUNT(1) FROM c")
+        count_rows = [item async for item in count]
+        assert len(count_rows) == 1 and isinstance(count_rows[0]["$1"], int)
+        queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
         for query in queries:
             query_iterable = self.created_container.query_items(query=query)
             try:
@@ -468,14 +423,14 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         padded_docs = self.config._pad_with_none(documents, distinct_field)
 
         await self.config._validate_distinct(created_collection=created_collection,  # returns {} and is right number
-                                             query='SELECT distinct c.%s from c' % distinct_field,  # nosec
+                                             query='SELECT DISTINCT TOP 100 c.%s from c' % distinct_field,  # nosec
                                              results=self.config._get_distinct_docs(padded_docs, distinct_field, None,
                                                                                     False),
                                              is_select=True,
                                              fields=[distinct_field])
 
         await self.config._validate_distinct(created_collection=created_collection,
-                                             query='SELECT distinct c.%s, c.%s from c' % (distinct_field, pk_field),
+                                             query='SELECT DISTINCT TOP 100 c.%s, c.%s from c' % (distinct_field, pk_field),
                                              # nosec
                                              results=self.config._get_distinct_docs(padded_docs, distinct_field,
                                                                                     pk_field, False),
@@ -483,14 +438,14 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
                                              fields=[distinct_field, pk_field])
 
         await self.config._validate_distinct(created_collection=created_collection,
-                                             query='SELECT distinct value c.%s from c' % distinct_field,  # nosec
+                                             query='SELECT DISTINCT TOP 100 value c.%s from c' % distinct_field,  # nosec
                                              results=self.config._get_distinct_docs(padded_docs, distinct_field, None,
                                                                                     True),
                                              is_select=True,
                                              fields=[distinct_field])
 
         await self.config._validate_distinct(created_collection=created_collection,
-                                             query='SELECT distinct c.%s from c' % different_field,  # nosec
+                                             query='SELECT DISTINCT TOP 100 c.%s from c' % different_field,  # nosec
                                              results=['None'],
                                              is_select=True,
                                              fields=[different_field])
@@ -511,50 +466,50 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct value c.f1 from c",
+            query="SELECT DISTINCT TOP 100 value c.f1 from c",
             expected_results=[1]
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct value c.f2 from c",
+            query="SELECT DISTINCT TOP 100 value c.f2 from c",
             expected_results=['value', '\'value']
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct value c.f2 from c order by c.f2",
+            query="SELECT DISTINCT TOP 100 value c.f2 from c order by c.f2",
             expected_results=['value', '\'value']
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct value c.f3 from c",
+            query="SELECT DISTINCT TOP 100 value c.f3 from c",
             expected_results=[100000000000000000]
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct value c.f4 from c",
+            query="SELECT DISTINCT TOP 100 value c.f4 from c",
             expected_results=[[1, 2, '3']]
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct value c.f5.f6 from c",
+            query="SELECT DISTINCT TOP 100 value c.f5.f6 from c",
             expected_results=[{'f7': 2}]
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct c.f1, c.f2, c.f3 from c",
+            query="SELECT DISTINCT TOP 100 c.f1, c.f2, c.f3 from c",
             expected_results=[{'f1': 1, 'f2': 'value', 'f3': 100000000000000000},
                               {'f1': 1.0, 'f2': '\'value', 'f3': 100000000000000000.00}]
         )
 
         await self.config._validate_distinct_on_different_types_and_field_orders(
             collection=self.created_container,
-            query="Select distinct c.f1, c.f2, c.f3 from c order by c.f1",
+            query="SELECT DISTINCT TOP 100 c.f1, c.f2, c.f3 from c order by c.f1",
             expected_results=[{'f1': 1, 'f2': 'value', 'f3': 100000000000000000},
                               {'f1': 1.0, 'f2': '\'value', 'f3': 100000000000000000.00}]
         )

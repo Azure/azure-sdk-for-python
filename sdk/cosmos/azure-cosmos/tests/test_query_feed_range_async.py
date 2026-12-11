@@ -196,8 +196,8 @@ class TestQueryFeedRangeAsync:
     # ValueError. The single-partition control proves the raise is driven by
     # the scope, not by the container.
 
-    async def test_query_with_avg_aggregate_across_full_feed_range_raises_async(self):
-        """AVG over a feed_range spanning multiple partitions must raise."""
+    async def test_query_with_avg_aggregate_across_full_feed_range_async(self):
+        """Compute the average across the entire feed range."""
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE AVG(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -213,16 +213,9 @@ class TestQueryFeedRangeAsync:
         )
         feed_range = test_config.create_feed_range_in_dict(full_range)
 
-        with pytest.raises(ValueError) as excinfo:
-            _ = [item async for item in container.query_items(
-                query=query,
-                feed_range=feed_range,
-                parameters=[{"name": "@run_marker", "value": RUN_MARKER_VALUE}],
-            )]
-
-        message = str(excinfo.value)
-        assert "Unsupported query shape for range-scoped pagination" in message
-        assert "SELECT VALUE AVG" in message
+        rows = container.query_items(query=query, feed_range=feed_range,
+                                     parameters=[{"name": "@run_marker", "value": RUN_MARKER_VALUE}])
+        assert [row async for row in rows] == [100]
 
     async def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_async(self):
         """AVG scoped to a single-partition feed_range must still succeed."""
@@ -676,11 +669,11 @@ class TestQueryFeedRangeAsync:
 
 
     async def test_query_with_static_continuation_async(self):
+        """A feed-range query rejects a server continuation token that the SDK did not return."""
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
 
-        # verify continuation token does not have any impact
-        for i in range(10):
+        with pytest.raises(ValueError, match="cannot be used to resume a cross-partition query"):
             query_by_page = container.query_items(
                 query=query,
                 feed_range={
@@ -690,8 +683,7 @@ class TestQueryFeedRangeAsync:
                 max_item_count=1,
                 continuation='-RID:~a0NPAOszCpOChB4AAAAAAA==#RT:1#TRC:2#ISV:2#IEO:65567#QCF:8').by_page()
             async for page in query_by_page:
-                items = [item async for item in page]
-                assert len(items) > 0
+                [item async for item in page]
 
     async def test_query_with_continuation_async(self):
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)

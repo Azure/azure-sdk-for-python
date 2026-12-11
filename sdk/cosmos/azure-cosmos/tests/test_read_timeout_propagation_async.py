@@ -1,13 +1,7 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Tests that ``read_timeout`` is honored by async query operations.
-
-A caller can pass ``read_timeout`` per call (e.g. ``container.query_items(...
-read_timeout=X)``) or set it on the client constructor / connection policy.
-These tests use a capturing transport to confirm the value actually reaches
-the wire for each query entry point and that per-call beats client-level.
-"""
+"""Timeout contracts for item, change-feed and metadata queries."""
 
 import unittest
 from typing import Any, Optional
@@ -116,8 +110,7 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-    async def test_per_call_read_timeout_propagates_to_single_partition_query_async(self):
-        """Per-call ``read_timeout`` reaches the wire for a single-partition query."""
+    async def test_per_call_read_timeout_rejected_on_single_partition_query_async(self):
         capture = _AsyncCaptureTransport()
         client = self._build_client(capture)
         try:
@@ -125,17 +118,17 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            _ = [item async for item in container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-                read_timeout=17.0,
-            )]
+            with pytest.raises(TypeError, match="read_timeout"):
+                _ = [item async for item in container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                    read_timeout=17.0,
+                )]
         finally:
             await client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 17.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
-    async def test_per_call_read_timeout_propagates_to_cross_partition_query_async(self):
-        """Per-call ``read_timeout`` reaches the wire for a cross-partition query."""
+    async def test_per_call_read_timeout_rejected_on_cross_partition_query_async(self):
         capture = _AsyncCaptureTransport()
         client = self._build_client(capture)
         try:
@@ -143,13 +136,14 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.MULTI_PARTITION_ID)
             )
-            _ = [item async for item in container.query_items(
-                query="SELECT * FROM c",
-                read_timeout=18.0,
-            )]
+            with pytest.raises(TypeError, match="read_timeout"):
+                _ = [item async for item in container.query_items(
+                    query="SELECT * FROM c",
+                    read_timeout=18.0,
+                )]
         finally:
             await client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 18.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
     async def test_per_call_read_timeout_propagates_to_change_feed_async(self):
         """Per-call ``read_timeout`` reaches the wire for change-feed reads."""
@@ -209,8 +203,7 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-    async def test_per_call_read_timeout_overrides_client_for_query_async(self):
-        """Per-call ``read_timeout`` wins over the value set on the client."""
+    async def test_per_call_read_timeout_is_rejected_even_with_client_default_async(self):
         capture = _AsyncCaptureTransport()
         client = self._build_client(capture, read_timeout=33.0)
         try:
@@ -218,17 +211,17 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            _ = [item async for item in container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-                read_timeout=5.0,
-            )]
+            with pytest.raises(TypeError, match="read_timeout"):
+                _ = [item async for item in container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                    read_timeout=5.0,
+                )]
         finally:
             await client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 5.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
-    async def test_client_level_read_timeout_kwarg_propagates_to_queries_async(self):
-        """``read_timeout`` set on the client constructor reaches the wire for queries."""
+    async def test_client_timeout_does_not_enable_custom_query_transport_async(self):
         capture = _AsyncCaptureTransport()
         client = self._build_client(capture, read_timeout=22.0)
         try:
@@ -237,16 +230,16 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            _ = [item async for item in container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-            )]
+            with pytest.raises(TypeError, match="transport"):
+                _ = [item async for item in container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                )]
         finally:
             await client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 22.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
-    async def test_connection_policy_read_timeout_propagates_to_queries_async(self):
-        """``ReadTimeout`` set on the connection policy reaches the wire for queries."""
+    async def test_connection_policy_timeout_does_not_enable_custom_query_transport_async(self):
         cp = documents.ConnectionPolicy()
         cp.DisableSSLVerification = self.configs.is_emulator
         cp.ReadTimeout = 23.0
@@ -257,13 +250,14 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
                 client.get_database_client(self.TEST_DATABASE_ID)
                 .get_container_client(self.SINGLE_PARTITION_ID)
             )
-            _ = [item async for item in container.query_items(
-                query="SELECT * FROM c",
-                partition_key="pk0",
-            )]
+            with pytest.raises(TypeError, match="transport"):
+                _ = [item async for item in container.query_items(
+                    query="SELECT * FROM c",
+                    partition_key="pk0",
+                )]
         finally:
             await client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 23.0)
+        assert not capture.query_document_fetch_read_timeouts()
 
 
 if __name__ == "__main__":

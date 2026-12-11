@@ -102,6 +102,14 @@ _MULTI_ITEM_UNSUPPORTED_HEADERS = frozenset({
     "x-ms-documentdb-populatequerymetrics", "x-ms-documentdb-populatequotainfo", "x-ms-cosmos-query-version",
     "x-ms-documentdb-responsecontinuationtokenlimitinkb", "x-ms-cosmos-supported-query-features",
 })
+_RESERVED_FEED_HEADERS = frozenset({
+    "x-ms-continuation", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+    "x-ms-documentdb-query-enablecrosspartition", "x-ms-documentdb-isquery", "x-ms-cosmos-is-query-plan-request",
+    "x-ms-start-epk", "x-ms-end-epk", "x-ms-cosmos-query-version", "x-ms-cosmos-supported-query-features",
+    "x-ms-documentdb-responsecontinuationtokenlimitinkb",
+})
+_READ_ALL_HEADERS = (_RESERVED_FEED_HEADERS | _MULTI_ITEM_UNSUPPORTED_HEADERS
+                     | {"if-match", "if-none-match", "x-ms-cosmos-correlated-activityid"})
 
 _READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {
     "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
@@ -111,7 +119,7 @@ _BATCH_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {"x-ms-max-item-c
 
 # Keep operation-specific headers off the driver defaults. Otherwise a request with
 # no custom headers of its own can inherit a header that Python already filtered out.
-HEADERS_SET_PER_REQUEST = _READ_MANY_UNSUPPORTED_HEADERS | _BATCH_UNSUPPORTED_HEADERS | {
+HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADERS | _BATCH_UNSUPPORTED_HEADERS | {
     "x-ms-activity-id", "x-ms-session-token", "x-ms-dedicatedgateway-max-age", "x-ms-cosmos-priority-level",
     "x-ms-cosmos-throughput-bucket", "content-type",
 }
@@ -132,6 +140,11 @@ def _add_headers(headers, conditions, raw, operation, unsupported_headers):
                 conditions.append((name, value))
         else:
             headers[name] = str(value)
+
+
+def validate_read_all_headers(raw):
+    if raw is not None:
+        _add_headers({}, [], raw, "read_all_items", _READ_ALL_HEADERS)
 
 
 def _add_condition(conditions, value):
@@ -190,12 +203,15 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     """
     if started is None:
         started = time.monotonic()
-    is_read = operation in ("read_item", "read_items")
+    is_read = operation in ("read_item", "read_items", "query_items", "read_all_items")
     supported = _OPTIONS if is_read else {
         key: value for key, value in _OPTIONS.items()
         if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
     }
     unsupported_headers: frozenset[str] = frozenset()
+    if operation in ("query_items", "read_all_items"):
+        supported = {k: v for k, v in supported.items() if k not in ("access_condition", "content_type")}
+        unsupported_headers = _READ_ALL_HEADERS if operation == "read_all_items" else _RESERVED_FEED_HEADERS
     if operation == "read_items":
         supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
         unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
@@ -269,8 +285,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
-    if operation == "read_items" and conditions:
-        raise TypeError("read_items does not support conditional headers.")
+    if operation in ("read_items", "query_items", "read_all_items") and conditions:
+        raise TypeError(f"{operation} does not support conditional headers.")
     if is_read:
         condition = check_conditions(operation, conditions)
     else:

@@ -187,8 +187,8 @@ def test_query_and_read_items_share_session_on_classic_gateway(asynchronous):
         item = {"id": "item", "pk": key}
         body = {"Documents": [item], "_count": 1} if operation == "query" else item
         token = f"{range_ids[key]}:-1#{5 if operation == 'query' else 8}"
-        return body, {"x-ms-session-token": token, "x-ms-alt-content-path": "dbs/db/colls/coll",
-                      "x-ms-owner-id": "k6ZZALiESzY="}
+        return 200, body, {"x-ms-session-token": token, "x-ms-alt-content-path": "dbs/db/colls/coll",
+                           "x-ms-owner-id": "k6ZZALiESzY="}
 
     pairs = [("item", key) for key in range_ids]
     with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
@@ -214,8 +214,9 @@ def test_query_and_read_items_share_session_on_classic_gateway(asynchronous):
                         for key in range_ids:
                             assert list(proxy.query_items("SELECT * FROM c", partition_key=key))
 
-    assert sorted(observed["read"]) == [(key, "0:-1#5,1:-1#5") for key in sorted(range_ids)]
-    assert observed["query"] == [("p", None), ("pk", None), ("p", "0:-1#8"), ("pk", "1:-1#8")]
+    assert sorted(observed["read"]) == [("p", "0:-1#5"), ("pk", "1:-1#5")]
+    # Before range 1 has a token, the gateway uses the container's saved progress.
+    assert observed["query"] == [("p", None), ("pk", "0:-1#5"), ("p", "0:-1#8"), ("pk", "1:-1#8")]
 
 
 def test_large_selection_is_planned_by_the_driver(read):

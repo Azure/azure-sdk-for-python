@@ -38,6 +38,17 @@ mod response_error {
 /// `args[0]` holds the error response tuple.
 pub use response_error::_DriverResponseError;
 
+#[allow(unexpected_cfgs)]
+mod unsupported_query_error {
+    pyo3::create_exception!(
+        azure_cosmos_rust,
+        _UnsupportedQueryFeatureError,
+        pyo3::exceptions::PyRuntimeError,
+        "The query uses a feature this SDK cannot run."
+    );
+}
+pub use unsupported_query_error::_UnsupportedQueryFeatureError;
+
 fn panic_to_python_error(payload: Box<dyn std::any::Any + Send>) -> pyo3::PyErr {
     let message = payload
         .downcast_ref::<String>()
