@@ -258,7 +258,7 @@ class TestContainerInstanceManagementContainerGroupsOperationsAsync(AzureMgmtRec
                                     "readOnly": bool,
                                     "storageAccountKey": "str",
                                     "storageAccountKeyReference": "str",
-                                    "userAssignedIdentityClientId": "str",
+                                    "userManagedIdentityClientId": "str",
                                 },
                                 "emptyDir": {},
                                 "gitRepo": {"repository": "str", "directory": "str", "revision": "str"},

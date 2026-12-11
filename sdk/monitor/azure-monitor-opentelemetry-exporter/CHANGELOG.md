@@ -1,6 +1,6 @@
 # Release History
 
-## 1.0.0b61 (Unreleased)
+## 1.0.0b62 (Unreleased)
 
 ### Features Added
 
@@ -9,6 +9,25 @@
 ### Bugs Fixed
 
 ### Other Changes
+
+## 1.0.0b61 (2026-12-10)
+
+### Breaking Changes
+
+- On Windows, offline retries no longer work under `%ProgramData%` with its default permissions, even when the cache itself is private. Before upgrading, let pending retries drain and set `storage_directory` to a private path outside `%ProgramData%`. Live export is unaffected.
+  ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
+
+### Bugs Fixed
+- Validate Live Metrics redirect destinations
+  ([#50205](https://github.com/Azure/azure-sdk-for-python/pull/50205))
+- The exporter now checks the full retry storage path and uses the verified directory for disk operations. If the directory is unsafe or replaced, live export continues without disk-backed retries.
+  ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
+
+### Other Changes
+- Wait for the initial OneSettings response before setting up SDKStats and exporting
+  metrics. Honor remote disablement and destinations, falling back to the built-in
+  destination when the request fails or provides no valid destination.
+  ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
 
 ## 1.0.0b60 (2026-12-01)
 
@@ -39,10 +58,6 @@
   ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
 - Allowed ingestion redirects across trusted Azure Monitor domain suffixes within the same cloud.
   ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
-- Wait for the initial OneSettings response before setting up SDKStats and exporting
-  metrics. Honor remote disablement and destinations, falling back to the built-in
-  destination when the request fails or provides no valid destination.
-  ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
 
 ### Other Changes
 - Isolate multi-endpoint Microsoft Entra authentication from the host connection

@@ -769,7 +769,7 @@ namespace azure.mgmt.containerinstance.models
         storage_account_key: Optional[str]
         storage_account_key_reference: Optional[str]
         storage_account_name: str
-        user_assigned_identity_client_id: Optional[str]
+        user_managed_identity_client_id: Optional[str]
 
         @overload
         def __init__(
@@ -780,7 +780,7 @@ namespace azure.mgmt.containerinstance.models
                 storage_account_key: Optional[str] = ..., 
                 storage_account_key_reference: Optional[str] = ..., 
                 storage_account_name: str, 
-                user_assigned_identity_client_id: Optional[str] = ...
+                user_managed_identity_client_id: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -3279,7 +3279,6 @@ namespace azure.mgmt.containerinstance.types
     class azure.mgmt.containerinstance.types.ApplicationGateway(TypedDict, total=False):
         key "resource": str
         backendAddressPools: list[ApplicationGatewayBackendAddressPool]
-        backend_address_pools: list[ApplicationGatewayBackendAddressPool]
         resource: str
 
 
@@ -3295,7 +3294,7 @@ namespace azure.mgmt.containerinstance.types
         key "type": str
         id: str
         name: str
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -3305,23 +3304,22 @@ namespace azure.mgmt.containerinstance.types
         key "storageAccountKey": str
         key "storageAccountKeyReference": str
         key "storageAccountName": Required[str]
-        key "userAssignedIdentityClientId": str
-        read_only: bool
-        share_name: str
-        storage_account_key: str
-        storage_account_key_reference: str
-        storage_account_name: str
-        user_assigned_identity_client_id: str
+        key "userManagedIdentityClientId": str
+        readOnly: bool
+        shareName: str
+        storageAccountKey: str
+        storageAccountKeyReference: str
+        storageAccountName: str
+        userManagedIdentityClientId: str
 
 
     class azure.mgmt.containerinstance.types.ConfidentialComputeProperties(TypedDict, total=False):
         key "ccePolicy": str
-        cce_policy: str
+        ccePolicy: str
 
 
     class azure.mgmt.containerinstance.types.ConfigMap(TypedDict, total=False):
         keyValuePairs: dict[str, str]
-        key_value_pairs: dict[str, str]
 
 
     class azure.mgmt.containerinstance.types.Container(TypedDict, total=False):
@@ -3339,7 +3337,7 @@ namespace azure.mgmt.containerinstance.types
         key "command": str
         key "terminalSize": ForwardRef('ContainerExecRequestTerminalSize', module='types')
         command: str
-        terminal_size: ContainerExecRequestTerminalSize
+        terminalSize: ContainerExecRequestTerminalSize
 
 
     class azure.mgmt.containerinstance.types.ContainerExecRequestTerminalSize(TypedDict, total=False):
@@ -3362,7 +3360,7 @@ namespace azure.mgmt.containerinstance.types
         location: str
         name: str
         properties: ContainerGroupProperties
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
         zones: list[str]
@@ -3370,18 +3368,17 @@ namespace azure.mgmt.containerinstance.types
 
     class azure.mgmt.containerinstance.types.ContainerGroupDiagnostics(TypedDict, total=False):
         key "logAnalytics": ForwardRef('LogAnalytics', module='types')
-        log_analytics: LogAnalytics
+        logAnalytics: LogAnalytics
 
 
     class azure.mgmt.containerinstance.types.ContainerGroupIdentity(TypedDict, total=False):
         key "principalId": str
         key "tenantId": str
         key "type": Union[str, ResourceIdentityType]
-        principal_id: str
-        tenant_id: str
+        principalId: str
+        tenantId: str
         type: Union[str, ResourceIdentityType]
         userAssignedIdentities: dict[str, UserAssignedIdentities]
-        user_assigned_identities: dict[str, UserAssignedIdentities]
 
 
     class azure.mgmt.containerinstance.types.ContainerGroupProfile(ProxyResource):
@@ -3395,7 +3392,7 @@ namespace azure.mgmt.containerinstance.types
         location: str
         name: str
         properties: ContainerGroupProfileProperties
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
         zones: list[str]
@@ -3420,27 +3417,24 @@ namespace azure.mgmt.containerinstance.types
         key "sku": Union[str, ContainerGroupSku]
         key "timeToLive": str
         key "useKrypton": bool
-        confidential_compute_properties: ConfidentialComputeProperties
+        confidentialComputeProperties: ConfidentialComputeProperties
         containers: list[Container]
         diagnostics: ContainerGroupDiagnostics
-        encryption_properties: EncryptionProperties
+        encryptionProperties: EncryptionProperties
         extensions: list[DeploymentExtensionSpec]
         imageRegistryCredentials: list[ImageRegistryCredential]
-        image_registry_credentials: list[ImageRegistryCredential]
         initContainers: list[InitContainerDefinition]
-        init_containers: list[InitContainerDefinition]
-        ip_address: IpAddress
-        os_type: Union[str, OperatingSystemTypes]
+        ipAddress: IpAddress
+        osType: Union[str, OperatingSystemTypes]
         priority: Union[str, ContainerGroupPriority]
         registeredRevisions: list[int]
-        registered_revisions: list[int]
-        restart_policy: Union[str, ContainerGroupRestartPolicy]
+        restartPolicy: Union[str, ContainerGroupRestartPolicy]
         revision: int
-        security_context: SecurityContextDefinition
-        shutdown_grace_period: str
+        securityContext: SecurityContextDefinition
+        shutdownGracePeriod: str
         sku: Union[str, ContainerGroupSku]
-        time_to_live: str
-        use_krypton: bool
+        timeToLive: str
+        useKrypton: bool
         volumes: list[Volume]
 
 
@@ -3457,11 +3451,11 @@ namespace azure.mgmt.containerinstance.types
         key "resource": ForwardRef('ApiEntityReference', module='types')
         key "revision": int
         key "storageProfile": ForwardRef('StorageProfile', module='types')
-        container_group_properties: NGroupContainerGroupProperties
-        network_profile: NetworkProfile
+        containerGroupProperties: NGroupContainerGroupProperties
+        networkProfile: NetworkProfile
         resource: ApiEntityReference
         revision: int
-        storage_profile: StorageProfile
+        storageProfile: StorageProfile
 
 
     class azure.mgmt.containerinstance.types.ContainerGroupProperties(TypedDict, total=False):
@@ -3481,31 +3475,27 @@ namespace azure.mgmt.containerinstance.types
         key "restartPolicy": Union[str, ContainerGroupRestartPolicy]
         key "sku": Union[str, ContainerGroupSku]
         key "standbyPoolProfile": ForwardRef('StandbyPoolProfileDefinition', module='types')
-        confidential_compute_properties: ConfidentialComputeProperties
-        container_group_profile: ContainerGroupProfileReferenceDefinition
+        confidentialComputeProperties: ConfidentialComputeProperties
+        containerGroupProfile: ContainerGroupProfileReferenceDefinition
         containers: list[Container]
         diagnostics: ContainerGroupDiagnostics
-        dns_config: DnsConfiguration
-        encryption_properties: EncryptionProperties
+        dnsConfig: DnsConfiguration
+        encryptionProperties: EncryptionProperties
         extensions: list[DeploymentExtensionSpec]
-        identity_acls: IdentityAcls
+        identityAcls: IdentityAcls
         imageRegistryCredentials: list[ImageRegistryCredential]
-        image_registry_credentials: list[ImageRegistryCredential]
         initContainers: list[InitContainerDefinition]
-        init_containers: list[InitContainerDefinition]
-        instance_view: ContainerGroupPropertiesInstanceView
-        ip_address: IpAddress
-        is_created_from_standby_pool: bool
-        os_type: Union[str, OperatingSystemTypes]
+        instanceView: ContainerGroupPropertiesInstanceView
+        ipAddress: IpAddress
+        isCreatedFromStandbyPool: bool
+        osType: Union[str, OperatingSystemTypes]
         priority: Union[str, ContainerGroupPriority]
-        provisioning_state: str
-        restart_policy: Union[str, ContainerGroupRestartPolicy]
+        provisioningState: str
+        restartPolicy: Union[str, ContainerGroupRestartPolicy]
         secretReferences: list[SecretReference]
-        secret_references: list[SecretReference]
         sku: Union[str, ContainerGroupSku]
-        standby_pool_profile: StandbyPoolProfileDefinition
+        standbyPoolProfile: StandbyPoolProfileDefinition
         subnetIds: list[ContainerGroupSubnetId]
-        subnet_ids: list[ContainerGroupSubnetId]
         volumes: list[Volume]
 
 
@@ -3527,7 +3517,6 @@ namespace azure.mgmt.containerinstance.types
         key "port": Required[int]
         key "scheme": Union[str, Scheme]
         httpHeaders: list[HttpHeader]
-        http_headers: list[HttpHeader]
         path: str
         port: int
         scheme: Union[str, Scheme]
@@ -3548,13 +3537,13 @@ namespace azure.mgmt.containerinstance.types
         key "periodSeconds": int
         key "successThreshold": int
         key "timeoutSeconds": int
-        exec_property: ContainerExec
-        failure_threshold: int
-        http_get: ContainerHttpGet
-        initial_delay_seconds: int
-        period_seconds: int
-        success_threshold: int
-        timeout_seconds: int
+        exec: ContainerExec
+        failureThreshold: int
+        httpGet: ContainerHttpGet
+        initialDelaySeconds: int
+        periodSeconds: int
+        successThreshold: int
+        timeoutSeconds: int
 
 
     class azure.mgmt.containerinstance.types.ContainerProperties(TypedDict, total=False):
@@ -3566,28 +3555,26 @@ namespace azure.mgmt.containerinstance.types
         key "resources": ForwardRef('ResourceRequirements', module='types')
         key "securityContext": ForwardRef('SecurityContextDefinition', module='types')
         command: list[str]
-        config_map: ConfigMap
+        configMap: ConfigMap
         environmentVariables: list[EnvironmentVariable]
-        environment_variables: list[EnvironmentVariable]
         image: str
-        instance_view: ContainerPropertiesInstanceView
-        liveness_probe: ContainerProbe
+        instanceView: ContainerPropertiesInstanceView
+        livenessProbe: ContainerProbe
         ports: list[ContainerPort]
-        readiness_probe: ContainerProbe
+        readinessProbe: ContainerProbe
         resources: ResourceRequirements
-        security_context: SecurityContextDefinition
+        securityContext: SecurityContextDefinition
         volumeMounts: list[VolumeMount]
-        volume_mounts: list[VolumeMount]
 
 
     class azure.mgmt.containerinstance.types.ContainerPropertiesInstanceView(TypedDict, total=False):
         key "currentState": ForwardRef('ContainerState', module='types')
         key "previousState": ForwardRef('ContainerState', module='types')
         key "restartCount": int
-        current_state: ContainerState
+        currentState: ContainerState
         events: list[Event]
-        previous_state: ContainerState
-        restart_count: int
+        previousState: ContainerState
+        restartCount: int
 
 
     class azure.mgmt.containerinstance.types.ContainerState(TypedDict, total=False):
@@ -3596,10 +3583,10 @@ namespace azure.mgmt.containerinstance.types
         key "finishTime": str
         key "startTime": str
         key "state": str
-        detail_status: str
-        exit_code: int
-        finish_time: str
-        start_time: str
+        detailStatus: str
+        exitCode: int
+        finishTime: str
+        startTime: str
         state: str
 
 
@@ -3615,8 +3602,8 @@ namespace azure.mgmt.containerinstance.types
         key "protectedSettings": Any
         key "settings": Any
         key "version": Required[str]
-        extension_type: str
-        protected_settings: Any
+        extensionType: str
+        protectedSettings: Any
         settings: Any
         version: str
 
@@ -3625,23 +3612,23 @@ namespace azure.mgmt.containerinstance.types
         key "nameServers": Required[list[str]]
         key "options": str
         key "searchDomains": str
-        name_servers: list[str]
+        nameServers: list[str]
         options: str
-        search_domains: str
+        searchDomains: str
 
 
     class azure.mgmt.containerinstance.types.ElasticProfile(TypedDict, total=False):
         key "containerGroupNamingPolicy": ForwardRef('ElasticProfileContainerGroupNamingPolicy', module='types')
         key "desiredCount": int
         key "maintainDesiredCount": bool
-        container_group_naming_policy: ElasticProfileContainerGroupNamingPolicy
-        desired_count: int
-        maintain_desired_count: bool
+        containerGroupNamingPolicy: ElasticProfileContainerGroupNamingPolicy
+        desiredCount: int
+        maintainDesiredCount: bool
 
 
     class azure.mgmt.containerinstance.types.ElasticProfileContainerGroupNamingPolicy(TypedDict, total=False):
         key "guidNamingPolicy": ForwardRef('ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy', module='types')
-        guid_naming_policy: ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy
+        guidNamingPolicy: ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy
 
 
     class azure.mgmt.containerinstance.types.ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy(TypedDict, total=False):
@@ -3655,9 +3642,9 @@ namespace azure.mgmt.containerinstance.types
         key "keyVersion": Required[str]
         key "vaultBaseUrl": Required[str]
         identity: str
-        key_name: str
-        key_version: str
-        vault_base_url: str
+        keyName: str
+        keyVersion: str
+        vaultBaseUrl: str
 
 
     class azure.mgmt.containerinstance.types.EnvironmentVariable(TypedDict, total=False):
@@ -3666,8 +3653,8 @@ namespace azure.mgmt.containerinstance.types
         key "secureValueReference": str
         key "value": str
         name: str
-        secure_value: str
-        secure_value_reference: str
+        secureValue: str
+        secureValueReference: str
         value: str
 
 
@@ -3679,8 +3666,8 @@ namespace azure.mgmt.containerinstance.types
         key "name": str
         key "type": str
         count: int
-        first_timestamp: str
-        last_timestamp: str
+        firstTimestamp: str
+        lastTimestamp: str
         message: str
         name: str
         type: str
@@ -3693,15 +3680,15 @@ namespace azure.mgmt.containerinstance.types
         key "storageAccountName": str
         name: str
         properties: FileShareProperties
-        resource_group_name: str
-        storage_account_name: str
+        resourceGroupName: str
+        storageAccountName: str
 
 
     class azure.mgmt.containerinstance.types.FileShareProperties(TypedDict, total=False):
         key "shareAccessTier": Union[str, AzureFileShareAccessTier]
         key "shareAccessType": Union[str, AzureFileShareAccessType]
-        share_access_tier: Union[str, AzureFileShareAccessTier]
-        share_access_type: Union[str, AzureFileShareAccessType]
+        shareAccessTier: Union[str, AzureFileShareAccessTier]
+        shareAccessType: Union[str, AzureFileShareAccessType]
 
 
     class azure.mgmt.containerinstance.types.GitRepoVolume(TypedDict, total=False):
@@ -3737,7 +3724,7 @@ namespace azure.mgmt.containerinstance.types
     class azure.mgmt.containerinstance.types.IdentityAcls(TypedDict, total=False):
         key "defaultAccess": Union[str, IdentityAccessLevel]
         acls: list[IdentityAccessControl]
-        default_access: Union[str, IdentityAccessLevel]
+        defaultAccess: Union[str, IdentityAccessLevel]
 
 
     class azure.mgmt.containerinstance.types.ImageRegistryCredential(TypedDict, total=False):
@@ -3748,9 +3735,9 @@ namespace azure.mgmt.containerinstance.types
         key "server": Required[str]
         key "username": str
         identity: str
-        identity_url: str
+        identityUrl: str
         password: str
-        password_reference: str
+        passwordReference: str
         server: str
         username: str
 
@@ -3768,22 +3755,20 @@ namespace azure.mgmt.containerinstance.types
         key "securityContext": ForwardRef('SecurityContextDefinition', module='types')
         command: list[str]
         environmentVariables: list[EnvironmentVariable]
-        environment_variables: list[EnvironmentVariable]
         image: str
-        instance_view: InitContainerPropertiesDefinitionInstanceView
-        security_context: SecurityContextDefinition
+        instanceView: InitContainerPropertiesDefinitionInstanceView
+        securityContext: SecurityContextDefinition
         volumeMounts: list[VolumeMount]
-        volume_mounts: list[VolumeMount]
 
 
     class azure.mgmt.containerinstance.types.InitContainerPropertiesDefinitionInstanceView(TypedDict, total=False):
         key "currentState": ForwardRef('ContainerState', module='types')
         key "previousState": ForwardRef('ContainerState', module='types')
         key "restartCount": int
-        current_state: ContainerState
+        currentState: ContainerState
         events: list[Event]
-        previous_state: ContainerState
-        restart_count: int
+        previousState: ContainerState
+        restartCount: int
 
 
     class azure.mgmt.containerinstance.types.IpAddress(TypedDict, total=False):
@@ -3793,8 +3778,8 @@ namespace azure.mgmt.containerinstance.types
         key "ip": str
         key "ports": Required[list[Port]]
         key "type": Required[Union[str, ContainerGroupIpAddressType]]
-        auto_generated_domain_name_label_scope: Union[str, DnsNameLabelReusePolicy]
-        dns_name_label: str
+        autoGeneratedDomainNameLabelScope: Union[str, DnsNameLabelReusePolicy]
+        dnsNameLabel: str
         fqdn: str
         ip: str
         ports: list[Port]
@@ -3803,7 +3788,6 @@ namespace azure.mgmt.containerinstance.types
 
     class azure.mgmt.containerinstance.types.LoadBalancer(TypedDict, total=False):
         backendAddressPools: list[LoadBalancerBackendAddressPool]
-        backend_address_pools: list[LoadBalancerBackendAddressPool]
 
 
     class azure.mgmt.containerinstance.types.LoadBalancerBackendAddressPool(TypedDict, total=False):
@@ -3816,22 +3800,21 @@ namespace azure.mgmt.containerinstance.types
         key "workspaceId": Required[str]
         key "workspaceKey": Required[str]
         key "workspaceResourceId": str
-        log_type: Union[str, LogAnalyticsLogType]
+        logType: Union[str, LogAnalyticsLogType]
         metadata: dict[str, str]
-        workspace_id: str
-        workspace_key: str
-        workspace_resource_id: str
+        workspaceId: str
+        workspaceKey: str
+        workspaceResourceId: str
 
 
     class azure.mgmt.containerinstance.types.ManagedServiceIdentity(TypedDict, total=False):
         key "principalId": str
         key "tenantId": str
         key "type": Required[Union[str, ManagedServiceIdentityType]]
-        principal_id: str
-        tenant_id: str
+        principalId: str
+        tenantId: str
         type: Union[str, ManagedServiceIdentityType]
         userAssignedIdentities: dict[str, UserAssignedIdentity]
-        user_assigned_identities: dict[str, UserAssignedIdentity]
 
 
     class azure.mgmt.containerinstance.types.NGroup(ProxyResource):
@@ -3847,7 +3830,7 @@ namespace azure.mgmt.containerinstance.types
         location: str
         name: str
         properties: NGroupProperties
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
         zones: list[str]
@@ -3862,20 +3845,18 @@ namespace azure.mgmt.containerinstance.types
 
     class azure.mgmt.containerinstance.types.NGroupCGPropertyContainerProperties(TypedDict, total=False):
         volumeMounts: list[VolumeMount]
-        volume_mounts: list[VolumeMount]
 
 
     class azure.mgmt.containerinstance.types.NGroupCGPropertyVolume(TypedDict, total=False):
         key "azureFile": ForwardRef('AzureFileVolume', module='types')
         key "name": Required[str]
-        azure_file: AzureFileVolume
+        azureFile: AzureFileVolume
         name: str
 
 
     class azure.mgmt.containerinstance.types.NGroupContainerGroupProperties(TypedDict, total=False):
         containers: list[NGroupCGPropertyContainer]
         subnetIds: list[ContainerGroupSubnetId]
-        subnet_ids: list[ContainerGroupSubnetId]
         volumes: list[NGroupCGPropertyVolume]
 
 
@@ -3883,11 +3864,10 @@ namespace azure.mgmt.containerinstance.types
         key "principalId": str
         key "tenantId": str
         key "type": Union[str, ResourceIdentityType]
-        principal_id: str
-        tenant_id: str
+        principalId: str
+        tenantId: str
         type: Union[str, ResourceIdentityType]
         userAssignedIdentities: dict[str, UserAssignedIdentities]
-        user_assigned_identities: dict[str, UserAssignedIdentities]
 
 
     class azure.mgmt.containerinstance.types.NGroupPatch(TypedDict, total=False):
@@ -3896,7 +3876,7 @@ namespace azure.mgmt.containerinstance.types
         key "systemData": ForwardRef('SystemData', module='types')
         identity: NGroupIdentity
         properties: NGroupProperties
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         zones: list[str]
 
@@ -3907,23 +3887,22 @@ namespace azure.mgmt.containerinstance.types
         key "provisioningState": Union[str, NGroupProvisioningState]
         key "updateProfile": ForwardRef('UpdateProfile', module='types')
         containerGroupProfiles: list[ContainerGroupProfileStub]
-        container_group_profiles: list[ContainerGroupProfileStub]
-        elastic_profile: ElasticProfile
-        placement_profile: PlacementProfile
-        provisioning_state: Union[str, NGroupProvisioningState]
-        update_profile: UpdateProfile
+        elasticProfile: ElasticProfile
+        placementProfile: PlacementProfile
+        provisioningState: Union[str, NGroupProvisioningState]
+        updateProfile: UpdateProfile
 
 
     class azure.mgmt.containerinstance.types.NetworkProfile(TypedDict, total=False):
         key "applicationGateway": ForwardRef('ApplicationGateway', module='types')
         key "loadBalancer": ForwardRef('LoadBalancer', module='types')
-        application_gateway: ApplicationGateway
-        load_balancer: LoadBalancer
+        applicationGateway: ApplicationGateway
+        loadBalancer: LoadBalancer
 
 
     class azure.mgmt.containerinstance.types.PlacementProfile(TypedDict, total=False):
         key "faultDomainCount": int
-        fault_domain_count: int
+        faultDomainCount: int
 
 
     class azure.mgmt.containerinstance.types.Port(TypedDict, total=False):
@@ -3940,7 +3919,7 @@ namespace azure.mgmt.containerinstance.types
         key "type": str
         id: str
         name: str
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -3963,7 +3942,7 @@ namespace azure.mgmt.containerinstance.types
         key "memoryInGB": float
         cpu: float
         gpu: GpuResource
-        memory_in_gb: float
+        memoryInGB: float
 
 
     class azure.mgmt.containerinstance.types.ResourceRequests(TypedDict, total=False):
@@ -3972,7 +3951,7 @@ namespace azure.mgmt.containerinstance.types
         key "memoryInGB": Required[float]
         cpu: float
         gpu: GpuResource
-        memory_in_gb: float
+        memoryInGB: float
 
 
     class azure.mgmt.containerinstance.types.ResourceRequirements(TypedDict, total=False):
@@ -3995,7 +3974,7 @@ namespace azure.mgmt.containerinstance.types
         location: str
         name: str
         properties: SandboxGroupProperties
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
 
@@ -4008,9 +3987,9 @@ namespace azure.mgmt.containerinstance.types
         key "managementResourceGroupId": str
         key "networkProfile": ForwardRef('SandboxGroupNetworkProfile', module='types')
         key "provisioningState": Union[str, SandboxGroupProvisioningState]
-        management_resource_group_id: str
-        network_profile: SandboxGroupNetworkProfile
-        provisioning_state: Union[str, SandboxGroupProvisioningState]
+        managementResourceGroupId: str
+        networkProfile: SandboxGroupNetworkProfile
+        provisioningState: Union[str, SandboxGroupProvisioningState]
 
 
     class azure.mgmt.containerinstance.types.SandboxGroupTagsUpdate(TypedDict, total=False):
@@ -4025,7 +4004,7 @@ namespace azure.mgmt.containerinstance.types
         key "secretReferenceUri": Required[str]
         identity: str
         name: str
-        secret_reference_uri: str
+        secretReferenceUri: str
 
 
     class azure.mgmt.containerinstance.types.SecurityContextCapabilitiesDefinition(TypedDict, total=False):
@@ -4040,24 +4019,23 @@ namespace azure.mgmt.containerinstance.types
         key "runAsGroup": int
         key "runAsUser": int
         key "seccompProfile": str
-        allow_privilege_escalation: bool
+        allowPrivilegeEscalation: bool
         capabilities: SecurityContextCapabilitiesDefinition
         privileged: bool
-        run_as_group: int
-        run_as_user: int
-        seccomp_profile: str
+        runAsGroup: int
+        runAsUser: int
+        seccompProfile: str
 
 
     class azure.mgmt.containerinstance.types.StandbyPoolProfileDefinition(TypedDict, total=False):
         key "failContainerGroupCreateOnReuseFailure": bool
         key "id": str
-        fail_container_group_create_on_reuse_failure: bool
+        failContainerGroupCreateOnReuseFailure: bool
         id: str
 
 
     class azure.mgmt.containerinstance.types.StorageProfile(TypedDict, total=False):
         fileShares: list[FileShare]
-        file_shares: list[FileShare]
 
 
     class azure.mgmt.containerinstance.types.SubnetReference(TypedDict, total=False):
@@ -4072,12 +4050,12 @@ namespace azure.mgmt.containerinstance.types
         key "lastModifiedAt": str
         key "lastModifiedBy": str
         key "lastModifiedByType": Union[str, CreatedByType]
-        created_at: str
-        created_by: str
-        created_by_type: Union[str, CreatedByType]
-        last_modified_at: str
-        last_modified_by: str
-        last_modified_by_type: Union[str, CreatedByType]
+        createdAt: str
+        createdBy: str
+        createdByType: Union[str, CreatedByType]
+        lastModifiedAt: str
+        lastModifiedBy: str
+        lastModifiedByType: Union[str, CreatedByType]
 
 
     class azure.mgmt.containerinstance.types.TrackedResource(ArmResource):
@@ -4089,7 +4067,7 @@ namespace azure.mgmt.containerinstance.types
         id: str
         location: str
         name: str
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
 
@@ -4097,8 +4075,8 @@ namespace azure.mgmt.containerinstance.types
     class azure.mgmt.containerinstance.types.UpdateProfile(TypedDict, total=False):
         key "rollingUpdateProfile": ForwardRef('UpdateProfileRollingUpdateProfile', module='types')
         key "updateMode": Union[str, NGroupUpdateMode]
-        rolling_update_profile: UpdateProfileRollingUpdateProfile
-        update_mode: Union[str, NGroupUpdateMode]
+        rollingUpdateProfile: UpdateProfileRollingUpdateProfile
+        updateMode: Union[str, NGroupUpdateMode]
 
 
     class azure.mgmt.containerinstance.types.UpdateProfileRollingUpdateProfile(TypedDict, total=False):
@@ -4106,24 +4084,24 @@ namespace azure.mgmt.containerinstance.types
         key "maxBatchPercent": int
         key "maxUnhealthyPercent": int
         key "pauseTimeBetweenBatches": str
-        in_place_update: bool
-        max_batch_percent: int
-        max_unhealthy_percent: int
-        pause_time_between_batches: str
+        inPlaceUpdate: bool
+        maxBatchPercent: int
+        maxUnhealthyPercent: int
+        pauseTimeBetweenBatches: str
 
 
     class azure.mgmt.containerinstance.types.UserAssignedIdentities(TypedDict, total=False):
         key "clientId": str
         key "principalId": str
-        client_id: str
-        principal_id: str
+        clientId: str
+        principalId: str
 
 
     class azure.mgmt.containerinstance.types.UserAssignedIdentity(TypedDict, total=False):
         key "clientId": str
         key "principalId": str
-        client_id: str
-        principal_id: str
+        clientId: str
+        principalId: str
 
 
     class azure.mgmt.containerinstance.types.Volume(TypedDict, total=False):
@@ -4131,22 +4109,21 @@ namespace azure.mgmt.containerinstance.types
         key "emptyDir": Any
         key "gitRepo": ForwardRef('GitRepoVolume', module='types')
         key "name": Required[str]
-        azure_file: AzureFileVolume
-        empty_dir: Any
-        git_repo: GitRepoVolume
+        azureFile: AzureFileVolume
+        emptyDir: Any
+        gitRepo: GitRepoVolume
         name: str
         secret: dict[str, str]
         secretReference: dict[str, str]
-        secret_reference: dict[str, str]
 
 
     class azure.mgmt.containerinstance.types.VolumeMount(TypedDict, total=False):
         key "mountPath": Required[str]
         key "name": Required[str]
         key "readOnly": bool
-        mount_path: str
+        mountPath: str
         name: str
-        read_only: bool
+        readOnly: bool
 
 
 ```
