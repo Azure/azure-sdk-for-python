@@ -115,6 +115,7 @@ def test_playback_uses_sdk_default_api_version_for_client(monkeypatch, caplog):
     variables = {"api_version": recorded_version, "model_name": "model", "model_version": "1"}
     monkeypatch.setattr("test_deployment_lifecycle.sanitize_polling_query", lambda: None)
     monkeypatch.setattr("test_deployment_lifecycle.add_body_key_sanitizer", lambda **_: None)
+    monkeypatch.setattr("test_deployment_lifecycle.add_header_regex_sanitizer", lambda **_: None)
     monkeypatch.setattr("test_deployment_lifecycle.set_custom_default_matcher", lambda **_: None)
     caplog.set_level(logging.INFO, logger=LOGGER.name)
 
