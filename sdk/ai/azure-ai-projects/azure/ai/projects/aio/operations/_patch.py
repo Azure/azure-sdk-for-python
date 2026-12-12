@@ -15,6 +15,8 @@ from ._patch_evaluation_rules_async import EvaluationRulesOperations
 from ._patch_telemetry_async import TelemetryOperations
 from ._patch_connections_async import ConnectionsOperations
 from ._patch_jobs_async import JobsOperations as BetaJobsOperations
+from ._patch_components_async import BetaComponentsOperations
+from ._patch_pipeline_jobs_async import PipelineJobsOperations
 from ._patch_memories_async import BetaMemoryStoresOperations
 from ._patch_models_async import BetaModelsOperations
 from ._patch_sessions_async import BetaAgentsOperations
@@ -51,6 +53,8 @@ class BetaOperations(GeneratedBetaOperations):
     """:class:`~azure.ai.projects.aio.operations.BetaEvaluatorsOperations` operations"""
     insights: BetaInsightsOperations
     """:class:`~azure.ai.projects.aio.operations.BetaInsightsOperations` operations"""
+    components: BetaComponentsOperations
+    """:class:`~azure.ai.projects.aio.operations.BetaComponentsOperations` operations"""
     jobs: BetaJobsOperations
     """:class:`~azure.ai.projects.aio.operations.BetaJobsOperations` operations"""
     memory_stores: BetaMemoryStoresOperations
@@ -82,6 +86,8 @@ class BetaOperations(GeneratedBetaOperations):
         self.models = BetaModelsOperations(self._client, self._config, self._serialize, self._deserialize)
         # Replace with patched class that exposes flat CommandJob UX
         self.jobs = BetaJobsOperations(self._client, self._config, self._serialize, self._deserialize)
+        # Fetches registered components as pipeline steps
+        self.components = BetaComponentsOperations(self._client, self._config, self._serialize, self._deserialize)
 
         for property_name, foundry_features_value in _BETA_OPERATION_FEATURE_HEADERS.items():
             setattr(
@@ -94,6 +100,7 @@ class BetaOperations(GeneratedBetaOperations):
 __all__: List[str] = [
     "AgentsOperations",
     "BetaAgentsOperations",
+    "BetaComponentsOperations",
     "BetaDatasetsOperations",
     "BetaEvaluationTaxonomiesOperations",
     "BetaEvaluatorsOperations",
@@ -110,6 +117,7 @@ __all__: List[str] = [
     "ConnectionsOperations",
     "DatasetsOperations",
     "EvaluationRulesOperations",
+    "PipelineJobsOperations",
     "TelemetryOperations",
 ]  # Add all objects you want publicly available to users at this package level
 

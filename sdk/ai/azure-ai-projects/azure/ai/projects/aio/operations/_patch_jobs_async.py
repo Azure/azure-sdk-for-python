@@ -3,9 +3,10 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 # ------------------------------------
-"""Async customized jobs operations — flat CommandJob UX, no envelope required."""
+"""Async customized jobs operations — flat CommandJob and PipelineJob UX, no envelope required."""
 
 import asyncio  # pylint: disable=do-not-import-asyncio
+from copy import copy, deepcopy
 import json
 import logging
 import sys
@@ -13,8 +14,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from os import PathLike
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union, cast
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union, cast, overload
 from urllib.parse import urlparse
+from uuid import uuid4
 
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.exceptions import ResourceNotFoundError
@@ -27,6 +29,9 @@ from azure.storage.blob.aio import ContainerClient as AsyncContainerClient
 
 from ._operations import BetaJobsOperations as _GeneratedJobsOps
 from ._operations import BetaModelsOperations as _GeneratedModelsOps
+from ._pipeline_component_registration_operations import (
+    PipelineComponentRegistrationOperations as _GeneratedComponentRegistrationOperations,
+)
 from ._patch_datasets_async import DatasetsOperations
 from ...operations._job_helper import (
     _TERMINAL_JOB_STATUSES,
@@ -37,6 +42,7 @@ from ...operations._job_helper import (
     _MAX_CONCURRENCY,
     _MAX_WORKER,
     _NAMED_OUTPUTS_DIR,
+    _PIPELINE_COMPONENT_CODE_ASSET,
     _ARTIFACTS_DIR,
     _DEFAULT_ARTIFACT_STORE_OUTPUT_NAME,
     _blob_uri_to_prefix,
@@ -45,7 +51,11 @@ from ...operations._job_helper import (
     _validate_output_for_download,
     _validate_command_job,
     _emit_validation_warnings,
+    _command_component_versions,
+    _version_submission_components,
     _content_hash,
+    _iter_pipeline_command_components,
+    _iter_pipeline_registration_nodes,
     _get_sorted_streamable_logs,
     _incremental_print,
     _wait_before_polling,
@@ -62,7 +72,7 @@ from ...models._models import Input as _Input
 from ...models._models import Output as _Output
 from ...models._models import ModelCredentialRequest as _ModelCredentialRequest
 from ...models._enums import AssetTypes
-from ...models._patch_jobs import CommandJob, ServiceInstance, ValidationResult
+from ...models._patch_jobs import CommandJob, PipelineJob, ServiceInstance, ValidationResult, _from_rest_job
 from ...models._patch import _FOUNDRY_FEATURES_HEADER_NAME, _has_header_case_insensitive
 from ...models._enums import _FoundryFeaturesOptInKeys
 
@@ -70,8 +80,8 @@ _logger = logging.getLogger(__name__)
 
 
 class JobsOperations(_GeneratedJobsOps):
-    """Async patched Jobs operations that expose a flat :class:`~azure.ai.projects.models.CommandJob`
-    interface — no ``Job`` envelope wrapping required by callers.
+    """Async patched Jobs operations that expose flat :class:`~azure.ai.projects.models.CommandJob`
+    and :class:`~azure.ai.projects.models.PipelineJob` objects without a ``Job`` envelope.
 
     Also automatically injects the ``Foundry-Features: Jobs=V1Preview`` preview opt-in header
     into every request so callers do not need to supply it manually.
@@ -86,8 +96,16 @@ class JobsOperations(_GeneratedJobsOps):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._datasets = DatasetsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self._models = _GeneratedModelsOps(self._client, self._config, self._serialize, self._deserialize)
+        original_config = self._config
+        # Generated Jobs operations use config.api_version; keep the existing preview route
+        # without changing the shared v1 config used by datasets and models.
+        self._config = copy(original_config)
+        self._config.api_version = "2026-01-15-preview"
+        self._datasets = DatasetsOperations(self._client, original_config, self._serialize, self._deserialize)
+        self._models = _GeneratedModelsOps(self._client, original_config, self._serialize, self._deserialize)
+        self._component_registration = _GeneratedComponentRegistrationOperations(
+            self._client, original_config, self._serialize, self._deserialize
+        )
 
     @distributed_trace_async
     async def validate(
@@ -140,7 +158,7 @@ class JobsOperations(_GeneratedJobsOps):
                 existing = await self._datasets.get(name=dataset_name, version=version)
                 if existing and existing.id:
                     _logger.debug(
-                        "[JobsOperations] Reusing existing dataset '%s' v%s.",
+                        "[JobAssetResolver] Reusing existing dataset '%s' v%s.",
                         dataset_name,
                         version,
                     )
@@ -151,7 +169,7 @@ class JobsOperations(_GeneratedJobsOps):
             result: DatasetVersion
             if local_path.is_dir():
                 _logger.debug(
-                    "[JobsOperations] Uploading folder '%s' as dataset '%s' v%s.",
+                    "[JobAssetResolver] Uploading folder '%s' as dataset '%s' v%s.",
                     local_path,
                     dataset_name,
                     version,
@@ -165,7 +183,7 @@ class JobsOperations(_GeneratedJobsOps):
                 )
             else:
                 _logger.debug(
-                    "[JobsOperations] Uploading file '%s' as dataset '%s' v%s.",
+                    "[JobAssetResolver] Uploading file '%s' as dataset '%s' v%s.",
                     local_path,
                     dataset_name,
                     version,
@@ -175,18 +193,18 @@ class JobsOperations(_GeneratedJobsOps):
                 )
             if not result.id:
                 raise ValueError(f"Dataset upload succeeded but the service did not return a URI for '{local_path}'.")
-            _logger.debug("[JobsOperations] Resolved '%s' → '%s'.", uri, result.data_uri)
+            _logger.debug("[JobAssetResolver] Resolved '%s' to dataset '%s'.", uri, result.id)
             return result.id
 
         parsed = urlparse(uri)
         if parsed.scheme and not parsed.netloc:
             raw = uri[len("azureai:") :] if uri.startswith("azureai:") else uri
             ds_name, ds_version = raw.split(":", 1)
-            _logger.debug("[JobsOperations] Resolving name:version '%s' to dataset URI.", uri)
+            _logger.debug("[JobAssetResolver] Resolving name:version '%s' to a dataset URI.", uri)
             result = await self._datasets.get(name=ds_name, version=ds_version)
             if not result.id:
                 raise ValueError(f"Dataset '{uri}' was fetched but the service did not return a URI.")
-            _logger.debug("[JobsOperations] Resolved '%s' → '%s'.", uri, result.data_uri)
+            _logger.debug("[JobAssetResolver] Resolved '%s' to dataset '%s'.", uri, result.id)
             return result.id
 
         # Already a datastore / remote URI — pass through unchanged.
@@ -235,6 +253,65 @@ class JobsOperations(_GeneratedJobsOps):
         await self._resolve_code(name, job)
         await self._resolve_input_paths(name, job)
 
+    async def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> PipelineJob:
+        """Resolve code and register command and parallel components on a submission copy.
+
+        :param name: Name of the pipeline job.
+        :type name: str
+        :param job: Pipeline job containing authored command or parallel nodes.
+        :type job: ~azure.ai.projects.models.PipelineJob
+        :return: A submission copy referencing registered component IDs.
+        :rtype: ~azure.ai.projects.models.PipelineJob
+        """
+        try:
+            code_digests = dict(job._component_code_digests)
+            component_versions = _command_component_versions(job.jobs or {}, code_digests)
+            resolved_code: Dict[str, str] = {}
+            for node_name, component in _iter_pipeline_command_components(job.jobs or {}):
+                code_container = component["task"] if component.get("type") == "parallel" else component
+                if not isinstance(code_container.get("code"), str):
+                    continue
+                code = code_container["code"]
+                if code not in resolved_code:
+                    _logger.debug(
+                        "[PipelineJobCode] Resolving code for PipelineJob '%s', node '%s'.",
+                        name,
+                        node_name,
+                    )
+                    resolved_code[code] = await self._resolve_asset_uri(code, _PIPELINE_COMPONENT_CODE_ASSET)
+                    if resolved_code[code] != code and code in code_digests:
+                        job._component_code_digests[resolved_code[code]] = code_digests[code]
+                code_container["code"] = resolved_code[code]
+        finally:
+            _logger.debug(
+                "[PipelineJobCode] Cleaning %d staged code directory item(s) for PipelineJob '%s'.",
+                len(job._component_code_dirs),
+                name,
+            )
+            for directory in job._component_code_dirs:
+                directory.cleanup()
+            job._component_code_dirs.clear()
+
+        submission = PipelineJob(deepcopy(job.as_dict(exclude_readonly=True)))
+        _version_submission_components(submission.jobs or {}, component_versions)
+        for _, node in _iter_pipeline_registration_nodes(submission.jobs or {}):
+            component = node["component"]
+            resource: Dict[str, Any] = {"componentSpec": component}
+            if isinstance(component.get("properties"), dict):
+                # The backend reads markers such as azureml.pipelines.dynamic from resource properties.
+                resource["properties"] = dict(component["properties"])
+            registered = await self._component_registration._register_command_component(
+                name=component["name"],
+                version=component["version"],
+                component={"properties": resource},
+            )
+            component_id = registered.get("id")
+            if not isinstance(component_id, str) or not component_id:
+                raise ValueError(f"Component '{component['name']}' registration did not return an executable ID.")
+            node["componentId"] = component_id
+            del node["component"]
+        return submission
+
     def _inject_preview_header(self, kwargs: dict) -> None:
         """Add the Jobs preview feature header if not already present.
 
@@ -276,11 +353,10 @@ class JobsOperations(_GeneratedJobsOps):
         list_view_type: Optional[Union[str, Any]] = None,
         properties: Optional[str] = None,
         **kwargs: Any,
-    ) -> AsyncItemPaged[CommandJob]:
-        """List all training jobs as flat :class:`~azure.ai.projects.models.CommandJob`
-        objects with ``name`` and ``id`` promoted from the Job resource envelope.
+    ) -> AsyncItemPaged[Union[CommandJob, PipelineJob]]:
+        """List Command and Pipeline jobs with ``name`` and ``id`` promoted from the Job envelope.
 
-        :keyword job_type: Filter by job type (e.g. ``'Command'``). Default value is None.
+        :keyword job_type: Filter by job type (``'Command'`` or ``'Pipeline'``). Default value is None.
         :paramtype job_type: str or ~azure.ai.projects.models.JobType
         :keyword tag: Filter by tag in the format ``'key=value'``. Default value is None.
         :paramtype tag: str
@@ -288,14 +364,14 @@ class JobsOperations(_GeneratedJobsOps):
         :paramtype list_view_type: str or ~azure.ai.projects.models.ListViewType
         :keyword properties: Comma-separated user properties filter. Default value is None.
         :paramtype properties: str
-        :return: An iterator like instance of :class:`~azure.ai.projects.models.CommandJob`.
-        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.ai.projects.models.CommandJob]
+        :return: An iterator of CommandJob or PipelineJob objects.
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.ai.projects.models.CommandJob or ~azure.ai.projects.models.PipelineJob]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         self._inject_preview_header(kwargs)
 
-        def _convert_page(page: List) -> List[CommandJob]:
-            return [CommandJob._from_rest_object(item) for item in page]
+        def _convert_page(page: List[_RestJob]) -> List[Union[CommandJob, PipelineJob]]:
+            return [_from_rest_job(item) for item in page]
 
         return super().list(
             job_type=job_type,
@@ -307,50 +383,90 @@ class JobsOperations(_GeneratedJobsOps):
         )  # type: ignore[return-value]
 
     @distributed_trace_async
-    async def get(self, name: str, **kwargs: Any) -> CommandJob:  # type: ignore[override]
+    async def get(self, name: str, **kwargs: Any) -> Union[CommandJob, PipelineJob]:  # type: ignore[override]
         """Get a training job by name.
 
         :param name: The name of the job. Required.
         :type name: str
-        :return: The job as a flat :class:`~azure.ai.projects.models.CommandJob` with
-            ``name`` and ``id`` promoted from the Job resource envelope.
-        :rtype: ~azure.ai.projects.models.CommandJob
+        :return: The CommandJob or PipelineJob with ``name`` and ``id`` from the Job envelope.
+        :rtype: ~azure.ai.projects.models.CommandJob or ~azure.ai.projects.models.PipelineJob
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         self._inject_preview_header(kwargs)
         rest_result = await super().get(name=name, **kwargs)
-        return CommandJob._from_rest_object(rest_result)
+        return _from_rest_job(rest_result)
+
+    @overload  # type: ignore[override]
+    async def create_or_update(
+        self,
+        name: PipelineJob,
+        job: None = None,
+        *,
+        experiment_name: Optional[str] = None,
+        skip_validation: bool = False,
+        **kwargs: Any,
+    ) -> PipelineJob: ...
+
+    @overload
+    async def create_or_update(
+        self,
+        name: str,
+        job: Union[CommandJob, PipelineJob],
+        *,
+        skip_validation: bool = False,
+        **kwargs: Any,
+    ) -> Union[CommandJob, PipelineJob]: ...
 
     @distributed_trace_async
     async def create_or_update(  # type: ignore[override]
         self,
-        name: str,
-        job: CommandJob,
+        name: Union[str, PipelineJob],
+        job: Optional[Union[CommandJob, PipelineJob]] = None,
         *,
+        experiment_name: Optional[str] = None,
         skip_validation: bool = False,
         **kwargs: Any,
-    ) -> CommandJob:
+    ) -> Union[CommandJob, PipelineJob]:
         """Create or update a training job.
 
-        :param name: The name of the job. Required.
-        :type name: str
-        :param job: The command job to create or update. Required.
-        :type job: ~azure.ai.projects.models.CommandJob
-        :keyword skip_validation: If ``True``, skip the local validation step.
-            Defaults to ``False``.
+        :param name: The job name, or a PipelineJob for a unique autogenerated name.
+        :type name: str or ~azure.ai.projects.models.PipelineJob
+        :param job: The Command or Pipeline job. Required when ``name`` is a string.
+        :type job: ~azure.ai.projects.models.CommandJob or ~azure.ai.projects.models.PipelineJob or None
+        :keyword experiment_name: Experiment name for a job-only PipelineJob submission.
+        :paramtype experiment_name: str or None
+        :keyword skip_validation: If ``True``, skip local CommandJob validation.
+            PipelineJob nodes are not locally validated. Defaults to ``False``.
         :paramtype skip_validation: bool
         :return: The created/updated job.
-        :rtype: ~azure.ai.projects.models.CommandJob
+        :rtype: ~azure.ai.projects.models.CommandJob or ~azure.ai.projects.models.PipelineJob
         :raises ~azure.core.exceptions.HttpResponseError:
         :raises ValueError: If required fields are missing or empty.
         """
-        if not skip_validation:
-            _emit_validation_warnings(_validate_command_job(job).try_raise(raise_on_failure=True))
-        await self._resolve_local_paths(name, job)
+        if isinstance(name, PipelineJob):
+            if job is not None:
+                raise TypeError("A job cannot be supplied when the first argument is a PipelineJob.")
+            job = name
+            name = f"pipeline-{uuid4().hex}"
+            if experiment_name is not None:
+                job.experiment_name = experiment_name
+        elif not isinstance(name, str) or job is None:
+            raise TypeError("create_or_update requires a job name and job, or one PipelineJob.")
+        elif experiment_name is not None:
+            raise TypeError("Set job.experiment_name when submitting a job with an explicit name.")
+
+        if isinstance(job, CommandJob):
+            if not skip_validation:
+                _emit_validation_warnings(_validate_command_job(job).try_raise(raise_on_failure=True))
+            await self._resolve_local_paths(name, job)
+        elif isinstance(job, PipelineJob):
+            job = await self._resolve_pipeline_code(name, job)
+        else:
+            raise TypeError("job must be a CommandJob or PipelineJob")
         self._inject_preview_header(kwargs)
         rest_body = _RestJob(properties=job)
         rest_result = await super().create_or_update(name=name, job=rest_body, **kwargs)
-        return CommandJob._from_rest_object(rest_result)
+        return _from_rest_job(rest_result)
 
     @distributed_trace_async
     async def begin_delete(self, name: str, **kwargs: Any) -> AsyncLROPoller[None]:  # type: ignore[override]
@@ -554,17 +670,19 @@ class JobsOperations(_GeneratedJobsOps):
             error_text = json.dumps(error_payload, indent=4) if isinstance(error_payload, dict) else error_payload
             raise RuntimeError("Exception : \n {} ".format(error_text))
 
-    async def _resolve_output_to_blob_ref(self, output_name: str, output: _Output) -> BlobReference:
+    async def _resolve_output_to_blob_ref(
+        self, output_name: str, output: Union[_Output, Mapping[str, Any]]
+    ) -> BlobReference:
         """Resolve a job ``Output`` to a :class:`~azure.ai.projects.models.BlobReference`.
 
         :param output_name: The output name.
         :type output_name: str
         :param output: The job output object from the Get Job response.
-        :type output: ~azure.ai.projects.models.Output
+        :type output: ~azure.ai.projects.models.Output or Mapping[str, Any]
         :return: A blob reference describing the storage location and SAS credential.
         :rtype: ~azure.ai.projects.models.BlobReference
         """
-        _validate_output_for_download(output_name, output)
+        output = _validate_output_for_download(output_name, output)
         assert output.asset_name is not None and output.asset_version is not None
         if output.type == AssetTypes.SAFETENSORS_MODEL:
             model_version = await self._models.get(name=output.asset_name, version=output.asset_version)
@@ -578,7 +696,7 @@ class JobsOperations(_GeneratedJobsOps):
         return credential.blob_reference
 
     async def _download_blob_reference(self, blob_ref: BlobReference, destination: Path) -> Tuple[int, int]:
-        """Download every blob under ``blob_ref`` into ``destination``.
+        """Download the exact file or the folder contents at ``blob_ref`` into ``destination``.
 
         :param blob_ref: The blob reference to download.
         :type blob_ref: ~azure.ai.projects.models.BlobReference
@@ -601,22 +719,26 @@ class JobsOperations(_GeneratedJobsOps):
         async with AsyncContainerClient.from_container_url(container_url=sas_uri) as container_client:
             list_prefix = (prefix + "/") if prefix else ""
             blobs = []
-            async for blob in container_client.list_blobs(name_starts_with=list_prefix or None, include=["metadata"]):
-                blobs.append(blob)
+            async for blob in container_client.list_blobs(name_starts_with=prefix or None, include=["metadata"]):
+                if blob.name == prefix or blob.name.startswith(list_prefix):
+                    blobs.append(blob)
             all_names = {b.name for b in blobs}
 
             file_count = 0
             total_bytes = 0
             for blob in blobs:
                 blob_name = blob.name
-                if list_prefix and blob_name.startswith(list_prefix):
-                    relative = blob_name[len(list_prefix) :]
+                is_folder = _is_folder_marker(blob, all_names)
+                if blob_name == prefix:
+                    if is_folder:
+                        continue
+                    relative = blob_name.rsplit("/", 1)[-1]
                 else:
-                    relative = blob_name
+                    relative = blob_name[len(list_prefix) :]
                 if not relative:
                     continue
                 local_path = destination / relative
-                if _is_folder_marker(blob, all_names):
+                if is_folder:
                     _ensure_dir(local_path)
                     continue
                 _ensure_dir(local_path.parent)
@@ -709,7 +831,7 @@ class JobsOperations(_GeneratedJobsOps):
         self,
         job_name: str,
         output_name: str,
-        output: _Output,
+        output: Union[_Output, Mapping[str, Any]],
         dest_root: Path,
     ) -> None:
         """Resolve and download a single named output into ``<dest_root>/named-outputs/<output_name>/``.
@@ -719,7 +841,7 @@ class JobsOperations(_GeneratedJobsOps):
         :param output_name: The output name to download.
         :type output_name: str
         :param output: The job output object from the Get Job response.
-        :type output: ~azure.ai.projects.models.Output
+        :type output: ~azure.ai.projects.models.Output or Mapping[str, Any]
         :param dest_root: The base local directory; the output is written into
             ``<dest_root>/named-outputs/<output_name>/``.
         :type dest_root: ~pathlib.Path
