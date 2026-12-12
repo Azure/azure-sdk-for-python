@@ -52,6 +52,7 @@ __all__ = [
     "parallel_component",
     "parallel_run_function",
     "pipeline",
+    "programmed_training",
 ]
 
 _DYNAMIC_PROPERTY = "azureml.pipelines.dynamic"
@@ -1439,3 +1440,7 @@ def do_while(  # pylint: disable=protected-access
         name = f"{body._name}_loop_{suffix}"
         suffix += 1
     context.jobs[name] = loop
+
+
+# Imported last: the module adds nodes through the pipeline context defined above.
+from . import _programmed_training as programmed_training  # pylint: disable=wrong-import-position
