@@ -71,7 +71,13 @@ def _to_timedelta(value: Optional[Union[int, datetime.timedelta]]) -> Optional[d
 def _build_file_properties_cls(
     user_cls: Optional[Callable[..., Any]],
 ) -> Callable[[Any, Any, Dict[str, Any]], Any]:
-    """Build a response callback that populates BatchFileProperties.content_type."""
+    """Build a response callback that populates BatchFileProperties.content_type.
+
+    :param user_cls: An optional user-provided callback for post-processing the response.
+    :type user_cls: callable or None
+    :return: A response callback that builds BatchFileProperties and invokes user_cls if callable.
+    :rtype: callable
+    """
 
     def cls(pipeline_response, _json_response, headers):
         http_response = getattr(pipeline_response, "http_response", None)
