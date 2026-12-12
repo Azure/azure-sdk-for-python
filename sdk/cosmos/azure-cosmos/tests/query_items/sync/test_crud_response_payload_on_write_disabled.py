@@ -168,13 +168,13 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         # create a document
         before_create_documents_count = len(documents)
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk'}
 
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=True, no_response=False)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('name'),
                          document_definition['name'])
 
@@ -333,14 +333,14 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         id = str(uuid.uuid4())
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk',
                                'id': id}
         
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=False)
+        created_document = created_collection.create_item(body=document_definition)
         self.assertDictEqual(created_document, {})
 
         expectedEtag = created_document.get_response_headers()['etag']

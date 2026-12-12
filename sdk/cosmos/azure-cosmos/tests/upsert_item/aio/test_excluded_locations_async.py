@@ -102,7 +102,7 @@ class TestExcludedLocationsAsync:
             container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
             item = {"id": str(uuid.uuid4()), **PARTITION_KEY_ITEMS}
             with record_item_regions("upsert_item_async") as attempts:
-                saved = await container.upsert_item(item, **options)
+                saved = await container.upsert_item(item, no_response=False, **options)
             region = expected_write_region(_rust._debug_cached_account_regions(driver_handle(client)), expected[-1])
             assert_regions(attempts, [region])
             assert saved["id"] == item["id"]

@@ -14,7 +14,6 @@ use azure_data_cosmos_driver::{
     models::{
         CosmosOperation, CosmosResponse, PartitionKey, PartitionKeyDefinition, PartitionKeyKind,
     },
-    options::ContentResponseOnWrite,
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 
@@ -183,7 +182,7 @@ impl PartitionRequest {
                     }
                     (
                         CosmosOperation::batch(container, self.key).with_body(body),
-                        Some(ContentResponseOnWrite::Enabled),
+                        self.modifiers.content_response_on_write,
                     )
                 }
                 PartitionWrite::DeleteAll => (

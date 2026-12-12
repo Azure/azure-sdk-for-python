@@ -69,9 +69,9 @@ class TestCRUDOperations(unittest.TestCase):
         partition key, so it is a whole-container read served page by page by
         the same iterator. No continuation token is required between pages.
         """
-        doc1 = self.container.create_item(body={"id": "doc1", "prop1": "value1", "pk": "pk"})
-        doc2 = self.container.create_item(body={"id": "doc2", "prop1": "value2", "pk": "pk"})
-        doc3 = self.container.create_item(body={"id": "doc3", "prop1": "value3", "pk": "pk"})
+        doc1 = self.container.create_item(body={"id": "doc1", "prop1": "value1", "pk": "pk"}, no_response=False)
+        doc2 = self.container.create_item(body={"id": "doc2", "prop1": "value2", "pk": "pk"}, no_response=False)
+        doc3 = self.container.create_item(body={"id": "doc3", "prop1": "value3", "pk": "pk"}, no_response=False)
         resources = {
             "coll": self.container,
             "doc1": doc1,

@@ -165,7 +165,10 @@ class _RequestEntityTooLargeFormat(ODataV4Format):
 
 
 class _Response:
-    def __init__(self, raw):
+    def __init__(self, raw, *, patch=False):
+        self.patch_tracking_id = None
+        if patch and isinstance(raw, tuple) and len(raw) == 6:
+            raw, self.patch_tracking_id = raw[:5], raw[5]
         if not isinstance(raw, tuple) or len(raw) != 5:
             raise RuntimeError("The item operation response has an unexpected format.")
         self.status_code, self.sub_status, headers, body, diagnostics = raw
@@ -189,8 +192,10 @@ class _Response:
         kwargs = {"error_format": _RequestEntityTooLargeFormat} if self.status_code == 413 else {}
         if query and self.status_code == 400 and self.headers.get("x-ms-substatus", self.sub_status) in (1004, "1004"):
             kwargs["error_format"] = UnsupportedAggregateQueryFormat
-        return cls(status_code=self.status_code, sub_status=self.sub_status or None,
-                   response=self, message=self.text(), **kwargs)
+        error = cls(status_code=self.status_code, sub_status=self.sub_status or None,
+                    response=self, message=self.text(), **kwargs)
+        error.patch_tracking_id = self.patch_tracking_id
+        return error
 
 
 def _timeout_error(exc, attributes):
@@ -225,9 +230,11 @@ def _map_errors(binding, deadline, context):
     try:
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
-        if getattr(exc, "_cosmos_request_not_sent", False) is True:
-            raise ServiceRequestError(message=str(exc)) from exc
-        raise ServiceResponseError(message=str(exc)) from exc
+        cls = ServiceRequestError if getattr(exc, "_cosmos_request_not_sent", False) is True else ServiceResponseError
+        error = cls(message=str(exc))
+        if context.operation == "patch_item":
+            error.patch_tracking_id = getattr(exc, "patch_tracking_id", None)
+        raise error from exc
     except binding._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
@@ -240,7 +247,9 @@ def _map_errors(binding, deadline, context):
             deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
         ):
             raise
-        raise _timeout_error(exc, attributes) from exc
+        error = _timeout_error(exc, attributes)
+        error.patch_tracking_id = attributes.get("patch_tracking_id")
+        raise error from exc
     except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
             raise UnsupportedQueryError.from_driver(exc) from exc
@@ -248,7 +257,7 @@ def _map_errors(binding, deadline, context):
 
 
 def _finish(raw, connection, deadline, context):
-    response = _Response(raw)
+    response = _Response(raw, patch=context.operation == "patch_item")
     context.record(response)
     headers = response.headers
     # A failed reply still replaces the client's last response headers.
@@ -262,12 +271,14 @@ def _finish(raw, connection, deadline, context):
     if is_batch:
         check_batch_results(data, headers)
     deleted = context.operation in ("delete_item", "delete_all_items_by_partition_key")
-    if context.operation != "upsert_item" and not deleted:
+    # A late deadline must not hide an acknowledged write or batch outcome.
+    if context.operation == "read_item":
         _remaining(deadline)
     if is_batch:
         return CosmosList(data, response_headers=headers)
     # A delete has no body to return, so it returns an empty result that carries the response headers.
-    return CosmosDict({} if deleted else data, response_headers=headers)
+    return CosmosDict({} if deleted else data, response_headers=headers,
+                      patch_tracking_id=response.patch_tracking_id)
 
 
 class ItemOperationClient:
@@ -554,7 +565,12 @@ class ItemOperationClient:
                 operation = send(handle, prepared, **options, timeout_seconds=remaining)
             if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
                 return await asyncio.wait_for(operation, remaining)
-            return await operation
+            try:
+                return await operation
+            except asyncio.CancelledError as exc:
+                if prepared.op == "patch_item" and prepared.patch_strategy != "ServerSide":
+                    exc.patch_tracking_id = prepared.patch_tracking_id
+                raise
 
     def _prepare_feed_page(self, state, deadline):
         prepared, token = state.page_request()
@@ -584,18 +600,18 @@ class ItemOperationClient:
 
     @staticmethod
     def _consume_read_page(request, context, result):
-        cursor, paths, raw = result
+        cursor, raw = result
         if raw is not None:
             response = _Response(raw)
             context.record(response)
-            request.consume(response, paths)
+            request.consume(response)
         return cursor
 
     def read_many(self, container, items, **kwargs):
         context = OperationContext("read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
-        while request.identities:
+        while request.prepared.read_many_items:
             result = self._send_raw(
                 request.connection, request.prepared, request.deadline, context, cursor=cursor)
             cursor = self._consume_read_page(request, context, result)
@@ -607,7 +623,7 @@ class ItemOperationClient:
         context = OperationContext("read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
-        while request.identities:
+        while request.prepared.read_many_items:
             result = await self._send_raw_async(
                 request.connection, request.prepared, request.deadline, context, cursor=cursor,
             )

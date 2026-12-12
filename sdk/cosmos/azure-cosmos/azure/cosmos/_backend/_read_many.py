@@ -1,10 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Prepare a multi-item read and match returned documents to the requested pairs."""
+"""Prepare a multi-item read and collect its driver pages."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from copy import deepcopy
 from dataclasses import dataclass, replace
 import json
 import math
@@ -13,9 +12,8 @@ from typing import ClassVar
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._base import ParsePaths, _validate_resource
+from .._base import _validate_resource
 from .._cosmos_responses import CosmosList
-from ..exceptions import CosmosHttpResponseError
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._item_request import item_settings, normalize_key_component
 from .partition_key_input import BindingPartitionKey
@@ -126,24 +124,8 @@ def _selection(items):
     return tuple(selection)
 
 
-def _identity(name, components):
-    # Python considers True == 1, but Cosmos distinguishes booleans from numbers.
-    return name, tuple(
-        (float, float(part)) if type(part) in (float, int) else (type(part), part) for part in components
-    )
-
-
-def _document_key(row, path):
-    value = row
-    for part in path:
-        if not isinstance(value, dict) or part not in value:
-            return Ellipsis
-        value = value[part]
-    return Ellipsis if isinstance(value, dict) else _component(value)
-
-
 class ReadManyRequest:  # pylint: disable=docstring-missing-param
-    """Keep ordered positions and accumulate successful pages for one read_items call."""
+    """Accumulate the driver's rows and request charges for one read_items call."""
 
     def __init__(self, container, items, kwargs, default_timeout, client_headers=None):
         started = time.monotonic()
@@ -180,12 +162,10 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))
         self.prepared = PreparedReadMany(container.container_link, selection, headers, settings)
-        self.identities = [_identity(item.item_id, item.partition_key.values) for item in selection]
-        self.requested = set(self.identities)
-        self.documents = {}
+        self.documents = []
         self.charge = None
 
-    def consume(self, response, paths):
+    def consume(self, response):
         self.connection.last_response_headers = response.headers.copy()
         if not 200 <= response.status_code < 300:
             raise response.error()
@@ -197,22 +177,13 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
             self.charge = (self.charge or 0) + float(response.headers["x-ms-request-charge"])
             if not math.isfinite(self.charge):
                 raise ValueError("The service returned a non-finite request charge.")
-        tokens = [ParsePaths([path]) for path in paths]
-        for row in rows:
-            identity = _identity(row.get("id"), (_document_key(row, path) for path in tokens))
-            if identity not in self.requested:
-                raise CosmosHttpResponseError(
-                    message="read_items received an item outside the requested ID/partition keys.")
-            self.documents.setdefault(identity, row)
+        self.documents.extend(rows)
 
     def finish(self, remaining):
         headers = CaseInsensitiveDict()
         if self.charge is not None:
             headers["x-ms-request-charge"] = str(self.charge)
-        result = CosmosList(
-            [deepcopy(self.documents[key]) for key in self.identities if key in self.documents],
-            response_headers=headers,
-        )
+        result = CosmosList(self.documents, response_headers=headers)
         self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)
         return result

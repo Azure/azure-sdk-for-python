@@ -45,7 +45,7 @@ async def test_replace_container_honors_if_not_modified_async(owned_database, wa
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(owned_database.id)
         if warm:
-            item = await database.get_container_client(name).create_item({"id": "warm", "pk": "p"})
+            item = await database.get_container_client(name).create_item({"id": "warm", "pk": "p"}, no_response=False)
             assert item["id"] == "warm"
         with pytest.raises(exceptions.CosmosHttpResponseError) as raised:
             await _replace(

@@ -67,8 +67,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.fail("Container Should not Already Exist.")
         # create an item to read
         try:
-            item_to_read = created_container.create_item(body={'id': 'item1', container_pk: 'val'})
-            item_to_read2 = created_container.create_item(body={'id': 'item2', container_pk: 'OtherValue'})
+            item_to_read = created_container.create_item(body={'id': 'item1', container_pk: 'val'}, no_response=False)
+            item_to_read2 = created_container.create_item(body={'id': 'item2', container_pk: 'OtherValue'}, no_response=False)
         except exceptions.CosmosHttpResponseError as e:
             self.fail("{}".format(e.http_error_message))
 

@@ -38,7 +38,7 @@ def test_throws_injected_error(owned_target, inject):
         error = None
         returned = None
         try:
-            returned = container.create_item(body=item, timeout=OPERATION_TIMEOUT)
+            returned = container.create_item(body=item, timeout=OPERATION_TIMEOUT, no_response=False)
         except exceptions.CosmosHttpResponseError as caught:
             error = caught
         elapsed = time.perf_counter() - start

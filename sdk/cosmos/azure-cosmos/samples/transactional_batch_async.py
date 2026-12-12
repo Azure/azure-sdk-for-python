@@ -48,7 +48,7 @@ async def execute_item_batch(database, container):
     replace_item_if_match_operation = ("replace",
                                        ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                          "message": "item was replaced"}),
-                                       {"if_match_etag": replace_item["_etag"]})
+                                       {"if_match_etag": replace_item.get_response_headers()["etag"]})
 
     # Put our operations into a list
     batch_operations = [

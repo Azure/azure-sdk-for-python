@@ -91,7 +91,8 @@ class TestCRUDOperations(unittest.TestCase):
                                'pk': 'pk'}
 
         created_document = created_collection.create_item(
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
@@ -115,7 +116,8 @@ class TestCRUDOperations(unittest.TestCase):
 
         replaced_document = created_collection.replace_item(
             item=read_document,
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         self.assertEqual(replaced_document.get('key'), document_definition.get('key'))
@@ -125,7 +127,7 @@ class TestCRUDOperations(unittest.TestCase):
                                'key': 'value2',
                                'pk': 'pk'}
 
-        upserted_document = created_collection.upsert_item(body=new_document_definition)
+        upserted_document = created_collection.upsert_item(body=new_document_definition, no_response=False)
 
         self.assertEqual(upserted_document.get('id'), new_document_definition.get('id'))
         self.assertEqual(upserted_document.get('key'), new_document_definition.get('key'))
@@ -178,16 +180,16 @@ class TestCRUDOperations(unittest.TestCase):
         # create a document
         before_create_documents_count = len(documents)
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk'}
 
-        no_response = created_collection.create_item(body=document_definition, enable_automatic_id_generation=True, no_response=True)
+        no_response = created_collection.create_item(body=dict(document_definition, id=str(uuid.uuid4())), no_response=True)
         self.assertDictEqual(no_response, {})
 
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=True)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('name'),
                          document_definition['name'])
 
@@ -197,7 +199,7 @@ class TestCRUDOperations(unittest.TestCase):
                                'pk': 'pk',
                                'id': str(uuid.uuid4())}
 
-        created_document = created_collection.create_item(body=document_definition)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('name'),
                          document_definition['name'])
         self.assertEqual(created_document.get('id'),
@@ -240,7 +242,8 @@ class TestCRUDOperations(unittest.TestCase):
         old_etag = created_document['_etag']
         replaced_document = created_collection.replace_item(
             item=created_document['id'],
-            body=created_document
+            body=created_document,
+            no_response=False,
         )
         self.assertEqual(replaced_document['name'],
                          'replaced document',
@@ -300,7 +303,8 @@ class TestCRUDOperations(unittest.TestCase):
             match_condition=MatchConditions.IfNotModified,
             etag=replaced_document['_etag'],
             item=replaced_document['id'],
-            body=replaced_document
+            body=replaced_document,
+            no_response=False,
         )
         self.assertEqual(replaced_document_conditional['name'],
                          'replaced document based on condition',

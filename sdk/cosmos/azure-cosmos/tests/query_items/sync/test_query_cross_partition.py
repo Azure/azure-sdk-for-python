@@ -520,7 +520,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
-            values.append(self.created_container.create_item(body=document_definition)['pk'])
+            values.append(self.created_container.create_item(body=document_definition, no_response=False)['pk'])
 
         self._validate_distinct_offset_limit(
             created_collection=self.created_container,

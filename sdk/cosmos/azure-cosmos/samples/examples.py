@@ -82,7 +82,7 @@ for i in range(1, 10):
 # [START update_item]
 item = container.read_item("item2", partition_key="Widget")
 item["productModel"] = "DISCONTINUED"
-updated_item = container.upsert_item(item)
+container.upsert_item(item)
 # [END update_item]
 
 # Query the items in a container using SQL-like syntax. This example
@@ -279,7 +279,7 @@ item = container.read_item("item2", partition_key=["WA", "Redmond", 98052])
 item["state"] = "GA"
 item["city"] = "Atlanta"
 item["zipcode"] = 30363
-updated_item = container.upsert_item(item)
+container.upsert_item(item)
 # [END update_item]
 
 # Query the items in a container using SQL-like syntax. This example

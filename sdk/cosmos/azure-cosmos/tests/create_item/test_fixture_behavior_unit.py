@@ -12,6 +12,8 @@ def test_none_options_closes_clients_and_deletes_owned_database(monkeypatch, asy
     import unittest
     from unittest.mock import AsyncMock, MagicMock, Mock
 
+    from azure.core.utils import CaseInsensitiveDict
+    from azure.cosmos import CosmosDict
     from create_item.aio import test_none_options as aio
     from create_item.sync import test_none_options as sync
 
@@ -37,7 +39,7 @@ def test_none_options_closes_clients_and_deletes_owned_database(monkeypatch, asy
     database.create_container = method(side_effect=stage("container"))
     key.delete_database = method(side_effect=stage("delete"))
     container = data.get_database_client.return_value.get_container_client.return_value
-    container.create_item = method(side_effect=lambda body, **_: dict(body))
+    container.create_item = method(return_value=CosmosDict({}, response_headers=CaseInsensitiveDict({"etag": "1"})))
     monkeypatch.setattr(module, "create_setup_client" + suffix, Mock(return_value=key))
     monkeypatch.setattr(module, "create_data_client" + suffix, Mock(side_effect=stage("data-client", data)))
 
@@ -228,7 +230,6 @@ def test_async_suppression_observer_uses_last_write_session(monkeypatch):
         if len(stored) == 4:
             raise exceptions.CosmosResourceExistsError(status_code=409)
         item = dict(body)
-        item.setdefault("id", "generated")
         create_spy(None, SimpleNamespace(item_id=item["id"]))
         stored.append(item)
         tokens.append(f"0:-1#{len(stored)}")

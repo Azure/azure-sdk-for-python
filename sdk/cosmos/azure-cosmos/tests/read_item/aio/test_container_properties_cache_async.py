@@ -32,7 +32,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         await self.database.create_container(name, partition_key=PartitionKey(path=old_paths))
         async with clients.create_data_client_async() as writer:
             container = writer.get_database_client(self.database.id).get_container_client(name)
-            saved = [await container.create_item(body=item) for item in old_items]
+            saved = [await container.create_item(body=item, no_response=False) for item in old_items]
         readers = [client.get_database_client(self.database.id).get_container_client(name) for client in self.readers]
         for reader in readers:
             await reader.read_item(saved[0]["id"], partition_key=old_key)

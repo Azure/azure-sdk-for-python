@@ -80,7 +80,7 @@ def write_compact_utf8_item(container):
 
     show_wire_size_difference(item)
 
-    created_item = container.create_item(item)
+    created_item = container.create_item(item, no_response=False)
     print('Created compact UTF-8 item: {0}'.format(created_item['id']))
 
     # The value stored in the service is the same either way - only the

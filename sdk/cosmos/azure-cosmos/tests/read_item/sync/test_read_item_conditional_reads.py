@@ -36,7 +36,7 @@ def test_read_with_unchanged_etag_if_modified_returns_empty_not_modified_result(
     """
     client, orders = container
     item_id = uuid.uuid4().hex
-    current_etag = orders.create_item({"id": item_id, "pk": "a", "value": 1})["_etag"]
+    current_etag = orders.create_item({"id": item_id, "pk": "a", "value": 1}).get_response_headers()["etag"]
 
     result = run_operation(client, lambda: orders.read_item(
         item_id, partition_key="a", etag=current_etag, match_condition=MatchConditions.IfModified,
@@ -51,7 +51,7 @@ def test_read_with_if_not_modified_is_rejected(container):
     """The service does not check If-Match on an item read, so IfNotModified raises TypeError before sending."""
     _, orders = container
     item_id = uuid.uuid4().hex
-    created = orders.create_item({"id": item_id, "pk": "a", "value": 1})
+    created = orders.create_item({"id": item_id, "pk": "a", "value": 1}, no_response=False)
 
     with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match conditions"):
         orders.read_item(item_id, partition_key="a", etag=created["_etag"], match_condition=MatchConditions.IfNotModified)

@@ -35,6 +35,20 @@ async def test_batch_rejected_write_controls_leave_item_uncreated(fault_client):
 
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("options,write_body", [({}, False), ({"no_response": True}, False), ({"no_response": False}, True)])
+async def test_mixed_batch_result_bodies(fault_client, options, write_body):
+    run = await fault_client()
+    item = {"id": uuid.uuid4().hex, "pk": "mixed"}
+    ops = [("create", (item,)), ("read", (item["id"],)), ("delete", (item["id"],))]
+    result = await invoke(run.container.execute_item_batch, ops, item["pk"], **options)
+    assert [row["statusCode"] for row in result] == [201, 200, 204]
+    assert result[0]["resourceBody"]["id"] == item["id"] if write_body else not result[0].get("resourceBody")
+    if write_body or result[1].get("resourceBody") is not None:
+        assert result[1]["resourceBody"]["id"] == item["id"]
+    assert not result[2].get("resourceBody")
+
+
+@pytest.mark.cosmosEmulator
 async def test_batch_none_options(fault_client):
     # Triggers are not supported for batches, so pre_trigger_include and
     # post_trigger_include are not passed here.
@@ -54,10 +68,8 @@ async def test_batch_none_options(fault_client):
         throughput_bucket=None,
     )
     run.batch_call.assert_called_once()
-    assert any(r.get("resourceBody").get("id") == id1 for r in batch_result) or any(
-        r.get("resourceBody").get("id") == id2 for r in batch_result
-    )
-    assert {item["resourceBody"]["id"] for item in batch_result} == {id1, id2}
+    assert [row["statusCode"] for row in batch_result] == [201, 201]
+    assert all(not row.get("resourceBody") for row in batch_result)
 
 
 @pytest.mark.cosmosAADLong
@@ -131,6 +143,7 @@ async def test_batch_request_throughput_bucket(
             batch,
             partition_key=pk,
             throughput_bucket=3,
+            no_response=False,
         )
     batch_call.assert_called_once()
     prepared = batch_call.call_args.args[1]
@@ -162,7 +175,7 @@ async def test_batch_unicode_write_read_delete(fault_client):
     assert content in body.decode("utf-8")
     assert "\\u65e5" not in body.decode("utf-8")
     read_batch_result = await invoke(
-        run.container.execute_item_batch, [("read", (identifier,))], partition_key=key
+        run.container.execute_item_batch, [("read", (identifier,))], partition_key=key, no_response=False
     )
     assert read_batch_result[0]["statusCode"] == 200
     assert read_batch_result[0]["resourceBody"]["content"] == content
@@ -246,7 +259,7 @@ async def test_batch_null_and_undefined_partition_keys(
             document["pk"] = None
             key = None if variant == "none" else partition_key.NullPartitionKeyValue
         response = await invoke(
-            container.execute_item_batch, [("upsert", (document,))], partition_key=key
+            container.execute_item_batch, [("upsert", (document,))], partition_key=key, no_response=False
         )
         run.batch_call.assert_called_once()
         assert len(response) == 1

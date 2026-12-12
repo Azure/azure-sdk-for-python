@@ -34,7 +34,7 @@ def test_fixture_create_recovers_after_transport_timeout(monkeypatch, first_crea
     container.read_item.return_value = item
 
     assert test_config.create_change_feed_test_item(container, item, "a") == item
-    assert container.create_item.call_args_list == [call(body=item), call(body=item)]
+    assert container.create_item.call_args_list == [call(body=item, no_response=False)] * 2
     if first_create_landed:
         container.read_item.assert_called_once_with("1", partition_key="a")
     else:

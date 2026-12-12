@@ -8,6 +8,11 @@
 * `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
 * `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
 
+#### Breaking Changes
+* `execute_item_batch` no longer requests write bodies by default. Per-operation statuses are still returned. Set `no_response=False` on the batch when you need item bodies, including a read body in a mixed batch.
+* `create_item` no longer accepts `enable_automatic_id_generation`. Set `body["id"]` to a non-empty string before calling. If you generate the ID yourself, reuse it when retrying the same create.
+* `create_item`, `upsert_item`, and `replace_item` now return an empty `CosmosDict` by default. Response headers are still available through `get_response_headers()`. To return the saved item, pass `no_response=False` on the call or `no_response_on_write=False` when creating the client. `patch_item` still returns the updated item by default.
+
 ### 4.17.2 (Unreleased)
 
 #### Features Added

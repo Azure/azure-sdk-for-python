@@ -43,7 +43,7 @@ def _exercise():
             container = client.get_database_client("db").get_container_client("coll")
             for options in ({}, {"read_consistency_strategy": "Default"}, {"read_consistency_strategy": "Eventual"}, {}):
                 assert container.read_item("order", "customer", **options)["id"] == "order"
-            assert container.create_item(order)["id"] == "order"
+            assert container.create_item(order, no_response=False)["id"] == "order"
         with CosmosClient(server.endpoint, "ZmFrZQ==", runtime=runtime, timeout=5) as client:
             container = client.get_database_client("db").get_container_client("coll")
             assert container.read_item("order", "customer")["id"] == "order"

@@ -64,7 +64,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert False, "Container Should not Already Exist."
         # Create items
         try:
-            item_to_delete = await created_container.create_item(body={'id': 'item1', container_pk: 'val'})
+            item_to_delete = await created_container.create_item(body={'id': 'item1', container_pk: 'val'}, no_response=False)
             await created_container.create_item(body={'id': 'item2', container_pk: 'OtherValue'})
         except exceptions.CosmosHttpResponseError as e:
             assert False, "{}".format(e.http_error_message)
@@ -103,7 +103,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert False, "Container Should not Already Exist."
         # Create items
         try:
-            item_to_del = await created_container.create_item(body={'id': 'item1', 'country': 'USA', 'state': 'CA'})
+            item_to_del = await created_container.create_item(body={'id': 'item1', 'country': 'USA', 'state': 'CA'}, no_response=False)
             await created_container.create_item(body={'id': 'item2',
                                                       'country': 'MEX',
                                                       'state': 'Michoacán'})  # cspell:disable-line

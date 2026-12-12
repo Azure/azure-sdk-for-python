@@ -57,7 +57,7 @@ def _check_create_headers(surface, client_options, request_options, expected):
     body = {"id": "header-check", "pk": "mypk"}
     # "ZmFrZQ==" is "fake" in base64. The local server doesn't check the key.
     with local_cosmos_server(item_response) as server:
-        options = {"runtime": runtime, "timeout": 5, **client_options}
+        options = {"runtime": runtime, "timeout": 5, "no_response_on_write": False, **client_options}
         if surface == "async":
             async def create():
                 async with AsyncCosmosClient(server.endpoint, "ZmFrZQ==", **options) as client:

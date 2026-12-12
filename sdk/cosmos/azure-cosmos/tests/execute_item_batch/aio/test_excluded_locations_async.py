@@ -89,7 +89,7 @@ class TestExcludedLocationsAsync:
             batch_operations = [('create', ({'id': item_id, **PARTITION_KEY_ITEMS},)) for item_id in ids]
             with record_item_regions("execute_item_batch_async") as regions:
                 results = await container.execute_item_batch(
-                    batch_operations=batch_operations, partition_key=PARTITION_KEY_VALUES, **options)
+                    batch_operations, PARTITION_KEY_VALUES, no_response=False, **options)
             assert [result['resourceBody']['id'] for result in results] == ids
             write_region = expected_write_region(await asyncio.to_thread(account_regions, client), expected_locations[-1])
             assert_regions(regions, [write_region])

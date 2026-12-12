@@ -212,8 +212,9 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         Both clients raise ``TypeError`` if it is not None.
     :vartype ConnectionRetryConfiguration:
         int or ~azure.cosmos.ConnectionRetryPolicy
-    :ivar boolean ResponsePayloadOnWriteDisabled:
-        Indicates whether service should be instructed to skip sending response payloads.
+    :ivar ResponsePayloadOnWriteDisabled: Whether to skip item bodies on writes.
+        ``None`` uses the operation default: skip the body on create, upsert, and replace; return it on patch.
+    :vartype ResponsePayloadOnWriteDisabled: bool or None
     :ivar int RetryNonIdempotentWrites:
         Indicates how many times the client should retry non-idempotent write requests for item operations.
     """
@@ -241,7 +242,7 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         self.ConnectionRetryConfiguration: Optional[
             Union["ConnectionRetryPolicy", "_ConnectionRetryPolicy"]
         ] = None
-        self.ResponsePayloadOnWriteDisabled: bool = False
+        self.ResponsePayloadOnWriteDisabled: Optional[bool] = None
         self.RetryNonIdempotentWrites: int = 0
 
 class _OperationType:

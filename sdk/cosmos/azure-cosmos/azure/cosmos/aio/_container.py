@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import (Any, Mapping, Optional, Sequence, Union, Tuple, cast, overload,
                     TYPE_CHECKING)
 from typing_extensions import Literal
+from uuid import UUID
 
 from azure.core import MatchConditions
 from azure.core.tracing.decorator import distributed_trace
@@ -212,7 +213,6 @@ class ContainerProxy:
         body: Mapping[str, Any],
         *,
         indexing_directive: Optional[int] = None,
-        enable_automatic_id_generation: bool = False,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         priority: Optional[Literal["High", "Low"]] = None,
@@ -228,8 +228,7 @@ class ContainerProxy:
         Only ``body`` may be positional. The caller's body is not modified.
         ``populate_query_metrics`` is rejected even when supplied as ``None``.
         ``etag`` and ``match_condition`` are rejected unless they are ``None``,
-        which counts as not set. Automatically generated IDs are available
-        in the returned item when a response body is requested.
+        which counts as not set. The body must contain a non-empty string ``id``.
 
         Options that belong to other operations, such as ``filter_predicate`` or
         ``max_item_count``, raise ``TypeError`` before any request is sent. This
@@ -239,7 +238,6 @@ class ContainerProxy:
         :keyword indexing_directive: Enumerates the possible values to indicate whether the document should
             be omitted from indexing. Possible values include: 0 for Default, 1 for Exclude, or 2 for Include.
         :paramtype indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
-        :keyword bool enable_automatic_id_generation: Enable automatic id generation if no id present.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -249,9 +247,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :raises TypeError: A retired keyword, invalid body type, or non-string ID was supplied,
@@ -266,7 +263,7 @@ class ContainerProxy:
         return await self.client_connection.item_client.write_async(
             self, "create_item",
             body=body, indexing_directive=indexing_directive,
-            enable_automatic_id_generation=enable_automatic_id_generation, session_token=session_token,
+            session_token=session_token,
             initial_headers=initial_headers, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
@@ -453,10 +450,8 @@ class ContainerProxy:
             Outstanding async work is cancelled and drained on failure or cancellation.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
         :returns: A CosmosList containing the retrieved items. Items that were not found are omitted from the list.
-            The items that are returned preserve their relative order from the input ``items`` sequence. Because
-            missing items are omitted, the result may contain fewer entries than were requested, so callers should
-            not index the result positionally against the input; match on ID and partition key.
-            Repeated pairs produce one result per occurrence. Empty input performs no network calls.
+            Result order is not guaranteed. A repeated (ID, partition key) pair returns the item only once.
+            Match results by ID and partition key, not by position. Empty input performs no network calls.
         :rtype: ~azure.cosmos.CosmosList
         """
         reject_removed_keywords(kwargs, "read_items", RESULT_HEADERS)
@@ -1087,9 +1082,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1190,9 +1184,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1225,6 +1218,8 @@ class ContainerProxy:
         patch_operations: list[dict[str, Any]],
         *,
         filter_predicate: Optional[str] = None,
+        patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
+        patch_tracking_id: Optional[Union[str, UUID]] = None,
         session_token: Optional[str] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1256,9 +1251,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation returns the updated item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1277,6 +1271,7 @@ class ContainerProxy:
         return await self.client_connection.item_client.write_async(
             self, "patch_item",
             item=item, partition_key=partition_key, patch_operations=patch_operations,
+            patch_strategy=patch_strategy, patch_tracking_id=patch_tracking_id,
             filter_predicate=filter_predicate, session_token=session_token, etag=etag,
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
@@ -1433,6 +1428,7 @@ class ContainerProxy:
         batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
         partition_key: PartitionKeyType,
         *,
+        no_response: Optional[bool] = None,
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
@@ -1444,6 +1440,9 @@ class ContainerProxy:
         :type batch_operations: list[Tuple[Any]]
         :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword bool no_response: Set to True to suppress write bodies or False to request them.
+            If omitted, use the client setting or the driver default. Operation statuses are always returned.
+            A successful read in a mixed batch may also have no body. Pass ``no_response=False`` if you need it.
         :keyword str session_token: Token for use with Session consistency.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
@@ -1469,7 +1468,7 @@ class ContainerProxy:
             kwargs["throughput_bucket"] = throughput_bucket
         return await self.client_connection.item_client.write_async(
             self, "execute_item_batch", batch_operations=batch_operations,
-            partition_key=partition_key, **kwargs,
+            partition_key=partition_key, no_response=no_response, **kwargs,
         )
 
     @distributed_trace

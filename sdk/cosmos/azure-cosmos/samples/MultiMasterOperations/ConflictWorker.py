@@ -151,14 +151,15 @@ class ConflictWorker(object):
         try:
             database = client.get_database_client(self.database_name)
             container = database.get_container_client(collection_name)
-            return container.create_item(document)
+            return container.create_item(document, no_response=False)
         except exceptions.CosmosResourceExistsError:
             print("Error found trying to insert document.")
             return None
 
     def try_update_document(self, container, document, etag):
         try:
-            return container.replace_item(document['id'], document, etag=etag, match_condition=MatchConditions.IfNotModified)
+            return container.replace_item(document['id'], document, etag=etag,
+                                          match_condition=MatchConditions.IfNotModified, no_response=False)
         except (exceptions.CosmosResourceNotFoundError, exceptions.CosmosAccessConditionFailedError):
             # Lost synchronously or no document yet. No conflict is induced.
             return None

@@ -43,11 +43,17 @@ class CosmosAsyncItemPaged(AsyncItemPaged[dict[str, Any]]):
 
 
 class CosmosDict(dict[str, Any]):
-    def __init__(self, original_dict: Optional[Mapping[str, Any]], /, *, response_headers: CaseInsensitiveDict) -> None:
+    def __init__(self, original_dict: Optional[Mapping[str, Any]], /, *, response_headers: CaseInsensitiveDict,
+                 patch_tracking_id: Optional[str] = None) -> None:
         if original_dict is None:
             original_dict = {}
         super().__init__(original_dict)
         self._response_headers = response_headers
+        self._patch_tracking_id = patch_tracking_id
+
+    @property
+    def patch_tracking_id(self) -> Optional[str]:
+        return self._patch_tracking_id
 
     def get_response_headers(self) -> CaseInsensitiveDict:
         """Returns a copy of the response headers associated to this response

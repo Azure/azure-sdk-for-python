@@ -1,10 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Offline checks that partition key paths are split into the right parts.
-
-read_items uses this split to read the partition key value of each returned item,
-so a wrong split would make it reject items that are correct.
-"""
+"""Offline checks that partition key paths are split into the right parts."""
 import json
 import os
 

@@ -183,20 +183,28 @@ Every other cell raises `TypeError`, on both clients.
 |---|---|---|---|---|---|
 | `list_databases`, `query_databases`, `list_containers`, `query_containers` | | | | | Yes |
 | Other database and container calls, and throughput calls | | | | | |
-| `create_item`, `upsert_item`, `replace_item`, `patch_item` | | Yes | | Yes | |
+| `create_item`, `upsert_item`, `replace_item`, `patch_item`, `execute_item_batch` | | Yes | | Yes | |
 | `read_item` | Yes | | | Yes | |
 | `read_items` | Yes | | | Yes | Yes |
 | `query_items` | Yes | | Yes | Yes | Yes |
 | `read_all_items`, `query_items_change_feed` | | | | Yes | Yes |
-| `delete_item`, `delete_all_items_by_partition_key`, `execute_item_batch` | | | | Yes | |
+| `delete_item`, `delete_all_items_by_partition_key` | | | | Yes | |
 
 | Option | Why only these calls accept it |
 |---|---|
 | `availability_strategy` | Only eligible reads can try a second region. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
-| `no_response` | Only an item write returns a body that the app may want to skip |
+| `no_response` | Controls whether an item write or transactional batch requests write bodies. The call setting overrides the client setting. |
 | `populate_query_metrics` | Only a query has query metrics. See [below](#removed-session-and-metrics) |
 | `session_token` | Only item calls use a session token. See [below](#removed-session-and-metrics) |
 | `max_item_count` | It sets a page size, and only these calls return pages |
+
+In v4, create, upsert, and replace returned the saved item by default. In v5
+they return an empty `CosmosDict` unless you request the item. For example,
+use `container.create_item(order, no_response=False)` if you need the saved
+order. If you only need its ETag, leave the body off and use
+`result.get_response_headers()["etag"]`. To keep v4 behavior across calls,
+set `no_response_on_write=False` on the client. Patch still returns the
+updated item by default; `no_response=True` skips it.
 
 The v4 database and container throughput methods already rejected
 `retry_write`, `availability_strategy` and `no_response` with `TypeError`.
@@ -1306,7 +1314,7 @@ and partition key already exists, the call raises `CosmosResourceExistsError`
 | **Only `body` can be passed by position.** v4 sync accepted `create_item(order, None, None, None, directive)`. v4 async already required `indexing_directive` by name. | Use `create_item(order, indexing_directive=directive)` on either vNext client. |
 | **Drop `populate_query_metrics`; don't move it to a keyword.** `create_item(order, True)` on v4 sync requested query metrics, not indexing. The write succeeded with a deprecation warning. v4 async did not accept that positional argument. | A create is not a query. Both vNext clients reject the option with `TypeError`. Use `create_item(order)`. |
 | **The body must be a mapping, such as a `dict`.** v4 raised `AttributeError` for a list or JSON string and `ValueError` for `None`. vNext raises `TypeError` for all three. | Pass the item itself, not its serialized JSON. For example, use `create_item(order)`, not `create_item(json.dumps(order))`. |
-| **A missing or empty `id` now raises `ValueError` before the write.** By default, v4 sent the item and the service returned HTTP 400. | Supply an `id`, or pass `enable_automatic_id_generation=True` to generate one. That option works in both versions. |
+| **A missing or empty `id` now raises `ValueError` before the write.** By default, v4 sent the item and the service returned HTTP 400. | Supply a non-empty string `id`. Remove `enable_automatic_id_generation`, even if set to `False`. If your application generates IDs, generate the ID once and reuse it when retrying the create. |
 | **`NaN` and infinity now raise `ValueError` before the write.** v4 sent the item and the service returned HTTP 400. | Neither value is a JSON number. Handle invalid numeric input before calling rather than catching a service error. |
 
 **Method signature for sync and async clients**
@@ -1317,7 +1325,6 @@ async def create_item(
     body: Mapping[str, Any],
     *,
     indexing_directive: Optional[int] = None,
-    enable_automatic_id_generation: bool = False,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     priority: Optional[Literal["High", "Low"]] = None,
@@ -1379,13 +1386,17 @@ async def read_item(
 ### `ContainerProxy.read_items`
 
 `read_items` reads a sequence of `(id, partition_key)` pairs. Both versions omit
-missing items, so match results to requests by ID and partition key, not by list position.
+missing items. Result order is not guaranteed, and repeating a pair does not repeat the result.
+Match results to requests by ID and partition key, not by list position.
+
+Python accepts item IDs with complete partition keys, not partition selections,
+hierarchical key prefixes, feed ranges, or filters. Unlike the Go pager or Rust
+iterator, Python returns one list. Its `timeout` covers the whole call, not each page separately.
 
 <a id="read-items-other-changes"></a>
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
-| **Result order and duplicates.** v4 did not guarantee order and returned a repeated pair only once. vNext returns found items in request order, once per occurrence. | If the app expects one result per item, remove repeated pairs before calling. |
 | **Concurrency controls are removed.** v4 accepted `max_concurrency` on both clients and `executor` on sync. vNext rejects these options with `TypeError`, even as `None`. | The SDK manages parallel reads. Omit these options rather than passing the old defaults. |
 | **Invalid input is rejected before the read.** v4 accepted a generator, returned no match for a numeric ID, and returned HTTP 401 for an empty ID. vNext requires a sequence of pairs: a generator, malformed pair, or non-string ID raises `TypeError`; an empty ID raises `ValueError`. | Pass a list or tuple of pairs with non-empty string IDs. An invalid ID is no longer mistaken for a missing item or an authorization failure. |
 | **Incomplete hierarchical keys raise `ValueError`.** In v4, a single-item request with a missing key component failed at the service with HTTP 400. | Supply every component of the partition key. If the app handles this input error, catch `ValueError` rather than a service exception. |
@@ -1787,6 +1798,13 @@ created. A request rejected as a whole, such as an empty batch, raises
 
 <a id="execute-item-batch-other-changes"></a>
 
+`execute_item_batch` returns a result for each operation even when write bodies are
+suppressed. Pass `no_response=False` to request bodies or `True` to suppress write
+bodies for this batch. If omitted, the client setting applies; with neither set,
+the driver requests minimal content. A read in a mixed batch can then return
+status 200 without a `resourceBody`. Python passes through any read body the
+service returns. Pass `no_response=False` if the application needs that body.
+
 | What changed from v4 | What callers should do |
 |---|---|
 | **Reusing an options dictionary no longer drops the condition from later entries.** In v4, if two entries shared `{"if_match_etag": etag}`, the first could remove the ETag from the dictionary and the second could run unconditionally. vNext leaves the dictionary unchanged and checks the ETag on both entries. | Supply the ETag of the item each entry is meant to protect. If a later entry uses a stale ETag, expect 412 and rollback of the **whole batch**. |
@@ -1804,6 +1822,7 @@ async def execute_item_batch(
     batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
     partition_key: PartitionKeyType,
     *,
+    no_response: Optional[bool] = None,
     session_token: Optional[str] = None,
     priority: Optional[Literal["High", "Low"]] = None,
     throughput_bucket: Optional[int] = None,

@@ -127,7 +127,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                'pk': pk}
 
         # create document using Upsert API
-        created_document = await created_collection.upsert_item(body=document_definition)
+        created_document = await created_collection.upsert_item(body=document_definition, no_response=False)
 
         # verify id property
         assert created_document['id'] == document_definition['id']
@@ -145,7 +145,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         created_document['spam'] = 'not eggs'
 
         # should replace document since it already exists
-        upserted_document = await created_collection.upsert_item(body=created_document)
+        upserted_document = await created_collection.upsert_item(body=created_document, no_response=False)
 
         # verify the changed properties
         assert upserted_document['name'] == created_document['name']
@@ -160,7 +160,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         created_document['id'] = 'new id'
 
         # Upsert should create new document since the id is different
-        new_document = await created_collection.upsert_item(body=created_document)
+        new_document = await created_collection.upsert_item(body=created_document, no_response=False)
 
         # Test modified access conditions
         created_document['spam'] = 'more eggs'
@@ -190,7 +190,8 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         for order in orders:
             self.addAsyncCleanup(self._delete_if_present, order)
         # Let every write settle before failing, so cleanup cannot race a write still in flight.
-        results = await asyncio.gather(*(container.upsert_item(body) for body in orders), return_exceptions=True)
+        results = await asyncio.gather(
+            *(container.upsert_item(body, no_response=False) for body in orders), return_exceptions=True)
         for result in results:
             if isinstance(result, BaseException):
                 raise result
@@ -231,9 +232,9 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         collection = await self._create_container_for_test("query-iterable-container-async-" + uuid.uuid4().hex[:8],
                                                             partition_key=PartitionKey("/pk"))
-        doc1 = await collection.upsert_item(body={'id': 'doc1', 'prop1': 'value1'})
-        doc2 = await collection.upsert_item(body={'id': 'doc2', 'prop1': 'value2'})
-        doc3 = await collection.upsert_item(body={'id': 'doc3', 'prop1': 'value3'})
+        doc1 = await collection.upsert_item(body={'id': 'doc1', 'prop1': 'value1'}, no_response=False)
+        doc2 = await collection.upsert_item(body={'id': 'doc2', 'prop1': 'value2'}, no_response=False)
+        doc3 = await collection.upsert_item(body={'id': 'doc3', 'prop1': 'value3'}, no_response=False)
         await asyncio.sleep(1)
         resources = {
             'coll': collection,
@@ -296,7 +297,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         # add items for partition key 2
         # Reuse an ID from partition key 1, so the delete must match on the partition key and not the ID.
-        pk2_item = await created_collection.upsert_item(dict(id="item1", pk=partition_key2))
+        pk2_item = await created_collection.upsert_item(dict(id="item1", pk=partition_key2), no_response=False)
 
         try:
             # delete all items for partition key 1

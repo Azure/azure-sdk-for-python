@@ -29,7 +29,7 @@ async def _upsert_user_agents(surface, enabled):
             else:
                 client = stack.enter_context(CosmosClient(server.endpoint, "ZmFrZQ==", runtime=runtime))
             container = client.get_database_client("db").get_container_client("coll")
-            result = container.upsert_item({"id": "order", "pk": "customer"})
+            result = container.upsert_item({"id": "order", "pk": "customer"}, no_response=False)
             item = await result if surface == "async" else result
             assert item["id"] == "order"
         headers = [request.headers["user-agent"] for request in server.requests

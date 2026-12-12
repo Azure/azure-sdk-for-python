@@ -40,7 +40,7 @@ class TestNoneOptions(unittest.TestCase):
         self.container = self.database.get_container_client(self._container_id)
 
     def test_upsert_item_none_options(self):
-        """Verify upsert_item accepts None for supported optional kwargs and returns the upserted item.
+        """Verify upsert_item accepts None for supported optional kwargs and returns headers without an item body.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and
         throughput_bucket.
@@ -56,4 +56,4 @@ class TestNoneOptions(unittest.TestCase):
             no_response=None,
             throughput_bucket=None,
         )
-        assert upserted["id"] == item["id"]
+        assert upserted == {} and upserted.get_response_headers()["etag"]

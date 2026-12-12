@@ -43,7 +43,6 @@ namespace azure.cosmos
                 indexing_directive: Optional[int] = None, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                enable_automatic_id_generation: bool = False, 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 no_response: Optional[bool] = ..., 
@@ -109,6 +108,7 @@ namespace azure.cosmos
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                no_response: Optional[bool] = ...,
                 post_trigger_include: Optional[str] = ..., 
                 pre_trigger_include: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
@@ -1296,7 +1296,6 @@ namespace azure.cosmos.aio
                 body: dict[str, Any], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                enable_automatic_id_generation: bool = False, 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 indexing_directive: Optional[int] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
@@ -1364,6 +1363,7 @@ namespace azure.cosmos.aio
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                no_response: Optional[bool] = ...,
                 post_trigger_include: Optional[str] = ..., 
                 pre_trigger_include: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
@@ -2375,7 +2375,6 @@ namespace azure.cosmos.container
                 indexing_directive: Optional[int] = None, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                enable_automatic_id_generation: bool = False, 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 no_response: Optional[bool] = ..., 
@@ -2441,6 +2440,7 @@ namespace azure.cosmos.container
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                no_response: Optional[bool] = ...,
                 post_trigger_include: Optional[str] = ..., 
                 pre_trigger_include: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
@@ -3201,7 +3201,7 @@ namespace azure.cosmos.documents
         PreferredLocations: list[str]
         ProxyConfiguration: ProxyConfiguration
         RequestTimeout: int
-        ResponsePayloadOnWriteDisabled: boolean
+        ResponsePayloadOnWriteDisabled: Optional[bool]
         RetryNonIdempotentWrites: int
         RetryOptions: RetryOptions
         SSLConfiguration: SSLConfiguration

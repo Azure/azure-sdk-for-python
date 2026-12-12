@@ -32,7 +32,7 @@ class _PatchSetup(unittest.IsolatedAsyncioTestCase):
 class TestNoneOptionsAsync(_PatchSetup):
     async def test_patch_item_none_options_async(self):
         orders = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        item = await orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"})
+        item = await orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"}, no_response=False)
         for trigger in ("pre_trigger_include", "post_trigger_include"):
             with pytest.raises(TypeError, match="trigger"):
                 await orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],
@@ -268,7 +268,7 @@ class TestPatchWithoutResponse(_PatchSetup):
             },
             "company": "Microsoft",
             "number": 3}
-        newDoc = await created_container.create_item(item)
+        newDoc = await created_container.create_item(item, no_response=False)
         self.assertDictEqual(newDoc,{})
 
         # Define patch operations

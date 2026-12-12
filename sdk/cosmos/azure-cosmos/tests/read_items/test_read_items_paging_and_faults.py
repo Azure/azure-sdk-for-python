@@ -48,7 +48,7 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         captured = []
 
         def page(result):
-            cursor, _, raw = result
+            cursor, raw = result
             captured.append(SimpleNamespace(has_more=cursor is not None, headers=raw[2] if raw else None))
             return result
 
@@ -63,8 +63,7 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         pairs.extend([("69", "p"), ("missing", "p")])
         result = container.read_items(pairs, max_item_count=4)
         result = await result if asynchronous else result
-        assert [(row["id"], row["pk"]) for row in result] == pairs[:-1]
-        assert result[0] is not result[-1] and result[0]["nested"] is not result[-1]["nested"]
+        assert sorted((row["id"], row["pk"]) for row in result) == sorted(set(pairs[:-1]))
         assert all(row["text"] == "\u00e9" for row in result)
         assert len(captured) > 2 and any(page.has_more for page in captured)
         assert all("x-ms-continuation" not in (page.headers or {}) for page in captured)
@@ -76,9 +75,8 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         keys = [True, 1, False, 0, None, NonePartitionKeyValue]
         result = container.read_items([("typed", key) for key in keys])
         result = await result if asynchronous else result
-        assert [key_identity(row.get("pk", NonePartitionKeyValue)) for row in result] == [
-            key_identity(key) for key in keys
-        ]
+        assert sorted(key_identity(row.get("pk", NonePartitionKeyValue)) for row in result) == sorted(
+            key_identity(key) for key in keys)
         container._get_properties_with_options.assert_not_called()
         monkeypatch.undo()
 
@@ -138,10 +136,10 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
             original = getattr(_rust, name)
 
             def arm(result):
-                if result[2] is not None:
+                if result[1] is not None:
                     if not delivered:
                         _rust._debug_set_fault_injection_rule_enabled(_client_handle(client), identifier, True)
-                    delivered.append(result[2])
+                    delivered.append(result[1])
                 return result
 
             def execute(*args, **kwargs):
@@ -174,13 +172,13 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
         else:
             result = container.read_items(pairs)
             result = await result if asynchronous else result
-            assert [row["id"] for row in result] == ["0", "1"]
+            assert sorted(row["id"] for row in result) == ["0", "1"]
         counter = fault_rule_hit_count_async if asynchronous else fault_rule_hit_count
         hits = counter(client, identifier)
         assert (await hits if asynchronous else hits) == 1
         recovered = container.read_items(pairs)
         recovered = await recovered if asynchronous else recovered
-        assert [row["id"] for row in recovered] == ["0", "1"]
+        assert sorted(row["id"] for row in recovered) == ["0", "1"]
     finally:
         result = client.close()
         if inspect.isawaitable(result):
@@ -217,7 +215,7 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
             with pytest.raises(asyncio.CancelledError):
                 await asyncio.wait_for(pending, 1)
             recovered = await container.read_items([("0", "p"), ("1", "p")])
-            assert [row["id"] for row in recovered] == ["0", "1"]
+            assert sorted(row["id"] for row in recovered) == ["0", "1"]
             assert await fault_rule_hit_count_async(client, identifier) == 1
         finally:
             if not pending.done():

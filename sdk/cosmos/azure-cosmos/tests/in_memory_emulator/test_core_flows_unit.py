@@ -6,24 +6,30 @@ The real ``CosmosClient`` runs end to end;
 only the network is replaced by an in-process fake account.
 """
 
+from uuid import uuid4
+
 import pytest
 
 from azure.core import MatchConditions
-from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos import CosmosClient, PartitionKey, _rust
 from azure.cosmos.exceptions import (
     CosmosAccessConditionFailedError,
     CosmosBatchOperationError,
+    CosmosClientTimeoutError,
+    CosmosHttpResponseError,
     CosmosResourceExistsError,
     CosmosResourceNotFoundError,
 )
-from in_memory_emulator._emulator import ENDPOINT, KEY, create_runtime, requires_emulator
+from in_memory_emulator._emulator import (
+    ENDPOINT, KEY, batch_response_modes, create_runtime, requires_emulator, write_response_modes,
+)
 
 pytestmark = requires_emulator
 
 
 @pytest.fixture
-def client():
-    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime()) as cosmos_client:
+def client(request):
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(), **getattr(request, "param", {})) as cosmos_client:
         yield cosmos_client
 
 
@@ -75,20 +81,30 @@ def test_container_lifecycle(client):
     assert [c["id"] for c in database.list_containers()] == ["c2"]
 
 
-def test_item_crud(container):
-    created = container.create_item({"id": "1", "pk": "a", "total": 10})
-    assert created["total"] == 10 and created["_etag"]
+@write_response_modes
+def test_item_crud(container, call_options, body, patch_body):
+    created = container.create_item({"id": "1", "pk": "a", "total": 10}, **call_options)
+    assert created.get_response_headers()["etag"]
+    assert created["total"] == 10 if body else created == {}
     with pytest.raises(CosmosResourceExistsError):
         container.create_item({"id": "1", "pk": "a", "total": 99})
     assert container.read_item("1", partition_key="a")["total"] == 10
 
-    assert container.replace_item("1", {"id": "1", "pk": "a", "total": 11})["total"] == 11
-    assert container.upsert_item({"id": "1", "pk": "a", "total": 12})["total"] == 12
-    assert container.upsert_item({"id": "2", "pk": "a", "total": 5})["total"] == 5
+    replaced = container.replace_item("1", {"id": "1", "pk": "a", "total": 11}, **call_options)
+    upserted = container.upsert_item({"id": "1", "pk": "a", "total": 12}, **call_options)
+    inserted = container.upsert_item({"id": "2", "pk": "a", "total": 5}, **call_options)
+    for result, total in ((replaced, 11), (upserted, 12), (inserted, 5)):
+        assert result.get_response_headers()["etag"]
+        assert result["total"] == total if body else result == {}
     patched = container.patch_item(
-        "1", partition_key="a", patch_operations=[{"op": "incr", "path": "/total", "value": 3}]
+        "1", partition_key="a", patch_operations=[{"op": "incr", "path": "/total", "value": 3}], **call_options
     )
-    assert patched["total"] == 15
+    assert patched.get_response_headers()["etag"]
+    assert patched["total"] == 15 if patch_body else patched == {}
+    assert container.read_item("1", "a")["total"] == 15
+    server_patch = container.patch_item("1", "a", [{"op": "set", "path": "/total", "value": 20}],
+                                        patch_strategy="ServerSide", **call_options)
+    assert server_patch["total"] == 20 if patch_body else server_patch == {}
 
     container.delete_item("1", partition_key="a")
     with pytest.raises(CosmosResourceNotFoundError):
@@ -105,7 +121,7 @@ def test_same_id_in_different_partitions_are_separate_items(container):
 
 
 def test_replace_with_stale_etag_fails(container):
-    etag = container.create_item({"id": "1", "pk": "a", "total": 1})["_etag"]
+    etag = container.create_item({"id": "1", "pk": "a", "total": 1}).get_response_headers()["etag"]
     container.replace_item("1", {"id": "1", "pk": "a", "total": 2})
     with pytest.raises(CosmosAccessConditionFailedError):
         container.replace_item(
@@ -125,6 +141,51 @@ def test_queries(container):
     totals = container.query_items("SELECT VALUE c.total FROM c", partition_key="a")
     assert sorted(totals) == [10, 20]
     assert sorted(d["id"] for d in container.read_all_items()) == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("strategy,tracked", [("ServerSide", False), ("ClientSide", True), ("Auto", True)])
+def test_patch_strategy_controls_increment(container, strategy, tracked):
+    container.create_item({"id": "1", "pk": "a", "total": 0})
+    container.patch_item("1", "a", [{"op": "incr", "path": "/total", "value": 1}], patch_strategy=strategy)
+    stored = container.read_item("1", "a")
+    assert stored["total"] == 1
+    assert ("_azsdkPatchTracking" in stored) == tracked
+
+
+@pytest.mark.parametrize("caller_id", [False, True])
+def test_retry_increment_after_losing_committed_response(container, monkeypatch, caller_id):
+    container.create_item({"id": "1", "pk": "a", "total": 10})
+    increment = [{"op": "incr", "path": "/total", "value": 1}]
+    supplied = uuid4() if caller_id else None
+    patch = _rust.patch_item
+
+    def lose_acknowledgment(*args, **kwargs):
+        # Commit in the emulator, but deliver only a driver timeout and its tracking ID to the SDK.
+        *_, tracking_id = patch(*args, **kwargs)
+        error = TimeoutError("Patch acknowledgment lost")
+        error.patch_tracking_id = tracking_id
+        raise error
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(_rust, "patch_item", lose_acknowledgment)
+        with pytest.raises(CosmosClientTimeoutError) as lost:
+            container.patch_item("1", "a", increment, patch_tracking_id=supplied, timeout=10)
+    effective = lost.value.patch_tracking_id
+    assert effective and (not caller_id or effective == str(supplied))
+    assert container.read_item("1", "a")["total"] == 11
+    replay = container.patch_item("1", "a", increment, patch_tracking_id=effective, no_response=True)
+    assert replay == {} and replay.patch_tracking_id == effective
+    assert container.read_item("1", "a")["total"] == 11
+    assert container.patch_item("1", "a", increment, patch_tracking_id=uuid4())["total"] == 12
+
+
+def test_filtered_increment_defaults_to_service_but_respects_explicit_auto(container):
+    container.create_item({"id": "1", "pk": "a", "total": 0})
+    operations = [{"op": "incr", "path": "/total", "value": 1}]
+    predicate = "from c where c.total = 0"
+    with pytest.raises(CosmosHttpResponseError, match="server-side"):
+        container.patch_item("1", "a", operations, filter_predicate=predicate, patch_strategy="Auto")
+    assert container.patch_item("1", "a", operations, filter_predicate=predicate)["total"] == 1
 
 
 def test_patch_operations(container):
@@ -160,6 +221,18 @@ def test_patch_operations(container):
     assert matched["total"] == 30
 
 
+@batch_response_modes
+def test_mixed_batch_content(container, call_options, write_body):
+    item = {"id": "1", "pk": "a", "total": 10}
+    results = container.execute_item_batch(
+        [("create", (item,)), ("read", ("1",)), ("delete", ("1",))], "a", **call_options)
+    assert [row["statusCode"] for row in results] == [201, 200, 204]
+    assert results[0]["resourceBody"]["total"] == 10 if write_body else not results[0].get("resourceBody")
+    assert results[1]["resourceBody"]["total"] == 10
+    assert not results[2].get("resourceBody")
+    assert results.get_response_headers()["x-ms-request-charge"]
+
+
 def test_transactional_batch(container):
     container.create_item({"id": "1", "pk": "a", "total": 1})
     results = container.execute_item_batch(
@@ -186,8 +259,9 @@ def test_transactional_batch(container):
 
 def test_read_items(container):
     _seed(container)
-    found = container.read_items([("1", "a"), ("3", "b"), ("missing", "a"), ("2", "b")])
-    assert sorted(d["id"] for d in found) == ["1", "3"]
+    container.create_item({"id": "1", "pk": "b"})
+    found = container.read_items([("1", "a"), ("1", "b"), ("missing", "a"), ("2", "b"), ("1", "a")])
+    assert sorted((d["id"], d["pk"]) for d in found) == [("1", "a"), ("1", "b")]
 
 
 def test_query_pages_and_continuation(container):

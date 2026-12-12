@@ -132,7 +132,7 @@ async def explicitly_exclude_from_index(db):
 
         # Create a document and query on it immediately.
         # Will work as automatic indexing is still True
-        doc = await created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" })
+        doc = await created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" }, no_response=False)
         print("\n" + "-" * 25 + "Document doc1 created with order1" +  "-" * 25)
         print(doc)
 
@@ -148,7 +148,8 @@ async def explicitly_exclude_from_index(db):
         # BUT, the document is there and doing a ReadDocument by Id will prove it
         doc2 = await created_Container.create_item(
             body={ "id" : "doc2", "orderId" : "order2" },
-            indexing_directive=documents.IndexingDirective.Exclude
+            indexing_directive=documents.IndexingDirective.Exclude,
+            no_response=False,
         )
         print("\n" + "-" * 25 + "Document doc2 created with order2" +  "-" * 25)
         print(doc2)
@@ -196,7 +197,7 @@ async def use_manual_indexing(db):
         # Then query for that document
         # We should find nothing, because automatic indexing on the container level is False
         # BUT, the document is there and doing a ReadDocument by Id will prove it
-        doc = await created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" })
+        doc = await created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" }, no_response=False)
         print("\n" + "-" * 25 + "Document doc1 created with order1" +  "-" * 25)
         print(doc)
 
@@ -213,7 +214,8 @@ async def use_manual_indexing(db):
         # Query for the document again and this time we should find it because we manually included the document in the index
         doc2 = await created_Container.create_item(
             body={ "id" : "doc2", "orderId" : "order2" },
-            indexing_directive=documents.IndexingDirective.Include
+            indexing_directive=documents.IndexingDirective.Include,
+            no_response=False,
         )
         print("\n" + "-" * 25 + "Document doc2 created with order2" +  "-" * 25)
         print(doc2)
@@ -276,7 +278,7 @@ async def exclude_paths_from_index(db):
         print_dictionary_items(properties["indexingPolicy"])
 
         # The effect of the above IndexingPolicy is that only id, foo, and the subDoc/searchable are indexed
-        doc = await created_Container.create_item(body=doc_with_nested_structures)
+        doc = await created_Container.create_item(body=doc_with_nested_structures, no_response=False)
         print("\n" + "-" * 25 + "Document doc1 created with nested structures" +  "-" * 25)
         print(doc)
 
@@ -338,9 +340,9 @@ async def range_scan_on_hash_index(db):
         print("\n" + "-" * 25 + "\n5. Container created with index policy")
         print_dictionary_items(properties["indexingPolicy"])
 
-        doc1 = await created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 })
-        doc2 = await created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 })
-        doc3 = await created_Container.create_item(body={ "id" : "dyn3", "length" : 2 })
+        doc1 = await created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 }, no_response=False)
+        doc2 = await created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 }, no_response=False)
+        doc3 = await created_Container.create_item(body={ "id" : "dyn3", "length" : 2 }, no_response=False)
         print("Three docs created with ids : ", doc1["id"], doc2["id"], doc3["id"])
 
         # Query for length > 5 - fail, this is a range based query on a Hash index only document
@@ -467,9 +469,9 @@ async def perform_index_transformations(db):
         print_dictionary_items(properties["indexingPolicy"])
 
         # Insert some documents
-        doc1 = await created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 })
-        doc2 = await created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 })
-        doc3 = await created_Container.create_item(body={ "id" : "dyn3", "length" : 2 })
+        doc1 = await created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 }, no_response=False)
+        doc2 = await created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 }, no_response=False)
+        doc3 = await created_Container.create_item(body={ "id" : "dyn3", "length" : 2 }, no_response=False)
         print("Three docs created with ids : ", doc1["id"], doc2["id"], doc3["id"], " with indexing mode", properties['indexingPolicy']['indexingMode'])
 
         # Switch to use string & number range indexing with maximum precision.

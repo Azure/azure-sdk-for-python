@@ -36,7 +36,7 @@ def container():
 
 def _seed(orders):
     item_id = uuid.uuid4().hex
-    return orders.create_item(dict(_SEED, id=item_id))
+    return orders.create_item(dict(_SEED, id=item_id), no_response=False)
 
 
 def test_eleven_operations_with_and_without_filter(container):

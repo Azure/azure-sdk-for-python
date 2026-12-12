@@ -9,7 +9,7 @@ which uses Microsoft Entra ID when the tests run with it.
 
 These pin the customer-facing contract of ``read_items`` -- missing items omitted,
 single vs multi item, different / hierarchical partition keys, the aggregated
-request-charge header, and input-order preservation.
+request-charge header, and repeated selections.
 
 Injected faults (429/410 recovery, errors, later-page failures, timeouts and
 cancellation) are covered in ``test_read_items_paging_and_faults.py`` and
@@ -33,7 +33,7 @@ from config.clients import create_data_client, create_setup_client
 class TestReadItems(unittest.TestCase):
     """read_items on a sync client: each test seeds its own container, runs
     the batched read, and checks the customer-visible contract (which items
-    come back, in what order, and the aggregated request-charge header)."""
+    come back, and the aggregated request-charge header)."""
 
     def setUp(self):
         # The key client owns the database and containers; the data client
@@ -178,8 +178,8 @@ class TestReadItems(unittest.TestCase):
         self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
-    def test_read_items_order_using_zip_comparison(self):
-        """The returned items come back in the same order as the input (id, pk) list."""
+    def test_read_items_repeated_pairs(self):
+        """Repeated selections do not duplicate results."""
         container_id = 'read_order_zip_container_' + str(uuid.uuid4())
         self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
         container_pk = self.database.get_container_client(container_id)
@@ -190,12 +190,8 @@ class TestReadItems(unittest.TestCase):
                 pk_value = f"pk_{i % 5}"
                 container_pk.create_item({'id': doc_id, 'pk': pk_value, 'order_value': i})
                 all_items.append((doc_id, pk_value))
-            read_items = container_pk.read_items(items=all_items)
-            self.assertEqual(len(read_items), len(all_items))
-            consolidated = zip(all_items, read_items)
-            matching = [x[0][0] == x[1]["id"] and x[0][1] == x[1]["pk"] for x in consolidated]
-            self.assertTrue(all(matching),
-                            "Order was not preserved. Input order doesn't match output order.")
+            read_items = container_pk.read_items(items=all_items + all_items[:5])
+            self.assertCountEqual([(row["id"], row["pk"]) for row in read_items], all_items)
         finally:
             self.key_database.delete_container(container_id)
 
@@ -209,8 +205,8 @@ class TestReadItems(unittest.TestCase):
         read_ids = {item['id'] for item in read_items}
         self.assertSetEqual(read_ids, set(item_ids))
 
-    def test_read_items_preserves_input_order(self):
-        """Tests that read_items keeps the order of the input items."""
+    def test_read_items_scrambled_selection(self):
+        """All selected pairs are returned across partitions, regardless of input order."""
         container_id = 'read_order_container_' + str(uuid.uuid4())
         self.key_database.create_container(
             id=container_id,
@@ -234,40 +230,9 @@ class TestReadItems(unittest.TestCase):
                 # Add to our master list
                 all_items.append((doc_id, pk_value))
 
-            # Create a complex order for the read operation
-            # Mix items from different partitions in a non-sequential order
-            scrambled_items = []
-            scrambled_items.extend(all_items[25:])  # Second half first
-            scrambled_items.extend(all_items[:25])  # Then first half
-
-            # Add a few more out-of-order items
-            if len(all_items) >= 30:
-                # Move some items from the middle to the end
-                moved_items = scrambled_items[10:15]
-                scrambled_items = scrambled_items[:10] + scrambled_items[15:]
-                scrambled_items.extend(moved_items)
-
-            # Read items using read_items with scrambled order
+            scrambled_items = all_items[25:] + all_items[:25]
             read_items = container_pk.read_items(items=scrambled_items)
-
-            # Verify that all items were returned
-            self.assertEqual(len(read_items), len(scrambled_items))
-
-            # Verify the order matches the scrambled input order
-            for i, item in enumerate(read_items):
-                expected_id = scrambled_items[i][0]
-                expected_pk = scrambled_items[i][1]
-                self.assertEqual(
-                    item['id'],
-                    expected_id,
-                    f"Item at position {i} does not match input order. Expected ID {expected_id}, got {item['id']}"
-                )
-                self.assertEqual(
-                    item['pk'],
-                    expected_pk,
-                    f"Item at position {i} does not match input order. Expected PK {expected_pk}, got {item['pk']}"
-                )
-
+            self.assertCountEqual([(row["id"], row["pk"]) for row in read_items], all_items)
         finally:
             # Clean up
             self.key_database.delete_container(container_id)  # control-plane
@@ -284,27 +249,21 @@ class TestReadItems(unittest.TestCase):
 
         # Recreate the container with a different partition key and throughput
         # control-plane container creation
-        container_ref = self.key_database.create_container(
+        writer = self.key_database.create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=10100
         )
-        self.container = self.database.get_container_client(container_ref.id)
-        # Force the data client to re-read container properties so it caches the
-        # new partition key path (/pk instead of /id) and the new RID.
-        self.container.read()
-
-        # Create new items with the new partition key structure
-        new_items_to_read = []
-        new_item_ids = []
+        # Seed with an explicit key; only the read is under test after recreation.
+        new_items_to_read, new_item_ids = [], []
         for i in range(5):
-            doc_id = f"new_item_{i}_{uuid.uuid4()}"
-            pk_value = f"new_pk_{i}"
-            new_item_ids.append(doc_id)
-            self.container.create_item({'id': doc_id, 'pk': pk_value, 'data': i})
+            doc_id, pk_value = f"new_item_{i}_{uuid.uuid4()}", "new_pk"
+            saved = writer.execute_item_batch([("create", ({"id": doc_id, "pk": pk_value},))], pk_value)
             new_items_to_read.append((doc_id, pk_value))
+            new_item_ids.append(doc_id)
 
-        read_items_after = self.container.read_items(items=new_items_to_read)
+        read_items_after = self.container.read_items(
+            items=new_items_to_read, session_token=saved.get_response_headers()["x-ms-session-token"])
         self.assertEqual(len(read_items_after), len(new_item_ids))
         read_ids = {item['id'] for item in read_items_after}
         self.assertSetEqual(read_ids, set(new_item_ids))

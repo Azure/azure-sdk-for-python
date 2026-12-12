@@ -44,6 +44,7 @@ class _Batch:
     def __init__(self, asynchronous):
         client = ItemOperationClient({"timeout": 15})
         self.connection = SimpleNamespace(
+            connection_policy=SimpleNamespace(ResponsePayloadOnWriteDisabled=None),
             item_client=client, default_headers={
                 "x-ms-cosmos-priority-level": "High", "x-ms-cosmos-throughput-bucket": 7,
             }, _container_properties_cache={}, _enable_compact_utf8_item_writes=False,
@@ -90,6 +91,32 @@ def test_batch_result_and_request_settings(batch):
     assert batch.prepared.settings.session_token == "0:1"
     assert batch.prepared.settings.excluded_locations == ("westus",)
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
+
+
+def test_batch_call_overrides_nested_and_client_content_settings(batch):
+    batch.connection.connection_policy.ResponsePayloadOnWriteDisabled = False
+    options = {"responsePayloadOnWriteDisabled": True}
+    batch.call(request_options=options)
+    assert batch.prepared.settings.no_response is True
+    batch.send.reset_mock()
+    batch.call(no_response=False, request_options=options)
+    assert batch.prepared.settings.no_response is False
+    assert options == {"responsePayloadOnWriteDisabled": True}
+
+
+def test_acknowledged_batch_survives_expired_deadline(batch, monkeypatch):
+    rows = [{"statusCode": 201, "resourceBody": ITEM}]
+
+    def reply_after_deadline(*args, **kwargs):
+        monkeypatch.setattr("azure.cosmos._backend.item_client.time", SimpleNamespace(monotonic=lambda: float("inf")))
+        return _reply(rows)
+
+    batch.send.side_effect = reply_after_deadline
+    result = batch.call(timeout=1)
+    assert isinstance(result, CosmosList)
+    assert result == rows
+    assert result.get_response_headers() == HEADERS
+    batch.send.assert_called_once()
 
 
 @pytest.mark.parametrize("names", [

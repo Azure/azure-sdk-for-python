@@ -205,20 +205,11 @@ type PageResult = PyResult<(Page, Arc<CosmosDriver>, PyObject)>;
 fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
     let (page, driver, prepared) = result?;
     let values = match page {
-        Page::Done => [py.None(), py.None(), py.None()],
+        Page::Done => [py.None(), py.None()],
         Page::LookupFailed(error) => return Err(metadata_error(py, error)),
-        Page::Failed(error) => [
-            py.None(),
-            py.None(),
-            read_many_page(py, Err(error))?.into_py(py),
-        ],
+        Page::Failed(error) => [py.None(), read_many_page(py, Err(error))?.into_py(py)],
         Page::More(page) => {
             let (progress, page) = *page;
-            let paths = progress
-                .container
-                .partition_key_definition()
-                .paths()
-                .to_vec();
             let cursor = Py::new(
                 py,
                 ReadItemsCursor {
@@ -229,7 +220,6 @@ fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
             )?;
             [
                 cursor.into_py(py),
-                paths.into_py(py),
                 read_many_page(py, Ok(page))?.into_py(py),
             ]
         }
@@ -461,8 +451,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "After a container is recreated, the read can succeed but return the old partition-key path. Re-enable when the path matches the container that served the read."]
-    async fn recovered_page_uses_the_partition_key_paths_that_produced_its_rows() {
+    async fn recovered_page_returns_items_from_the_recreated_container() {
         let (reader, _, emulator) = seeded_driver(Vec::new()).await;
         emulator
             .store()
@@ -505,17 +494,18 @@ mod tests {
         };
         Python::with_gil(|py| {
             let tuple = finish(py, Ok((Page::More(page), reader, py.None()))).unwrap();
-            let paths: Vec<String> = tuple.get_item(1).unwrap().extract().unwrap();
             let body: Vec<u8> = tuple
-                .get_item(2)
+                .get_item(1)
                 .unwrap()
                 .get_item(3)
                 .unwrap()
                 .extract()
                 .unwrap();
             let envelope: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(envelope["Documents"][0]["new_key"], "P");
-            assert_eq!(paths, ["/new_key"]);
+            let rows = envelope["Documents"].as_array().unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["id"], "new");
+            assert_eq!(rows[0]["new_key"], "P");
         });
     }
 

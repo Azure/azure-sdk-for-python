@@ -47,7 +47,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         await self.container.create_item(
             item,
             indexing_directive=None,
-            enable_automatic_id_generation=False,
             session_token=None,
             initial_headers=None,
             priority=None,

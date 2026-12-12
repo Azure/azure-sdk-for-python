@@ -38,7 +38,7 @@ async def test_throws_injected_error_async(owned_target, inject):
         returned = None
         try:
             returned = await asyncio.wait_for(
-                container.create_item(body=item, timeout=OPERATION_TIMEOUT), OPERATION_TIMEOUT + 5
+                container.create_item(body=item, timeout=OPERATION_TIMEOUT, no_response=False), OPERATION_TIMEOUT + 5
             )
         except exceptions.CosmosHttpResponseError as caught:
             error = caught

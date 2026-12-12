@@ -39,7 +39,7 @@ def fetch_page_with_cursor_async(
     timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 
-_ReadItemsPage = tuple[_ReadItemsCursor | None, list[str] | None, _Result | None]
+_ReadItemsPage = tuple[_ReadItemsCursor | None, _Result | None]
 
 def read_items(
     driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,

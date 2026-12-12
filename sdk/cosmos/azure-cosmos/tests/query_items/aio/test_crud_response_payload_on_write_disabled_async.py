@@ -160,14 +160,13 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         # create a document
         before_create_documents_count = len(document_list)
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk'}
 
         created_document = await created_collection.create_item(body=document_definition,
-                                                                enable_automatic_id_generation=True,
                                                                 no_response=False)
         assert created_document.get('name') == document_definition['name']
 

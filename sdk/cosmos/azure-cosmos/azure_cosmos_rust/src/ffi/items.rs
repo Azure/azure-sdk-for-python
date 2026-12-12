@@ -7,7 +7,9 @@
 use super::*;
 use crate::wire::{execute_item_operation_async, execute_item_operation_sync};
 use azure_core::http::headers::HeaderName;
-use azure_data_cosmos_driver::models::{CosmosOperation, ItemReference, Precondition};
+use azure_data_cosmos_driver::models::{
+    CosmosOperation, ItemReference, PatchTrackingId, Precondition,
+};
 use azure_data_cosmos_driver::options::PatchStrategy;
 use pyo3::exceptions::PyTypeError;
 
@@ -36,11 +38,20 @@ fn extract_read_item_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemInputs>
     )
 }
 
+fn extract_patch_strategy(prepared: &Bound<'_, PyAny>) -> PyResult<Option<PatchStrategy>> {
+    prepared
+        .getattr("patch_strategy")?
+        .extract::<Option<String>>()?
+        .as_deref()
+        .map(str::parse::<PatchStrategy>)
+        .transpose()
+        .map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
 /// Check the patch conditions and return the If-Match condition, if any.
 ///
 /// - An If-None-Match header raises TypeError.
-/// - A body `"condition"` must be a string, and it makes the patch always run
-///   on the service backend.
+/// - A body `"condition"` must be a string and defaults to server-side PATCH.
 /// - An If-Match header is taken out of the custom headers and returned as a
 ///   typed condition. An empty value raises ValueError.
 fn patch_precondition(
@@ -63,8 +74,11 @@ fn patch_precondition(
                 "patch_item condition must be a string.",
             ));
         }
-        // Only the service backend can check a SQL condition, so always send the patch to it.
-        modifiers.patch_strategy = Some(PatchStrategy::ServerSide);
+        // Keep filtered patches server-side by default. For explicit Auto, the driver
+        // rejects the predicate if the instructions would require a client-side patch.
+        modifiers
+            .patch_strategy
+            .get_or_insert(PatchStrategy::ServerSide);
     }
     modifiers
         .custom_headers
@@ -85,12 +99,26 @@ fn patch_operation(
     item: ItemReference,
     body: Vec<u8>,
     precondition: Option<Precondition>,
+    tracking_id: Option<PatchTrackingId>,
 ) -> CosmosOperation {
-    let operation = CosmosOperation::patch_item(item).with_body(body);
+    let mut operation = CosmosOperation::patch_item(item).with_body(body);
+    if let Some(id) = tracking_id {
+        operation = operation.with_patch_tracking_id(id);
+    }
     match precondition {
         Some(precondition) => operation.with_precondition(precondition),
         None => operation,
     }
+}
+
+fn extract_patch_tracking_id(prepared: &Bound<'_, PyAny>) -> PyResult<Option<PatchTrackingId>> {
+    prepared
+        .getattr("patch_tracking_id")?
+        .extract::<Option<String>>()?
+        .as_deref()
+        .map(str::parse::<PatchTrackingId>)
+        .transpose()
+        .map_err(|error| PyValueError::new_err(format!("Invalid patch_tracking_id: {error}")))
 }
 
 /// Defines the Python function `$name` on top of `$body`. Test-probe builds
@@ -364,6 +392,8 @@ pub(crate) fn patch_item<'py>(
     })?;
     modifiers.remaining_binding_timeout =
         crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    modifiers.patch_strategy = extract_patch_strategy(prepared)?;
+    let tracking_id = extract_patch_tracking_id(prepared)?;
     let precondition = patch_precondition(&mut modifiers, &body_bytes)?;
     if matches!(partition_key, BindingPartitionKey::Extract) {
         return Err(PyValueError::new_err(
@@ -383,7 +413,7 @@ pub(crate) fn patch_item<'py>(
         true,
         #[cfg(feature = "test-probes")]
         false,
-        move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
+        move |item_ref, body| patch_operation(item_ref, body, precondition.clone(), tracking_id),
     )
 }
 
@@ -647,6 +677,8 @@ pub(crate) fn patch_item_async<'py>(
     })?;
     modifiers.remaining_binding_timeout =
         crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    modifiers.patch_strategy = extract_patch_strategy(prepared)?;
+    let tracking_id = extract_patch_tracking_id(prepared)?;
     let precondition = patch_precondition(&mut modifiers, &body_bytes)?;
     if matches!(partition_key, BindingPartitionKey::Extract) {
         return Err(PyValueError::new_err(
@@ -668,7 +700,7 @@ pub(crate) fn patch_item_async<'py>(
         false,
         #[cfg(feature = "test-probes")]
         None,
-        move |item_ref, body| patch_operation(item_ref, body, precondition.clone()),
+        move |item_ref, body| patch_operation(item_ref, body, precondition.clone(), tracking_id),
     )
 }
 
@@ -921,7 +953,7 @@ mod tests {
             let guard = patch_precondition(&mut settings, &body).unwrap();
             let success = driver
                 .execute_singleton_operation(
-                    patch_operation(item.clone(), body.clone(), guard.clone()),
+                    patch_operation(item.clone(), body.clone(), guard.clone(), None),
                     Default::default(),
                 )
                 .await
@@ -930,7 +962,7 @@ mod tests {
             // The same condition is now out of date, so the patch must not run again.
             let rejected = driver
                 .execute_singleton_operation(
-                    patch_operation(item.clone(), body, guard),
+                    patch_operation(item.clone(), body, guard, None),
                     Default::default(),
                 )
                 .await

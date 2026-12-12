@@ -572,11 +572,22 @@ client = CosmosClient(URL, credential=KEY)
 database = client.get_database_client(DATABASE_NAME)
 container = database.get_container_client(CONTAINER_NAME)
 
+# Create returns headers without the item body by default.
 operation_response = container.create_item({"id": "test_item", "productName": "test_item"})
 operation_headers = operation_response.get_response_headers()
 etag_value = operation_headers['etag']
 request_charge = operation_headers['x-ms-request-charge']
 ```
+
+`create_item`, `upsert_item`, and `replace_item` return an empty `CosmosDict`
+by default. Pass `no_response=False` when you need the saved item, or set
+`no_response_on_write=False` on the client to keep the v4 behavior across
+calls. `patch_item` returns the updated item by default. On all four calls,
+`no_response=True` skips the body but keeps the headers.
+
+`execute_item_batch` also honors the client setting or a per-call `no_response`.
+It still returns each operation's status. Pass `no_response=False` if your
+application needs item bodies from the batch, including a read mixed with writes.
 
 ### Using the asynchronous client
 

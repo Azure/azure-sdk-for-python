@@ -65,7 +65,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                'city': 'Redmond',
                                'zipcode': '98052'}
 
-        created_document = await created_collection.create_item(body=document_definition)
+        created_document = await created_collection.create_item(body=document_definition, no_response=False)
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('key') == document_definition.get('key')
@@ -92,7 +92,8 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
 
         replaced_document = await created_collection.replace_item(
             item=read_document,
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         assert replaced_document.get('key') == document_definition.get('key')
@@ -103,7 +104,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         document_definition['city'] = 'Atlanta'
         document_definition['zipcode'] = '30363'
 
-        upserted_document = await created_collection.upsert_item(body=document_definition)
+        upserted_document = await created_collection.upsert_item(body=document_definition, no_response=False)
 
         assert upserted_document.get('id') == document_definition.get('id')
         assert upserted_document.get('key') == document_definition.get('key')
@@ -166,7 +167,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                            'key': 'value4',
                            'city': None,
                            'zipcode': 1000}
-        created_mixed_type_doc = await created_collection.create_item(body=doc_mixed_types)
+        created_mixed_type_doc = await created_collection.create_item(body=doc_mixed_types, no_response=False)
         assert doc_mixed_types.get('city') == created_mixed_type_doc.get('city')
         assert doc_mixed_types.get('zipcode') == created_mixed_type_doc.get('zipcode')
         await self.key_database.delete_container(created_collection_ref.id)
@@ -440,7 +441,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                'city': 'Oxnard',
                                'zipcode': '93033'}
 
-        created_document = await created_collection.create_item(body=document_definition)
+        created_document = await created_collection.create_item(body=document_definition, no_response=False)
         assert created_document.get('id') == document_definition.get('id')
 
         # Query using tuple instead of list

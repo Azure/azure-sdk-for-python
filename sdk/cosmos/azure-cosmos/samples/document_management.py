@@ -226,7 +226,7 @@ def replace_item(container, doc_id):
 
     read_item = container.read_item(item=doc_id, partition_key=doc_id)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.replace_item(item=read_item, body=read_item)
+    response = container.replace_item(item=read_item, body=read_item, no_response=False)
 
     print('Replaced Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -244,7 +244,7 @@ def replace_item_using_etags(container, doc_id):
     response = container.replace_item(
         read_item,
         read_item,
-        if_match=item_etag)
+        if_match=item_etag, no_response=False)
 
     print('Replaced Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -254,7 +254,7 @@ def upsert_item(container, doc_id):
 
     read_item = container.read_item(item=doc_id, partition_key=doc_id)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.upsert_item(body=read_item)
+    response = container.upsert_item(body=read_item, no_response=False)
 
     print('Upserted Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -416,7 +416,7 @@ def replace_mh_item(container, doc_id, pk):
 
     read_item = container.read_item(item=doc_id, partition_key=pk)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.replace_item(item=read_item, body=read_item)
+    response = container.replace_item(item=read_item, body=read_item, no_response=False)
 
     print('Replaced Item\'s Account Number is {0}, Purchase Order Number is {1}, new subtotal={2}'.format(
         response['account_number'], response['purchase_order_number'], response['subtotal']))
@@ -427,7 +427,7 @@ def upsert_mh_item(container, doc_id, pk):
 
     read_item = container.read_item(item=doc_id, partition_key=pk)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.upsert_item(body=read_item)
+    response = container.upsert_item(body=read_item, no_response=False)
 
     print('Replaced Item\'s Account Number is {0}, Purchase Order Number is {1}, new subtotal={2}'.format(
         response['account_number'], response['purchase_order_number'], response['subtotal']))

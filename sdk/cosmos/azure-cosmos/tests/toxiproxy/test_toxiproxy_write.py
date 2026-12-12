@@ -118,7 +118,7 @@ async def test_lost_write_response(proxy_route, proxy_target, monkeypatch, opera
     }
     expected = dict(item, refund_attempts=1) if operation == "patch" else item.copy()
     # Run the write once without any fault, then put the item back in its starting state.
-    baseline_result = observer.create_item(item)
+    baseline_result = observer.create_item(item, no_response=False)
     if operation == "patch":
         baseline_result = observer.patch_item(target, partition_key=target, patch_operations=PATCH)
     assert_fields(baseline_result, expected)
@@ -191,7 +191,7 @@ async def test_lost_write_response(proxy_route, proxy_target, monkeypatch, opera
 
         async def write():
             if operation == "create":
-                return await invoke(asynchronous, container.create_item, item, timeout=READ_TIMEOUT)
+                return await invoke(asynchronous, container.create_item, item, timeout=READ_TIMEOUT, no_response=False)
             return await invoke(
                 asynchronous,
                 container.patch_item,

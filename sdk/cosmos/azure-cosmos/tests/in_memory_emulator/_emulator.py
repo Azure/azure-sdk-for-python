@@ -20,6 +20,21 @@ requires_emulator = pytest.mark.skipif(
     reason="The in-memory emulator is only in builds made with test probes.",
 )
 
+write_response_modes = pytest.mark.parametrize("client,call_options,body,patch_body", [
+    ({}, {}, False, True),
+    ({"no_response_on_write": False}, {}, True, True),
+    ({"no_response_on_write": True}, {}, False, False),
+    ({"no_response_on_write": True}, {"no_response": False}, True, True),
+    ({"no_response_on_write": False}, {"no_response": True}, False, False),
+], indirect=["client"])
+
+batch_response_modes = pytest.mark.parametrize("client,call_options,write_body", [
+    ({}, {}, False),
+    ({"no_response_on_write": False}, {}, True),
+    ({"no_response_on_write": True}, {"no_response": False}, True),
+    ({"no_response_on_write": False}, {"no_response": True}, False),
+], indirect=["client"])
+
 
 def create_runtime() -> CosmosRuntime:
     return CosmosRuntime._from_handle(  # pylint: disable=protected-access

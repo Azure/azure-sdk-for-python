@@ -85,7 +85,7 @@ def test_item_read_after_rejected_container_delete_preserves_session(
         container = database.create_container(
             "session_" + uuid.uuid4().hex, PartitionKey(path="/id")
         )
-        item = container.create_item({"id": "order-42", "total": 149.50})
+        item = container.create_item({"id": "order-42", "total": 149.50}, no_response=False)
         assert container.read_item(item["id"], partition_key=item["id"]) == item
 
         with pytest.raises(exceptions.CosmosHttpResponseError) as raised:

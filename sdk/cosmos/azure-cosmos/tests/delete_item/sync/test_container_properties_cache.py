@@ -59,7 +59,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.fail("Container Should not Already Exist.")
         # create items
         try:
-            item_to_delete = created_container.create_item(body={'id': 'item1', container_pk: 'val'})
+            item_to_delete = created_container.create_item(body={'id': 'item1', container_pk: 'val'}, no_response=False)
             created_container.create_item(body={'id': 'item2', container_pk: 'OtherValue'})
         except exceptions.CosmosHttpResponseError as e:
             self.fail("{}".format(e.http_error_message))
@@ -97,7 +97,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.fail("Container Should not Already Exist.")
         # create items
         try:
-            item_to_del = created_container.create_item(body={'id': 'item1', 'country': 'USA', 'state': 'CA'})
+            item_to_del = created_container.create_item(body={'id': 'item1', 'country': 'USA', 'state': 'CA'}, no_response=False)
             created_container.create_item(body={'id': 'item2',
                                                 'country': 'MEX', 'state': 'Michoacán'})  # cspell:disable-line
         except exceptions.CosmosHttpResponseError as e:

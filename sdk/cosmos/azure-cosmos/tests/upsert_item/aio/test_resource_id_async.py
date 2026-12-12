@@ -95,8 +95,8 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
         created_collection2 = self.client.get_database_client(resource_id2).get_container_client(created_collection2_ref.id)
 
         # verify that items are created with specified IDs (data-plane -> data client)
-        item1 = await created_collection1.upsert_item({"id": resource_id1})
-        item2 = await created_collection2.upsert_item({"id": resource_id2})
+        item1 = await created_collection1.upsert_item({"id": resource_id1}, no_response=False)
+        item2 = await created_collection2.upsert_item({"id": resource_id2}, no_response=False)
 
         assert resource_id1 == item1.get("id")
         assert resource_id2 == item2.get("id")

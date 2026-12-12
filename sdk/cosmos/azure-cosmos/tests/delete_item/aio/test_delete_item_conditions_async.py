@@ -42,7 +42,7 @@ async def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed
     """
     client, orders = container
     item_id = uuid.uuid4().hex
-    stale_etag = (await orders.create_item({"id": item_id, "pk": "a"}))["_etag"]
+    stale_etag = (await orders.create_item({"id": item_id, "pk": "a"})).get_response_headers()["etag"]
     await orders.upsert_item({"id": item_id, "pk": "a", "bumped": True})
 
     with pytest.raises(CosmosAccessConditionFailedError) as caught:
@@ -61,7 +61,7 @@ async def test_delete_keeps_feed_options_condition_when_request_options_are_also
     The SDK does not change either dictionary the app passed in.
     """
     _, orders = container
-    order = await orders.create_item({"id": "order-42", "pk": "a"})
+    order = await orders.create_item({"id": "order-42", "pk": "a"}, no_response=False)
     await orders.upsert_item({"id": order["id"], "pk": "a", "version": 2})
     feed_options = {"accessCondition": {"type": "IfMatch", "condition": order["_etag"]}}
     with pytest.raises(CosmosAccessConditionFailedError):
@@ -84,7 +84,7 @@ async def test_delete_with_current_etag_if_not_modified_succeeds_without_warning
     """
     client, orders = container
     item_id = uuid.uuid4().hex
-    current_etag = (await orders.create_item({"id": item_id, "pk": "a"}))["_etag"]
+    current_etag = (await orders.create_item({"id": item_id, "pk": "a"})).get_response_headers()["etag"]
 
     with warnings.catch_warnings(record=True) as recorded:
         warnings.simplefilter("always")

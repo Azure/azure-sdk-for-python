@@ -155,7 +155,7 @@ def create_change_feed_test_item(container, item, partition_key):
         if delay:
             time.sleep(delay)
         try:
-            return container.create_item(body=item)
+            return container.create_item(body=item, no_response=False)
         except exceptions.CosmosResourceExistsError:
             if not delay:
                 raise

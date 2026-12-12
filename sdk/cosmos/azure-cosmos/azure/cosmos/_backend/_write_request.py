@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 import time
 from typing import ClassVar, Optional
+from uuid import UUID
 
 from azure.core.utils import CaseInsensitiveDict
 
@@ -35,6 +36,8 @@ class PreparedWrite:
     body_bytes: bytes
     settings: RequestSettings
     headers: dict[str, str]
+    patch_strategy: Optional[str] = None
+    patch_tracking_id: Optional[str] = None
 
 
 _EXTRACT = object()
@@ -84,9 +87,12 @@ def validate_write_options(op, kwargs):
         if not isinstance(opts, Mapping):
             raise TypeError(f"{op}() options must be a mapping.")
         for key in opts:
+            if op == "create_item" and key == "enable_automatic_id_generation":
+                raise TypeError("create_item() no longer accepts enable_automatic_id_generation; "
+                                "supply a non-empty 'id' in the item body.")
             reject_trigger_option(key)
             if key in _UNSUPPORTED or (
-                op in (*_DELETES, "execute_item_batch") and key in ("no_response", "responsePayloadOnWriteDisabled")
+                op in _DELETES and key in ("no_response", "responsePayloadOnWriteDisabled")
             ) or (
                 op == "execute_item_batch" and key in ("max_item_count", "maxItemCount")
             ):
@@ -123,6 +129,14 @@ def validate_write_options(op, kwargs):
         kwargs["if_match"] = condition
 
 
+def resolve_no_response(kwargs, options, connection):
+    setting = kwargs.pop("no_response", None)
+    nested = options.pop("responsePayloadOnWriteDisabled", None)
+    if setting is not None:
+        return setting
+    return nested if nested is not None else connection.connection_policy.ResponsePayloadOnWriteDisabled
+
+
 def prepare_write(container, op, kwargs, default_timeout, client_headers=None):  # pylint: disable=too-many-locals,too-many-statements
     started = time.monotonic()
     connection = container.client_connection
@@ -145,27 +159,35 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     pk = normalized_key(pk)
     key = BindingPartitionKey("extract") if pk is _EXTRACT else binding_partition_key(pk)
     indexing = None
-    generate_id = False
     if op == "create_item":
-        generate_id = kwargs.pop("enable_automatic_id_generation")
         indexing = kwargs.pop("indexing_directive")
         nested_indexing = options.pop("indexingDirective", None)
         if indexing is None:
             indexing = nested_indexing
-    no_response = None
-    if op not in _DELETES:
-        no_response = kwargs.pop("no_response")
-        inherited = options.pop(
-            "responsePayloadOnWriteDisabled", connection.connection_policy.ResponsePayloadOnWriteDisabled or None
-        )
-        if no_response is None:
-            no_response = inherited
+    no_response = None if op in _DELETES else resolve_no_response(kwargs, options, connection)
+    strategy = None
+    tracking_id = None
     if op == "patch_item":
         operations = kwargs.pop("patch_operations")
+        tracking_id = kwargs.pop("patch_tracking_id", None)
+        if tracking_id is not None:
+            if not isinstance(tracking_id, (str, UUID)):
+                raise TypeError("patch_tracking_id must be a UUID or a UUID string.")
+            try:
+                tracking_id = str(UUID(tracking_id) if isinstance(tracking_id, str) else tracking_id)
+            except ValueError as exc:
+                raise ValueError("patch_tracking_id must be a valid UUID.") from exc
+        strategy = kwargs.pop("patch_strategy", None)
+        if strategy is not None and not isinstance(strategy, str):
+            raise TypeError("patch_strategy must be a string.")
+        if strategy not in (None, "Auto", "ServerSide", "ClientSide"):
+            raise ValueError("patch_strategy must be 'Auto', 'ServerSide', or 'ClientSide'.")
         predicate = kwargs.pop("filter_predicate")
         nested_predicate = options.pop("filterPredicate", None)
         if predicate is None:
             predicate = nested_predicate
+        if strategy == "ClientSide" and predicate is not None:
+            raise ValueError("ClientSide patch_strategy does not support filter_predicate.")
     headers, settings, deadline = item_settings(
         kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,
@@ -189,7 +211,7 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     elif op not in _DELETES:
         require_item_body(body, op)
         if op == "create_item":
-            body = build_create_document(body, generate_id=generate_id)
+            body = build_create_document(body)
         elif isinstance(body, Mapping):
             body = dict(body)
             _validate_resource(body)
@@ -199,5 +221,6 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
         body_bytes = document.body_bytes
         if op != "replace_item":
             item_id = document.body_id
-    prepared = PreparedWrite(op, container.container_link, item_id, link, key, body_bytes, settings, headers)
+    prepared = PreparedWrite(op, container.container_link, item_id, link, key, body_bytes, settings, headers,
+                             patch_strategy=strategy, patch_tracking_id=tracking_id)
     return prepared, deadline

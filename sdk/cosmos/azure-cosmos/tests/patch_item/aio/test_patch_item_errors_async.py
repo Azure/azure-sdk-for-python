@@ -36,7 +36,7 @@ async def container():
 
 
 async def _seed(orders):
-    return await orders.create_item(dict(_SEED, id=uuid.uuid4().hex))
+    return await orders.create_item(dict(_SEED, id=uuid.uuid4().hex), no_response=False)
 
 
 @pytest.mark.asyncio

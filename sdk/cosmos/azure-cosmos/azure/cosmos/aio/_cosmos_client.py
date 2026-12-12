@@ -116,7 +116,7 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # The semantic reranker uses its own HTTP pipeline and needs a connection retry policy.
     # It is built from defaults only and set on the copy, so the caller's policy is unchanged.
     policy.ConnectionRetryConfiguration = _default_connection_retry_policy(_ConnectionRetryPolicy)
-    policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', False)
+    policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', policy.ResponsePayloadOnWriteDisabled)
     policy.RetryNonIdempotentWrites = kwargs.pop(Constants.Kwargs.RETRY_WRITE, False)
     return policy
 
@@ -197,8 +197,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         If all preferred locations were excluded, primary/hub location will be used.
     :keyword bool enable_diagnostics_logging: Log semantic reranking requests and responses to the
         ``azure.cosmos`` logger. Other operations are not logged in this version of the SDK.
-    :keyword bool no_response_on_write: Indicates whether service should be instructed to skip sending 
-        response payloads for write operations on items by default unless specified differently per operation.
+    :keyword bool no_response_on_write: Set to ``True`` to skip item bodies on writes or ``False`` to return them.
+        By default, create, upsert, and replace omit the body; patch returns the updated item.
+        This also controls transactional batch write bodies. A per-call ``no_response`` overrides this option.
     :keyword int throughput_bucket: The desired throughput bucket for the client.
     :keyword str user_agent_suffix: Application label added to the end of the SDK's User-Agent.
         Use up to 25 characters: ASCII letters, digits, ``-``, ``_``, ``.`` or ``~``.

@@ -204,7 +204,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
         batch = [("create", ({"id": "new-item", "company": "Microsoft"},)),
                  ("replace", ("new-item", {"id": "new-item", "company": "Microsoft", "message": "item was replaced"}))]
 
-        batch_response = await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft")
+        batch_response = await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft", no_response=False)
         assert len(batch_response) == 2
         assert batch_response[1].get("resourceBody").get("message") == "item was replaced"
 
@@ -250,7 +250,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
                  ("upsert", ({"id": item_id, "company": "Microsoft", "message": "item was upsert"},)),
                  ("upsert", ({"id": str(uuid.uuid4()), "company": "Microsoft"},))]
 
-        batch_response = await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft")
+        batch_response = await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft", no_response=False)
         assert len(batch_response) == 3
         assert batch_response[1].get("resourceBody").get("message") == "item was upsert"
 
@@ -275,7 +275,7 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
                      {"op": "incr", "path": "/port", "value": 5},
                      {"op": "move", "from": "/move_path", "path": "/moved_path"}]))]
 
-        batch_response = await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft")
+        batch_response = await container.execute_item_batch(batch_operations=batch, partition_key="Microsoft", no_response=False)
         assert len(batch_response) == 2
         assert batch_response[1].get("resourceBody").get("favorite_color") == "red"
         assert batch_response[1].get("resourceBody").get("remove_path") is None

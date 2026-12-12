@@ -397,7 +397,7 @@ class TestQuery(_QueryTestCase):
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
-            values.append(created_collection.create_item(body=document_definition)['pk'])
+            values.append(created_collection.create_item(body=document_definition, no_response=False)['pk'])
 
         self._validate_distinct_offset_limit(created_collection=created_collection,
                                              query='SELECT DISTINCT c["value"] from c ORDER BY c.pk OFFSET 0 LIMIT 2',
@@ -476,11 +476,11 @@ class TestQuery(_QueryTestCase):
             j = i
             while j > i - 5:
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4()), distinct_field: j}
-                documents.append(created_collection.create_item(body=document_definition))
+                documents.append(created_collection.create_item(body=document_definition, no_response=False))
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4()), distinct_field: j}
-                documents.append(created_collection.create_item(body=document_definition))
+                documents.append(created_collection.create_item(body=document_definition, no_response=False))
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4())}
-                documents.append(created_collection.create_item(body=document_definition))
+                documents.append(created_collection.create_item(body=document_definition, no_response=False))
                 j -= 1
 
         padded_docs = self.config._pad_with_none(documents, distinct_field)
@@ -541,12 +541,12 @@ class TestQuery(_QueryTestCase):
                     "id": f"power-cut-{i}-{uuid.uuid4()}",
                     "pk": partition_key,
                     "value": i,
-                })
+                }, no_response=False)
                 created_items.append((item["id"], item["pk"]))
             item = created_collection.create_item({
                 "id": "other-document-type-" + str(uuid.uuid4()),
                 "pk": other_partition_key,
-            })
+            }, no_response=False)
             created_items.append((item["id"], item["pk"]))
 
             query_iterable = created_collection.query_items(

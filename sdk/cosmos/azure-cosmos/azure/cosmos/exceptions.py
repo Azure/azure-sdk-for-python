@@ -21,6 +21,8 @@
 
 """Service-specific Exceptions in the Azure Cosmos database service.
 """
+from typing import Optional
+
 from azure.core.exceptions import (
     AzureError,
     HttpResponseError,
@@ -32,6 +34,8 @@ from .http_constants import StatusCodes as _StatusCode, SubStatusCodes as _SubSt
 
 class CosmosHttpResponseError(HttpResponseError):
     """An HTTP request to the Azure Cosmos database service has failed."""
+
+    patch_tracking_id: Optional[str] = None
 
     def __init__(self, status_code=None, message=None, response=None, **kwargs):
         """
@@ -133,6 +137,8 @@ class CosmosBatchOperationError(HttpResponseError):
 
 class CosmosClientTimeoutError(AzureError):
     """An operation failed to complete within the specified timeout."""
+
+    patch_tracking_id: Optional[str] = None
 
     def __init__(self, message=None, **kwargs):
         if message is None:

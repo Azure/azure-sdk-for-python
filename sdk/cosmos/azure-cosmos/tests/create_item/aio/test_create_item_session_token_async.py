@@ -46,7 +46,7 @@ async def test_create_forwards_service_issued_session_token_unchanged_async(cont
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as seeder:
         container = seeder.get_database_client(database_id).get_container_client(container_id)
         seed_body = {"id": uuid.uuid4().hex, "pk": "a"}
-        seed = await container.create_item(body=seed_body)
+        seed = await container.create_item(body=seed_body, no_response=False)
         assert seed["id"] == seed_body["id"] and seed["pk"] == "a"
         token = seed.get_response_headers()["x-ms-session-token"]
     assert token, "Seed create must return a service-issued token"
@@ -64,7 +64,7 @@ async def test_create_forwards_service_issued_session_token_unchanged_async(cont
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client(container_id)
         created = await run_operation_async(
-            client, lambda: container.create_item(body=dict(body), session_token=token),
+            client, lambda: container.create_item(body=dict(body), session_token=token, no_response=False),
         )
 
     assert created["id"] == body["id"]

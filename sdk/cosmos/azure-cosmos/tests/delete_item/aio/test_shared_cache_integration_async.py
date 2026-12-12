@@ -41,14 +41,14 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
     async def test_pkrange_survives_full_crud_lifecycle_async(self):
         crud_id = f"async-crud-{uuid.uuid4()}"
 
-        item = await self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})
+        item = await self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"}, no_response=False)
         self.assertEqual(item["id"], crud_id)
 
         read = await self.container.read_item(crud_id, partition_key="crud-pk")
         self.assertEqual(read["data"], "test")
 
         read["data"] = "updated"
-        replaced = await self.container.replace_item(crud_id, read)
+        replaced = await self.container.replace_item(crud_id, read, no_response=False)
         self.assertEqual(replaced["data"], "updated")
 
         results = []
@@ -60,7 +60,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results[0]["data"], "updated")
 
         read["data"] = "upserted"
-        upserted = await self.container.upsert_item(read)
+        upserted = await self.container.upsert_item(read, no_response=False)
         self.assertEqual(upserted["data"], "upserted")
 
         await self.container.delete_item(crud_id, partition_key="crud-pk")

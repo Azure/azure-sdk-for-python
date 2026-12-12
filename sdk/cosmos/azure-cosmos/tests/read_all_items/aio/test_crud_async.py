@@ -72,9 +72,9 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         partition key, so it is a whole-container read served page by page by
         the same iterator. No continuation token is required between pages.
         """
-        doc1 = await self.container.upsert_item(body={"id": "doc1", "prop1": "value1"})
-        doc2 = await self.container.upsert_item(body={"id": "doc2", "prop1": "value2"})
-        doc3 = await self.container.upsert_item(body={"id": "doc3", "prop1": "value3"})
+        doc1 = await self.container.upsert_item(body={"id": "doc1", "prop1": "value1"}, no_response=False)
+        doc2 = await self.container.upsert_item(body={"id": "doc2", "prop1": "value2"}, no_response=False)
+        doc3 = await self.container.upsert_item(body={"id": "doc3", "prop1": "value3"}, no_response=False)
         resources = {
             "coll": self.container,
             "doc1": doc1,

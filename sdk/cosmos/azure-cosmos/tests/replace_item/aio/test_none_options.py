@@ -51,7 +51,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         await self.container.create_item(
             item,
             indexing_directive=None,
-            enable_automatic_id_generation=False,
             session_token=None,
             initial_headers=None,
             priority=None,
@@ -61,7 +60,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         return item
 
     async def test_replace_item_none_options_async(self):
-        """Verify the async replace_item accepts None for supported optional kwargs and returns the replaced item.
+        """Verify the async replace_item accepts None for supported optional kwargs and returns headers without an item body.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and
         throughput_bucket.
@@ -95,4 +94,4 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             no_response=None,
             throughput_bucket=None,
         )
-        assert replaced["value"] == 999
+        assert replaced == {} and replaced.get_response_headers()["etag"]

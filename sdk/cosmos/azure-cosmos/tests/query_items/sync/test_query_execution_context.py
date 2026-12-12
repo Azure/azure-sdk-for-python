@@ -126,7 +126,7 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
         # create a document using the document definition
         created_docs = []
         for d in document_definitions:
-            created_doc = cls.created_collection.create_item(body=d)
+            created_doc = cls.created_collection.create_item(body=d, no_response=False)
             created_docs.append(created_doc)
 
         return created_docs

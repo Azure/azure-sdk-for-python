@@ -289,11 +289,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
     Ok(RequestHeadersAndOptions {
         activity_header,
         session_header,
-        content_response_on_write: if no_response == Some(true) {
-            ContentResponseOnWrite::Disabled
-        } else {
-            ContentResponseOnWrite::Enabled
-        },
+        content_response_on_write: no_response.map(|skip| ContentResponseOnWrite::from(!skip)),
         excluded_regions_value: excluded.map(|regions| regions.into_iter().collect()),
         configured_driver_timeout_policy,
         remaining_binding_timeout: None,

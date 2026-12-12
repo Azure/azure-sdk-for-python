@@ -80,10 +80,10 @@ async def _change_feed_and_assert(container: ContainerProxy, pk_field: Optional[
 
 async def _replace_update_cycle(container: ContainerProxy, doc: ItemDict, pk_field: Optional[str] = 'pk') -> None:
     doc['newField'] = 'newValue'
-    item = await container.replace_item(item=doc['id'], body=doc)
+    item = await container.replace_item(item=doc['id'], body=doc, no_response=False)
     assert item['newField'] == 'newValue'
     _assert_pk(item, pk_field)
-    item = await container.upsert_item(body=doc)
+    item = await container.upsert_item(body=doc, no_response=False)
     _assert_pk(item, pk_field)
 
 async def _patch_and_assert(container: ContainerProxy, doc_id: str, pk_field: Optional[str] = 'pk', pk_value: Any = None) -> None:
@@ -99,7 +99,7 @@ async def _batch_and_assert(container: ContainerProxy, pk_field: Optional[str] =
         batch_operations = [("upsert", (({"id": str(uuid.uuid4()), pk_field: pk_value}),)),]
     else:
         batch_operations = [("upsert", (({"id": str(uuid.uuid4())}),)),]
-    items = await container.execute_item_batch(batch_operations=batch_operations, partition_key=pk_value)
+    items = await container.execute_item_batch(batch_operations=batch_operations, partition_key=pk_value, no_response=False)
     assert len(items) == 1
     _assert_pk(items[0]['resourceBody'], pk_field)
 
@@ -131,7 +131,7 @@ async def setup_async():
 async def _perform_operations_on_pk(created_container, pk_field, pk_value):
     # Create initial null PK doc
     document_definition = _new_null_pk_doc(pk_field)
-    item = await created_container.create_item(body=document_definition)
+    item = await created_container.create_item(body=document_definition, no_response=False)
     _assert_pk(item, pk_field)
     # Read & point reads
     await _read_and_assert(created_container, document_definition['id'], pk_field, pk_value)
