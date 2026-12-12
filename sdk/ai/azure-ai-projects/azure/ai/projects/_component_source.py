@@ -123,7 +123,11 @@ def _copy_source_tree(
             raise ValueError(f"Code root '{code_root}' contains a non-file entry: '{relative_path}'.")
 
 
-def _stage_component_source(root: Path, destination: Path) -> None:
+def _stage_component_runner(destination: Path) -> None:
     runner = Path(__file__).with_name("_component_runner.py")
-    _copy_source_tree(root, destination, root, [])
     shutil.copyfile(runner, destination / _RUNNER_NAME)
+
+
+def _stage_component_source(root: Path, destination: Path) -> None:
+    _copy_source_tree(root, destination, root, [])
+    _stage_component_runner(destination)

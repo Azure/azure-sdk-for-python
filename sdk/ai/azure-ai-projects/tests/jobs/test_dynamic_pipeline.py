@@ -15,7 +15,7 @@ from typing import Any, Dict, Iterator, List
 
 import pytest
 
-from azure.ai.projects import _dynamic_executor
+from azure.ai.projects import _component_runner, _dynamic_executor
 from azure.ai.projects.dsl import Output, dynamic, pipeline
 
 _COMPUTE = "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/virtualClusters/vc"
@@ -268,10 +268,10 @@ def _install_run_history(monkeypatch: pytest.MonkeyPatch, status: int) -> List[A
     def urlopen(request: Any, timeout: float) -> Any:
         requests.append(request)
         if status != 200:
-            raise _dynamic_executor.HTTPError(request.full_url, status, "error", {}, None)  # type: ignore[arg-type]
+            raise _component_runner.HTTPError(request.full_url, status, "error", {}, None)  # type: ignore[arg-type]
         return _Response()
 
-    monkeypatch.setattr(_dynamic_executor, "urlopen", urlopen)
+    monkeypatch.setattr(_component_runner, "urlopen", urlopen)
     return requests
 
 

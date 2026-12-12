@@ -18,13 +18,15 @@ from os import PathLike
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_type_hints, overload
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union, get_type_hints, overload
 
+from ._component_runner import _PRIMITIVE_OUTPUT_TYPES
 from ._component_source import (
     _ComponentSource,
     _RUNNER_NAME,
     _copy_source_tree,
     _source_for_component,
+    _stage_component_runner,
     _stage_component_source,
 )
 from ._parallel_component import RunFunction, parallel_component, parallel_run_function
@@ -44,6 +46,7 @@ __all__ = [
     "Output",
     "RunFunction",
     "component",
+    "do_while",
     "dynamic",
     "load_component",
     "parallel_component",
@@ -62,14 +65,17 @@ _DYNAMIC_IMAGE = "foundrysdkdocsamples.azurecr.io/foundry-sdk-preview:py311-7324
 
 @dataclass(frozen=True)
 class Output:
-    """A writable file or folder output in a Python component signature.
+    """Declare an output of a Python component.
 
-    The parameter name becomes the output asset name. Outputs are read-write mounted
-    unless ``mode`` is specified.
+    A parameter declares a writable file or folder with the parameter's name, read-write
+    mounted unless ``mode`` is specified. A return annotation declares a single primitive
+    output named ``output`` of type ``boolean``, ``string``, ``integer``, or ``number``.
+    Mark a boolean return with ``is_control=True`` to use it as a loop condition.
     """
 
     type: Union[str, AssetTypes]
     mode: Optional[Union[str, InputOutputModes]] = None
+    is_control: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +84,7 @@ class _Port:
     type: str
     conversion: str
     mode: Optional[Union[str, InputOutputModes]] = None
+    is_control: bool = False
 
 
 @dataclass(frozen=True)
@@ -85,6 +92,13 @@ class _InputRef:
     owner: object
     name: str
     type: str
+
+
+@dataclass(frozen=True)
+class _NodeInputRef:
+    owner: object
+    node: str
+    name: str
 
 
 @dataclass(frozen=True)
@@ -109,7 +123,8 @@ class _OutputRef:
     name: str
     # None for outputs of a loaded component, whose interface is known only to the service.
     type: Optional[str]
-    mode: Union[str, InputOutputModes]
+    mode: Optional[Union[str, InputOutputModes]]
+    is_control: bool = False
 
 
 class _LoadedOutputs:
@@ -146,6 +161,8 @@ def _component_ports(func: Callable[..., Any]) -> Tuple[List[_Port], List[_Port]
         if isinstance(annotation, Output):
             if annotation.type not in _DATA_PORT_TYPES:
                 raise ValueError(f"Component output '{parameter.name}' must be a uri_file or uri_folder.")
+            if annotation.is_control:
+                raise ValueError("Only a boolean return output can be a control output.")
             if parameter.default is not inspect.Parameter.empty:
                 raise TypeError(f"Component output '{parameter.name}' cannot have a default.")
             outputs.append(
@@ -168,10 +185,19 @@ def _component_ports(func: Callable[..., Any]) -> Tuple[List[_Port], List[_Port]
             inputs.append(_Port(parameter.name, component_type, conversion))
         else:
             raise TypeError(f"Component parameter '{parameter.name}' needs a primitive, Input, or Output annotation.")
+    returned = annotations.get("return")
+    if isinstance(returned, Output):
+        if returned.type not in _PRIMITIVE_OUTPUT_TYPES or returned.mode is not None:
+            raise ValueError("A component return output must be boolean, string, integer, or number without a mode.")
+        if returned.is_control and returned.type != "boolean":
+            raise ValueError("Only a boolean return output can be a control output.")
+        if any(port.name == "output" for port in outputs):
+            raise ValueError("A component return output conflicts with the parameter output named 'output'.")
+        outputs.append(_Port("output", returned.type, "str", is_control=returned.is_control))
     return inputs, outputs
 
 
-def _function_script(func: Callable[..., Any], inputs: List[_Port], outputs: List[_Port]) -> str:
+def _function_script(func: Callable[..., Any], ports: List[_Port], return_type: Optional[str]) -> str:
     try:
         source_file = inspect.getsourcefile(func)
         if source_file is None:
@@ -218,7 +244,7 @@ def _function_script(func: Callable[..., Any], inputs: List[_Port], outputs: Lis
     definition.args.kw_defaults = [None] * len(definition.args.kwonlyargs)
 
     arguments: List[str] = []
-    for index, port in enumerate(inputs + outputs, start=1):
+    for index, port in enumerate(ports, start=1):
         value = f"sys.argv[{index}]"
         if port.conversion == "bool":
             value = f"({value} == 'True')"
@@ -226,9 +252,12 @@ def _function_script(func: Callable[..., Any], inputs: List[_Port], outputs: Lis
             value = f"{port.conversion}({value})"
         arguments.append(f"{port.name}={value}")
 
+    call = f"{definition.name}({', '.join(arguments)})"
+    if return_type is not None:
+        imports.append(f"from {Path(_RUNNER_NAME).stem} import _write_primitive_output")
+        call = f"_write_primitive_output({return_type!r}, {call})"
     return "\n".join(
-        ["import sys", *imports, "", ast.unparse(definition), "", "if __name__ == '__main__':"]
-        + [f"    {definition.name}({', '.join(arguments)})", ""]
+        ["import sys", *imports, "", ast.unparse(definition), "", "if __name__ == '__main__':", f"    {call}", ""]
     )
 
 
@@ -243,7 +272,9 @@ class _PipelineContext:
         self.code_dirs_by_root: Dict[Path, TemporaryDirectory] = {}
         self.parallel_code_dirs: Dict[Tuple[Path, str], TemporaryDirectory] = {}
 
-    def _source_command(self, source: _ComponentSource, function: str, ports: List[_Port], is_dynamic: bool) -> str:
+    def _source_command(
+        self, source: _ComponentSource, function: str, ports: List[_Port], is_dynamic: bool, return_type: Optional[str]
+    ) -> str:
         if is_dynamic:
             settings = {
                 "compute_id": self.compute_id,
@@ -254,7 +285,8 @@ class _PipelineContext:
             encoded = base64.urlsafe_b64encode(json.dumps(settings, sort_keys=True).encode("utf-8")).decode("ascii")
             return f"python -m {_DYNAMIC_EXECUTOR_MODULE} {encoded} {source.module} {function}"
         port_spec = ",".join(f"{port.name}:{port.conversion}" for port in ports) or "-"
-        return f"python {_RUNNER_NAME} {source.module} {function} {port_spec}"
+        option = f"--return-type {return_type} " if return_type is not None else ""
+        return f"python {_RUNNER_NAME} {option}{source.module} {function} {port_spec}"
 
     def add(  # pylint: disable=too-many-statements,too-many-branches
         self,
@@ -302,6 +334,7 @@ class _PipelineContext:
             input_type = port.type if port.type in _DATA_PORT_TYPES else AssetTypes.LITERAL
             bound_inputs[port.name] = Input(type=input_type, value=serialized)
 
+        data_outputs = [port for port in outputs if port.type in _DATA_PORT_TYPES]
         if pipeline_context is not None:
             node: Dict[str, Any] = {
                 "type": "pipeline",
@@ -317,14 +350,15 @@ class _PipelineContext:
                     port_name: {"job_input_type": "literal", "value": value.value}
                     for port_name, value in bound_inputs.items()
                 },
-                "outputs": {port.name: {"job_output_type": port.type, "mode": port.mode} for port in outputs},
+                "outputs": {port.name: {"job_output_type": port.type, "mode": port.mode} for port in data_outputs},
             }
             if pipeline_context.compute_id != self.compute_id:
                 node["compute"] = pipeline_context.compute_id
         else:
+            return_type = next((port.type for port in outputs if port.type in _PRIMITIVE_OUTPUT_TYPES), None)
             arguments_in_command = " ".join(
                 [f'"${{{{inputs.{port.name}}}}}"' for port in inputs]
-                + [f'"${{{{outputs.{port.name}}}}}"' for port in outputs]
+                + [f'"${{{{outputs.{port.name}}}}}"' for port in data_outputs]
             )
             code_dir: Optional[TemporaryDirectory] = None
             if command is not None:
@@ -336,8 +370,11 @@ class _PipelineContext:
             elif source is None:
                 code_dir = TemporaryDirectory(prefix="foundry-component-")
                 self.code_dirs.append(code_dir)
-                (Path(code_dir.name) / "component.py").write_text(
-                    _function_script(func, inputs, outputs), encoding="utf-8"
+                code_path = Path(code_dir.name)
+                if return_type is not None:
+                    _stage_component_runner(code_path)
+                (code_path / "component.py").write_text(
+                    _function_script(func, inputs + data_outputs, return_type), encoding="utf-8"
                 )
                 command = "python component.py " + arguments_in_command
             else:
@@ -352,7 +389,7 @@ class _PipelineContext:
                     code_dir = shared_code_dir
                 if not (Path(code_dir.name) / source.relative_file).is_file():
                     raise ValueError(f"Component '{func.__name__}' source file is excluded by its code ignore rules.")
-                command = self._source_command(source, func.__name__, inputs + outputs, is_dynamic)
+                command = self._source_command(source, func.__name__, inputs + data_outputs, is_dynamic, return_type)
                 if arguments_in_command:
                     command += " " + arguments_in_command
 
@@ -369,7 +406,7 @@ class _PipelineContext:
                 ),
                 inputs=bound_inputs,
                 outputs={
-                    port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in outputs
+                    port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in data_outputs
                 },
             )
             node = PipelineJob._command_node(name, job, self.compute_id)  # pylint: disable=protected-access
@@ -378,6 +415,11 @@ class _PipelineContext:
         for port in inputs:
             if port.type not in _DATA_PORT_TYPES:
                 node["component"]["inputs"][port.name]["type"] = port.type
+        for port in outputs:
+            if port.type in _PRIMITIVE_OUTPUT_TYPES:
+                spec = node["component"]["outputs"].setdefault(port.name, {"type": port.type})
+                if port.is_control:
+                    spec["is_control"] = True
         if display_name is not None:
             # The portal graph labels nodes by their node display name, so default it to the component's.
             node["component"]["display_name"] = display_name
@@ -389,7 +431,12 @@ class _PipelineContext:
             SimpleNamespace(
                 **{
                     port.name: _OutputRef(
-                        self, name, port.name, port.type, port.mode or InputOutputModes.READ_WRITE_MOUNT
+                        self,
+                        name,
+                        port.name,
+                        port.type,
+                        (port.mode or InputOutputModes.READ_WRITE_MOUNT) if port.type in _DATA_PORT_TYPES else None,
+                        port.is_control,
                     )
                     for port in outputs
                 }
@@ -474,6 +521,13 @@ class _Node(SimpleNamespace):
     @property
     def _graph_node(self) -> Dict[str, Any]:
         return self._context.jobs[self._name]
+
+    @property
+    def inputs(self) -> SimpleNamespace:
+        """Return named input references for loop feedback mappings."""
+        return SimpleNamespace(
+            **{name: _NodeInputRef(self._context, self._name, name) for name in self._graph_node.get("inputs", {})}
+        )
 
     @property
     def display_name(self) -> Optional[str]:
@@ -1240,21 +1294,21 @@ def pipeline(  # pylint: disable=too-many-statements
                                 f"Pipeline output '{name}' cannot reference '{value.node}.{value.name}', an output "
                                 "of a loaded component; pass it to another step instead."
                             )
-                        node_output = context.jobs[value.node]["outputs"][value.name]
+                        node_outputs = context.jobs[value.node]["outputs"]
+                        node_output = node_outputs.get(value.name, {})
                         if "path" in node_output or "value" in node_output:
                             raise ValueError(
                                 f"Node output '{value.node}.{value.name}' cannot bind to multiple pipeline outputs."
                             )
                         binding = f"${{{{parent.outputs.{name}}}}}"
-                        if parent is None:
+                        if parent is None and value.type not in _PRIMITIVE_OUTPUT_TYPES:
                             node_output["path"] = binding
                         else:
-                            context.jobs[value.node]["outputs"][value.name] = {
-                                "job_output_type": AssetTypes.LITERAL,
-                                "value": binding,
-                            }
-                        job_outputs[name] = {"jobOutputType": value.type, "mode": value.mode}
-                        output_ports.append(_Port(name, value.type, "str", value.mode))
+                            node_outputs[value.name] = {"job_output_type": AssetTypes.LITERAL, "value": binding}
+                        job_outputs[name] = {"jobOutputType": value.type}
+                        if value.mode is not None:
+                            job_outputs[name]["mode"] = value.mode
+                        output_ports.append(_Port(name, value.type, "str", value.mode, value.is_control))
 
                 if parent is None:
                     job = PipelineJob(
@@ -1293,3 +1347,95 @@ def pipeline(  # pylint: disable=too-many-statements
         return build
 
     return decorate
+
+
+def do_while(  # pylint: disable=protected-access
+    *,
+    body: SimpleNamespace,
+    condition: Optional[_OutputRef] = None,
+    mapping: Optional[Mapping[Union[str, _OutputRef], Union[_NodeInputRef, List[_NodeInputRef]]]] = None,
+    max_iteration_count: int,
+) -> None:
+    """Repeat a command or nested pipeline node in the current pipeline.
+
+    The body runs at least once. After each iteration, a false condition stops the loop.
+    Other nodes can read the final iteration's results from ``body.outputs``.
+
+    :keyword body: A command or nested pipeline node created in the current pipeline.
+    :keyword condition: A boolean control output of the body, such as ``body.outputs.output``.
+        Omit to run until the iteration limit.
+    :keyword mapping: Body output names or references mapped to one or more ``body.inputs``
+        references. These outputs supply the mapped inputs in the next iteration.
+    :keyword max_iteration_count: Required maximum number of iterations, from 1 to 1000.
+    :raises RuntimeError: If called outside a ``@pipeline`` function.
+    :raises ValueError: If the loop body, condition, mapping, or iteration limit is invalid.
+    """
+    context = _ACTIVE_PIPELINE.get()
+    if context is None:
+        raise RuntimeError("do_while must be called inside a @pipeline function.")
+    if (
+        not isinstance(body, _Node)
+        or body._context is not context
+        or body._graph_node["type"]
+        not in (
+            "command",
+            "pipeline",
+        )
+    ):
+        raise ValueError("do_while body must be a command or pipeline node from the current pipeline.")
+    if (
+        not isinstance(max_iteration_count, int)
+        or isinstance(max_iteration_count, bool)
+        or not 1 <= max_iteration_count <= 1000
+    ):
+        raise ValueError("do_while max_iteration_count must be an integer from 1 to 1000.")
+
+    body_binding = f"${{{{parent.jobs.{body._name}}}}}"
+    if any(job.get("type") == "do_while" and job["body"] == body_binding for job in context.jobs.values()):
+        raise ValueError("A node cannot be the body of more than one do_while loop.")
+    if condition is not None and (
+        not isinstance(condition, _OutputRef)
+        or condition.owner is not context
+        or condition.node != body._name
+        or condition.type != "boolean"
+        or not condition.is_control
+    ):
+        raise ValueError("do_while condition must be a boolean control output of its body.")
+
+    bindings: Dict[str, List[str]] = {}
+    mapped_inputs = set()
+    if mapping is not None and not isinstance(mapping, Mapping):
+        raise ValueError("do_while mapping must map body outputs to body inputs.")
+    for output, inputs in (mapping or {}).items():
+        output_ref = getattr(body.outputs, output, None) if isinstance(output, str) else output
+        if not isinstance(output_ref, _OutputRef) or output_ref.owner is not context or output_ref.node != body._name:
+            raise ValueError("do_while mapping keys must be outputs of its body.")
+        input_refs = inputs if isinstance(inputs, list) else [inputs]
+        if not input_refs:
+            raise ValueError("do_while mapping values must include at least one input of its body.")
+        for input_ref in input_refs:
+            if (
+                not isinstance(input_ref, _NodeInputRef)
+                or input_ref.owner is not context
+                or input_ref.node != body._name
+            ):
+                raise ValueError("do_while mapping values must be inputs of its body.")
+            if input_ref.name in mapped_inputs:
+                raise ValueError(f"do_while maps body input '{input_ref.name}' more than once.")
+            mapped_inputs.add(input_ref.name)
+            bindings.setdefault(output_ref.name, []).append(input_ref.name)
+
+    loop: Dict[str, Any] = {
+        "type": "do_while",
+        "body": body_binding,
+        "mapping": bindings,
+        "limits": {"max_iteration_count": max_iteration_count},
+    }
+    if condition is not None:
+        loop["condition"] = condition.name
+    name = f"{body._name}_loop"
+    suffix = 2
+    while name in context.jobs:
+        name = f"{body._name}_loop_{suffix}"
+        suffix += 1
+    context.jobs[name] = loop
