@@ -326,5 +326,5 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
 
         # If keyError is not raised the test will fail
         with pytest.raises(KeyError):
-            computed_properties = container["computedProperties"]
+            container["computedProperties"]
         await self.key_db.delete_container(created_collection_ref.id)

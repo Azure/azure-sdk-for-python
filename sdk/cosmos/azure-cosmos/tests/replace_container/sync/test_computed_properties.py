@@ -285,4 +285,4 @@ class TestComputedPropertiesQuery(SyncReplacementCase):
 
         # If keyError is not raised the test will fail
         with pytest.raises(KeyError):
-            computed_properties = container["computedProperties"]
+            container["computedProperties"]

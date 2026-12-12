@@ -57,7 +57,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         query = 'SELECT * from c'
         with patch.object(_rust, "fetch_page_with_cursor_async",
                           wraps=_rust.fetch_page_with_cursor_async) as operation:
-            query_results = [item async for item in self.data_container.query_items(
+            [item async for item in self.data_container.query_items(
                 query=query,
                 partition_key='pk',
                 throughput_bucket=request_throughput_bucket_number)]

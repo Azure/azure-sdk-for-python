@@ -83,7 +83,6 @@ class TestCRUDOperations(unittest.TestCase):
         self.key_databaseForTest.delete_container(cid)
 
     def test_partitioned_collection_document_crud_and_query(self):
-        created_db = self.databaseForTest
 
         created_collection = self._create_container_for_test("crud-query-container", partition_key=PartitionKey("/pk"))
 
@@ -172,7 +171,6 @@ class TestCRUDOperations(unittest.TestCase):
 
     def test_document_crud(self):
         # create database
-        created_db = self.databaseForTest
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
@@ -332,7 +330,6 @@ class TestCRUDOperations(unittest.TestCase):
                                            replaced_document['id'])
 
     def test_geospatial_index(self):
-        db = self.databaseForTest
         # partial policy specified
         collection = self._create_container_for_test(
             container_id='collection with spatial index ' + str(uuid.uuid4()),

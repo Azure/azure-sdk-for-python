@@ -58,7 +58,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         assert_remaining_items(container.read_all_items, [survivor])
 
     def test_partitioned_collection_document_crud_and_query_subpartition(self):
-        created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_partition_document_crud_and_query_MH ' + str(uuid.uuid4())
         created_collection = self._create_container_for_test(
@@ -193,7 +192,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         self._delete_container_for_test(collection_id)
 
     def test_partitioned_collection_prefix_partition_query_subpartition(self):
-        created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_partition_key_prefix_query_MH ' + str(uuid.uuid4())
         created_collection = self._create_container_for_test(
@@ -450,7 +448,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         created_db.delete_container(created_collection.id)
 
     def test_partitioned_collection_query_with_tuples_subpartition(self):
-        created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_query_with_tuples_MH ' + str(uuid.uuid4())
         created_collection = self._create_container_for_test(

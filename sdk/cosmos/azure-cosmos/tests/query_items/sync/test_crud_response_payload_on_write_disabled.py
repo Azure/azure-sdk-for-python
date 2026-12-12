@@ -102,7 +102,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         # replace document
         document_definition['key'] = 'new value'
 
-        no_Response = created_collection.replace_item(
+        no_response = created_collection.replace_item(
             item=read_document,
             body=document_definition,
             response_hook=headerEnvelope.capture_response_headers
@@ -122,7 +122,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         document_definition['id'] = 'document2'
         document_definition['key'] = 'value2'
 
-        no_Response = created_collection.upsert_item(body=document_definition, response_hook=headerEnvelope.capture_response_headers)
+        no_response = created_collection.upsert_item(body=document_definition, response_hook=headerEnvelope.capture_response_headers)
         self.assertDictEqual(no_response, {})
 
         upserted_document = created_collection.read_item(
@@ -175,7 +175,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     def test_document_crud_response_payload_enabled_via_override(self):
         # create database
-        created_db = self.key_databaseForTest
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
@@ -339,7 +338,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     def test_document_crud(self):
         # create database
-        created_db = self.key_databaseForTest
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents

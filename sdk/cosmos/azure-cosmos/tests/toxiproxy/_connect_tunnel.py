@@ -85,7 +85,8 @@ def configure_proxy_environment(monkeypatch, tunnel):
             monkeypatch.delenv(name)
     monkeypatch.setenv("HTTPS_PROXY", tunnel.proxy_url)
     monkeypatch.setenv("NO_PROXY", "")
-    # Preserve the Gateway V1 scope previously enforced by the synthetic account response.
+    # Keep requests on Gateway V1. Gateway V2 uses separate endpoints on port 10250,
+    # and the tunnel only allows the emulator's port.
     monkeypatch.setenv("AZURE_COSMOS_CONNECTION_POOL_GATEWAY_V2_DISABLED", "true")
     monkeypatch.setenv("AZURE_COSMOS_CONNECTION_POOL_GATEWAY_V2_DISABLED_OVERRIDE", "true")
     monkeypatch.delenv("AZURE_COSMOS_E2E_BACKGROUND_ACCOUNT_REFRESH_INTERVAL_MS", raising=False)

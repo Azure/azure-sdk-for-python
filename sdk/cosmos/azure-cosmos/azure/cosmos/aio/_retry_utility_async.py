@@ -35,7 +35,7 @@ class _ConnectionRetryPolicy(AsyncRetryPolicy):
         clean_kwargs = {k: v for k, v in kwargs.items() if v is not None}
         super(_ConnectionRetryPolicy, self).__init__(**clean_kwargs)
 
-    async def send(self, request):
+    async def send(self, request):  # pylint: disable=too-many-statements
         """Sends the PipelineRequest object to the next policy. Uses retry settings if necessary.
         Also enforces an absolute client-side timeout that spans multiple retry attempts.
 

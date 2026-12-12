@@ -9,6 +9,7 @@ a Cosmos DB account.
 """
 
 import asyncio
+import time
 
 import pytest
 from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
@@ -102,6 +103,46 @@ def test_credential_error_reaches_caller_unchanged(client_kind, error_type):
     assert str(error) == "AADSTS7000215: offline authentication failure"
     assert error.args == original_args
     assert error.__cause__ is original_cause
+
+
+@pytest.mark.parametrize("client_kind", ["async-sync-credential", "async-credential"])
+def test_credential_timeout_during_slow_setup_reaches_caller_unchanged(monkeypatch, client_kind):
+    """The async client raises the credential's own TimeoutError when the request waits for
+    client setup that is still running.
+
+    Python 3.11 and 3.12 copy a TimeoutError from a thread's future into a new object. The
+    copy loses the credential mark, and the client then reported a CosmosClientTimeoutError.
+    The patch below copies the error the same way, so this test checks it on every Python.
+    """
+    def copy_timeout_error(exc):
+        return TimeoutError(*exc.args) if type(exc) is TimeoutError else exc
+
+    monkeypatch.setattr(asyncio.futures, "_convert_future_exc", copy_timeout_error)
+    error = TimeoutError("AADSTS7000215: offline authentication failure")
+
+    class Credential:
+        def get_token(self, *scopes, **kwargs):
+            # Fail only after the request has started waiting for setup.
+            time.sleep(0.5)
+            raise error
+
+    class AsyncCredential:
+        async def get_token(self, *scopes, **kwargs):
+            await asyncio.sleep(0.5)
+            raise error
+
+    credential = AsyncCredential() if client_kind == "async-credential" else Credential()
+
+    async def async_steps():
+        client = AsyncCosmosClient("https://authentication-error.invalid", credential)
+        try:
+            with pytest.raises(TimeoutError) as raised:
+                await client.get_database_client("db").read(timeout=5)
+            assert raised.value is error
+        finally:
+            await client.close()
+
+    asyncio.run(async_steps())
 
 
 @pytest.mark.parametrize("async_mode", [False, True])

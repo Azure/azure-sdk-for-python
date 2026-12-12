@@ -12,7 +12,6 @@ reason, at the first step the SDK does not support.
 
 import asyncio
 import logging
-import os
 import re
 import uuid
 from typing import Optional, Any, Union

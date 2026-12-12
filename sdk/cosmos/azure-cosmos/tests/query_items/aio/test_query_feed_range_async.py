@@ -252,7 +252,7 @@ class TestQueryFeedRangeAsyncShared:
         partition_key = PK_VALUES[0]
         feed_range = await container.feed_range_from_partition_key(partition_key)
         with pytest.raises(ValueError) as e:
-            items = [item async for item in
+            [item async for item in
              (container.query_items(
                  query=query,
                  feed_range=feed_range,

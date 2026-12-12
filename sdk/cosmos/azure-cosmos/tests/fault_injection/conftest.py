@@ -32,7 +32,9 @@ def regional_target(request):
 
     endpoint = os.environ.get("ACCOUNT_HOST", "")
     emulator_endpoints(endpoint)  # Reject remote endpoints before creating anything.
-    if not request.config.getoption("--regional-routing-worker"):
+    # The option is registered only when this folder's conftest loads at startup (as in the
+    # worker). In a run started from the package folder, it is missing, which means "not a worker".
+    if not request.config.getoption("--regional-routing-worker", default=False):
         yield request.getfixturevalue("owned_target")
         return
     database_id = os.environ["REGIONAL_ROUTING_DATABASE_ID"]

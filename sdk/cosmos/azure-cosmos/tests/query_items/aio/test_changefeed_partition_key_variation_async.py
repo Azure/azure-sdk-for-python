@@ -31,9 +31,9 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
     masterKey = configs.masterKey
         # Items for Hash V1 partition key
     single_hash_items = [
-                        {"id": str(i), "pk": f"short_string"} for i in range(1, 101)
+                        {"id": str(i), "pk": "short_string"} for i in range(1, 101)
                     ] + [
-                        {"id": str(i), "pk": f"long_string_" + "a" * 251} for i in range(101, 201)
+                        {"id": str(i), "pk": "long_string_" + "a" * 251} for i in range(101, 201)
                     ] + [
                         {"id": str(i), "pk": 1000} for i in range(201, 301)
                     ] + [
@@ -46,7 +46,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
     hpk_items = [
                     {"id": str(i), "pk1": "level1_", "pk2": "level2_"} for i in range(1, 101)
                 ] + [
-                    {"id": str(i), "pk1": "level1_", "pk2": f"level2_long__" + "c" * 101} for i in range(101, 201)
+                    {"id": str(i), "pk1": "level1_", "pk2": "level2_long__" + "c" * 101} for i in range(101, 201)
                 ] + [
                     {"id": str(i), "pk1": 10, "pk2": 1000} for i in range(201, 301)
                 ] + [

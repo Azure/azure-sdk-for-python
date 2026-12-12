@@ -56,8 +56,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
 
     @pytest.mark.skip(reason='driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400.')
     def test_container_recreate_query(self):
-        client = self.client
-        created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
         container_pk = "PK"
         container2_pk = "partkey"
@@ -99,7 +97,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
                                                               parameters=parameters,
                                                               enable_cross_partition_query=True))
             self.assertEqual(1, len(query_result))
-        except exceptions.CosmosHttpResponseError as e:
+        except exceptions.CosmosHttpResponseError:
             self.fail("Query should still succeed as item has same id despite the RID not matching.")
         # Will succeed because item id and partition key value are the same as an existing one in the new container
         # But queried items are not the same as their RID will be different
@@ -117,6 +115,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
                                                               parameters=parameters,
                                                               enable_cross_partition_query=True))
             self.assertEqual(0, len(query_result))
-        except exceptions.CosmosHttpResponseError as e:
+        except exceptions.CosmosHttpResponseError:
             self.fail("Query should still succeed if container is recreated.")
         self._delete_container_for_test(container_name)

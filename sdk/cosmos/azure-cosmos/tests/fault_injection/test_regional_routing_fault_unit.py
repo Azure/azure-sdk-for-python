@@ -27,7 +27,7 @@ from fault_injection._regional_routing import (
 def test_worker_failure_preserves_child_output_in_assertion(monkeypatch, exit_code):
     node_name = "test_swr_mrr_succeeds[guard]"
     request = SimpleNamespace(
-        config=SimpleNamespace(getoption=lambda option: False),
+        config=SimpleNamespace(getoption=lambda option, default=None: False),
         node=SimpleNamespace(path=Path(__file__).resolve(), name=node_name),
     )
     run = Mock(return_value=SimpleNamespace(
@@ -52,7 +52,7 @@ def test_worker_failure_preserves_child_output_in_assertion(monkeypatch, exit_co
 ])
 def test_worker_failure_summary_precedes_long_output(monkeypatch, summary_line):
     request = SimpleNamespace(
-        config=SimpleNamespace(getoption=lambda option: False),
+        config=SimpleNamespace(getoption=lambda option, default=None: False),
         node=SimpleNamespace(path=Path(__file__).resolve(), name="test_worker"),
     )
     output = "fixture traceback\n" * 100 + summary_line + "\n"
@@ -80,14 +80,14 @@ def test_worker_success_and_child_branch_remain_unchanged(monkeypatch):
     run = Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
     monkeypatch.setattr(_regional_routing.subprocess, "run", run)
     request = SimpleNamespace(
-        config=SimpleNamespace(getoption=lambda option: False),
+        config=SimpleNamespace(getoption=lambda option, default=None: False),
         node=SimpleNamespace(path=Path(__file__).resolve(), name="test_worker"),
     )
     target = ("fault_create_test", SimpleNamespace(id="orders_test"))
     assert _regional_routing.isolate(request, target) is True
     run.assert_called_once()
     run.reset_mock()
-    request.config.getoption = lambda option: True
+    request.config.getoption = lambda option, default=None: True
     assert _regional_routing.isolate(request, target) is False
     run.assert_not_called()
 
@@ -122,7 +122,7 @@ def test_worker_preserves_parent_sdk_import(tmp_path, monkeypatch, sdk_location)
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTEST_ADDOPTS", "-p no:cacheprovider")
     request = SimpleNamespace(
-        config=SimpleNamespace(getoption=lambda option: False),
+        config=SimpleNamespace(getoption=lambda option, default=None: False),
         node=SimpleNamespace(path=test, name="test_import"),
     )
     assert _regional_routing.isolate(

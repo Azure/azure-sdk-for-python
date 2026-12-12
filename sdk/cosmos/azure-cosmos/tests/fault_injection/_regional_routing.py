@@ -199,7 +199,7 @@ def isolate(request, target):
     pipeline still shows the reason when it cuts off the longer output.
     Use short tracebacks but full summaries; quiet mode can cut off the error.
     """
-    if request.config.getoption("--regional-routing-worker"):
+    if request.config.getoption("--regional-routing-worker", default=False):
         return False
     database_id, container = target
     root = Path(__file__).resolve().parents[2]

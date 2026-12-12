@@ -214,7 +214,7 @@ class TestPatchWithoutResponse(_PatchSetup):
         # Verify results from patch operations
         self.assertDictEqual(patched_item, {})
         patched_item = await created_container.read_item(item=item_id, partition_key="patch_item_pk")
-        assert patched_item is not {}
+        assert patched_item != {}
         assert patched_item.get("color") is None
         assert patched_item.get("prop") is None
         assert patched_item.get("company") == "CosmosDB"
@@ -298,7 +298,7 @@ class TestPatchWithoutResponse(_PatchSetup):
         # Verify results from patch operations
         self.assertDictEqual(patched_item,{})
         patched_item = await created_container.read_item(item=item_id, partition_key="patch_item_pk")
-        assert patched_item is not {}
+        assert patched_item != {}
         assert patched_item.get("color") is None
         assert patched_item.get("prop") is None
         assert patched_item.get("company") == "CosmosDB"

@@ -124,7 +124,6 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(container.read_item(order_id, partition_key="north")["status"], "shipped")
 
     def test_document_upsert(self):
-        created_db = self.databaseForTest
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # The shared container outlives this test and other tests write to it. Use a partition
         # only this run writes to, count only that partition, and remove its items even if an

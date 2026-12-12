@@ -542,7 +542,15 @@ class ItemOperationClient:
             else:
                 waiter = asyncio.wrap_future(future)
                 waiter.add_done_callback(lambda done: None if done.cancelled() else done.exception())
-                handle = await asyncio.wait_for(asyncio.shield(waiter), _remaining(deadline))
+                try:
+                    await asyncio.wait_for(asyncio.shield(waiter), _remaining(deadline))
+                except TimeoutError:
+                    # Python 3.11 and 3.12 replace a TimeoutError from setup with a new copy, which loses
+                    # the credential mark. Raise the original error from the setup future instead.
+                    if waiter.done() and not waiter.cancelled() and waiter.exception() is not None:
+                        future.result()
+                    raise
+                handle = future.result()
             remaining = _remaining(deadline)
             if feed_state is not None:
                 operation = binding.fetch_page_with_cursor_async(

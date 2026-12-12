@@ -222,7 +222,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         for query in queries:
             query_iterable = self.created_container.query_items(query=query)
             try:
-                results = [item async for item in query_iterable]
+                [item async for item in query_iterable]
                 self.fail("query '{}' should have failed".format(query))
             except exceptions.CosmosHttpResponseError as e:
                 assert e.status_code == 400

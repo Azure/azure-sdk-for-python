@@ -187,7 +187,7 @@ async def test_lost_write_response(proxy_route, proxy_target, monkeypatch, opera
         before = proxy_route.sdk_observer.snapshot()
         records.clear()
         counters = operation_count()
-        returned, error, state = None, None, None
+        returned, error = None, None
 
         async def write():
             if operation == "create":

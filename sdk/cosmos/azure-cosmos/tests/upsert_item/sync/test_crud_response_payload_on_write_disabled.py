@@ -69,7 +69,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
     def test_document_upsert(self):
         # create database
-        created_db = self.key_databaseForTest
 
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.multi_partition_container_id)
@@ -144,7 +143,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         created_document['id'] = 'new id'
 
         # Upsert should create new document since the id is different
-        no_response = created_collection.upsert_item(body=created_document, response_hook=headerEnvelope.capture_response_headers)
+        none_response = created_collection.upsert_item(body=created_document, response_hook=headerEnvelope.capture_response_headers)
         self.assertDictEqual(none_response, {})
 
         new_document = created_collection.read_item(item='new id', partition_key=document_definition['pk'])

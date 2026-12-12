@@ -6,12 +6,12 @@ import asyncio
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 import subprocess
-import sys
 from threading import Thread
 
 import pytest
+
+from common.sdk_subprocess import sdk_python_command
 
 COLL = "/dbs/db/colls/coll"
 ITEM = COLL + "/docs/utf8-item"
@@ -100,18 +100,17 @@ def item_server():
 
 
 def _run_client(scenario, surface, endpoint, settings=None):
-    import azure.cosmos
-
     # Connection settings are read once per process, and the local server only
     # speaks HTTP/1.1, so each case runs the client in a new process.
-    sdk = str(Path(azure.cosmos.__file__).resolve().parents[2])
     result = subprocess.run(
-        [sys.executable, __file__, scenario, surface, endpoint, json.dumps(settings or {})],
+        sdk_python_command(
+            "import sys; from common.test_item_writes_wire import _main; _main(*sys.argv[1:])",
+            scenario, surface, endpoint, json.dumps(settings or {}),
+        ),
         env={
             **os.environ,
             "AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED": "false",
             "NO_PROXY": "127.0.0.1",
-            "PYTHONPATH": os.pathsep.join([sdk, os.environ.get("PYTHONPATH", "")]),
         },
         capture_output=True, text=True, timeout=60, check=False,
     )
@@ -257,8 +256,7 @@ def _run_sync(scenario, endpoint, settings):
                 pass
 
 
-if __name__ == "__main__":
-    scenario, surface, endpoint, extra = sys.argv[1:]
+def _main(scenario, surface, endpoint, extra):
     settings = {"timeout": 10, "enable_compact_utf8_item_writes": scenario == "compact", **json.loads(extra)}
     if surface == "async":
         asyncio.run(_run_async(scenario, endpoint, settings))

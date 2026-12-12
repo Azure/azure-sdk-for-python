@@ -39,7 +39,7 @@ _OPTIONS = {
 }
 _NOT_A_QUERY = "The change feed does not use a SQL query."
 # Options people may expect to work here, with the reason each one is rejected.
-_UNSUPPORTED = {
+_UNSUPPORTED: dict[tuple[str, ...], str] = {
     ("availability_strategy", "availabilityStrategy"): "",
     ("max_integrated_cache_staleness_in_ms", "maxIntegratedCacheStaleness"): "",
     ("disable_ru_per_minute_usage", "disableRUPerMinuteUsage"):

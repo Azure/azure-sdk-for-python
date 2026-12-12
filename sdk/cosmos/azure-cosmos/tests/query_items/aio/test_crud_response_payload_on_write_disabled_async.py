@@ -83,7 +83,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         created_document = await created_collection.upsert_item(body=document_definition, no_response=True)
         self.assertDictEqual(created_document, {})
         created_document = await created_collection.upsert_item(body=document_definition, no_response=False)
-        assert created_document is not {}
+        assert created_document != {}
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('key') == document_definition.get('key')
@@ -195,7 +195,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
         document_definition["id"] = str(uuid.uuid4())
         created_document = await created_collection.create_item(body=document_definition, no_response=False)
-        assert created_document is not {}
+        assert created_document != {}
 
         assert created_document.get('name') == document_definition['name']
         assert created_document.get('id') == document_definition['id']

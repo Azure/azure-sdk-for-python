@@ -24,15 +24,19 @@ def main():
     args = parser.parse_args()
     server = verify_server(args.server).resolve()
     suite = Path(__file__).resolve().parent
+    package = suite.parent.parent
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
+    # "python -m" puts the working directory on sys.path. Run from the results folder, not the
+    # package folder, so the tests import the installed test-probes wheel instead of the source tree.
     return subprocess.call(
         [
             sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+            "-c", str(package / "pytest.ini"), "--rootdir", str(package),
             "--confcutdir", str(suite), "--basetemp", str(output / "sockets"),
             "--junitxml", str(output / "pytest.xml"), str(suite),
         ],
-        cwd=suite.parent.parent,
+        cwd=output,
         env=dict(os.environ, TOXIPROXY_SERVER=str(server)),
     )
 

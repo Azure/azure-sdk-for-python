@@ -227,7 +227,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                                      replaced_document['id'])
 
     async def test_geospatial_index_async(self):
-        db = self.database_for_test
         # partial policy specified
         collection = await self._create_container_for_test(
             container_id='collection with spatial index ' + str(uuid.uuid4()),

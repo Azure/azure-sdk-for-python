@@ -18,7 +18,8 @@ use azure_data_cosmos_driver::{
     },
     options::{
         BinaryEncodingOptions, ContentResponseOnWrite, DriverOptions, DriverOptionsBuilder,
-        OperationOptionsBuilder, ReadConsistencyStrategy, Region, ThroughputControlOptionsBuilder,
+        OperationOptionsBuilder, ReadConsistencyStrategy, Region, ThrottlingRetryOptionsBuilder,
+        ThroughputControlOptionsBuilder,
     },
 };
 use pyo3::exceptions::PyTimeoutError;
@@ -2188,6 +2189,22 @@ async fn throttled_driver_with_slow_lookup(lookup_delay: std::time::Duration) ->
         .unwrap()
         .create_driver(
             DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                // With less than 100 ms left, the driver retries a 429 without waiting.
+                // On a fast machine, the default limits (18 retries, 270 s of counted
+                // waits) can run out in that last 100 ms, and the read then ends with
+                // the 429 instead of a timeout. No limit is reached before the deadline.
+                .with_operation_options(
+                    OperationOptionsBuilder::new()
+                        .with_throttling_retry_options(
+                            ThrottlingRetryOptionsBuilder::new()
+                                .with_max_retry_count(u32::MAX)
+                                .with_max_retry_wait_time(std::time::Duration::from_secs(
+                                    24 * 60 * 60,
+                                ))
+                                .build(),
+                        )
+                        .build(),
+                )
                 .build(),
         )
         .await

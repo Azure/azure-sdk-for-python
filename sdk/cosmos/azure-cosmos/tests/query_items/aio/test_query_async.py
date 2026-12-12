@@ -550,7 +550,7 @@ class TestQueryAsync(_QueryTestCase):
         for query in queries:
             query_iterable = created_collection.query_items(query=query)
             try:
-                results = [item async for item in query_iterable]
+                [item async for item in query_iterable]
                 self.fail("query '{}' should have failed".format(query))
             except exceptions.CosmosHttpResponseError as e:
                 assert e.status_code == 400

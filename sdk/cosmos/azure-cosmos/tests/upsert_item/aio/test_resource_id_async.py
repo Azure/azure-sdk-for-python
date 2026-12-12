@@ -96,7 +96,7 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
 
         # verify that items are created with specified IDs (data-plane -> data client)
         item1 = await created_collection1.upsert_item({"id": resource_id1})
-        item2 = await created_collection1.upsert_item({"id": resource_id2})
+        item2 = await created_collection2.upsert_item({"id": resource_id2})
 
         assert resource_id1 == item1.get("id")
         assert resource_id2 == item2.get("id")

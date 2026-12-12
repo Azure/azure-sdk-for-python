@@ -109,8 +109,8 @@ _REGION_NOT_READY = frozenset({(404, 1013), (403, 5302), (401, 5007)})
 def wait_for_shared_containers_in_regions(*, timeout=120):
     """Wait until every account region serves the shared containers.
 
-    Legacy tests slept after setup so new resources could reach the other regions. Here, each
-    region is read on its own (the other regions are excluded) until none returns a not-ready error.
+    New resources can take time to reach the other regions. Instead of sleeping for a fixed time,
+    each region is read on its own (the other regions are excluded) until none returns a not-ready error.
     Does nothing on the emulator or on a single-region account.
     """
     if TestSettings.is_emulator:
