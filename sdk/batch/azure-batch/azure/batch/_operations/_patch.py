@@ -8,7 +8,19 @@
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
 import datetime
-from typing import Any, Callable, cast, Deque, Dict, List, Optional, Iterable, Iterator, TypeVar, Union
+from typing import (
+    Any,
+    Callable,
+    cast,
+    Deque,
+    Dict,
+    List,
+    Optional,
+    Iterable,
+    Iterator,
+    TypeVar,
+    Union,
+)
 import collections
 import logging
 import threading
@@ -65,6 +77,31 @@ def _to_timedelta(value: Optional[Union[int, datetime.timedelta]]) -> Optional[d
     if value is None or isinstance(value, datetime.timedelta):
         return value
     return datetime.timedelta(seconds=value)
+
+
+def _build_file_properties_cls(
+    user_cls: Optional[Callable[..., Any]],
+) -> Callable[[Any, Any, Dict[str, Any]], Any]:
+    """Build a response callback that populates BatchFileProperties.content_type."""
+
+    def cls(pipeline_response, _json_response, headers):
+        http_response = getattr(pipeline_response, "http_response", None)
+        raw_headers = getattr(http_response, "headers", None) or {}
+        content_type = raw_headers.get("Content-Type") or raw_headers.get("content-type")
+        properties = _models.BatchFileProperties(
+            url=headers["ocp-batch-file-url"],
+            is_directory=headers["ocp-batch-file-isdirectory"],
+            last_modified=headers["Last-Modified"],
+            content_length=headers["Content-Length"],
+            creation_time=headers["ocp-creation-time"],
+            content_type=content_type,
+            file_mode=headers["ocp-batch-file-mode"],
+        )
+        if callable(user_cls):
+            return user_cls(pipeline_response, properties, headers)
+        return properties
+
+    return cls
 
 
 class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
@@ -532,7 +569,12 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         )
 
         polling_method = DeallocateNodePollingMethod(
-            self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
+            self,
+            pipeline_response,
+            None,
+            pool_id,
+            node_id=node_id,
+            polling_interval=polling_interval,
         )
         return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
 
@@ -590,7 +632,12 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         )
 
         polling_method = RebootNodePollingMethod(
-            self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
+            self,
+            pipeline_response,
+            None,
+            pool_id,
+            node_id=node_id,
+            polling_interval=polling_interval,
         )
         return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
 
@@ -652,7 +699,12 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         )
 
         polling_method = ReimageNodePollingMethod(
-            self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
+            self,
+            pipeline_response,
+            None,
+            pool_id,
+            node_id=node_id,
+            polling_interval=polling_interval,
         )
         return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
 
@@ -868,7 +920,12 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         )
 
         polling_method = StartNodePollingMethod(
-            self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
+            self,
+            pipeline_response,
+            None,
+            pool_id,
+            node_id=node_id,
+            polling_interval=polling_interval,
         )
         return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
 
@@ -1304,16 +1361,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
-        def cls(_pipeline_response, _json_response, headers):
-            return _models.BatchFileProperties(
-                url=headers["ocp-batch-file-url"],
-                is_directory=headers["ocp-batch-file-isdirectory"],
-                last_modified=headers["Last-Modified"],
-                content_length=headers["Content-Length"],
-                creation_time=headers["ocp-creation-time"],
-                # content_type=headers["Content-Type"], # need to add to typespec
-                file_mode=headers["ocp-batch-file-mode"],
-            )
+        cls = _build_file_properties_cls(kwargs.pop("cls", None))
 
         get_response: _models.BatchFileProperties = super()._get_node_file_properties_internal(  # type: ignore
             pool_id,
@@ -1372,16 +1420,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
-        def cls(_pipeline_response, _json_response, headers):
-            return _models.BatchFileProperties(
-                url=headers["ocp-batch-file-url"],
-                is_directory=headers["ocp-batch-file-isdirectory"],
-                last_modified=headers["Last-Modified"],
-                content_length=headers["Content-Length"],
-                creation_time=headers["ocp-creation-time"],
-                # content_type=headers["Content-Type"], # need to add to typespec
-                file_mode=headers["ocp-batch-file-mode"],
-            )
+        cls = _build_file_properties_cls(kwargs.pop("cls", None))
 
         get_response: _models.BatchFileProperties = super()._get_task_file_properties_internal(  # type: ignore
             job_id,
