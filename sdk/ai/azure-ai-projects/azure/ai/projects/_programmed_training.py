@@ -91,7 +91,10 @@ def _add_step(
     else:
         node["project_connection"] = connection_value
     if session_id is not None:
-        node["session_id"] = _binding(context, session_id, "session_id")
+        component["inputs"] = {"session_id": {"type": "string", "optional": True}}
+        node["inputs"] = {
+            "session_id": {"job_input_type": "literal", "value": _binding(context, session_id, "session_id")}
+        }
     if request is not None:
         component["request"] = request
     if display_name is not None:

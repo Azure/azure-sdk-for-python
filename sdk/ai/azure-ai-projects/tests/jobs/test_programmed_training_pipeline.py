@@ -40,12 +40,18 @@ def test_create_session_and_follow_up_steps_share_the_session():
     assert create["outputs"]["session_id"] == {"job_output_type": "literal", "value": "${{parent.outputs.session_id}}"}
 
     optim = jobs["optim_step"]
-    assert optim["session_id"] == "${{parent.jobs.create_session.outputs.session_id}}"
+    assert "session_id" not in optim
+    assert optim["component"]["inputs"] == {"session_id": {"type": "string", "optional": True}}
+    assert optim["inputs"]["session_id"] == {
+        "job_input_type": "literal",
+        "value": "${{parent.jobs.create_session.outputs.session_id}}",
+    }
+    assert "inputs" not in create["component"]
     assert optim["component"]["project_connection"] == "loom"
     assert optim["component"]["request"]["adam_params"]["learning_rate"] == 1e-5
 
     close = jobs["close_session"]
-    assert close["session_id"] == "${{parent.jobs.optim_step.outputs.session_id}}"
+    assert close["inputs"]["session_id"]["value"] == "${{parent.jobs.optim_step.outputs.session_id}}"
     assert "request" not in close["component"]
 
 
