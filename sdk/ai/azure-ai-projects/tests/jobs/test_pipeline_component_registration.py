@@ -842,3 +842,130 @@ def test_components_get_rejects_non_command_components() -> None:
     with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="only command components"):
             client.beta.components.get("shout", "1")
+
+
+_YAML_COMPONENT = """\
+$schema: https://azuremlschemas.azureedge.net/latest/commandComponent.schema.json
+type: command
+name: count_words
+display_name: Count words
+version: 1
+description: Count the words in each file of a folder.
+tags: {team: docs}
+inputs:
+  corpus: {type: uri_folder, description: Files to count}
+  min_length: {type: integer, default: 1}
+  label: {type: string, default: all}
+outputs:
+  counts: {type: uri_folder, mode: upload}
+code: ./src
+environment:
+  image: mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04
+command: >-
+  python count.py --corpus ${{inputs.corpus}} --min-length ${{inputs.min_length}}
+  --label ${{inputs.label}} --counts ${{outputs.counts}}
+"""
+
+
+def _write_yaml_component(tmp_path: Path, text: str = _YAML_COMPONENT) -> Path:
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / "count.py").write_text("print('count')\n", encoding="utf-8")
+    (tmp_path / "src" / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    path = tmp_path / "count_words.yml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _author_yaml_job(component_path: Any) -> PipelineJob:
+    count_words = load_component(component_path)
+
+    @component
+    def make_corpus(corpus: ComponentOutput(type="uri_folder")) -> None:
+        from pathlib import Path
+
+        (Path(corpus) / "a.txt").write_text("hello world", encoding="utf-8")
+
+    @pipeline(**_DSL_RUNTIME)
+    def workflow():
+        counted = count_words(corpus=make_corpus().outputs.corpus, min_length=3)
+        return {"counts": counted.outputs.counts}
+
+    return workflow()
+
+
+@pytest.mark.parametrize("as_str", (False, True))
+def test_yaml_component_becomes_an_inline_command_node(tmp_path: Path, as_str: bool) -> None:
+    path = _write_yaml_component(tmp_path)
+    job = _author_yaml_job(str(path) if as_str else path)
+    try:
+        assert job.jobs is not None
+        node = job.jobs["count_words"]
+        spec = node["component"]
+        assert spec["command"] == (
+            "python count.py --corpus ${{inputs.corpus}} --min-length ${{inputs.min_length}} "
+            "--label ${{inputs.label}} --counts ${{outputs.counts}}"
+        )
+        assert spec["environment"] == {"image": "mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04"}
+        assert spec["inputs"] == {
+            "corpus": {"type": "uri_folder", "description": "Files to count"},
+            "min_length": {"type": "integer", "default": 1},
+            "label": {"type": "string", "default": "all"},
+        }
+        assert spec["outputs"] == {"counts": {"type": "uri_folder"}}
+        assert {key: spec[key] for key in ("name", "version", "display_name", "description", "tags")} == {
+            "name": "count_words",
+            "version": "1",
+            "display_name": "Count words",
+            "description": "Count the words in each file of a folder.",
+            "tags": {"team": "docs"},
+        }
+        assert node["display_name"] == "Count words"
+        assert node["inputs"] == {
+            "corpus": {"job_input_type": "literal", "value": "${{parent.jobs.make_corpus.outputs.corpus}}"},
+            "min_length": {"job_input_type": "literal", "value": "3"},
+            "label": {"job_input_type": "literal", "value": "all"},
+        }
+        assert node["outputs"]["counts"]["mode"] == "upload"
+        assert sorted(path.name for path in Path(spec["code"]).iterdir()) == ["count.py"]
+        assert job.outputs is not None and "counts" in job.outputs
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    (
+        (("type: command", "type: parallel"), "only command components"),
+        (("code: ./src", "code: ./src\ndistribution: {type: pytorch}"), "unsupported fields"),
+        (("code: ./src", "code: azureml:code:1"), "local folder"),
+        (("code: ./src", "code: ./missing"), "local folder"),
+        (("  image: mcr.microsoft.com", "  conda_file: env.yml\n  image: mcr.microsoft.com"), "only an image"),
+        (("label: {type: string", "label: {type: mltable"), "unsupported type"),
+        (("label: {type: string, default: all}", "label: {type: string, optional: true}"), "mapping with only"),
+        (("--label ${{inputs.label}}", "$[[--label ${{inputs.label}}]]"), "optional"),
+        (("counts: {type: uri_folder", "counts: {type: mlflow_model"), "uri_file or uri_folder"),
+        (("name: count_words", "name: count-words"), "valid identifier"),
+    ),
+)
+def test_yaml_component_rejects_unsupported_specs(tmp_path: Path, change: tuple, message: str) -> None:
+    path = _write_yaml_component(tmp_path, _YAML_COMPONENT.replace(*change))
+    with pytest.raises(ValueError, match=message):
+        load_component(path)
+
+
+def test_yaml_component_checks_inputs_when_called(tmp_path: Path) -> None:
+    count_words = load_component(_write_yaml_component(tmp_path))
+
+    @pipeline(**_DSL_RUNTIME)
+    def missing():
+        count_words(min_length=2)
+
+    @pipeline(**_DSL_RUNTIME)
+    def unexpected(corpus: Input(type="uri_folder")):
+        count_words(corpus=corpus, colour="blue")
+
+    with pytest.raises(TypeError, match=r"missing required inputs \['corpus'\]"):
+        missing()
+    with pytest.raises(TypeError, match=r"unexpected inputs \['colour'\]"):
+        unexpected(corpus=Input(type="uri_folder", path="azureml://datastores/data/paths/corpus"))

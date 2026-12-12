@@ -20,7 +20,13 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_type_hints, overload
 
-from ._component_source import _ComponentSource, _RUNNER_NAME, _source_for_component, _stage_component_source
+from ._component_source import (
+    _ComponentSource,
+    _RUNNER_NAME,
+    _copy_source_tree,
+    _source_for_component,
+    _stage_component_source,
+)
 from ._parallel_component import RunFunction, parallel_run_function
 from .models import (
     AssetTypes,
@@ -251,6 +257,8 @@ class _PipelineContext:
         is_dynamic: bool = False,
         display_name: Optional[str] = None,
         image: Optional[str] = None,
+        command: Optional[str] = None,
+        code_root: Optional[Path] = None,
     ) -> SimpleNamespace:
         name = func.__name__
         suffix = 2
@@ -308,7 +316,14 @@ class _PipelineContext:
                 [f'"${{{{inputs.{port.name}}}}}"' for port in inputs]
                 + [f'"${{{{outputs.{port.name}}}}}"' for port in outputs]
             )
-            if source is None:
+            code_dir: Optional[TemporaryDirectory] = None
+            if command is not None:
+                if code_root is not None:
+                    # pylint: disable-next=consider-using-with
+                    code_dir = TemporaryDirectory(prefix="foundry-component-yaml-")
+                    self.code_dirs.append(code_dir)
+                    _copy_source_tree(code_root, Path(code_dir.name), code_root, [])
+            elif source is None:
                 code_dir = TemporaryDirectory(prefix="foundry-component-")
                 self.code_dirs.append(code_dir)
                 (Path(code_dir.name) / "component.py").write_text(
@@ -333,7 +348,7 @@ class _PipelineContext:
 
             job = CommandJob(
                 command=command,
-                code=code_dir.name,
+                code=None if code_dir is None else code_dir.name,
                 environment_image_reference=image or (_DYNAMIC_IMAGE if source is not None else self.image),
                 compute=self.compute_id,
                 user_assigned_identity_id=self.identity,
@@ -789,29 +804,48 @@ command_component = component
 _LOADED_COMPONENT_ID = re.compile(r"/components/([^/]+)/versions/[^/]+$")
 
 
-def load_component(component_id: str) -> Callable[..., SimpleNamespace]:
-    """Load an existing command component, such as one in an Azure ML registry, as a pipeline step.
+def load_component(component_id: Union[str, "PathLike[str]"]) -> Callable[..., SimpleNamespace]:
+    """Load an existing command component as a pipeline step, from a registry or from a YAML file.
 
-    Calling the result inside a ``@pipeline`` adds a node that references the component by
-    ``componentId`` instead of an inline definition, so its code, image and command come from the
-    registered component. Pass its inputs as keyword arguments: primitive values, pipeline inputs or
-    other nodes' outputs. Read its outputs by name from ``node.outputs``, for example
-    ``node.outputs.greeting``, and pass them to other steps. The service checks the names and types
-    against the registered component when the job is submitted, so an output of a loaded component
-    cannot be returned directly as a pipeline output. When an output feeds an input of an authored
-    ``@component``, the node declares that output with the input's type so the service links the
-    two steps.
+    With a component version ID, such as one in an Azure ML registry, calling the result inside a
+    ``@pipeline`` adds a node that references the component by ``componentId`` instead of an inline
+    definition, so its code, image and command come from the registered component. Pass its inputs as
+    keyword arguments: primitive values, pipeline inputs or other nodes' outputs. Read its outputs by
+    name from ``node.outputs``, for example ``node.outputs.greeting``, and pass them to other steps. The
+    service checks the names and types against the registered component when the job is submitted, so
+    an output of a loaded component cannot be returned directly as a pipeline output. When an output
+    feeds an input of an authored ``@component``, the node declares that output with the input's type
+    so the service links the two steps.
+
+    With a path to an Azure ML command component YAML file (``.yml`` or ``.yaml``), the step is an
+    inline component built from the file, like one authored with ``@component``: its ``code`` folder,
+    resolved relative to the YAML file, is uploaded on submission, its ``command`` runs unchanged, and
+    it is registered with its ``name`` and ``version``. The file supports ``name``, ``version``,
+    ``display_name``, ``description``, ``tags``, ``is_deterministic``, ``inputs`` and ``outputs``,
+    ``code``, ``command`` and ``environment`` with an ``image``. Inputs may be ``string``, ``integer``,
+    ``number``, ``boolean``, ``uri_file`` or ``uri_folder`` with ``default`` and ``description``;
+    outputs may be ``uri_file`` or ``uri_folder`` with ``mode``. A primitive input with a ``default``
+    can be omitted, and the default is bound on the node. Optional inputs and ``$[[...]]`` command
+    segments are not supported, because every command argument must resolve to a bound value. Its
+    outputs are typed, so they can also be returned as pipeline outputs. Loading the file requires PyYAML (``pip install "pyyaml>=6.0"``).
 
     The node is named after the component and inherits the pipeline's compute, identity and
     instance type. Loading does not call the service.
 
     :param component_id: ID of the component version, such as
-        ``"azureml://registries/<registry>/components/<name>/versions/<version>"``.
-    :type component_id: str
+        ``"azureml://registries/<registry>/components/<name>/versions/<version>"``, or the path of a
+        command component YAML file.
+    :type component_id: str or os.PathLike
     :return: A callable that adds the component as a pipeline node.
     :rtype: callable
-    :raises ValueError: If ``component_id`` does not end with ``/components/<name>/versions/<version>``.
+    :raises ValueError: If ``component_id`` is neither a YAML path nor ends with
+        ``/components/<name>/versions/<version>``, or the YAML file uses an unsupported field or value.
+    :raises ImportError: If a YAML file is given and PyYAML is not installed.
     """
+    if isinstance(component_id, PathLike) or (
+        isinstance(component_id, str) and component_id.lower().endswith((".yml", ".yaml"))
+    ):
+        return _yaml_step(Path(component_id))
     match = _LOADED_COMPONENT_ID.search(component_id) if isinstance(component_id, str) else None
     if match is None:
         raise ValueError(
@@ -832,6 +866,163 @@ def _loaded_step(
 
     invoke.__name__ = component_name
     invoke.__qualname__ = component_name
+    return invoke
+
+
+_YAML_COMPONENT_FIELDS = frozenset(
+    (
+        "$schema",
+        "type",
+        "name",
+        "version",
+        "display_name",
+        "description",
+        "tags",
+        "is_deterministic",
+        "inputs",
+        "outputs",
+        "code",
+        "command",
+        "environment",
+    )
+)
+_YAML_PRIMITIVE_CONVERSIONS = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}
+_YAML_INPUT_FIELDS = frozenset(("type", "default", "description"))
+_YAML_OUTPUT_FIELDS = frozenset(("type", "mode", "description"))
+
+
+def _yaml_step(path: Path) -> Callable[..., SimpleNamespace]:  # pylint: disable=too-many-locals,too-many-branches
+    try:
+        import yaml  # type: ignore[import-untyped]  # pylint: disable=import-outside-toplevel
+    except ImportError as e:
+        raise ImportError(
+            "PyYAML (>=6.0) is required to load components from YAML files. "
+            'Install it with: pip install "pyyaml>=6.0"'  # pylint: disable=implicit-str-concat
+        ) from e
+
+    with open(path, "r", encoding="utf-8") as f:
+        spec = yaml.safe_load(f)
+    if not isinstance(spec, dict):
+        raise ValueError(f"Component YAML '{path}' must contain a mapping.")
+    unsupported = sorted(set(spec) - _YAML_COMPONENT_FIELDS)
+    if unsupported:
+        raise ValueError(f"Component YAML '{path}' has unsupported fields {unsupported}.")
+    if spec.get("type", "command") != "command":
+        raise ValueError(
+            f"Component YAML '{path}' has type {spec.get('type')!r}; only command components are supported."
+        )
+    name = spec.get("name")
+    if not isinstance(name, str) or not name.isidentifier():
+        raise ValueError(f"Component YAML '{path}' needs a name that is a valid identifier, got {name!r}.")
+    command = spec.get("command")
+    if not isinstance(command, str) or not command.strip():
+        raise ValueError(f"Component YAML '{path}' needs a command.")
+    if "$[[" in command:
+        raise ValueError(f"Component YAML '{path}' command uses optional $[[...]] segments, which are not supported.")
+    environment = spec.get("environment")
+    if (
+        not isinstance(environment, dict)
+        or set(environment) != {"image"}
+        or not isinstance(environment["image"], str)
+        or not environment["image"].strip()
+    ):
+        raise ValueError(
+            f"Component YAML '{path}' needs an environment with only an image, such as "
+            "'environment: {image: mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04}'; "
+            "environment assets, conda files and builds are not supported."
+        )
+    code_root: Optional[Path] = None
+    code = spec.get("code")
+    if code is not None:
+        if not isinstance(code, str) or code.startswith("azureml:"):
+            raise ValueError(f"Component YAML '{path}' code must be a local folder, got {code!r}.")
+        code_root = (path.resolve().parent / code).resolve()
+        if not code_root.is_dir():
+            raise ValueError(f"Component YAML '{path}' code must be a local folder, got {code!r}.")
+    _check_display_name(spec.get("display_name"))
+
+    inputs: List[_Port] = []
+    input_specs: Dict[str, Dict[str, Any]] = {}
+    defaults: Dict[str, Any] = {}
+    for input_name, input_spec in (spec.get("inputs") or {}).items():
+        if not isinstance(input_spec, dict) or not set(input_spec) <= _YAML_INPUT_FIELDS:
+            raise ValueError(
+                f"Component YAML '{path}' input '{input_name}' must be a mapping with only "
+                f"{sorted(_YAML_INPUT_FIELDS)}."
+            )
+        input_type = input_spec.get("type")
+        if input_type in _DATA_PORT_TYPES:
+            conversion = "path"
+        elif input_type in _YAML_PRIMITIVE_CONVERSIONS:
+            conversion = _YAML_PRIMITIVE_CONVERSIONS[input_type]
+        else:
+            raise ValueError(f"Component YAML '{path}' input '{input_name}' has unsupported type {input_type!r}.")
+        inputs.append(_Port(input_name, input_type, conversion))
+        input_specs[input_name] = deepcopy(input_spec)
+        if "default" in input_spec:
+            default = input_spec["default"]
+            if input_type in _DATA_PORT_TYPES or type(default) not in _PRIMITIVES:
+                raise ValueError(f"Component YAML '{path}' input '{input_name}' has an unsupported default.")
+            # Bind the default explicitly: command arguments must resolve to bound values.
+            defaults[input_name] = float(default) if conversion == "float" and type(default) is int else default
+
+    outputs: List[_Port] = []
+    for output_name, output_spec in (spec.get("outputs") or {}).items():
+        if (
+            not isinstance(output_spec, dict)
+            or not set(output_spec) <= _YAML_OUTPUT_FIELDS
+            or output_spec.get("type") not in _DATA_PORT_TYPES
+        ):
+            raise ValueError(
+                f"Component YAML '{path}' output '{output_name}' must be uri_file or uri_folder with only "
+                f"{sorted(_YAML_OUTPUT_FIELDS)}."
+            )
+        outputs.append(_Port(output_name, output_spec["type"], "path", output_spec.get("mode")))
+
+    component_fields = {
+        key: deepcopy(spec[key])
+        for key in ("name", "version", "description", "tags", "is_deterministic")
+        if spec.get(key) is not None
+    }
+    if "version" in component_fields:
+        component_fields["version"] = str(component_fields["version"])
+
+    def step() -> None:
+        """Carries the YAML component's name, which add() uses as the node name."""
+
+    step.__name__ = step.__qualname__ = name
+
+    def invoke(**kwargs: Any) -> SimpleNamespace:
+        context = _ACTIVE_PIPELINE.get()
+        if context is None:
+            raise RuntimeError(f"Component '{name}' must be called inside a @pipeline function.")
+        unknown = sorted(set(kwargs) - set(input_specs))
+        if unknown:
+            raise TypeError(f"Component '{name}' got unexpected inputs {unknown}.")
+        missing = sorted(set(input_specs) - set(kwargs) - set(defaults))
+        if missing:
+            raise TypeError(f"Component '{name}' is missing required inputs {missing}.")
+        node = context.add(
+            step,
+            inputs,
+            outputs,
+            {**defaults, **kwargs},
+            None,
+            display_name=spec.get("display_name"),
+            image=environment["image"],
+            command=command,
+            code_root=code_root,
+        )
+        component_spec = node._graph_node["component"]  # pylint: disable=protected-access
+        for input_name, input_spec in input_specs.items():
+            component_spec["inputs"][input_name].update(deepcopy(input_spec))
+        for output_name, output_spec in (spec.get("outputs") or {}).items():
+            if "description" in output_spec:
+                component_spec["outputs"][output_name]["description"] = output_spec["description"]
+        component_spec.update(deepcopy(component_fields))
+        return node
+
+    invoke.__name__ = invoke.__qualname__ = name
     return invoke
 
 
