@@ -733,3 +733,112 @@ def test_load_component_requires_a_component_version_id(component_id: str) -> No
 def test_loaded_component_must_be_called_inside_a_pipeline() -> None:
     with pytest.raises(RuntimeError, match="inside a @pipeline"):
         load_component(_REGISTRY_COMPONENT_ID)(audience="docs")
+
+
+_PROJECT_COMPONENT_ID = (
+    "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.MachineLearningServices/workspaces/"
+    "hub@project@AML/components/shout/versions/1"
+)
+_SHOUT_RESOURCE = {
+    "id": _PROJECT_COMPONENT_ID,
+    "properties": {
+        "componentSpec": {
+            "name": "shout",
+            "version": "1",
+            "type": "command",
+            "inputs": {"greeting": {"type": "uri_file"}},
+            "outputs": {"loud": {"type": "uri_file"}},
+        }
+    },
+}
+
+
+class _ComponentGetTransport(_Transport):
+    def __init__(self, payload: dict[str, Any], status: int = 200) -> None:
+        super().__init__([])
+        self.payload, self.status = payload, status
+
+    def send(self, request: HttpRequest, **kwargs: Any) -> HttpResponse:
+        self.requests.append(request)
+        response = _JsonResponse(request, self.payload)
+        response.status_code = self.status
+        return response
+
+
+class _AsyncComponentGetTransport(_AsyncTransport):
+    def __init__(self, payload: dict[str, Any], status: int = 200) -> None:
+        super().__init__([])
+        self.payload, self.status = payload, status
+
+    async def send(self, request: HttpRequest, **kwargs: Any) -> AsyncHttpResponse:
+        self.requests.append(request)
+        response = _AsyncJsonResponse(request, self.payload)
+        response.status_code = self.status
+        return response
+
+
+def _build_with_fetched_shout(shout: Any) -> PipelineJob:
+    greet = load_component(_REGISTRY_COMPONENT_ID)
+
+    @pipeline(**_DSL_RUNTIME)
+    def workflow():
+        loud = shout(greeting=greet(audience="docs").outputs.greeting)
+        return {"loud": loud.outputs.loud}
+
+    return workflow()
+
+
+def _assert_fetched_shout_job(job: PipelineJob) -> None:
+    assert job.jobs is not None
+    assert job.jobs["shout"]["componentId"] == _PROJECT_COMPONENT_ID
+    assert job.jobs["shout"]["inputs"] == {
+        "greeting": {"job_input_type": "literal", "value": "${{parent.jobs.greet.outputs.greeting}}"}
+    }
+    assert job.jobs["shout"]["outputs"] == {
+        "loud": {
+            "job_output_type": "uri_file",
+            "mode": InputOutputModes.READ_WRITE_MOUNT,
+            "path": "${{parent.outputs.loud}}",
+        }
+    }
+    assert job.outputs == {"loud": {"jobOutputType": "uri_file", "mode": "ReadWriteMount"}}
+
+
+def test_components_get_returns_a_typed_step_referencing_the_registered_version() -> None:
+    transport = _ComponentGetTransport(_SHOUT_RESOURCE)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        shout = client.beta.components.get("shout", "1")
+    request = transport.requests[0]
+    url = urlparse(request.url)
+    assert request.method == "GET"
+    assert url.path.endswith("/components/shout/versions/1")
+    assert parse_qs(url.query)["api-version"] == ["2026-01-15-preview"]
+    assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
+    _assert_fetched_shout_job(_build_with_fetched_shout(shout))
+
+
+@pytest.mark.asyncio
+async def test_async_components_get_returns_a_typed_step_referencing_the_registered_version() -> None:
+    transport = _AsyncComponentGetTransport(_SHOUT_RESOURCE)
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ) as client:
+        shout = await client.beta.components.get("shout", "1")
+    assert transport.requests[0].method == "GET"
+    _assert_fetched_shout_job(_build_with_fetched_shout(shout))
+
+
+def test_components_get_missing_version_raises_not_found() -> None:
+    transport = _ComponentGetTransport({"error": {"code": "UserError", "message": "ComponentNotFound"}}, 404)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        with pytest.raises(ResourceNotFoundError):
+            client.beta.components.get("missing", "1")
+
+
+def test_components_get_rejects_non_command_components() -> None:
+    resource = deepcopy(_SHOUT_RESOURCE)
+    resource["properties"]["componentSpec"]["type"] = "pipeline"
+    transport = _ComponentGetTransport(resource)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="only command components"):
+            client.beta.components.get("shout", "1")

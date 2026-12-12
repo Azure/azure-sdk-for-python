@@ -371,7 +371,13 @@ class _PipelineContext:
             ),
         )
 
-    def add_loaded(self, component_name: str, component_id: str, arguments: Dict[str, Any]) -> "_Node":
+    def add_loaded(
+        self,
+        component_name: str,
+        component_id: str,
+        arguments: Dict[str, Any],
+        output_types: Optional[Dict[str, str]] = None,
+    ) -> "_Node":
         name = component_name
         suffix = 2
         while name in self.jobs:
@@ -406,7 +412,23 @@ class _PipelineContext:
         if self.instance_type is not None:
             node["resources"] = {"instance_type": self.instance_type}
         self.jobs[name] = node
-        return _Node(self, name, _LoadedOutputs(self, name))  # type: ignore[arg-type]
+        if output_types is None:
+            return _Node(self, name, _LoadedOutputs(self, name))  # type: ignore[arg-type]
+        # The component's interface is known, so its outputs are declared and typed like authored ones.
+        node["outputs"] = {
+            output_name: {"job_output_type": output_type, "mode": InputOutputModes.READ_WRITE_MOUNT}
+            for output_name, output_type in output_types.items()
+        }
+        return _Node(
+            self,
+            name,
+            SimpleNamespace(
+                **{
+                    output_name: _OutputRef(self, name, output_name, output_type, InputOutputModes.READ_WRITE_MOUNT)
+                    for output_name, output_type in output_types.items()
+                }
+            ),
+        )
 
 
 class _Node(SimpleNamespace):
@@ -796,17 +818,45 @@ def load_component(component_id: str) -> Callable[..., SimpleNamespace]:
             "component_id must be a component version ID ending with /components/<name>/versions/<version>, "
             f"got {component_id!r}."
         )
-    component_name = match.group(1)
+    return _loaded_step(match.group(1), component_id)
 
+
+def _loaded_step(
+    component_name: str, component_id: str, output_types: Optional[Dict[str, str]] = None
+) -> Callable[..., SimpleNamespace]:
     def invoke(**kwargs: Any) -> SimpleNamespace:
         context = _ACTIVE_PIPELINE.get()
         if context is None:
             raise RuntimeError(f"Component '{component_name}' must be called inside a @pipeline function.")
-        return context.add_loaded(component_name, component_id, kwargs)
+        return context.add_loaded(component_name, component_id, kwargs, output_types)
 
     invoke.__name__ = component_name
     invoke.__qualname__ = component_name
     return invoke
+
+
+def _step_from_component_resource(resource: Dict[str, Any]) -> Callable[..., SimpleNamespace]:
+    """Build a pipeline step from a registered component version returned by the service.
+
+    :param resource: Component version resource with ``id`` and ``properties.componentSpec``.
+    :type resource: dict
+    :return: A callable that adds the component as a pipeline node with typed outputs.
+    :rtype: callable
+    :raises ValueError: If the resource is not a command component version.
+    """
+    component_id = resource.get("id") if isinstance(resource, dict) else None
+    properties = resource.get("properties") if isinstance(resource, dict) else None
+    spec = properties.get("componentSpec") if isinstance(properties, dict) else None
+    if not isinstance(component_id, str) or not component_id or not isinstance(spec, dict):
+        raise ValueError("The service did not return a component version with an ID and specification.")
+    if spec.get("type") != "command":
+        raise ValueError(
+            f"Component '{spec.get('name')}' is a {spec.get('type')!r} component; only command components "
+            "can be used as pipeline steps."
+        )
+    outputs = spec.get("outputs") or {}
+    output_types = {name: port["type"] for name, port in outputs.items()}
+    return _loaded_step(spec["name"], component_id, output_types)
 
 
 def _check_display_name(display_name: Optional[str]) -> None:

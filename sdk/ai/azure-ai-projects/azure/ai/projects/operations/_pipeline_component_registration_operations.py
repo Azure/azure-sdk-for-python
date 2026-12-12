@@ -66,6 +66,33 @@ def build_register_command_component_request(name: str, version: str, **kwargs: 
     return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
 
 
+def build_get_command_component_request(name: str, version: str, **kwargs: Any) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: Literal["2026-01-15-preview"] = kwargs.pop(
+        "api_version", _params.pop("api-version", "2026-01-15-preview")
+    )
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/components/{name}/versions/{version}"
+    path_format_arguments = {
+        "name": _SERIALIZER.url("name", name, "str"),
+        "version": _SERIALIZER.url("version", version, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
 class PipelineComponentRegistrationOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
@@ -189,6 +216,63 @@ class PipelineComponentRegistrationOperations:  # pylint: disable=docstring-miss
                 deserialized = response.json()
             else:
                 deserialized = None
+
+        if cls:
+            return cls(pipeline_response, cast(JSON, deserialized), {})  # type: ignore
+
+        return cast(JSON, deserialized)  # type: ignore
+
+    @distributed_trace
+    def _get_command_component(self, name: str, version: str, **kwargs: Any) -> JSON:
+        """get_command_component.
+
+        :param name: Required.
+        :type name: str
+        :param version: Required.
+        :type version: str
+        :return: JSON object
+        :rtype: JSON
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        api_version: Literal["2026-01-15-preview"] = kwargs.pop(
+            "api_version", _params.pop("api-version", "2026-01-15-preview")
+        )
+        cls: ClsType[JSON] = kwargs.pop("cls", None)
+
+        _request = build_get_command_component_request(
+            name=name,
+            version=version,
+            api_version=api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=False, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            raise HttpResponseError(response=response)
+
+        deserialized = response.json() if response.content else None
 
         if cls:
             return cls(pipeline_response, cast(JSON, deserialized), {})  # type: ignore
