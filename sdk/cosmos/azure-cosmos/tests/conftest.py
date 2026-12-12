@@ -28,6 +28,18 @@ _PROBE_FUNCTIONS = (
 cosmos_sync_client = None
 
 
+def pytest_addoption(parser):
+    # Registered here too (not just tests/fault_injection/conftest.py) because pytest only calls
+    # pytest_addoption on "initial" conftests collected before CLI parsing. CI invokes pytest over
+    # the whole package without --confcutdir, so tests/fault_injection/conftest.py is loaded too
+    # late for this option to be recognized there; this copy keeps the default run working, while
+    # the fault_injection one still covers --confcutdir=tests/fault_injection invocations.
+    parser.addoption(
+        "--regional-routing-worker", action="store_true",
+        help="Internal: set by _regional_routing.isolate() when it starts a worker process",
+    )
+
+
 def pytest_sessionstart(session):  # pylint: disable=unused-argument
     if os.environ.get("COSMOS_REQUIRE_TEST_PROBES") == "1":
         from azure.cosmos import _rust
