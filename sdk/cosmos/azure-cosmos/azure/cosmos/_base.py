@@ -457,11 +457,10 @@ def _format_batch_operations(
     """Turn the caller's batch operations into the list the service expects.
 
     Each entry contains an operation name, its arguments and optional settings. Create,
-    upsert, read and delete take one argument; replace and patch take two.
+    upsert, read and delete take one argument; replace takes two.
     Each entry reads its own copy of the options, so entries can share a dictionary.
-    Only upsert, replace, patch and delete entries accept ``if_match_etag``; the
+    Only upsert, replace and delete entries accept ``if_match_etag``; the
     service backend ignores other conditions inside a batch, so they are rejected.
-    Only patch operations accept ``filter_predicate``.
 
     :param operations: The batch operations.
     :type operations: Sequence[tuple]
@@ -499,11 +498,8 @@ def _format_batch_operations(
             operation = {"operationType": name.capitalize(), "id": args[0]}
         elif name == "replace" and len(args) == 2:
             operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
-        elif name == "patch" and len(args) == 2:
-            operation = {"operationType": "Patch", "id": args[0], "resourceBody": {"operations": args[1]}}
-            filter_predicate = kwargs.pop("filter_predicate", None)
-            if filter_predicate is not None:
-                operation["resourceBody"]["condition"] = filter_predicate
+        elif name == "patch":
+            raise ValueError(f"Patch at batch index {index} is not supported in the v5 preview.")
         else:
             raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
@@ -522,7 +518,7 @@ def _format_batch_operations(
         if name in ("create", "read") and "if_match_etag" in kwargs:
             raise TypeError(
                 f"if_match_etag is not supported on {name} at batch index {index}: the service does not check it "
-                "there. Use it only on upsert, replace, patch or delete entries."
+                "there. Use it only on upsert, replace or delete entries."
             )
         has_if_match_etag = "if_match_etag" in kwargs
         if_match_etag = kwargs.pop("if_match_etag", None)

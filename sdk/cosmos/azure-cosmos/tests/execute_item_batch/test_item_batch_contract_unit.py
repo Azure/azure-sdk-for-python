@@ -23,10 +23,9 @@ from azure.cosmos.exceptions import (
 )
 
 ITEM = {"id": "order-日本", "text": "ไทย 🎉"}
-PATCH = [{"op": "set", "path": "/text", "value": "ไทย"}]
 ARGS = {
     "create": (ITEM,), "upsert": (ITEM,), "replace": (ITEM["id"], ITEM),
-    "read": (ITEM["id"],), "delete": (ITEM["id"],), "patch": (ITEM["id"], PATCH),
+    "read": (ITEM["id"],), "delete": (ITEM["id"],),
 }
 HEADERS = {"x-ms-request-charge": "2.0", "x-ms-session-token": "0:1"}
 
@@ -121,7 +120,7 @@ def test_acknowledged_batch_survives_expired_deadline(batch, monkeypatch):
 
 @pytest.mark.parametrize("names", [
     (), ("read",), ("delete",), ("read", "delete"), ("create",), ("upsert",), ("replace",),
-    ("patch",), ("read", "upsert"),
+    ("read", "upsert"),
 ])
 @pytest.mark.parametrize("compact", [False, True])
 def test_batch_wire_bytes(batch, names, compact):
@@ -131,12 +130,10 @@ def test_batch_wire_bytes(batch, names, compact):
     expected = []
     for name in names:
         entry = {"operationType": name.title()}
-        if name in ("read", "delete", "replace", "patch"):
+        if name in ("read", "delete", "replace"):
             entry["id"] = ITEM["id"]
         if name in ("create", "upsert", "replace"):
             entry["resourceBody"] = ITEM
-        if name == "patch":
-            entry["resourceBody"] = {"operations": PATCH}
         expected.append(entry)
     ensure_ascii = not (compact and any("resourceBody" in entry for entry in expected))
     assert batch.prepared.body_bytes == json.dumps(expected, separators=(",", ":"), ensure_ascii=ensure_ascii).encode()
@@ -155,13 +152,11 @@ def test_batch_per_entry_conditions_are_not_consumed(batch):
     """Per-operation conditions are sent, and the caller's operation list is not changed."""
     condition = {"if_match_etag": "expected-version"}
     operations = [(name, ARGS[name], condition) for name in ("upsert", "replace", "delete")]
-    operations.append(("patch", ARGS["patch"], {**condition, "filter_predicate": "from c where c.count = 0"}))
     original = deepcopy(operations)
     batch.call(iter(operations), partition_key=["bank", "branch"])
     assert batch.prepared.partition_key.values == ("bank", "branch")
     body = json.loads(batch.prepared.body_bytes)
-    assert [entry["ifMatch"] for entry in body] == ["expected-version"] * 4
-    assert body[-1]["resourceBody"] == {"operations": PATCH, "condition": "from c where c.count = 0"}
+    assert [entry["ifMatch"] for entry in body] == ["expected-version"] * 3
     assert operations == original
 
 
@@ -183,6 +178,13 @@ def test_bad_entry_prevents_entire_batch(batch, entry, error, match):
     batch.acquire.assert_not_called()
 
 
+def test_batch_patch_rejected_before_any_write(batch):
+    with pytest.raises(ValueError, match="Patch at batch index 1 is not supported"):
+        batch.call([("create", (ITEM,)), ("Patch", (ITEM["id"], [{"op": "incr", "path": "/count", "value": 1}]))])
+    batch.acquire.assert_not_called()
+    batch.send.assert_not_called()
+
+
 @pytest.mark.parametrize("name", ARGS)
 @pytest.mark.parametrize("value", ["*", None])
 def test_batch_never_ignores_if_none_match(batch, name, value):
@@ -195,7 +197,7 @@ def test_batch_never_ignores_if_none_match(batch, name, value):
 @pytest.mark.parametrize("name,value,error", [
     ("create", "etag", TypeError), ("read", None, TypeError),
     ("delete", False, TypeError), ("replace", None, TypeError), ("upsert", 0, TypeError),
-    ("patch", "", ValueError), ("delete", "  ", ValueError),
+    ("replace", "", ValueError), ("delete", "  ", ValueError),
 ])
 def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     """An if_match_etag that cannot be used stops the whole batch."""

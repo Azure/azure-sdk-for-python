@@ -1459,6 +1459,8 @@ class ContainerProxy:
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
             (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
+        :raises ValueError: An entry has an unknown operation name or the wrong number of arguments, or it is a
+            patch, which batches do not support in this preview.
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.

@@ -1219,6 +1219,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             This excluded_location will override existing excluded_locations in client level.
         :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
             (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
+        :raises ValueError: An entry has an unknown operation name or the wrong number of arguments, or it is a
+            patch, which batches do not support in this preview.
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
