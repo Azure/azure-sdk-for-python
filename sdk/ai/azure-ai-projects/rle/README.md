@@ -4,6 +4,47 @@ This directory publishes the approved `azure-ai-projects[rle]` wheel manifest
 and a standalone installer. No GitHub credentials or sample checkout are required.
 Run the installer in the Python environment where you want to use the SDK.
 
+## Version 2.7.19b1 (breaking preview release)
+
+This release is classified as breaking for coordinated RLE preview upgrades.
+It adds optional `max_episode_steps` to synchronous/asynchronous HTTP Execute
+Rollout and V4 sessions, while preserving `group_number`. The new argument itself
+is additive: omission and `None` do not send a value or change existing behavior.
+Explicit values must be positive signed-32-bit integers; booleans are rejected.
+
+Gym/OpenEnv resolves the explicit request, then the published environment
+default, then 32. The service also enforces its operator-owned ceiling, which
+defaults to 120; over-limit requests fail rather than being clamped. Matching
+regional service support is required. This is not a Harbor agent-timeout or
+grading change.
+
+Upgrade each Python environment explicitly:
+
+```powershell
+python install_rle_sdk.py --version 2.7.19b1
+```
+
+The installer selects this version by default after this change merges into
+`rle-releases`, but does not force upgrades of existing installations. There is
+no SDK breaking-update enforcement flag. Consumers upgrading from older SDKs
+must retain the V4-only migration: remove `protocol_version` and
+`server_managed_token_renewal` arguments. Prior versions remain available as
+explicit pins.
+
+The wheel is built from merged source commit
+`f8cafe406619461929e719f62dcfc8a531418194`. Python sources match that commit after
+Windows line-ending normalization; the only content override is the staged
+package version, `2.7.19b1`. It is 610528 bytes with SHA-256
+`631095afe203d3a3163b8974dbba37525fca8a03bd6208bcbf738c76074690f7`.
+It retains headerless V4, 256-call admission, existing deadlines, bounded result
+downloads and no-execution-replay recovery.
+
+Managed training must pin this immutable wheel and checksum in its consuming
+recipe, rebuild the command-job environment, and explicitly select that rebuilt
+environment before using the field. This artifact-only publication does not
+deploy backend support, update recipe dependencies, rebuild images, run paid
+training, or publish to PyPI.
+
 ## PowerShell
 
 ```powershell
