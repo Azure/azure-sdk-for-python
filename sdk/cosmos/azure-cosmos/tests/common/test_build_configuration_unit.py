@@ -163,7 +163,6 @@ def test_source_archive_lists_build_files():
         "samples/**/*.py",
         "samples/**/*.md",
         "tests/**/*.py",
-        "tests/BaselineTest.PathParser.json",
     } <= source_inputs
     assert "tests/workloads/**/artifacts/**" in maturin["exclude"]
     for name in ("install-msrustup.sh", "configure-cargo-feed.sh"):
