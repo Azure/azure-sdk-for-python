@@ -433,6 +433,33 @@ def test_forwarding_progress_rejects_reordered_response_events():
         forwarding_progress({"1": connection()}, {"1": connection(events)}, "1", 2, 3)
 
 
+def test_late_response_is_ignored_only_after_an_expected_timeout():
+    events = traffic() + [{"direction": "downstream", "bytes": 1600, "at": at} for at in (2.11, 2.21, 3.4)]
+    with pytest.raises(AssertionError, match=r"outside the measured read \(after it\): downstream 1600B"):
+        forwarding_progress({"1": connection()}, {"1": connection(events)}, "1", 2, 3)
+    progress = forwarding_progress(
+        {"1": connection()}, {"1": connection(events)}, "1", 2, 3, allow_late_response=True
+    )
+    assert progress["response_events"] == 3
+    assert progress["response_bytes"] == 3400
+    assert progress["last_response_after_start"] == pytest.approx(0.21)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ({"direction": "upstream", "bytes": 35, "at": 3.4}, "Request traffic after the timed-out read"),
+        ({"direction": "downstream", "bytes": 10, "at": 1.9}, r"\(before it\)"),
+    ],
+)
+def test_late_request_or_early_traffic_is_rejected_even_after_a_timeout(extra, message):
+    events = sorted(traffic() + [extra], key=lambda event: event["at"])
+    with pytest.raises(AssertionError, match=message):
+        assert_response_exchange(
+            {"1": connection()}, {"1": connection(events)}, "1", 2, 3, allow_late_response=True
+        )
+
+
 def test_two_observers_forward_through_both_legs_without_retaining_payloads():
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))

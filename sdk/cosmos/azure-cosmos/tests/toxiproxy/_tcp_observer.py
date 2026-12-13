@@ -206,12 +206,31 @@ def warmed_connection(before, after):
     return identity
 
 
-def assert_response_exchange(before, after, identity, started, finished):
+def _describe(events, started, finished):
+    return ", ".join(
+        f"{event['direction']} {event['bytes']}B at "
+        f"start{event['at'] - started:+.4f}s/end{event['at'] - finished:+.4f}s"
+        for event in events
+    )
+
+
+def assert_response_exchange(before, after, identity, started, finished, allow_late_response=False):
     events = exchange_events(before, after, identity)
+    early = [event for event in events if event["at"] < started]
+    assert not early, "Traffic was outside the measured read (before it): " + _describe(early, started, finished)
+    late = [event for event in events if event["at"] > finished]
+    if allow_late_response:
+        # After an expected timeout the proxy can still deliver the held-back response.
+        # Late response bytes are not part of the read, but a late request is still an error.
+        late_requests = [event for event in late if event["direction"] != "downstream"]
+        assert not late_requests, "Request traffic after the timed-out read: " + _describe(
+            late_requests, started, finished
+        )
+        events = [event for event in events if event["at"] <= finished]
+    else:
+        assert not late, "Traffic was outside the measured read (after it): " + _describe(late, started, finished)
     assert events, "No traffic on the warmed order-read connection"
-    assert all(
-        event["bytes"] > 0 and started <= event["at"] <= finished for event in events
-    ), "Traffic was outside the measured read"
+    assert all(event["bytes"] > 0 for event in events), "Traffic event without bytes"
     upstream = [event for event in events if event["direction"] == "upstream"]
     downstream = [event for event in events if event["direction"] == "downstream"]
     assert upstream and downstream, "Missing request or returning response traffic on the warmed connection"
@@ -252,10 +271,14 @@ def assert_reset_connection(before, after, identity, started, finished):
     }
 
 
-def forwarding_progress(before, after, identity, started, finished):
-    result = assert_response_exchange(before, after, identity, started, finished)
+def forwarding_progress(before, after, identity, started, finished, allow_late_response=False):
+    result = assert_response_exchange(before, after, identity, started, finished, allow_late_response)
     events = exchange_events(before, after, identity)
-    times = [event["at"] for event in events if event["direction"] == "downstream"]
+    times = [
+        event["at"]
+        for event in events
+        if event["direction"] == "downstream" and (not allow_late_response or event["at"] <= finished)
+    ]
     assert times == sorted(times), "Forwarding observations are out of order"
     result.update(
         response_events=len(times),
