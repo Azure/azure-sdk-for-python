@@ -1248,7 +1248,26 @@ class ContainerProxy:
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
-        :keyword str filter_predicate: conditional filter to apply to Patch operations.
+        :keyword str filter_predicate: A SQL condition, for example ``"from c where c.status = 'active'"``.
+            The patch is applied only if the item matches it. Otherwise the call fails with status 412.
+        :keyword str patch_strategy: Where the operations are applied: ``"Auto"``, ``"ServerSide"``, or
+            ``"ClientSide"``.
+            ``"ServerSide"`` sends all operations to the service in one request. The service accepts at most
+            10 operations. If the service may have applied the change but the reply was lost, the SDK resends
+            the patch only if every operation is safe to repeat.
+            ``"ClientSide"`` reads the item, applies the operations in the SDK, and saves the item only if it
+            has not changed since it was read. If it has changed, the SDK reads it again and retries. This costs
+            at least one read and one replace, and it cannot be combined with ``filter_predicate``.
+            If other writes keep changing the item before the conditional replace succeeds, the SDK stops
+            retrying and raises ``CosmosAccessConditionFailedError`` (HTTP 412).
+            ``"Auto"`` uses ``"ServerSide"`` when every operation is safe to repeat and there are at most 10 of
+            them, and ``"ClientSide"`` otherwise. ``set`` (except appending to an array with ``/-``) and
+            ``replace`` are safe to repeat. ``add``, ``remove``, ``incr``, and ``move`` are not, because applying
+            them twice gives a different result. Even if every operation is ``set`` or ``replace``, the SDK
+            does not consider the patch safe to repeat if one operation targets a parent path such as ``/a``
+            and another targets a child such as ``/a/b``. With ``filter_predicate``, ``"Auto"`` fails if it would need
+            ``"ClientSide"``.
+            If omitted, ``"ServerSide"`` is used when ``filter_predicate`` is set, and ``"Auto"`` otherwise.
         :keyword str session_token: Token for use with Session consistency.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.

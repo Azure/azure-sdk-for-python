@@ -413,7 +413,7 @@ for example, `read_item` with a stale `If-Match` still returned the item.
 |---|---|---|
 | `DatabaseProxy.read`, `ContainerProxy.read`, `read_item` | `If-None-Match` | If the ETag still matches, the read returns an empty result (304 Not Modified). If the resource has changed, the read returns its current contents. |
 | `replace_item`, `upsert_item`, `patch_item`, `delete_item`, `replace_container`, `delete_container`, `delete_database` | `If-Match` | If the resource exists but its ETag has changed, the write raises `CosmosAccessConditionFailedError` (412) and leaves the resource unchanged. |
-| Other operations in this review, including creates, queries and listings | Neither | Remove the caller-supplied condition. For [batches](#containerproxyexecute_item_batch), set `if_match_etag` on individual `upsert`, `replace`, `patch` or `delete` entries, not on `execute_item_batch` itself. |
+| Other operations in this review, including creates, queries and listings | Neither | Remove the caller-supplied condition. For [batches](#containerproxyexecute_item_batch), set `if_match_etag` on individual `upsert`, `replace` or `delete` entries, not on `execute_item_batch` itself. |
 
 If the item does not exist, `upsert_item` creates it even with `If-Match`.
 Use `replace_item` if a missing item must not be created.
@@ -1390,8 +1390,14 @@ missing items. Result order is not guaranteed, and repeating a pair does not rep
 Match results to requests by ID and partition key, not by list position.
 
 Python accepts item IDs with complete partition keys, not partition selections,
-hierarchical key prefixes, feed ranges, or filters. Unlike the Go pager or Rust
-iterator, Python returns one list. Its `timeout` covers the whole call, not each page separately.
+hierarchical key prefixes, feed ranges, or filters. Python returns all results in one list.
+Its `timeout` covers the whole call, not each page separately.
+
+By default, one call can read from up to 100 physical partitions. This is a limit on the number
+of partitions, not the number of items or requests running at once. If the selection exceeds the
+limit, the call fails with HTTP 400, substatus 20118, before reading any items. Set `max_fan_out`
+to a higher value to allow a wider read. Omitting it, passing `None`, or passing `0` uses the
+driver default.
 
 <a id="read-items-other-changes"></a>
 
@@ -1413,6 +1419,7 @@ async def read_items(
     self,
     items: Sequence[Tuple[str, PartitionKeyType]],
     *,
+    max_fan_out: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
@@ -1746,6 +1753,12 @@ it unchanged.
 
 <a id="patch-item-how-it-runs"></a>
 
+`patch_strategy` selects where the change is applied. `ServerSide` sends the patch to the service
+and supports up to 10 operations. `ClientSide` reads the item and conditionally replaces it; it
+cannot be combined with `filter_predicate`. If you omit the strategy, the SDK uses `ServerSide`
+when a filter is present and `Auto` otherwise. For a client-side patch, reuse the same
+`patch_tracking_id` only when retrying the same change.
+
 <a id="patch-item-other-changes"></a>
 
 | What changed from v4 | What callers should do |
@@ -1753,7 +1766,7 @@ it unchanged.
 | **A stale `If-Match` in `initial_headers` now prevents the patch.** v4 ignored that header and changed the item. vNext raises 412 and leaves it unchanged. With `If-None-Match`, v4 applied the patch even when the ETag matched; vNext rejects the condition with `TypeError`. | To patch only the version you read, use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. This works in both versions. |
 | **An increment or array append without `filter_predicate` can cost more request units and add `_azsdkPatchTracking` to the stored item.** v4 did not add this field. vNext uses it to avoid applying the same change twice during an SDK retry. | The SDK manages the field during `patch_item`. If you later replace the whole item with `replace_item` or `upsert_item`, include the field unchanged when present. Editing the dictionary returned by a read and sending it back retains the field; rebuilding the item from selected fields can drop it. |
 | **Concurrent increments to the same item can return HTTP 412 even if you supplied no ETag.** vNext checks for intervening writes rather than overwriting another caller's update. | Handle `CosmosAccessConditionFailedError`; do not count a failed increment as successful. |
-| **The 10-operation limit now depends on whether the patch has a filter.** v4 rejected 11 operations with HTTP 400. vNext can apply more than 10 without `filter_predicate`; with a predicate, the limit is still 10. | Keep filtered patches to 10 operations or fewer. Removing the predicate would also remove the check on the item. |
+| **v4 rejected a patch with more than 10 operations (HTTP 400).** In this preview, the default strategy can apply more than 10 client-side when no `filter_predicate` is set. | Keep filtered patches and explicit `ServerSide` patches to 10 operations or fewer. Do not remove a filter just to exceed the limit: that also removes the condition protecting the update. |
 | **`patch_operations` must be a non-empty list of dictionaries.** v4 treated an empty list as a successful no-op and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a non-list input or a non-dictionary entry. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
 | **Invalid values now raise Python exceptions instead of HTTP 400.** `NaN` or infinity in a patch value raises `ValueError`; a non-string `filter_predicate` raises `TypeError`. | Use finite numbers and pass the predicate as a SQL string. |
 | **A non-string `_self` in the target dictionary now raises `TypeError`** instead of v4's `AttributeError`. | Pass the item returned by a read, or pass its ID string. |
@@ -1768,13 +1781,14 @@ def patch_item(
     patch_operations: list[dict[str, Any]],
     *,
     filter_predicate: Optional[str] = None,
+    patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
+    patch_tracking_id: Optional[Union[str, UUID]] = None,
     session_token: Optional[str] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
     priority: Optional[Literal["High", "Low"]] = None,
     no_response: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
     **kwargs: Any
 ) -> CosmosDict:
     ...
@@ -1798,20 +1812,23 @@ created. A request rejected as a whole, such as an empty batch, raises
 
 <a id="execute-item-batch-other-changes"></a>
 
+Unlike v4, this preview rejects a `patch` entry with `ValueError` before sending any part of
+the batch. No entry runs, including entries before the patch.
+
 `execute_item_batch` returns a result for each operation even when write bodies are
 suppressed. Pass `no_response=False` to request bodies or `True` to suppress write
 bodies for this batch. If omitted, the client setting applies; with neither set,
-the driver requests minimal content. A read in a mixed batch can then return
+write bodies are skipped. A read in a mixed batch can then return
 status 200 without a `resourceBody`. Python passes through any read body the
 service returns. Pass `no_response=False` if the application needs that body.
 
 | What changed from v4 | What callers should do |
 |---|---|
 | **Reusing an options dictionary no longer drops the condition from later entries.** In v4, if two entries shared `{"if_match_etag": etag}`, the first could remove the ETag from the dictionary and the second could run unconditionally. vNext leaves the dictionary unchanged and checks the ETag on both entries. | Supply the ETag of the item each entry is meant to protect. If a later entry uses a stale ETag, expect 412 and rollback of the **whole batch**. |
-| **Conditions the service does not check are now rejected.** vNext raises `TypeError` for `if_none_match_etag` on any entry and for `if_match_etag` on `create` or `read`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To protect an existing version, put `if_match_etag` on the individual `upsert`, `replace`, `patch`, or `delete` entry, not on the batch. |
+| **Conditions the service does not check are now rejected.** vNext raises `TypeError` for `if_none_match_etag` on any entry and for `if_match_etag` on `create` or `read`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To protect an existing version, put `if_match_etag` on the individual `upsert`, `replace`, or `delete` entry, not on the batch. |
 | **An `if_match_etag` value must be a nonblank string.** `None` or a number now raises `TypeError`; an empty or whitespace-only string raises `ValueError`. In v4, `None` and `""` allowed the write without a check. | Pass the item's ETag. Omit the option only if the write is intentionally unconditional. |
 | **Malformed entries now fail before any write.** An unknown operation, a missing or extra field, or the wrong argument count raises `ValueError` with the entry index. A non-string operation name raises `TypeError`. In v4, a typo such as `"updsert"` after a valid `"upsert"` could repeat the first operation instead. | Use `(name, args)` or `(name, args, options)` and correct the entry at the reported index. |
-| **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | Use `filter_predicate` only on a `patch` entry. For a version-checked delete, use `if_match_etag`. |
+| **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |
 | **Batch item bodies are validated before the write.** `create`, `upsert`, and `replace` require a mapping. A list or JSON string raises `TypeError`; `NaN` or infinity raises `ValueError` instead of v4's HTTP 400. | Pass the item itself, not its serialized JSON. Unlike standalone `replace_item`, a batch `replace` does not accept an encoded JSON object. |
 
 **Method signature for sync and async clients**

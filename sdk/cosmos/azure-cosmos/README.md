@@ -716,31 +716,24 @@ However, if any operation fails, the entire transaction is rolled back.
 Transactional batches have a limit of 100 operations per batch, and a total size limit of 1.2Mb for the
 batch operations being passed in.
 
-Transactional Batch operations look very similar to the singular operations apis, and are tuples containing
-(`operation_type_string`, `args_tuple`, `batch_operation_kwargs_dictionary`), with the kwargs dictionary being optional:
+A transactional batch supports `create`, `upsert`, `read`, `replace`, and `delete`. Each entry is
+`(operation, arguments)` or `(operation, arguments, options)`. Patch is not supported in a batch
+in this preview. A separate `patch_item` call is not part of the transaction.
+
+To change an item only if it still has the version you read, pass its ETag on the `upsert`, `replace`,
+or `delete` entry. Omit `if_match_etag` for an unconditional write; do not pass `None`. The example
+requests response bodies because it uses the document returned by the `read` entry.
+
 ```python
-batch_operations = [
-        ("create", (item_body,), kwargs),
-        ("replace", (item_id, item_body), kwargs),
-        ("read", (item_id,), kwargs),
-        ("upsert", (item_body,), kwargs),
-        ("patch", (item_id, operations), kwargs),
-        ("delete", (item_id,), kwargs),
-    ]
-batch_results = container.execute_item_batch(batch_operations=batch_operations, partition_key=partition_key)
-```
-The batch operation kwargs dictionary is limited to two keys.
-For conditional patching within the batch, use the `filter_predicate` key on the patch operation.
-To change an item only if it still has a known ETag, use the `if_match_etag` key on an `upsert`, `replace`,
-`patch` or `delete` operation. The service doesn't check other conditions inside a batch, so `if_none_match_etag`
-on any operation, and `if_match_etag` on `create` or `read`, raise `TypeError`. The ETag must be a non-empty
-string. Passing `None`, for example from `item.get("_etag")`, raises `TypeError`; to run an entry without a
-condition, leave out `if_match_etag`.
-```python
-batch_operations = [
-        ("replace", (item_id, item_body), {"if_match_etag": etag}),
-        ("patch", (item_id, operations), {"filter_predicate": filter_predicate, "if_match_etag": etag}),
-    ]
+results = container.execute_item_batch(
+    batch_operations=[
+        ("replace", (item_id, updated_item), {"if_match_etag": etag}),
+        ("read", (item_id,)),
+    ],
+    partition_key=partition_key,
+    no_response=False,
+)
+saved_item = results[1]["resourceBody"]
 ```
 
 We also have some samples showing these transactional batch operations in action with both the [sync][sample_document_mgmt]
