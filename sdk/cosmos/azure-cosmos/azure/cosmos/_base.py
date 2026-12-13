@@ -23,6 +23,7 @@
 """
 
 import base64
+import copy
 import time
 import json
 import re
@@ -547,7 +548,8 @@ def _format_batch_operations(
 
 
 def _build_properties_cache(properties: dict[str, Any], container_link: str) -> dict[str, Any]:
+    # Copy the partition key so a caller editing the returned properties cannot change the saved copy.
     return {
         "_self": properties.get("_self", None), "_rid": properties.get("_rid", None),
-        "partitionKey": properties.get("partitionKey", None), "container_link": container_link
+        "partitionKey": copy.deepcopy(properties.get("partitionKey", None)), "container_link": container_link
     }

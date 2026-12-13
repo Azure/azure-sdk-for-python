@@ -89,6 +89,22 @@ def test_container_crud_preserves_payload_and_properties(case):
     assert case.operations == ["create_container", "read_container", "replace_container", "delete_container"]
 
 
+@pytest.mark.parametrize("operation", ["create_container", "read", "replace_container"])
+def test_changing_returned_properties_does_not_change_cached_partition_key(case, operation):
+    """Editing the properties a call returns must not change the partition key paths the client has saved."""
+    case.reply(json.loads(json.dumps(CONTAINER)), status=201 if operation == "create_container" else 200)
+    if operation == "read":
+        properties = case.call(case.container.read())
+    else:
+        _, properties = case.call(getattr(case.database, operation)(
+            CONTAINER["id"], PartitionKey("/pk"), return_properties=True,
+        ))
+    properties["partitionKey"]["paths"].append("/other")
+    properties["partitionKey"]["kind"] = "MultiHash"
+    cached = case.connection._container_properties_cache[case.container.container_link]["partitionKey"]
+    assert cached == {"paths": ["/pk"], "kind": "Hash", "version": 2}
+
+
 @pytest.mark.parametrize("initial", [{}, {"x-ms-cosmos-throughput-bucket": "3"}])
 def test_zero_throughput_bucket_overrides_client_default_and_initial_header(case, initial):
     header = "x-ms-cosmos-throughput-bucket"
