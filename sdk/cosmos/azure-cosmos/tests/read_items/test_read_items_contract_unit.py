@@ -134,6 +134,31 @@ def test_query_and_read_items_share_session_on_classic_gateway(asynchronous):
     assert observed["query"] == [("p", None), ("pk", "0:-1#5"), ("p", "0:-1#8"), ("pk", "1:-1#8")]
 
 
+@pytest.mark.parametrize("kwargs,expected", [({}, None), ({"max_fan_out": None}, None),
+                                            ({"max_fan_out": 0}, None), ({"max_fan_out": 101}, 101)])
+def test_fan_out_only_sets_the_read_many_plan_limit(read, kwargs, expected):
+    call, send = read
+    send.return_value = page([])
+    call([("item", "pk")], **kwargs)
+    assert send.call_args.args[1].max_fan_out == expected
+
+
+@pytest.mark.parametrize("limit,error", [(False, TypeError), (1.5, TypeError), (-1, ValueError), (2**32, ValueError)])
+def test_invalid_fan_out_fails_before_sending(read, limit, error):
+    call, send = read
+    with pytest.raises(error, match="max_fan_out"):
+        call([("item", "pk")], max_fan_out=limit)
+    send.assert_not_called()
+
+
+def test_fan_out_rejection_keeps_service_error_and_suggests_max_fan_out(read):
+    call, send = read
+    send.return_value = None, (400, 20118, {"x-ms-substatus": "20118"}, b"plan too wide", None)
+    with pytest.raises(CosmosHttpResponseError, match=r"plan too wide.*read_items\(max_fan_out") as raised:
+        call([("item", "pk")])
+    assert (raised.value.status_code, raised.value.sub_status) == (400, 20118)
+
+
 def test_large_selection_is_planned_by_the_driver(read):
     """A large list is passed on in one call, in the requested order."""
     call, send = read

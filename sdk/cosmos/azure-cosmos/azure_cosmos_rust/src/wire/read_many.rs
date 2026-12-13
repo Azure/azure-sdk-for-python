@@ -49,6 +49,7 @@ enum Request {
         String,
         String,
         Vec<(PartitionKey, String)>,
+        Option<u32>,
         RequestHeadersAndOptions,
     ),
     Next(Progress),
@@ -96,6 +97,7 @@ impl Request {
             database,
             container,
             items,
+            prepared.getattr("max_fan_out")?.extract()?,
             extract_settings(prepared)?,
         ))
     }
@@ -107,7 +109,7 @@ impl Request {
     ) -> PyResult<Page> {
         let mut progress = match self {
             Self::Next(progress) => progress,
-            Self::First(database, container_name, items, settings) => {
+            Self::First(database, container_name, items, max_fan_out, settings) => {
                 let resolution = build_operation_options(
                     None,
                     settings.excluded_regions_value.clone(),
@@ -148,12 +150,16 @@ impl Request {
                     settings.session_header,
                 );
                 check_before_send(deadline)?;
+                let mut plan_options = PlanOptions::default();
+                if let Some(limit) = max_fan_out {
+                    plan_options = plan_options.with_max_fan_out(limit);
+                }
                 let plan = match driver
                     .plan_operation(
                         operation,
                         &page_options(&options, deadline),
                         None,
-                        &PlanOptions::default().with_max_fan_out(u32::MAX),
+                        &plan_options,
                     )
                     .await
                 {
@@ -381,6 +387,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn read_many_limits_physical_partitions_before_sending_data_requests() {
+        use azure_data_cosmos_driver::error::status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED;
+        let (driver, observed, emulator) = seeded_driver(Vec::new()).await;
+        for width in [100, 101] {
+            let name = format!("ranges{width}");
+            emulator.store().create_container_with_config(
+                "db",
+                &name,
+                PartitionKeyDefinition::from("/pk"),
+                ContainerConfig::new()
+                    .with_partition_count(width)
+                    .build()
+                    .unwrap(),
+            );
+            for (limit, rejected) in [
+                (Some(width - 1), true),
+                (None, width > 100),
+                (Some(width), false),
+            ] {
+                let items = (0..4096)
+                    .map(|i| (PartitionKey::from(format!("key{i}")), "id".into()))
+                    .collect();
+                let request = Request::First(
+                    "db".into(),
+                    name.clone(),
+                    items,
+                    limit,
+                    RequestHeadersAndOptions::for_tests(),
+                );
+                observed.0.lock().unwrap().clear();
+                let page = request.page(&driver, None).await.unwrap();
+                if rejected {
+                    let Page::Failed(error) = page else {
+                        panic!("expected planner rejection")
+                    };
+                    assert_eq!(error.status(), CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED);
+                    assert!(observed.0.lock().unwrap().is_empty());
+                } else {
+                    assert!(matches!(page, Page::More(_) | Page::Done));
+                    assert!(!observed.0.lock().unwrap().is_empty());
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn read_many_steps_use_remaining_time_without_changing_cursor_options() {
         use std::time::Duration;
         tokio::time::pause();
@@ -422,6 +474,7 @@ mod tests {
                 "db".into(),
                 "c".into(),
                 vec![(PartitionKey::from("P"), "a".into())],
+                None,
                 RequestHeadersAndOptions::for_tests(),
             )
         };
@@ -485,6 +538,7 @@ mod tests {
                 (PartitionKey::from("P"), "new".into()),
                 (PartitionKey::from("P"), "absent".into()),
             ],
+            None,
             RequestHeadersAndOptions::for_tests(),
         );
         let page = match request.page(&reader, None).await.unwrap() {
@@ -535,6 +589,7 @@ mod tests {
                 ids.into_iter()
                     .map(|id| (PartitionKey::from("P"), id.into()))
                     .collect(),
+                None,
                 settings,
             );
             let mut rows = vec![];
@@ -574,6 +629,7 @@ mod tests {
                 PartitionKey::try_from(vec!["1".into(), "2".into()]).unwrap(),
                 "a".into(),
             )],
+            None,
             RequestHeadersAndOptions::for_tests(),
         );
         assert!(wrong_width
@@ -621,6 +677,7 @@ mod tests {
                     .iter()
                     .map(|id| (PartitionKey::from("P"), id.to_string()))
                     .collect(),
+                None,
                 settings,
             );
             let mut rows = vec![];

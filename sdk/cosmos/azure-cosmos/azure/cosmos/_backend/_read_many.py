@@ -14,6 +14,8 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._base import _validate_resource
 from .._cosmos_responses import CosmosList
+from ..exceptions import CosmosHttpResponseError
+from ..http_constants import SubStatusCodes
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._item_request import item_settings, normalize_key_component
 from .partition_key_input import BindingPartitionKey
@@ -27,7 +29,7 @@ _REQUEST_OPTIONS = {
 }
 _KEYWORDS = {
     "timeout", "read_consistency_strategy", "session_token", "initial_headers", "excluded_locations",
-    "priority", "throughput_bucket", "availability_strategy", "max_item_count",
+    "priority", "throughput_bucket", "availability_strategy", "max_item_count", "max_fan_out",
     "max_integrated_cache_staleness_in_ms", "utf8_decoding_mode", "_item_operation_deadline",
     "request_options", "feed_options", "options", "tracing_options", "tracing_attributes",
 }
@@ -77,6 +79,7 @@ class PreparedReadMany:
     read_many_items: tuple[ReadManyItem, ...]
     headers: dict[str, str]
     settings: RequestSettings
+    max_fan_out: int | None = None
 
 
 def _component(value):
@@ -130,6 +133,12 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
     def __init__(self, container, items, kwargs, default_timeout, client_headers=None):
         started = time.monotonic()
         _validate_options(kwargs)
+        limit = kwargs.pop("max_fan_out", None)
+        if limit is not None:
+            if type(limit) is not int:  # pylint: disable=unidiomatic-typecheck
+                raise TypeError("read_items max_fan_out must be an integer or None.")
+            if not 0 <= limit < 2**32:
+                raise ValueError("read_items max_fan_out must be between 0 and 4294967295.")
         selection = _selection(items)
         self.connection = container.client_connection
         options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
@@ -161,13 +170,19 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         if inherited is not None:
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))
-        self.prepared = PreparedReadMany(container.container_link, selection, headers, settings)
+        self.prepared = PreparedReadMany(container.container_link, selection, headers, settings, limit or None)
         self.documents = []
         self.charge = None
 
     def consume(self, response):
         self.connection.last_response_headers = response.headers.copy()
         if not 200 <= response.status_code < 300:
+            if (response.status_code == 400
+                    and response.sub_status == SubStatusCodes.CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED):
+                raise CosmosHttpResponseError(
+                    status_code=400, sub_status=response.sub_status, response=response,
+                    message=f"{response.text()} To allow a broader read, set read_items(max_fan_out=...).",
+                )
             raise response.error()
         envelope = json.loads(response.body())
         rows = envelope.get("Documents") if isinstance(envelope, dict) else None

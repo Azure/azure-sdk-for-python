@@ -409,6 +409,7 @@ class ContainerProxy:
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
             *,
+            max_fan_out: Optional[int] = None,
             read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -426,6 +427,9 @@ class ContainerProxy:
 
         :param items: A list of tuples, where each tuple contains an item's ID and partition key.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
+        :keyword int max_fan_out: The largest number of physical partitions this read may touch. It does not
+            control how many requests run at once. None or 0 uses the default limit of 100. A read that
+            touches more partitions than the limit fails before any item is read.
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
@@ -459,7 +463,8 @@ class ContainerProxy:
         if client is None:
             raise RuntimeError("read_items requires a container client created from a CosmosClient.")
         return await client.read_many_async(
-            self, items, session_token=session_token, initial_headers=initial_headers, priority=priority,
+            self, items, max_fan_out=max_fan_out, session_token=session_token,
+            initial_headers=initial_headers, priority=priority,
             throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
             excluded_locations=excluded_locations, max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
             read_consistency_strategy=read_consistency_strategy, **kwargs,
