@@ -29,6 +29,7 @@ def test_create_session_and_follow_up_steps_share_the_session():
     create = jobs["create_session"]
     assert create["type"] == "programmed_training"
     assert create["project_connection"] == "${{parent.inputs.connection}}"
+    assert create["component"]["name"] == "create_session"
     assert create["component"]["operation"] == "create_session"
     assert create["component"]["api_version"] == "v1"
     assert create["component"]["request"] == {

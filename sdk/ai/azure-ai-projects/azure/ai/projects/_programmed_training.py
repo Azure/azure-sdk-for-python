@@ -76,7 +76,7 @@ def _add_step(
         suffix += 1
 
     component: Dict[str, Any] = {
-        "name": f"programmed_training_{operation}",
+        "name": operation,
         "version": "1",
         "type": "programmed_training",
         "operation": operation,
