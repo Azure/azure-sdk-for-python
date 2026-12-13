@@ -23,9 +23,8 @@
 """
 
 from copy import copy
-from typing import Any, Optional, Union, Mapping, Callable, overload, Literal, TYPE_CHECKING, cast
+from typing import Any, Optional, Union, Mapping, overload, Literal, TYPE_CHECKING, cast
 
-from azure.core.async_paging import AsyncItemPaged
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async
@@ -44,7 +43,7 @@ from .._base import _set_throughput_options
 from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
 from .._backend.runtime_settings import validate_client_runtime_settings
-from .._cosmos_responses import CosmosDict
+from .._cosmos_responses import CosmosDict, CosmosAsyncItemPaged
 from .._connection_policy import (
     copy_connection_policy,
     reject_removed_options,
@@ -60,7 +59,14 @@ from ..cosmos_client import (
 )
 from ..documents import ConnectionPolicy
 from ..runtime import CosmosRuntime
-from .._helpers._removed_attributes import REMOVED_CLIENT_ATTRIBUTES, missing_attribute
+from .._helpers._removed_attributes import (
+    REMOVED_CLIENT_ATTRIBUTES,
+    DELETE_HEADERS,
+    PAGER_HEADERS,
+    PROPERTIES_HEADERS,
+    missing_attribute,
+    reject_removed_keywords,
+)
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
 
@@ -149,7 +155,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword retry_options: Not supported. Passing it raises ``TypeError``, even with ``None``.
         Use ``retry_throttle_total`` and ``throttle_retry_wait_threshold_seconds``.
     :keyword response_hook: Not supported. Passing it raises ``TypeError``, even with ``None``.
-        Pass ``response_hook`` to each operation instead.
+        Read response headers with ``get_response_headers()`` on each operation's result or pager.
     :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
         (HTTP 429). Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
     :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with
@@ -189,10 +195,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
         If all preferred locations were excluded, primary/hub location will be used.
-    :keyword bool enable_diagnostics_logging: Enable the CosmosHttpLogging policy.
-        Must be used along with a logger to work.
-    :keyword ~logging.Logger logger: Logger to be used for collecting request diagnostics. Can be passed in at client
-        level (to log all requests) or at a single request level. Requests will be logged at INFO level.
+    :keyword bool enable_diagnostics_logging: Log semantic reranking requests and responses to the
+        ``azure.cosmos`` logger. Other operations are not logged in this version of the SDK.
     :keyword bool no_response_on_write: Indicates whether service should be instructed to skip sending 
         response payloads for write operations on items by default unless specified differently per operation.
     :keyword int throughput_bucket: The desired throughput bucket for the client.
@@ -324,7 +328,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[False] = False,
         **kwargs: Any
@@ -336,8 +339,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
-            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -364,7 +365,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[True],
         **kwargs: Any
@@ -376,8 +376,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
-            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -404,7 +402,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, "ThroughputProperties"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: bool,
         **kwargs: Any,
@@ -426,8 +423,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
-            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -439,9 +434,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
         ``timeout`` is a finite, non-boolean number of seconds >= 1 and < 2**64.
         One time limit covers input checks, the client's one-time preparation, and the
-        request. Cancellation waits for in-flight work to stop. Hook headers and properties are
-        independent copies; the ordinary synchronous hook is not awaited.
-        Hook failures do not retry or undo creation. Request-option dictionaries
+        request. Cancellation waits for in-flight work to stop. Request-option dictionaries
         are not modified. Manual throughput and autoscale are mutually exclusive;
         an empty ThroughputProperties is invalid. Unsupported options raise ``TypeError``.
 
@@ -466,6 +459,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
                 :caption: Create a database in the Cosmos DB account:
                 :name: create_database
         """
+        reject_removed_keywords(kwargs, "create_database", PROPERTIES_HEADERS)
         return_properties = kwargs.pop("return_properties", False)
         request_options = resource_options(kwargs)
         _set_throughput_options(offer=offer_throughput, request_options=request_options)
@@ -482,7 +476,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[False] = False,
         **kwargs: Any
@@ -500,8 +493,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
-            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -518,7 +509,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[True],
         **kwargs: Any
@@ -536,8 +526,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
-            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -554,7 +542,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, "ThroughputProperties"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: bool,
         **kwargs: Any,
@@ -582,8 +569,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
-            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -615,11 +600,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         capacity limits or the full contents of autoscale settings and headers;
         the service checks those.
         Conditional headers are not supported.
-        The success hook is an ordinary synchronous callable, given independent
-        copies of the final response's headers and properties outside the request
-        timeout and retry handling.
-        Async functions, async callable objects and their partials raise
-        ``TypeError`` before the existence read.
 
         Client priority and throughput-bucket defaults apply to each step.
         Nonempty per-call typed options override matching initial headers;
@@ -629,15 +609,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         creation requests no shared database throughput; an existing database's
         allocation is never changed.
         """
+        reject_removed_keywords(kwargs, "create_database_if_not_exists", PROPERTIES_HEADERS)
         return_properties = kwargs.pop("return_properties", False)
         proxy = self.get_database_client(id)
 
-        def create(hook):
+        def create():
             return self.create_database(
                 id,
                 offer_throughput=offer_throughput,
-                return_properties=return_properties,
-                response_hook=hook,
+                return_properties=True,
                 **kwargs
             )
 
@@ -678,11 +658,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
+    ) -> CosmosAsyncItemPaged:
         """List the databases in a Cosmos DB SQL database account.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
@@ -693,12 +672,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             operation-wide timeout, all pages share one deadline. Use a finite number of at least
             1 that stays below ``2**64`` when converted to ``float``. ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A synchronous callable invoked once after each successfully fetched page,
-            with a snapshot of that page's response headers. It is not called until iteration fetches a page.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :paramtype response_hook: Callable[[Mapping[str, Any]], None]
         :returns: An AsyncItemPaged of database properties (dicts).
-        :rtype: AsyncItemPaged[dict[str, Any]]
+        :rtype: CosmosAsyncItemPaged
 
         All settings are keyword-only. ``session_token``, ``populate_query_metrics`` and
         ``no_response`` do not apply to database listing and raise ``TypeError`` when this
@@ -709,15 +685,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Settings are copied when this method is called. Each pager keeps its own continuation token.
         Each page fetch includes any client setup and empty service pages it needs.
         Cancellation waits for the page request to stop, but shared client setup may
-        finish later. Synchronous callbacks cannot be interrupted. Hook failures never retry
-        a page. After a failed or cancelled fetch, use a new pager from the last
+        finish later. After a failed or cancelled fetch, use a new pager from the last
         successfully processed page's continuation token.
         Invalid timeouts/page sizes raise ``ValueError`` at listing construction.
         Page-size headers follow the same range checks; a non-``None``
         ``max_item_count`` takes precedence over the header.
-        A non-callable hook raises ``TypeError``. Hook iteration-stop exceptions
-        become ``RuntimeError`` rather than ending the listing silently.
         """
+        reject_removed_keywords(kwargs, "list_databases", PAGER_HEADERS)
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
         if throughput_bucket is not None:
@@ -727,7 +701,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
         return resource_pager(self.client_connection, "list_databases", "",
-                              None, kwargs, response_hook, asynchronous=True)
+                              None, kwargs, asynchronous=True)
 
     @distributed_trace
     @check_conditions()
@@ -738,11 +712,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         parameters: Optional[list[dict[str, Any]]] = None,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
-    ) -> AsyncItemPaged[Any]:
+    ) -> CosmosAsyncItemPaged:
         """Query the databases in a Cosmos DB SQL database account.
 
         Find databases by their metadata, not orders stored inside their containers.
@@ -767,19 +740,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             Use ``None`` or a finite number of at least 1 that stays below ``2**64`` when
             converted to ``float``. Booleans are not accepted.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A synchronous callable invoked once per successfully fetched page
-            with a separate snapshot of that page's response headers.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :paramtype response_hook: Callable[[Mapping[str, Any]], None]
         :returns: An iterator of query results. ``SELECT *`` returns database-property dictionaries;
             projections determine the returned row shape.
-        :rtype: AsyncItemPaged[Any]
+        :rtype: CosmosAsyncItemPaged
 
         Only ``query`` may be positional; all optional settings are keyword-only.
         Query inputs and settings are copied at construction. Invalid query specifications,
         timeouts, and page sizes raise ``ValueError`` before iteration. Page-size headers
         use the same range checks; a non-``None`` named count takes precedence.
-        A non-callable hook raises ``TypeError`` before any request.
 
         ``enable_cross_partition_query`` has been removed for database queries.
         Omit it rather than passing ``True``, ``False``, or ``None``; these raise
@@ -793,12 +762,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this
         method is called.
 
-        Each pager owns its continuation. Hook failures do not replay pages; hook
-        iteration-stop exceptions become ``RuntimeError``. After a failed or cancelled
-        fetch, start a new pager from the last fully processed page's continuation token.
-        Synchronous setup and callbacks cannot be forcibly interrupted; cancellation
+        Each pager owns its continuation. After a failed or cancelled fetch, start a
+        new pager from the last fully processed page's continuation token.
+        Synchronous setup cannot be forcibly interrupted; cancellation
         cleanup can delay return beyond the timeout.
         """
+        reject_removed_keywords(kwargs, "query_databases", PAGER_HEADERS)
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
         if throughput_bucket is not None:
@@ -808,7 +777,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
         return resource_pager(
-            self.client_connection, "query_databases", "", query, kwargs, response_hook,
+            self.client_connection, "query_databases", "", query, kwargs,
             asynchronous=True, parameters=parameters,
         )
 
@@ -819,21 +788,16 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         database: Union[str, DatabaseProxy, dict[str, Any]],
         *,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         **kwargs: Any
-    ) -> None:
+    ) -> CosmosDict:
         """Delete the database with the given ID (name).
 
         :param database: The ID (name), dict representing the properties, or :class:`DatabaseProxy`
             instance of the database to delete.
         :type database: Union[str, ~azure.cosmos.DatabaseProxy, dict[str, Any]]
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A synchronous callable invoked once after a successful delete
-            with a separate snapshot of the response headers. Non-callable values other than
-            ``None`` and asynchronous hooks raise ``TypeError`` before deletion.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :paramtype response_hook: Callable[[Mapping[str, Any]], None]
         :keyword str etag: ETag to use with a matching condition.
         :keyword match_condition: Conditional request behavior. Use ``IfNotModified`` with
             ``etag`` to delete only if the database still has that ETag.
@@ -842,7 +806,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             client's one-time preparation. A timeout does not undo a deletion already accepted
             by the service.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the database couldn't be deleted.
-        :rtype: None
+        :returns: An empty CosmosDict.
+            Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
+        :rtype: ~azure.cosmos.CosmosDict[str, Any]
 
         Only ``database`` may be positional. ``session_token`` and
         ``populate_query_metrics`` are rejected, including explicit ``None`` or
@@ -851,12 +817,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         dictionaries are supplied. Conditional request arguments remain supported
         and are checked before the request is sent. Unsupported options raise ``TypeError``.
         """
+        reject_removed_keywords(kwargs, "delete_database", DELETE_HEADERS)
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
         request_options = resource_options(kwargs)
-        kwargs["response_hook"] = response_hook
         database_link = _get_database_link(database)
-        await resource_request(self.client_connection, "delete_database", database_link,
+        return await resource_request(self.client_connection, "delete_database", database_link,
                                   None, request_options, kwargs)

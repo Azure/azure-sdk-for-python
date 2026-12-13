@@ -5,7 +5,8 @@
 //!
 //! A result becomes either a response tuple or a Python exception. The
 //! response tuple has five items: status code, sub-status code, headers,
-//! body bytes, and the diagnostics text (or `None`). Errors that come with a
+//! body bytes, and a diagnostics summary. Only test builds fill in the
+//! summary; other builds send `None` and format nothing. Errors that come with a
 //! service response use the same tuple, so Python handles them like any other
 //! response.
 
@@ -25,6 +26,7 @@ use azure_data_cosmos_driver::{
     models::{partition_key_range::PartitionKeyRange, CosmosResponse, ResponseBody},
 };
 
+#[cfg(any(test, feature = "test-probes"))]
 use super::diagnostics::record_diagnostics;
 use super::errors::_DriverTransportError;
 use super::feed_range::{FeedRangeFromPartitionKeyError, FeedRangeFromPartitionKeyPayload};
@@ -83,19 +85,6 @@ pub(super) fn tuple_from_result_with_fault_diagnostics<'py>(
 enum SuccessKind {
     Point,
     ItemFeed,
-    ContainerRead,
-}
-
-pub(super) fn tuple_from_container_read_result<'py>(
-    py: Python<'py>,
-    result: Result<CosmosResponse, CosmosError>,
-) -> PyResult<Bound<'py, PyTuple>> {
-    match result {
-        Ok(response) => {
-            backend_response_tuple_from_success(py, response, SuccessKind::ContainerRead)
-        }
-        Err(error) => tuple_from_result(py, Err(error)),
-    }
 }
 
 /// Turn the result of an operation that returns one response into a response
@@ -184,7 +173,7 @@ fn local_error_tuple<'py>(py: Python<'py>, error: &CosmosError) -> PyResult<Boun
             "x-ms-request-charge",
             diagnostics.total_request_charge().to_string(),
         )?;
-        Some(record_response_diagnostics(py, diagnostics))
+        record_response_diagnostics(py, diagnostics)
     } else {
         None
     };
@@ -241,10 +230,7 @@ fn backend_response_tuple_from_success<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let status = response.status();
     let (status_code, sub_status) = status_code_and_sub_status(status);
-    let mut diagnostics = record_response_diagnostics(py, response.diagnostics());
-    if matches!(kind, SuccessKind::ContainerRead) {
-        diagnostics.push_str(" complete=false metadata_refresh_included=false");
-    }
+    let diagnostics = record_response_diagnostics(py, response.diagnostics());
     let item_feed = matches!(kind, SuccessKind::ItemFeed);
     // These headers come from the driver's typed response headers, not from
     // the raw HTTP headers. Python also uses them for last_response_headers.
@@ -268,7 +254,7 @@ fn backend_response_tuple_from_success<'py>(
             } else {
                 b""
             },
-            Some(diagnostics.as_str()),
+            diagnostics.as_deref(),
         ),
         ResponseBody::Bytes(body) => backend_response_tuple(
             py,
@@ -276,7 +262,7 @@ fn backend_response_tuple_from_success<'py>(
             sub_status,
             response_headers,
             body.as_ref(),
-            Some(diagnostics.as_str()),
+            diagnostics.as_deref(),
         ),
         ResponseBody::Items(items) if item_feed => {
             let mut body = Vec::from(b"{\"Documents\":[".as_slice());
@@ -293,7 +279,7 @@ fn backend_response_tuple_from_success<'py>(
                 sub_status,
                 response_headers,
                 &body,
-                Some(&diagnostics),
+                diagnostics.as_deref(),
             )
         }
         ResponseBody::Items(items) => Err(PyRuntimeError::new_err(format!(
@@ -416,10 +402,21 @@ fn count_responseless_attempts(_error: &CosmosError) {
     }
 }
 
-/// Build the diagnostics text with Python's global interpreter lock (GIL)
-/// released, so other Python threads keep running.
-fn record_response_diagnostics(py: Python<'_>, diagnostics: Arc<DiagnosticsContext>) -> String {
-    py.allow_threads(move || record_diagnostics(diagnostics))
+/// Test builds only: count the attempts and build the diagnostics summary
+/// that tests read, with Python's global interpreter lock (GIL) released so
+/// other Python threads keep running. Other builds return `None` without
+/// formatting anything.
+fn record_response_diagnostics(
+    py: Python<'_>,
+    diagnostics: Arc<DiagnosticsContext>,
+) -> Option<String> {
+    #[cfg(any(test, feature = "test-probes"))]
+    return Some(py.allow_threads(move || record_diagnostics(diagnostics)));
+    #[cfg(not(any(test, feature = "test-probes")))]
+    {
+        let _ = (py, diagnostics);
+        None
+    }
 }
 
 /// Read the exception's own attribute dictionary directly, so a subclass that
@@ -500,7 +497,7 @@ fn backend_response_tuple_from_cosmos_error<'py>(
         sub_status,
         response_headers,
         &body_vec,
-        Some(diagnostics.as_str()),
+        diagnostics.as_deref(),
     )?))
 }
 
@@ -544,7 +541,7 @@ fn synthetic_terminal_error_tuple<'py>(
         sub_status,
         response_headers,
         &body,
-        Some(diagnostics.as_str()),
+        diagnostics.as_deref(),
     )?))
 }
 
@@ -867,7 +864,7 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     let (status_code, sub_status) = status_code_and_sub_status(last.status());
     let response_headers = response_headers_dict(py, last.headers())?;
     let mut body = OfferFeedBody { offers: Vec::new() };
-    let mut diagnostics = String::new();
+    let mut diagnostics = None;
     for response in responses.into_iter().chain(std::iter::once(last)) {
         diagnostics = record_response_diagnostics(py, response.diagnostics());
         let bytes = named_feed_response_body_to_vec(response.into_body(), b"Offers")?;
@@ -885,7 +882,7 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
         sub_status,
         response_headers,
         &bytes,
-        Some(&diagnostics),
+        diagnostics.as_deref(),
     )
 }
 
@@ -909,7 +906,7 @@ fn backend_response_tuple_from_named_feed_success<'py>(
             sub_status,
             response_headers,
             body.as_ref(),
-            Some(diagnostics.as_str()),
+            diagnostics.as_deref(),
         ),
         body => {
             let body_vec = named_feed_response_body_to_vec(body, envelope_name)?;
@@ -919,7 +916,7 @@ fn backend_response_tuple_from_named_feed_success<'py>(
                 sub_status,
                 response_headers,
                 &body_vec,
-                Some(diagnostics.as_str()),
+                diagnostics.as_deref(),
             )
         }
     }
@@ -989,19 +986,19 @@ fn backend_response_tuple_from_feed_error<'py>(
         response.status(),
         response.headers(),
         response.body().clone(),
-        diagnostics.as_str(),
+        diagnostics.as_deref(),
     )?))
 }
 
 /// Build the response tuple for a feed error from its status, headers, body,
-/// and diagnostics text. A list of items in the body is put under
+/// and diagnostics summary. A list of items in the body is put under
 /// `Documents`.
 fn backend_response_tuple_from_feed_error_parts<'py>(
     py: Python<'py>,
     status: CosmosStatus,
     driver_headers: &azure_data_cosmos_driver::models::CosmosResponseHeaders,
     body: ResponseBody,
-    diagnostics: &str,
+    diagnostics: Option<&str>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let (status_code, sub_status) = status_code_and_sub_status(status);
     let response_headers = response_headers_dict(py, driver_headers)?;
@@ -1012,7 +1009,7 @@ fn backend_response_tuple_from_feed_error_parts<'py>(
         sub_status,
         response_headers,
         &body_vec,
-        Some(diagnostics),
+        diagnostics,
     )
 }
 
@@ -1424,7 +1421,7 @@ mod tests {
                     ResponseBody::Bytes(Bytes::from_static(
                         br#"{"code":"SyntheticError","message":"database feed failed"}"#,
                     )),
-                    "synthetic diagnostics",
+                    Some("synthetic diagnostics"),
                 )
                 .expect("service error should map to a Python backend tuple");
 

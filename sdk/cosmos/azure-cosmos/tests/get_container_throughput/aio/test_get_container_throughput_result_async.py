@@ -30,32 +30,27 @@ def database_id():
 
 @pytest.mark.parametrize("kind", ["manual", "autoscale"])
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
-async def test_get_container_throughput_returns_offer_fields_and_isolates_hook_async(database_id, kind, warm):
-    """Manual 400 or autoscale 5000 (0 increment) comes back exactly, charges RU, and the hook cannot alter it.
+async def test_get_container_throughput_returns_offer_fields_and_headers_async(database_id, kind, warm):
+    """Manual 400 or autoscale 5000 (0 increment) comes back exactly with the response headers.
 
-    The request options are not mutated, and the hook receives the result's own headers.
+    The request options are not changed, and changing the returned headers does not change the result.
     """
     options = {"initialHeaders": {"x-ms-client-request-id": "container-throughput-check"}}
     original = deepcopy(options)
-    callbacks = []
-
-    def hook(headers, offers):
-        callbacks.append(dict(headers))
-        headers.clear()
-        offers[0]["content"]["offerThroughput"] = 999
-        offers.clear()
 
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client(kind)
         if warm:
             await container.read()
         result = await run_operation_async(
-            client, lambda: container.get_throughput(request_options=options, response_hook=hook)
+            client, lambda: container.get_throughput(request_options=options)
         )
 
     assert options == original
-    assert callbacks == [dict(result.get_response_headers())]
-    assert float(result.get_response_headers()["x-ms-request-charge"]) > 0
+    headers = result.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) > 0
+    headers.clear()
+    assert result.get_response_headers()["x-ms-activity-id"]
     assert result.properties["content"]
     if kind == "manual":
         assert result.offer_throughput == 400

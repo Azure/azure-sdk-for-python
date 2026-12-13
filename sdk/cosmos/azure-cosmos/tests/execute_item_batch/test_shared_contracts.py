@@ -21,21 +21,6 @@ pytestmark = pytest.mark.asyncio
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
-async def test_batch_async_response_hook_does_not_send(fault_client, observer):
-    async def hook(headers, results):
-        pytest.fail("An async hook must not run")
-
-    run = await fault_client()
-    item = {"id": str(uuid.uuid4()), "pk": "batch-pk"}
-    with pytest.raises(TypeError, match="response_hook must be a synchronous callable"):
-        await invoke(run.container.execute_item_batch, [("create", (item,))], item["pk"], response_hook=hook)
-    run.batch_call.assert_not_called()
-    with pytest.raises(exceptions.CosmosResourceNotFoundError):
-        observer.read_item(item["id"], partition_key=item["pk"])
-
-
-@pytest.mark.cosmosEmulator
-@pytest.mark.cosmosAADLong
 async def test_batch_rejected_write_controls_leave_item_uncreated(fault_client):
     run = await fault_client()
     item = {"id": str(uuid.uuid4()), "pk": "batch-pk"}
@@ -310,13 +295,11 @@ async def test_batch_hierarchical_key_arity_rejection_and_recovery(
             "zipcode": "98052",
         }
         values = ["WA", "Redmond", "98052"]
-        hook = Mock()
         with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
             await invoke(
                 container.execute_item_batch,
                 [("create", (body,))],
                 partition_key=values[:supplied],
-                response_hook=hook,
             )
         if supplied < arity:
             assert (caught.value.status_code, caught.value.sub_status) == (400, 1001)
@@ -328,7 +311,6 @@ async def test_batch_hierarchical_key_arity_rejection_and_recovery(
             assert (caught.value.status_code, caught.value.sub_status) == (400, 20101)
             assert "Partition key supplies more components" in caught.value.message
         run.batch_call.assert_called_once()
-        hook.assert_not_called()
         assert _rust._debug_fault_injection_rule_hit_count(run.handle, fault["id"]) == 0
         with pytest.raises(exceptions.CosmosResourceNotFoundError) as missing:
             await invoke(observer.read_item, body["id"], partition_key=values[:arity])

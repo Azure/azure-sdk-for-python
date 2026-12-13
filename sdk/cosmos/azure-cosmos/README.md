@@ -1154,59 +1154,30 @@ The container name must be unique within the database.""")
 ```
 ### Logging Diagnostics
 
-This library uses the standard
-[logging](https://docs.python.org/3/library/logging.html) library for logging diagnostics.
-The SDK writes one log record per operation, including failed ones:
+This library uses the standard [logging](https://docs.python.org/3/library/logging.html) library. In this version of the SDK, database, container and item operations do not write a log record for each response. To see what an operation cost, or to find its activity ID, read its response headers:
 
-- `logging_enable=True` on the client or on a call logs at DEBUG level.
-- `enable_diagnostics_logging=True` on the client logs at INFO level.
-- Pass `logger=` on the client or on a call to choose the logger. Otherwise records go to the
-  `azure.cosmos.diagnostics` logger.
+- A single result, such as the value returned by `read_item` or `delete_item`, has `get_response_headers()`.
+- A query or a list returns a pager. After you read a page, call `get_response_headers()` on the pager. The page's request charge is the sum of the charges reported by the service for that page.
+
+```python
+item = container.read_item(item="item1", partition_key="pk1")
+headers = item.get_response_headers()
+print(headers["x-ms-request-charge"], headers["x-ms-activity-id"])
+```
+
+The client and the operations no longer accept the `logger` and `logging_enable` keywords. Passing either one raises `TypeError`.
+
+`enable_diagnostics_logging=True` on the client still logs semantic reranking requests and responses at INFO level to the `azure.cosmos` logger. It does not log other operations, and the client writes a warning once to say so.
 
 ```python
 import sys
 import logging
 from azure.cosmos import CosmosClient
 
-logger = logging.getLogger('azure.cosmos')
-logger.setLevel(logging.DEBUG)
+logger = logging.getLogger("azure.cosmos")
+logger.setLevel(logging.INFO)
 logger.addHandler(logging.StreamHandler(stream=sys.stdout))
-
-# This client logs every operation at DEBUG level
-client = CosmosClient(URL, credential=KEY, logging_enable=True)
-```
-
-`logging_enable` can also turn on logging for a single operation:
-```python
-database = client.create_database(DATABASE_NAME, logging_enable=True)
-```
-
-To log at INFO level to your own logger, pass the logger and `enable_diagnostics_logging`:
-```python
-client = CosmosClient(URL, credential=KEY, logger=logger, enable_diagnostics_logging=True)
-```
-
-Each record has these attributes, which you can use in a logging filter:
-- `operation_type`
-- `status_code`
-- `sub_status_code`
-- `diagnostics`
-
-You can take a look at the samples [here][cosmos_diagnostics_filter_sample] or take a quick look at this snippet:
-```python
-  import logging
-  from azure.cosmos import CosmosClient
-  logger = logging.getLogger('azure.cosmos')
-  logger.setLevel(logging.INFO)
-  file_handler = logging.FileHandler('diagnostics.output')
-  logger.addHandler(file_handler)
-  # Keep only failures other than plain 404, 409 and 412 responses
-  class CustomFilter(logging.Filter):
-    def filter(self, record):
-        return (hasattr(record, 'status_code') and record.status_code > 400
-                and not (record.status_code in [404, 409, 412] and getattr(record, 'sub_status_code', None) in [0, None]))
-  logger.addFilter(CustomFilter())
-  client = CosmosClient(endpoint, key, logger=logger, enable_diagnostics_logging=True)
+client = CosmosClient(URL, credential=KEY, enable_diagnostics_logging=True)
 ```
 ### Telemetry
 Azure Core provides the ability for our Python SDKs to use OpenTelemetry with them. The only packages that need to be installed
@@ -1275,7 +1246,6 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [cosmos_index_policy_change]: https://learn.microsoft.com/azure/cosmos-db/index-policy#modifying-the-indexing-policy
 [cosmos_throughput_bucket_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management.py
 [cosmos_throughput_bucket_sample_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management_async.py
-[cosmos_diagnostics_filter_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/diagnostics_filter_sample.py
 [cosmos_runtime_configuration_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py
 [cosmos_throughput_bucket_configuration]: https://learn.microsoft.com/azure/cosmos-db/nosql/throughput-buckets#configuring-throughput-buckets
 

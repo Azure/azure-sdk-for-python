@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""``replace_container`` applies new settings without losing items or leaking hook edits."""
+"""``replace_container`` applies new settings without losing items and returns response headers."""
 
 import os
 import uuid
@@ -41,40 +41,28 @@ def _replace(client, database, target, **kwargs):
 def test_replace_container_applies_settings_and_keeps_items(owned_database, target_kind):
     """Replacing by name, mapping or proxy applies default_ttl and the indexing policy and keeps existing items.
 
-    default_ttl=None later clears the TTL. The hook runs once with diagnostics headers, and its edits reach
-    neither the returned properties nor last_response_headers.
+    default_ttl=None later clears the TTL. The returned properties carry the response headers, and editing
+    the headers copy does not change what the properties report.
     """
     name = "properties_" + uuid.uuid4().hex
     original = owned_database.create_container(name, PK, indexing_policy={"indexingMode": "none"})
     original.create_item({"id": "kept", "pk": "p", "value": 42})
-    snapshots = []
-
-    class Hook:
-        # A falsy hook must still be called.
-        def __bool__(self):
-            return False
-
-        def __call__(self, headers, body):
-            assert headers["x-ms-activity-id"]
-            assert float(headers["x-ms-request-charge"]) > 0
-            assert body["id"] == name and body["defaultTtl"] == 3600
-            snapshots.append(dict(headers))
-            headers["etag"] = "changed"
-            body["id"] = "wrong"
-            body["indexingPolicy"]["indexingMode"] = "none"
-
     with _data_client() as client:
         database = client.get_database_client(owned_database.id)
         target = ({"id": name, "indexingPolicy": {"indexingMode": "none"}} if target_kind == "mapping"
                   else database.get_container_client(name) if target_kind == "proxy" else name)
         proxy, properties = _replace(
-            client, database, target, default_ttl=3600, return_properties=True, response_hook=Hook(),
+            client, database, target, default_ttl=3600, return_properties=True,
             timeout=30, initial_headers={"x-company-trace": "replacement"},
         )
         assert proxy.id == name and properties["id"] == name
         assert properties["indexingPolicy"]["indexingMode"] == "consistent"
+        assert properties["defaultTtl"] == 3600
+        headers = properties.get_response_headers()
+        assert headers["x-ms-activity-id"]
+        assert float(headers["x-ms-request-charge"]) > 0
+        headers["etag"] = "changed"
         assert properties.get_response_headers()["etag"] != "changed"
-        assert client.client_connection.last_response_headers["etag"] != "changed"
         stored = original.read()
         assert stored["defaultTtl"] == 3600 and stored["indexingPolicy"]["indexingMode"] == "consistent"
 
@@ -82,5 +70,4 @@ def test_replace_container_applies_settings_and_keeps_items(owned_database, targ
         assert proxy.id == name and not isinstance(proxy, tuple)
         assert "defaultTtl" not in original.read()
 
-    assert len(snapshots) == 1
     assert original.read_item("kept", partition_key="p")["value"] == 42

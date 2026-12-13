@@ -70,9 +70,7 @@ async def reader(request, charge_database):
     ("ru-by-id", [("missing", "missing"), ("also-missing", "also-missing")], None),
 ])
 async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_id, pairs, page_size):
-    """The request charge of read_items is the total of its page charges, and the
-    response hook gets the final headers and items.
-    """
+    """The request charge of read_items is the total of its page charges."""
     database, asynchronous = reader
     container = database.get_container_client(container_id)
     page_charges = []
@@ -88,15 +86,13 @@ async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_
     previous = None
     for _ in range(2):
         page_charges.clear()
-        hooks = []
-        options = {"response_hook": lambda headers, body: hooks.append((dict(headers), list(body)))}
+        options = {}
         if page_size is not None:
             options["max_item_count"] = page_size
         result = container.read_items(pairs, **options)
         result = await result if asynchronous else result
         headers = dict(result.get_response_headers())
         assert [row["id"] for row in result] == [item_id for item_id, _ in pairs if item_id.isdecimal()]
-        assert hooks == ([(headers, list(result))] if pairs else [])
         assert "x-ms-continuation" not in headers
         if pairs:
             charge = float(headers["x-ms-request-charge"])
@@ -118,34 +114,32 @@ async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_
     ("ru-by-id", 70, None), ("ru-by-id", 70, 1), ("ru-by-id", 70, 4), ("ru-by-id", 70, 100),
     ("ru-scan-multi", 70, None), ("ru-scan-multi", 70, 4), ("ru-scan-multi", 70, 100),
 ])
-async def test_scan_hooks_report_charges_and_documents(reader, container_id, count, page_size):
-    """When reading all items or querying, the response hook gets a positive charge and the items of every page."""
+async def test_scan_pages_report_charges(reader, container_id, count, page_size):
+    """When reading all items or querying, every page reports a positive request charge."""
     database, asynchronous = reader
     container = database.get_container_client(container_id)
     previous = None
     for use_query in (False, True, False, True):
-        charges, hook_rows = [], []
-
-        def hook(headers, body):
-            charge = float(headers["x-ms-request-charge"])
-            assert math.isfinite(charge) and charge > 0
-            charges.append(charge)
-            rows = body["Documents"] if isinstance(body, dict) else body
-            assert isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
-            hook_rows.extend(rows)
-
-        options = {"response_hook": hook}
+        charges, rows = [], []
+        options = {}
         if page_size is not None:
             options["max_item_count"] = page_size
         pager = (container.query_items("SELECT * FROM c", enable_cross_partition_query=True, **options)
                  if use_query else container.read_all_items(**options))
         if asynchronous:
-            rows = [row async for page in pager.by_page() async for row in page]
+            async for page in pager.by_page():
+                rows.extend([row async for row in page])
+                charges.append(float(pager.get_response_headers()["x-ms-request-charge"]))
         else:
-            rows = [row for page in pager.by_page() for row in page]
+            for page in pager.by_page():
+                rows.extend(page)
+                charges.append(float(pager.get_response_headers()["x-ms-request-charge"]))
+        assert all(math.isfinite(charge) and charge > 0 for charge in charges)
+        assert all(isinstance(row, dict) for row in rows)
         rows.sort(key=lambda row: json.dumps(row, sort_keys=True))
-        assert len(rows) == count and charges
-        assert sorted(hook_rows, key=lambda row: json.dumps(row, sort_keys=True)) == rows
+        assert len(rows) == count
+        if count:
+            assert charges
         if previous is not None:
             assert rows == previous
         previous = rows

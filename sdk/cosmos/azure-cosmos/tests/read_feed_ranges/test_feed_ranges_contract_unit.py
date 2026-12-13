@@ -5,7 +5,6 @@
 import asyncio
 from concurrent.futures import Future, ThreadPoolExecutor
 import json
-import logging
 import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -199,7 +198,7 @@ def test_force_refresh_must_be_a_bool(service, force_refresh):
 
 
 @pytest.mark.parametrize("name", [
-    "session_token", "partition_key", "max_item_count", "priority", "response_hook",
+    "session_token", "partition_key", "max_item_count", "priority",
 ])
 def test_read_feed_ranges_rejects_unsupported_options(service, name):
     with pytest.raises(TypeError, match=f"does not support option '{name}'"):
@@ -210,18 +209,6 @@ def test_read_feed_ranges_rejects_unsupported_options(service, name):
 def test_read_feed_ranges_rejects_invalid_timeouts(service, timeout, error):
     with pytest.raises(error, match="timeout"):
         service.proxy.read_feed_ranges(timeout=timeout)
-
-
-@pytest.mark.parametrize("force_refresh", [False, True], ids=["saved", "refresh"])
-def test_logging_options_are_accepted_and_write_nothing(service, force_refresh):
-    # The service gives no summary for this lookup, so there is nothing to log yet.
-    records = []
-    logger = logging.getLogger(f"feed-ranges-{service.asynchronous}-{force_refresh}")
-    logger.setLevel(logging.DEBUG)
-    logger.addHandler(SimpleNamespace(level=0, handle=records.append))
-    pager = service.proxy.read_feed_ranges(force_refresh=force_refresh, logger=logger, logging_enable=True)
-    assert service.collect(pager) == EXPECTED
-    assert records == []
 
 
 def test_time_limit_starts_when_iteration_starts(service):

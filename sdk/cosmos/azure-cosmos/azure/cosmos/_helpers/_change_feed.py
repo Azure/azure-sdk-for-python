@@ -213,9 +213,8 @@ class ChangeFeedConfig:
                               stacklevel=_caller_stacklevel())
         self.tracing = {
             key: deepcopy(kwargs[key]) if key in ("tracing_options", "tracing_attributes") else kwargs[key]
-            for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable") if key in kwargs
+            for key in ("tracing_options", "tracing_attributes") if key in kwargs
         }
-        self.hook = kwargs.pop("response_hook", None)
 
         def take(public, internal):
             nested, explicit = options.pop(internal, None), kwargs.pop(public, None)
@@ -233,7 +232,7 @@ class ChangeFeedConfig:
         bucket_header = "x-ms-cosmos-throughput-bucket"
         if bucket_header in defaults:
             defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=OPERATION,
+        headers, settings, _ = item_settings(kwargs, defaults, operation=OPERATION,
                                             client_headers=self.client._config["headers"])
         count = _page_size(OPERATION, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
@@ -241,9 +240,6 @@ class ChangeFeedConfig:
             OPERATION, self.container_link, b"", BindingPartitionKey("cross_partition"), None, headers,
             replace(settings, query=QuerySettings(max_item_count=count)),
         )
-        clear = getattr(self.hook, "clear", None)
-        if callable(clear):
-            clear()
         self.resolve(self.token)
 
     def resolve(self, token):
@@ -373,10 +369,6 @@ class ChangeFeedPageState(FeedPageState):
         if "etag" not in headers:
             final.pop("etag", None)
         final["x-ms-continuation"] = self.token
-        envelope = dict(body, Documents=rows)
-        if "_count" in envelope:
-            envelope["_count"] = len(rows)
-        self.notify(final, envelope)
         self.headers.clear()
         self.headers.update(final)
         self.config.connection.last_response_headers = deepcopy(final)

@@ -11,9 +11,7 @@ import asyncio
 from collections import UserDict
 from collections.abc import Mapping
 from concurrent.futures import Future
-from functools import partial
 import json
-import logging
 import time
 from types import MappingProxyType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -145,24 +143,18 @@ def test_write_time_limit_of_none_uses_client_default(writes, options, expected)
     assert sent_options["timeout_seconds"] == pytest.approx(expected)
 
 def test_replace_not_sent_when_setup_uses_all_the_time(writes):
-    hook = Mock()
     writes.setup_delay = 6
     with pytest.raises(CosmosClientTimeoutError):
-        writes.call("replace_item", "item1", _item(n=1), timeout=5, response_hook=hook)
+        writes.call("replace_item", "item1", _item(n=1), timeout=5)
     assert writes.sent == []
-    hook.assert_not_called()
 
 
-def test_replace_with_no_response_keeps_headers_and_calls_hook_once(writes):
-    hook = Mock()
-    result = writes.call("replace_item", "item1", _item(n=1), no_response=True, response_hook=hook)
+def test_replace_with_no_response_keeps_headers(writes):
+    result = writes.call("replace_item", "item1", _item(n=1), no_response=True)
     assert result == {}
     assert result.get_response_headers()["etag"] == '"v2"'
     [(prepared, _)] = writes.sent
     assert prepared.settings.no_response is True
-    hook.assert_called_once()
-    assert hook.call_args.args[0]["etag"] == '"v2"'
-    assert hook.call_args.args[1] == {}
 
 
 @pytest.mark.parametrize("timeout", [-1, NOT_A_NUMBER, float("inf"), 2**64, "1", True])
@@ -177,13 +169,11 @@ def test_patch_rejects_invalid_timeout_before_sending(writes, timeout, nested):
 
 @pytest.mark.parametrize("setup_delay", [2, 1], ids=["setup_overruns", "setup_uses_all"])
 def test_patch_time_limit_covers_setup(writes, setup_delay):
-    hook = Mock()
     writes.setup_delay = setup_delay
     with pytest.raises(CosmosClientTimeoutError):
         writes.call("patch_item", "item1", "pk1", [{"op": "set", "path": "/n", "value": 2}],
-                    timeout=1, response_hook=hook)
+                    timeout=1)
     assert writes.sent == []
-    hook.assert_not_called()
 
 
 def test_patch_gets_the_time_left_after_setup(writes):
@@ -194,14 +184,12 @@ def test_patch_gets_the_time_left_after_setup(writes):
     assert not hasattr(prepared, "deadline")
 
 
-def test_patch_timing_out_after_sending_skips_the_hook(writes):
-    hook = Mock()
+def test_patch_timing_out_after_sending_is_not_retried(writes):
     writes.raise_on_send = TimeoutError("time limit reached")
     with pytest.raises(CosmosClientTimeoutError):
         writes.call("patch_item", "item1", "pk1", [{"op": "set", "path": "/n", "value": 2}],
-                    timeout=1, response_hook=hook)
+                    timeout=1)
     assert len(writes.sent) == 1
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("kwargs,error", [
@@ -222,13 +210,11 @@ def test_patch_timing_out_after_sending_skips_the_hook(writes):
     ({"connection_timeout": 2}, TypeError),
 ])
 def test_create_rejects_options_before_sending(writes, kwargs, error):
-    hook = Mock()
     before = repr(kwargs)
     with pytest.raises(error):
-        writes.call("create_item", _item(), response_hook=hook, **kwargs)
+        writes.call("create_item", _item(), **kwargs)
     assert repr(kwargs) == before
     assert writes.nothing_sent
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("body,error", [
@@ -338,13 +324,11 @@ def _args(operation):
     {"request_options": {"stream": True}}, {"retry_writes": 1}, {"unknown_setting": False}, {"tracing_enable": False},
 ])
 def test_unsupported_options_are_rejected_before_sending(writes, operation, kwargs):
-    hook = Mock()
     before = repr(kwargs)
     with pytest.raises(TypeError):
-        writes.call(operation, *_args(operation), response_hook=hook, **kwargs)
+        writes.call(operation, *_args(operation), **kwargs)
     assert repr(kwargs) == before
     assert writes.nothing_sent
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("operation,kwargs", [
@@ -541,13 +525,12 @@ def test_supported_nested_create_options_are_sent(writes, source):
     assert sent_options["timeout_seconds"] == 5
 
 
-def test_supported_create_request_and_logging_options_are_sent(writes):
-    hook = Mock()
+def test_supported_create_request_options_are_sent(writes):
     options = {"priorityLevel": "Low"}
     result = writes.call(
-        "create_item", _item(), request_options=options, priority="High", timeout=5, response_hook=hook,
+        "create_item", _item(), request_options=options, priority="High", timeout=5,
         initial_headers={"x-ms-custom": "value"}, tracing_options={"enabled": False},
-        tracing_attributes={"test": "create"}, logger=logging.getLogger(__name__), logging_enable=False,
+        tracing_attributes={"test": "create"},
     )
     assert result["id"] == "item1"
     assert options == {"priorityLevel": "Low"}
@@ -555,7 +538,6 @@ def test_supported_create_request_and_logging_options_are_sent(writes):
     assert prepared.settings.priority == "High"
     assert prepared.headers["x-ms-custom"] == "value"
     assert sent_options["timeout_seconds"] == 5
-    hook.assert_called_once()
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -614,121 +596,18 @@ def test_feed_options_are_ignored_when_request_options_are_given(writes):
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("hook", [False, 0, "hook", {}, 42])
-def test_hooks_that_cannot_be_called_are_rejected_before_sending(writes, operation, hook):
-    with pytest.raises(TypeError, match="response_hook must be a synchronous callable"):
-        writes.call(operation, *_args(operation), response_hook=hook)
-    assert writes.nothing_sent
-
-
-async def _async_hook(headers, body):
-    pass
-
-
-async def _async_generator_hook(headers, body):
-    yield
-
-
-class _AsyncCallable:
-    async def __call__(self, headers, body):
-        pass
-
-
-@pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("hook", [
-    _async_hook, AsyncMock(), partial(_async_hook), partial(partial(_async_hook, {})), _AsyncCallable(),
-    _async_generator_hook,
-], ids=["function", "mock", "partial", "nested_partial", "callable_object", "generator"])
-def test_async_hooks_are_rejected_before_sending(writes, operation, hook):
-    with pytest.raises(TypeError, match="response_hook must be a synchronous callable"):
-        writes.call(operation, *_args(operation), response_hook=hook)
-    assert writes.nothing_sent
-
-
-@pytest.mark.parametrize("operation", _ALL_WRITES)
-def test_hook_that_returns_an_awaitable_fails_after_one_send(writes, operation):
-    with pytest.raises(TypeError, match="response_hook must be synchronous"):
-        writes.call(operation, *_args(operation), response_hook=lambda headers, body: _async_hook(headers, body))
-    assert len(writes.sent) == 1
-
-
-class _SyncCallable:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, headers, body):
-        self.calls.append((headers, body))
-
-
-@pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("wrap", [False, True], ids=["callable_object", "partial"])
-def test_sync_hook_runs_once_with_headers_and_body(writes, operation, wrap):
-    target = _SyncCallable()
-    hook = partial(target) if wrap else target
-    result = writes.call(operation, *_args(operation), response_hook=hook)
-    [(headers, body)] = target.calls
-    assert headers["etag"] == '"v2"'
-    if operation == "delete_item":
-        assert result is None and body is None
-    else:
-        assert body == result
-
-
-class _FalsyHook:
-    def __init__(self):
-        self.calls = 0
-
-    def __bool__(self):
-        return False
-
-    def __call__(self, headers, body):
-        self.calls += 1
-        headers["etag"] = "changed"
-        body["added"] = True
-        for value in body.values():
-            if isinstance(value, dict):
-                value["changed"] = True
-
-
-@pytest.mark.parametrize("operation", ["create_item", "patch_item"])
-def test_falsy_hook_gets_its_own_copies(writes, operation, monkeypatch):
-    if operation == "patch_item":
-        reply = {"id": "item1", "pk": "pk1", "nested": {"value": 1}}
-        monkeypatch.setattr(writes, "reply", (200, 0, dict(HEADERS), json.dumps(reply).encode(), None))
-        args = _args(operation)
-    else:
-        args = (_item(nested={"value": 1}),)
-    hook = _FalsyHook()
-    result = writes.call(operation, *args, response_hook=hook)
-    assert hook.calls == 1
-    assert result == _item(nested={"value": 1})
-    assert result.get_response_headers()["etag"] == '"v2"'
-
-
-@pytest.mark.parametrize("operation", _ALL_WRITES)
-def test_hook_failure_is_raised_without_sending_again(writes, operation):
-    failure = RuntimeError("hook failed")
-    with pytest.raises(RuntimeError) as raised:
-        writes.call(operation, *_args(operation), response_hook=Mock(side_effect=failure))
-    assert raised.value is failure
-    assert len(writes.sent) == 1
-
-
-@pytest.mark.parametrize("operation", _ALL_WRITES)
 @pytest.mark.parametrize("status,error_type", [
     (400, CosmosHttpResponseError), (404, CosmosResourceNotFoundError),
     (409, CosmosResourceExistsError), (412, CosmosAccessConditionFailedError),
 ])
-def test_service_errors_keep_their_type_and_skip_the_hook(writes, operation, status, error_type):
-    hook = Mock()
+def test_service_errors_keep_their_type(writes, operation, status, error_type):
     writes.reply = (status, 0, {"etag": '"current"'}, b'{"message":"service said no"}', None)
     with pytest.raises(error_type) as raised:
-        writes.call(operation, *_args(operation), response_hook=hook)
+        writes.call(operation, *_args(operation))
     assert raised.value.status_code == status
     assert "service said no" in raised.value.message
     assert raised.value.response.headers["etag"] == '"current"'
     assert len(writes.sent) == 1
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -736,13 +615,11 @@ def test_failed_reply_replaces_the_last_response_headers(writes, operation):
     writes.reply = (200, 0, {"etag": '"previous"'}, b'{"id":"item1","pk":"pk1"}', None)
     writes.call(operation, *_args(operation))
     assert writes.connection.last_response_headers["etag"] == '"previous"'
-    hook = Mock()
     writes.reply = (412, 0, {"etag": '"current"'}, b'{"message":"service said no"}', None)
     with pytest.raises(CosmosAccessConditionFailedError) as raised:
-        writes.call(operation, *_args(operation), response_hook=hook)
+        writes.call(operation, *_args(operation))
     assert writes.connection.last_response_headers["etag"] == '"current"'
     assert writes.connection.last_response_headers is not raised.value.response.headers
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -751,19 +628,16 @@ def test_failed_reply_replaces_the_last_response_headers(writes, operation):
     (ConnectionError("connection dropped"), ServiceResponseError),
 ])
 def test_failed_send_is_not_retried(writes, operation, failure, error_type):
-    hook = Mock()
     writes.raise_on_send = failure
     with pytest.raises(error_type) as raised:
-        writes.call(operation, *_args(operation), response_hook=hook)
+        writes.call(operation, *_args(operation))
     if error_type is TimeoutError:
         assert raised.value is failure
     assert len(writes.sent) == 1
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", ["create_item", "replace_item", "patch_item"])
 def test_reading_the_reply_counts_against_the_time_limit(writes, operation, monkeypatch):
-    hook = Mock()
 
     def slow_loads(text):
         writes.now += 2
@@ -771,9 +645,8 @@ def test_reading_the_reply_counts_against_the_time_limit(writes, operation, monk
 
     monkeypatch.setattr(item_client_module, "json", SimpleNamespace(loads=slow_loads))
     with pytest.raises(CosmosClientTimeoutError):
-        writes.call(operation, *_args(operation), timeout=1, response_hook=hook)
+        writes.call(operation, *_args(operation), timeout=1)
     assert len(writes.sent) == 1
-    hook.assert_not_called()
 
 
 def test_async_create_reads_its_body_and_starts_its_time_limit_when_awaited(monkeypatch):
@@ -789,9 +662,8 @@ def test_async_create_reads_its_body_and_starts_its_time_limit_when_awaited(monk
     assert options["timeout_seconds"] == pytest.approx(5)
 
 
-def test_async_write_cancelled_while_sending_skips_the_hook(monkeypatch):
+def test_async_write_cancelled_while_sending_is_not_retried(monkeypatch):
     writes = _Writes(True, monkeypatch)
-    hook = Mock()
     started = asyncio.Event()
 
     async def hang(handle, prepared, **options):
@@ -804,7 +676,7 @@ def test_async_write_cancelled_while_sending_skips_the_hook(monkeypatch):
 
     async def run():
         task = asyncio.ensure_future(AsyncContainerProxy.replace_item(
-            writes.proxy, "item1", _item(n=1), response_hook=hook))
+            writes.proxy, "item1", _item(n=1)))
         await started.wait()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -812,7 +684,6 @@ def test_async_write_cancelled_while_sending_skips_the_hook(monkeypatch):
 
     asyncio.run(run())
     assert len(writes.sent) == 1
-    hook.assert_not_called()
 
 
 def test_changes_made_during_setup_are_not_sent(writes):
@@ -1121,16 +992,17 @@ def test_invalid_partition_keys_are_rejected_before_sending(writes, value):
     assert writes.nothing_sent
 
 @pytest.mark.parametrize("operation,status,body,expected", [
-    ("delete_item", 204, b"", None),
+    ("delete_item", 204, b"", {}),
     ("upsert_item", 200, b'{"id":"order"}', {"id": "order"}),
 ])
-def test_acknowledged_write_returns_result_and_calls_hook(operation, status, body, expected):
-    diagnostics_log = Mock(operation=operation)
-    callback = Mock(return_value=None)
-    result = _finish((status, 0, {"etag": "saved"}, body, None), SimpleNamespace(),
-                     callback, time.monotonic() - 1, diagnostics_log)
+def test_acknowledged_write_returns_result_with_headers(operation, status, body, expected):
+    context = Mock(operation=operation)
+    connection = SimpleNamespace()
+    result = _finish((status, 0, {"etag": "saved"}, body, None), connection, time.monotonic() - 1, context)
     assert result == expected
-    callback.assert_called_once_with({"etag": "saved"}, expected)
+    assert result.get_response_headers()["etag"] == "saved"
+    assert connection.last_response_headers["etag"] == "saved"
+    context.record.assert_called_once()
 
 
 @pytest.mark.parametrize("partition_key,expected", [
@@ -1139,16 +1011,13 @@ def test_acknowledged_write_returns_result_and_calls_hook(operation, status, bod
     (None, BindingPartitionKey("components", (None,))),
 ])
 def test_delete_all_sends_only_the_partition_key(writes, partition_key, expected):
-    hook = Mock()
-    result = writes.call("delete_all_items_by_partition_key", partition_key, response_hook=hook)
-    assert result is None
+    result = writes.call("delete_all_items_by_partition_key", partition_key)
+    assert result == {}
+    assert result.get_response_headers()["etag"] == '"v2"'
     [(prepared, _)] = writes.sent
     assert prepared.op == "delete_all_items_by_partition_key"
     assert prepared.partition_key == expected
     assert prepared.body_bytes == b""
-    hook.assert_called_once()
-    assert hook.call_args.args[0]["etag"] == '"v2"'
-    assert hook.call_args.args[1] is None
 
 
 def test_delete_all_passes_session_token_throughput_bucket_and_excluded_regions(writes):
@@ -1235,12 +1104,10 @@ def _container_properties(writes, system_key):
 
 
 def test_delete_all_without_a_key_is_rejected_for_a_container_without_a_partition_key(writes):
-    hook = Mock()
     _container_properties(writes, system_key=True)
     with pytest.raises(ValueError, match="does not support partitionless containers"):
-        writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue, response_hook=hook)
+        writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue)
     assert writes.sent == []
-    hook.assert_not_called()
 
 
 def test_delete_all_without_a_key_is_sent_as_undefined_for_a_partitioned_container(writes):

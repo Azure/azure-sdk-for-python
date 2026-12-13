@@ -4,8 +4,7 @@
 """Sync read_items multi-partition test that exercises query_items.
 
 The test creates a multi-partition container, checks item distribution with a
-query per feed range, then calls ``read_items`` with a response hook. The hook result is
-an independent snapshot of the response.
+query per feed range, then calls ``read_items`` and checks that every item comes back.
 """
 
 import unittest
@@ -38,8 +37,8 @@ class TestReadItems(unittest.TestCase):
             cls.client.close()
             cls.key_client.close()
 
-    def test_read_items_multiple_physical_partitions_and_hook(self):
-        """Tests read_items on a container with multiple physical partitions and verifies response_hook."""
+    def test_read_items_multiple_physical_partitions_and_headers(self):
+        """Tests read_items on a container with multiple physical partitions and verifies the response headers."""
         container_id = 'multi_partition_container_' + str(uuid.uuid4())
         # Create a container with high throughput to force multiple physical partitions
         # control-plane container creation
@@ -79,38 +78,15 @@ class TestReadItems(unittest.TestCase):
             self.assertGreater(len(partition_item_map), 1,
                                "Items were not distributed across multiple physical partitions.")
 
-            # 3. Set up a response hook to capture both headers and results
-            hook_captured_data = {}
+            # 4. Read every item in one call
+            read_items_result = multi_partition_container.read_items(items=items_to_read)
 
-            def response_hook(headers, results_list):
-                hook_captured_data['headers'] = headers
-                hook_captured_data['results'] = results_list
-                hook_captured_data['call_count'] = hook_captured_data.get('call_count', 0) + 1
-
-            # 4. Execute read_items with the hook
-            read_items_result = multi_partition_container.read_items(
-                items=items_to_read,
-                response_hook=response_hook
-            )
-
-            # 5. Verify the response_hook was called correctly
-            self.assertEqual(hook_captured_data.get('call_count'), 1, "Response hook should be called exactly once.")
-
-            # Verify the headers passed to the hook
-            hook_headers = hook_captured_data.get('headers', {})
-            self.assertIn('x-ms-request-charge', hook_headers)
-            self.assertGreater(float(hook_headers['x-ms-request-charge']), 0)
-
-            # Verify the CosmosList passed to the hook
-            hook_results = hook_captured_data.get('results')
-            self.assertIsNotNone(hook_results, "CosmosList should be passed to the hook.")
-            self.assertIsInstance(hook_results, list)  # CosmosList inherits from list
-            self.assertEqual(len(hook_results), len(items_to_read))
-            hook_read_ids = {item['id'] for item in hook_results}
-            self.assertSetEqual(hook_read_ids, all_item_ids)
-
-            self.assertEqual(read_items_result, hook_results)
-            self.assertIsNot(read_items_result, hook_results)
+            # 5. Verify the results and the response headers
+            self.assertEqual(len(read_items_result), len(items_to_read))
+            self.assertSetEqual({item['id'] for item in read_items_result}, all_item_ids)
+            headers = read_items_result.get_response_headers()
+            self.assertIn('x-ms-request-charge', headers)
+            self.assertGreater(float(headers['x-ms-request-charge']), 0)
 
         finally:
             try:

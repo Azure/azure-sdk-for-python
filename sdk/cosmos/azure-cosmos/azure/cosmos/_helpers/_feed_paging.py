@@ -6,7 +6,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
-import inspect
 import json
 import math
 from threading import Lock
@@ -18,7 +17,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .. import _utils
 from .._backend.item_client import _remaining
-from .._cosmos_responses import CosmosDict, CosmosItemPaged
+from .._cosmos_responses import CosmosItemPaged
 from .._query_advisor import get_query_advice_info
 from .._response_decoding import decode_response_body
 from ..exceptions import CosmosClientTimeoutError
@@ -102,18 +101,6 @@ class FeedPageState:
             raise ValueError(f"{name} cannot be resumed from a continuation token; continue using this iterator.")
         return self.delivered
 
-    def notify(self, headers, body):
-        if self.config.hook is None:
-            return
-        try:
-            result = self.config.hook(deepcopy(headers), CosmosDict(deepcopy(body), response_headers=deepcopy(headers)))
-        except (StopIteration, StopAsyncIteration) as error:
-            raise RuntimeError(f"{self.config.operation} response_hook raised an iteration-stop exception.") from error
-        if inspect.iscoroutine(result):
-            result.close()
-        if inspect.isawaitable(result) or inspect.isasyncgen(result):
-            raise TypeError(f"{self.config.operation} response_hook must be synchronous.")
-
     def capture(self, headers, body):
         if self.is_query:
             for name, decode in ((HttpHeaders.IndexUtilization, _utils.get_index_metrics_info),
@@ -128,8 +115,6 @@ class FeedPageState:
             if not math.isfinite(self.page.charge):
                 raise ValueError("The service returned a non-finite request charge.")
             self.page.headers["x-ms-request-charge"] = str(self.page.charge)
-        if self.is_query:
-            self.notify(headers, body)
 
     def consume(self, response, deadline):
         previous = self.token
@@ -159,11 +144,6 @@ class FeedPageState:
         final = self.page.headers if self.page.last_body is not None else self.headers.copy()
         if token is None:
             final.pop("x-ms-continuation", None)
-        if not self.is_query and self.page.last_body is not None:
-            envelope = dict(self.page.last_body, Documents=rows)
-            if "_count" in envelope:
-                envelope["_count"] = len(rows)
-            self.notify(final, envelope)
         self.headers.clear()
         self.headers.update(final)
         if self.page.last_body is not None:

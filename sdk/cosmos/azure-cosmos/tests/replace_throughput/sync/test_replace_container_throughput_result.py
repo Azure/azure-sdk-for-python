@@ -31,7 +31,7 @@ def database_id():
 def test_replace_container_throughput_returns_and_persists_fields(database_id, autoscale, warm):
     """Manual 500 or autoscale 6000 (0 increment) is returned and stored exactly.
 
-    request_options is left unchanged, and the hook runs once with the result's headers without its edits leaking.
+    request_options is left unchanged, and the result carries the response headers.
     """
     container_id = "throughput_" + uuid.uuid4().hex
     with _key_client() as admin:
@@ -41,7 +41,6 @@ def test_replace_container_throughput_returns_and_persists_fields(database_id, a
         )
     options = {"initialHeaders": {"x-ms-client-request-id": "container-replacement-check"}}
     original = deepcopy(options)
-    callbacks = []
     throughput = (
         ThroughputProperties(auto_scale_max_throughput=6000, auto_scale_increment_percent=0)
         if autoscale else ThroughputProperties(offer_throughput=500)
@@ -52,23 +51,20 @@ def test_replace_container_throughput_returns_and_persists_fields(database_id, a
         "auto_scale_increment_percent": 0 if autoscale else None,
     }
 
-    def hook(headers, offer):
-        callbacks.append(dict(headers))
-        headers.clear()
-        offer["content"].clear()
-        offer.clear()
-
     try:
         with _key_client() as client:
             container = client.get_database_client(database_id).get_container_client(container_id)
             if warm:
                 container.read(timeout=30)
             result = run_operation(client, lambda: container.replace_throughput(
-                throughput, request_options=options, response_hook=hook, timeout=30,
+                throughput, request_options=options, timeout=30,
             ))
 
             assert options == original
-            assert callbacks == [dict(result.get_response_headers())]
+            headers = result.get_response_headers()
+            assert headers["x-ms-activity-id"]
+            # The service does not send a request charge for this response.
+            assert headers["etag"]
             assert result.properties["content"]
             assert {
                 "offer_throughput": result.offer_throughput,

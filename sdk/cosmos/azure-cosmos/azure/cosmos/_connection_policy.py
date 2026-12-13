@@ -6,6 +6,7 @@
 """Validate and combine connection settings without changing the caller's policy."""
 from __future__ import annotations
 
+import logging
 import string
 from copy import copy
 from typing import Any, Mapping, Optional
@@ -15,11 +16,13 @@ from .documents import ConnectionPolicy
 
 _CLIENT_KEYWORDS = frozenset({
     "_fault_injection_rules", "availability_strategy", "connection_mode", "connection_policy",
-    "enable_compact_utf8_item_writes", "enable_diagnostics_logging", "excluded_locations", "headers", "logger",
-    "logging_enable", "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
+    "enable_compact_utf8_item_writes", "enable_diagnostics_logging", "excluded_locations", "headers",
+    "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
     "throttle_retry_wait_threshold_seconds", "throughput_bucket", "timeout", "tracing_attributes",
     "user_agent_suffix", "utf8_decoding_mode",
 })
+
+_LOGGER = logging.getLogger("azure.cosmos")
 
 _SUFFIX_CHARACTERS = frozenset(string.ascii_letters + string.digits + "-_.~")
 
@@ -251,9 +254,16 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
     if "response_hook" in kwargs:
         raise TypeError(
             "response_hook is not supported on CosmosClient; omit this keyword. "
-            "To receive response headers, pass response_hook to each operation, "
-            "for example read_item(..., response_hook=hook)."
+            "To read response headers, call get_response_headers() on each operation's result or pager."
         )
+    # These options turn on a log line for each response, which this SDK does not write.
+    for keyword in ("logger", "logging_enable"):
+        if keyword in kwargs:
+            raise TypeError(
+                f"{keyword} is not supported on CosmosClient in this version of the SDK; omit this keyword. "
+                "The SDK does not log each response. To read response headers, such as the request charge, "
+                "call get_response_headers() on each operation's result or pager."
+            )
     for keyword in ("retry_status", "retry_on_status_codes"):
         if keyword in kwargs:
             raise TypeError(
@@ -301,6 +311,25 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
                 f"connection_policy.{attribute} is not supported by this SDK; "
                 "leave this field unset; the SDK chooses regions from the account settings."
             )
+
+
+def take_diagnostics_logging(kwargs: dict[str, Any]) -> Any:
+    """Remove ``enable_diagnostics_logging`` from the client options, warning when it is turned on.
+
+    The setting logs semantic reranking requests only. The warning, written once for each client,
+    tells callers that other operations are not logged.
+
+    :param dict kwargs: The client options.
+    :return: The setting's value, or False when it was not given.
+    :rtype: Any
+    """
+    enabled = kwargs.pop("enable_diagnostics_logging", False)
+    if enabled:
+        _LOGGER.warning(
+            "enable_diagnostics_logging logs only semantic reranking requests in this version of the SDK. "
+            "Other operations are not logged."
+        )
+    return enabled
 
 
 def copy_connection_policy(policy: Optional[ConnectionPolicy]) -> ConnectionPolicy:

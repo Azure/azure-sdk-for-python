@@ -65,32 +65,23 @@ def test_order_duplicates_missing_and_empty_pages(read):
         page([{"id": "same", "pk": "b"}], 2, cursor=first), page([], 0.5, cursor=second),
         page([{"id": "other", "pk": "a"}, {"id": "same", "pk": "a", "nested": [2]}], 3),
     ]
-
-    def mutate(headers, body):
-        assert headers == body.get_response_headers() == {"x-ms-request-charge": "5.5"}
-        headers.clear()
-        body[0]["nested"].clear()
-        body.clear()
-
-    hook = Mock(side_effect=mutate)
-    result = call(pairs, response_hook=hook)
+    result = call(pairs)
     assert [(row["id"], row["pk"]) for row in result] == pairs[:-1]
     assert result[0]["nested"] == [2] and result[0]["nested"] is not result[3]["nested"]
     assert result.get_response_headers() == {"x-ms-request-charge": "5.5"}
-    hook.assert_called_once()
     assert [entry.kwargs["cursor"] for entry in send.call_args_list] == [None, first, second]
 
 
 def test_missing_or_empty_selection(read):
     """An empty list sends nothing; a list of missing items returns an empty result."""
     call, send = read
-    hook = Mock()
-    assert call([], response_hook=hook).get_response_headers() == {}
+    assert call([]).get_response_headers() == {}
     send.assert_not_called()
-    hook.assert_not_called()
     send.return_value = page([])
-    assert call([("missing", "p")], response_hook=hook) == []
-    hook.assert_called_once_with({}, [])
+    result = call([("missing", "p")])
+    assert result == []
+    assert result.get_response_headers() == {}
+    send.assert_called_once()
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
@@ -154,19 +145,6 @@ def test_large_selection_is_planned_by_the_driver(read):
     assert [(item.item_id, item.partition_key.values[0]) for item in selection] == pairs
 
 
-def test_customer_timeout_in_hook_is_not_replayed_or_translated(read):
-    """A TimeoutError raised by the hook reaches the caller unchanged, with no resend."""
-    call, send = read
-    send.return_value = page([])
-    error = TimeoutError("customer callback")
-    hook = Mock(side_effect=error)
-    with pytest.raises(TimeoutError) as caught:
-        call([("a", "p")], timeout=5, response_hook=hook)
-    assert caught.value is error
-    hook.assert_called_once()
-    send.assert_called_once()
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_enabling_hedging_keeps_client_threshold(asynchronous):
@@ -199,14 +177,12 @@ def test_typed_hierarchical_key_and_input_snapshot(read):
     assert result[0]["user/id"] is True and type(result[1]["user/id"]) is int
 
 
-def test_wrong_partition_rejected_without_hook(read):
-    """An item from a partition that was not requested raises an error, and the hook is not called."""
+def test_wrong_partition_rejected(read):
+    """An item from a partition that was not requested raises an error."""
     call, send = read
     send.return_value = page([{"id": "x", "pk": "wrong"}])
-    hook = Mock()
     with pytest.raises(CosmosHttpResponseError, match="outside the requested"):
-        call([("x", "p")], response_hook=hook)
-    hook.assert_not_called()
+        call([("x", "p")])
 
 
 @pytest.mark.parametrize("items,kwargs,error", [
@@ -220,11 +196,11 @@ def test_wrong_partition_rejected_without_hook(read):
     ([], {"request_options": {"maxIntegratedCacheStaleness": -1}}, ValueError),
     ([], {"initial_headers": {"If-None-Match": "version"}}, TypeError),
     ([], {"feed_options": {"initialHeaders": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}}, TypeError),
-    ([], {"response_hook": AsyncMock()}, TypeError),
+    ([], {"response_hook": None}, TypeError),
     ("ab", {}, TypeError), ([("a",)], {}, TypeError), ([("a", "p", "extra")], {}, TypeError),
     ([(3, "p")], {}, TypeError), ([("a", float("inf"))], {}, ValueError), ([("a", [object()])], {}, TypeError),
     ([], {"timeout": -0.5}, ValueError), ([], {"timeout": float("nan")}, ValueError), ([], {"timeout": True}, TypeError),
-    ([], {"response_hook": False}, TypeError), ([], {"max_concurrency": 0}, TypeError),
+    ([], {"max_concurrency": 0}, TypeError),
     ([], {"max_concurrency": 1}, TypeError), ([], {"request_options": {"maxConcurrency": 1}}, TypeError),
     ([], {"max_item_count": 0}, ValueError), ([], {"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ([], {"initial_headers": {"x-ms-continuation": "token"}}, TypeError),
@@ -260,16 +236,6 @@ def test_no_response_error_uses_the_public_option_name(read):
     assert "responsePayloadOnWriteDisabled" not in str(caught.value)
 
 
-def test_hook_that_is_falsy_is_still_called(read):
-    """A hook object that tests as False is still called once."""
-    call, send = read
-    send.return_value = page([])
-    hook = Mock()
-    hook.__bool__ = Mock(return_value=False)
-    call([("a", "p")], response_hook=hook)
-    hook.assert_called_once()
-
-
 def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
     """The timeout covers the whole call, so later pages get only the time that is left."""
     from azure.cosmos._backend import _read_many, item_client
@@ -285,11 +251,9 @@ def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
         return page([{"id": "a", "pk": "p"}], cursor=object())
 
     send.side_effect = respond
-    hook = Mock()
     with pytest.raises(CosmosClientTimeoutError):
-        call([("a", "p")], timeout=5, response_hook=hook)
+        call([("a", "p")], timeout=5)
     assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [5, 2]
-    hook.assert_not_called()
 
 
 def test_options_reach_all_pages_and_do_not_mutate_input(read):
@@ -410,17 +374,15 @@ def test_partition_key_paths_with_special_characters(read, path, doc):
     assert call([("a", "p")]) == [{"id": "a", **doc}]
 
 
-def test_first_page_failure_raises_once_without_hook(read):
-    """A failure on the first page raises, is not retried by the SDK, and does not call the hook."""
+def test_first_page_failure_raises_once(read):
+    """A failure on the first page raises and is not retried by the SDK."""
     call, send = read
     body = json.dumps({"code": "Failed", "message": "Injected service failure"}).encode()
     send.return_value = (None, ("/pk",), (503, 0, {}, body, None))
-    hook = Mock()
     with pytest.raises(CosmosHttpResponseError) as caught:
-        call([("a", "p")], response_hook=hook)
+        call([("a", "p")])
     assert caught.value.status_code == 503
     assert send.call_count == 1
-    hook.assert_not_called()
 
 
 def test_container_lookup_failure_raises_a_service_error(read_with_proxy):
@@ -442,13 +404,11 @@ def test_late_failure_preserves_headers_without_partial_results(read, status):
                "x-ms-session-token": "0:-1#9"}
     body = json.dumps({"code": "Failed", "message": "Injected service failure"}).encode()
     send.side_effect = [page([{"id": "a", "pk": "p"}], cursor=object()), (None, ("/pk",), (status, 0, headers, body, None))]
-    hook = Mock()
     with pytest.raises(CosmosHttpResponseError) as caught:
-        call([("a", "p")], response_hook=hook)
+        call([("a", "p")])
     assert caught.value.status_code == status and "Injected service failure" in str(caught.value)
     assert {name: caught.value.headers[name] for name in headers} == headers
     assert send.call_count == 2
-    hook.assert_not_called()
 
 
 @pytest.mark.asyncio

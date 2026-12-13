@@ -13,7 +13,7 @@ from ._write_body import serialize_body_to_bytes
 from ._write_request import PreparedWrite, validate_write_options
 
 
-def prepare_batch(container, operations, partition_key, kwargs, hook, default_timeout, client_headers=None):
+def prepare_batch(container, operations, partition_key, kwargs, default_timeout, client_headers=None):
     started = time.monotonic()
     op = "execute_item_batch"
     for key in ("etag", "match_condition"):
@@ -25,7 +25,7 @@ def prepare_batch(container, operations, partition_key, kwargs, hook, default_ti
         kwargs["timeout"] = default_timeout
     connection = container.client_connection
     headers, settings, deadline = item_settings(
-        kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,
     )
     body = _format_batch_operations(list(operations))

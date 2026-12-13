@@ -10,7 +10,6 @@ No account settings are changed.
 
 import asyncio
 from copy import deepcopy
-from unittest.mock import Mock
 import uuid
 
 import pytest
@@ -109,12 +108,10 @@ async def test_batch_unsent_transport_failure_and_recovery(fault_client, observe
     fault = rule(observer, error_type=error_type)
     run = await fault_client([fault])
     await invoke(run.container.read)
-    hook = Mock()
     with pytest.raises(ServiceRequestError if error_type == "ConnectionError" else ServiceResponseError) as caught:
-        await invoke(run.container.execute_item_batch, transaction, partition_key(transaction), response_hook=hook)
+        await invoke(run.container.execute_item_batch, transaction, partition_key(transaction))
     assert caught.value.__cause__.__class__.__name__ == "_DriverTransportError"
     run.batch_call.assert_called_once()
-    hook.assert_not_called()
     assert _rust._debug_fault_injection_rule_hit_count(run.handle, fault["id"]) > 0
     await assert_state(observer, transaction, committed=False)
     await recover(run, observer, transaction, [fault], committed=False)
@@ -124,16 +121,14 @@ async def test_batch_lost_success_response_preserves_atomic_commit(fault_client,
     fault = rule(observer, error_type="ResponseTimeoutAfterService", hit_limit=1)
     run = await fault_client([fault])
     await invoke(run.container.read)
-    hook = Mock()
     with pytest.raises((ServiceResponseError, exceptions.CosmosBatchOperationError)) as caught:
-        await invoke(run.container.execute_item_batch, transaction, partition_key(transaction), response_hook=hook)
+        await invoke(run.container.execute_item_batch, transaction, partition_key(transaction))
     if isinstance(caught.value, exceptions.CosmosBatchOperationError):
         assert (caught.value.status_code, caught.value.error_index) == (409, 0)
         assert [item["statusCode"] for item in caught.value.operation_responses] == [409, 424, 424]
     else:
         assert caught.value.__cause__.__class__.__name__ == "_DriverTransportError"
     run.batch_call.assert_called_once()
-    hook.assert_not_called()
     assert _rust._debug_fault_injection_rule_hit_count(run.handle, fault["id"]) == 1
     await assert_state(observer, transaction, committed=True)
     await recover(run, observer, transaction, [fault], committed=True)
@@ -145,10 +140,9 @@ async def test_batch_deadline_and_recovery(fault_client, observer, transaction, 
     fault = rule(observer, **result, delay_ms=30000, hit_limit=1)
     run = await fault_client([fault])
     await invoke(run.container.read)
-    hook = Mock()
     pending = asyncio.create_task(
         invoke(
-            run.container.execute_item_batch, transaction, partition_key(transaction), timeout=15, response_hook=hook
+            run.container.execute_item_batch, transaction, partition_key(transaction), timeout=15
         )
     )
     try:
@@ -163,7 +157,6 @@ async def test_batch_deadline_and_recovery(fault_client, observer, transaction, 
             with pytest.raises(asyncio.CancelledError):
                 await pending
     run.batch_call.assert_called_once()
-    hook.assert_not_called()
     assert _rust._debug_fault_injection_rule_hit_count(run.handle, fault["id"]) <= 1
     if not after_service:
         assert _rust._debug_fault_injection_rule_hit_count(run.handle, fault["id"]) == 1
@@ -178,9 +171,8 @@ async def test_batch_cancellation_and_recovery(fault_client, observer, transacti
     fault = rule(observer, **result, delay_ms=30000, hit_limit=1)
     run = await fault_client([fault])
     await run.container.read()
-    hook = Mock()
     pending = asyncio.create_task(
-        run.container.execute_item_batch(transaction, partition_key(transaction), response_hook=hook)
+        run.container.execute_item_batch(transaction, partition_key(transaction))
     )
     try:
         ready = wait_for_commit(observer, transaction) if after_service else wait_for_fault(run.handle, fault["id"])
@@ -191,7 +183,6 @@ async def test_batch_cancellation_and_recovery(fault_client, observer, transacti
         with pytest.raises(asyncio.CancelledError):
             await pending
     run.batch_call.assert_called_once()
-    hook.assert_not_called()
     await assert_state(observer, transaction, committed=after_service)
     await recover(run, observer, transaction, [fault], committed=after_service)
 
@@ -201,14 +192,12 @@ async def test_batch_cold_metadata_failure_and_recovery(fault_client, observer, 
     guard = rule(observer, status_code=400, sub_status=32003)
     # A new client can share warmed metadata through the default runtime.
     run = await fault_client([metadata, guard], runtime=await CosmosRuntime.create_async())
-    hook = Mock()
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
-        await invoke(run.container.execute_item_batch, transaction, partition_key(transaction), response_hook=hook)
+        await invoke(run.container.execute_item_batch, transaction, partition_key(transaction))
     assert (caught.value.status_code, caught.value.sub_status) == (403, 32002)
     assert _rust._debug_fault_injection_rule_hit_count(run.handle, metadata["id"]) == 1
     assert _rust._debug_fault_injection_rule_hit_count(run.handle, guard["id"]) == 0
     run.batch_call.assert_called_once()
-    hook.assert_not_called()
     await assert_state(observer, transaction, committed=False)
     set_rule(run.handle, metadata["id"], False)
     with pytest.raises(exceptions.CosmosHttpResponseError) as guarded:

@@ -123,7 +123,7 @@ def validate_write_options(op, kwargs):
         kwargs["if_match"] = condition
 
 
-def prepare_write(container, op, kwargs, hook, default_timeout, client_headers=None):  # pylint: disable=too-many-locals,too-many-statements
+def prepare_write(container, op, kwargs, default_timeout, client_headers=None):  # pylint: disable=too-many-locals,too-many-statements
     started = time.monotonic()
     connection = container.client_connection
     validate_write_options(op, kwargs)
@@ -167,7 +167,7 @@ def prepare_write(container, op, kwargs, hook, default_timeout, client_headers=N
         if predicate is None:
             predicate = nested_predicate
     headers, settings, deadline = item_settings(
-        kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,
     )
     if indexing is not None:

@@ -61,8 +61,7 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         monkeypatch.setattr(_rust, name, execute_async if asynchronous else execute)
         pairs = [(str(index), "p") for index in reversed(range(70))]
         pairs.extend([("69", "p"), ("missing", "p")])
-        hook = MagicMock()
-        result = container.read_items(pairs, max_item_count=4, response_hook=hook)
+        result = container.read_items(pairs, max_item_count=4)
         result = await result if asynchronous else result
         assert [(row["id"], row["pk"]) for row in result] == pairs[:-1]
         assert result[0] is not result[-1] and result[0]["nested"] is not result[-1]["nested"]
@@ -73,7 +72,6 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         charge = sum(float((page.headers or {}).get("x-ms-request-charge", 0)) for page in captured)
         assert float(result.get_response_headers()["x-ms-request-charge"]) == pytest.approx(charge)
         assert charge > 0
-        hook.assert_called_once_with(result.get_response_headers(), result)
 
         keys = [True, 1, False, 0, None, NonePartitionKeyValue]
         result = container.read_items([("typed", key) for key in keys])
@@ -153,14 +151,13 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
                 return arm(await original(*args, **kwargs))
 
             monkeypatch.setattr(_rust, name, execute_async if asynchronous else execute)
-        hook = MagicMock()
         pairs = [("0", "p"), ("1", "p")]
         started = time.monotonic()
         if failure in ("failure", "later-page", "timeout"):
             expected = CosmosClientTimeoutError if failure == "timeout" else CosmosHttpResponseError
             with pytest.raises(expected) as caught:
                 result = container.read_items(
-                    pairs, max_item_count=1, response_hook=hook, timeout=1 if failure == "timeout" else 10
+                    pairs, max_item_count=1, timeout=1 if failure == "timeout" else 10
                 )
                 if asynchronous:
                     await result
@@ -169,17 +166,15 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
             else:
                 assert caught.value.status_code == 429
                 assert caught.value.headers["x-ms-substatus"] == "32001"
-            hook.assert_not_called()
             if failure == "later-page":
                 assert [response[0] for response in delivered] == [200, 429]
                 partial = json.loads(delivered[0][3])["Documents"]
                 assert len(partial) == 1 and partial[0]["id"] in ("0", "1")
                 monkeypatch.undo()
         else:
-            result = container.read_items(pairs, response_hook=hook)
+            result = container.read_items(pairs)
             result = await result if asynchronous else result
             assert [row["id"] for row in result] == ["0", "1"]
-            hook.assert_called_once()
         counter = fault_rule_hit_count_async if asynchronous else fault_rule_hit_count
         hits = counter(client, identifier)
         assert (await hits if asynchronous else hits) == 1
@@ -204,8 +199,7 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
         _fault_injection_rules=[rule],
     ) as client:
         container = client.get_database_client(read_database.id).get_container_client("items")
-        hook = MagicMock()
-        pending = asyncio.create_task(container.read_items([("0", "p"), ("1", "p")], response_hook=hook))
+        pending = asyncio.create_task(container.read_items([("0", "p"), ("1", "p")]))
         try:
             async def started():
                 while True:
@@ -222,7 +216,6 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
             pending.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await asyncio.wait_for(pending, 1)
-            hook.assert_not_called()
             recovered = await container.read_items([("0", "p"), ("1", "p")])
             assert [row["id"] for row in recovered] == ["0", "1"]
             assert await fault_rule_hit_count_async(client, identifier) == 1

@@ -61,6 +61,42 @@ REMOVED_ASYNC_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
 }
 
 
+RESULT_HEADERS = "Call get_response_headers() on the returned value to read the response headers."
+PROPERTIES_HEADERS = (
+    "Pass return_properties=True and call get_response_headers() on the returned properties "
+    "to read the response headers."
+)
+DELETE_HEADERS = (
+    "The call returns an empty result; call get_response_headers() on it to read the response headers."
+)
+PAGER_HEADERS = (
+    "After fetching a page, call get_response_headers() on the returned pager to read that page's "
+    "response headers."
+)
+
+
+def reject_removed_keywords(kwargs: Mapping[str, object], operation: str, replacement: str) -> None:
+    """Refuse the removed ``response_hook``, ``logger`` and ``logging_enable`` keywords before any work starts.
+
+    Each keyword is refused even when its value is ``None`` or ``False``, so code written for earlier
+    versions fails clearly instead of silently losing the callback or the log entries.
+
+    :param kwargs: The keyword arguments the operation received.
+    :type kwargs: Mapping[str, object]
+    :param str operation: The operation name to show in the error.
+    :param str replacement: How to read the response headers instead.
+    :raises TypeError: One of the removed keywords was passed.
+    """
+    if "response_hook" in kwargs:
+        raise TypeError(f"{operation} does not accept response_hook in this version of the SDK. {replacement}")
+    for name in ("logger", "logging_enable"):
+        if name in kwargs:
+            raise TypeError(
+                f"{operation} does not accept {name} in this version of the SDK, which does not log "
+                f"each response. {replacement}"
+            )
+
+
 def missing_attribute(owner: object, name: str, removed: Mapping[str, str]) -> AttributeError:
     """Build the error for a missing attribute, explaining it if the member was removed.
 

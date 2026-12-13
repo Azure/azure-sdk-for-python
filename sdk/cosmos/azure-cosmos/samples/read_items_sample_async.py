@@ -64,28 +64,6 @@ async def demonstrate_read_items(container: ContainerProxy) -> None:
     if 'x-ms-request-charge' in headers:
         print(f"Aggregated request charge for large read: {headers['x-ms-request-charge']}")
 
-    print("\n--- 3. Using a response_hook to capture results and headers ---")
-    hook_captured_data = {}
-
-    def response_hook(headers, results):
-        """Observe the parsed results and exposed headers, not HTTP pipeline objects."""
-        print("Response hook called!")
-        print(f"Order IDs: {[item['id'] for item in results]}")
-        hook_captured_data['headers'] = headers
-        hook_captured_data['results'] = results
-        hook_captured_data['call_count'] = hook_captured_data.get('call_count', 0) + 1
-
-    items_for_hook = await create_items(container, 10)
-    hook_results = await container.read_items(
-        items=items_for_hook,
-        response_hook=response_hook
-    )
-
-    print(f"Response hook was called {hook_captured_data.get('call_count', 0)} time(s).")
-    hook_headers = hook_captured_data['headers']
-    if 'x-ms-request-charge' in hook_headers:
-        print(f"Aggregated request charge from hook: {hook_headers['x-ms-request-charge']}")
-    print(f"Hook receives an independent result snapshot: {hook_captured_data['results'] is not hook_results}")
 
 
 async def run_sample():

@@ -72,7 +72,6 @@ class TestNoneOptions(unittest.TestCase):
             populate_query_advice=None,
             populate_query_metrics=None,
             priority=None,
-            response_hook=None,
             session_token=None,
             throughput_bucket=None,
             enable_cross_partition_query=True,
@@ -101,6 +100,6 @@ class TestNoneOptions(unittest.TestCase):
                                            partition_key=None, continuation_token_limit=None, enable_scan_in_query=None,
                                            initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
                                            populate_index_metrics=None, populate_query_advice=None, populate_query_metrics=None, priority=None,
-                                           response_hook=None, session_token=None, throughput_bucket=None),
+                                           session_token=None, throughput_bucket=None),
             [],
         )

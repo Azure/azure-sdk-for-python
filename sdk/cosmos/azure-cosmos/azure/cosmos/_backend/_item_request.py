@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
-import inspect
 import time
 from typing import Any, ClassVar, Optional
 
@@ -243,14 +241,12 @@ def _operation_options(operation):
 
 
 def item_settings(  # pylint: disable=too-many-branches,too-many-statements
-    kwargs: dict[str, Any], hook, default_headers, *, operation="read_item", started=None, client_headers=None,
+    kwargs: dict[str, Any], default_headers, *, operation="read_item", started=None, client_headers=None,
 ):
     """Check the request options shared by item reads and writes before doing any network work.
 
     :param kwargs: The keyword arguments passed to the item operation. Options that are used are removed.
     :type kwargs: dict[str, Any]
-    :param hook: The response hook, or None.
-    :type hook: Callable or None
     :param default_headers: The client's default request headers.
     :type default_headers: Mapping[str, str]
     :keyword str operation: The name of the item operation, such as "read_item" or "create_item".
@@ -264,21 +260,12 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     if started is None:
         started = time.monotonic()
     is_read, supported, unsupported_headers = _operation_options(operation)
-    if hook is not None:
-        candidate = hook
-        while isinstance(candidate, partial):
-            candidate = candidate.func
-        if not callable(hook) or any(
-            inspect.iscoroutinefunction(f) or inspect.isasyncgenfunction(f)
-            for f in (candidate, getattr(candidate, "__call__", None))
-        ):
-            raise TypeError(f"{operation} response_hook must be a synchronous callable.")
 
     options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
     for key in ("connection_timeout", "retry_write"):
         if key in kwargs or key in options:
             raise TypeError(f"{operation}() does not support per-call {key}.")
-    for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
+    for key in ("tracing_options", "tracing_attributes"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
     conditions: list[tuple[str, str]] = []

@@ -88,9 +88,8 @@ def test_unsupported_credential_types_are_refused(client_type, credential):
 
 @pytest.mark.parametrize("hook", [Mock(), None], ids=["hook", "none"])
 @pytest.mark.parametrize("from_connection_string", [False, True], ids=["constructor", "connection-string"])
-def test_client_refuses_response_hook_and_points_to_the_per_call_hook(client_type, from_connection_string, hook):
-    # A client-wide hook would only see some operations, so each operation takes its own hook.
-    with pytest.raises(TypeError, match="pass response_hook to each operation"):
+def test_client_refuses_response_hook_and_points_to_response_headers(client_type, from_connection_string, hook):
+    with pytest.raises(TypeError, match=r"response_hook is not supported on CosmosClient.*get_response_headers\(\)"):
         if from_connection_string:
             client_type.from_connection_string(
                 f"AccountEndpoint={ENDPOINT};AccountKey=test-key==", response_hook=hook)

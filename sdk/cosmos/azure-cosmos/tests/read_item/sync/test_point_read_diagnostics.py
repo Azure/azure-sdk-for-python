@@ -3,7 +3,6 @@
 
 import asyncio
 from concurrent.futures import Future
-import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -16,13 +15,12 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
-from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
+from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 
 pytestmark = pytest.mark.cosmosEmulator
 
 
 _SUCCESS = (200, 0, {}, b'{"id":"private-item"}', "diagnostics text")
-_MISSING = (404, 1002, {}, b'{"message":"private-service-message"}', "diagnostics text")
 
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
@@ -53,22 +51,6 @@ def read(request):
 
 class _ResponseError(Exception):
     pass
-
-
-def test_read_item_diagnostics_logging(read, caplog):
-    logger = logging.getLogger("test.read.override")
-    caplog.set_level(logging.DEBUG)
-    defaults = {"logger": logging.getLogger("test.read.client"), "logging_enable": True}
-    item, _ = read(_SUCCESS, defaults=defaults, logger=logger)
-    assert item["id"] == "private-item"
-    with pytest.raises(CosmosResourceNotFoundError):
-        read(_ResponseError(_MISSING), defaults={**defaults, "enable_diagnostics_logging": True}, logger=logger)
-    read(_SUCCESS, defaults=defaults, logging_enable=False)
-    records = [r for r in caplog.records if hasattr(r, "diagnostics")]
-    assert [(r.name, r.levelno, r.status_code, r.sub_status_code, r.operation_type) for r in records] == [
-        (logger.name, logging.DEBUG, 200, 0, "read_item"), (logger.name, logging.INFO, 404, 1002, "read_item")
-    ]
-    assert all(r.diagnostics == "diagnostics text" and "private" not in r.getMessage() for r in records)
 
 
 @pytest.mark.parametrize("options,expected", [

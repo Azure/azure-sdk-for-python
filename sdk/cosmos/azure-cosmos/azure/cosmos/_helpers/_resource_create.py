@@ -1,14 +1,13 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Read or create a resource using one shared deadline and one success callback."""
+"""Read or create a resource using one shared deadline."""
 
 import asyncio  # pylint: disable=do-not-import-asyncio
-from copy import deepcopy
 import time
 from typing import Any
 
 from .._base import _set_throughput_options
-from .._backend._resource_request import budget, notify, prepare, resource_options, ResourceLog, validate_hook
+from .._backend._resource_request import budget, prepare, resource_options
 from .._backend.item_client import _remaining
 from ..exceptions import CosmosResourceExistsError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
@@ -23,15 +22,11 @@ def _delay(error, count, deadline, container):
 
 
 def _options(proxy, kwargs, throughput):
-    validate_hook(kwargs.get("response_hook"))
-    hook = kwargs.pop("response_hook", None)
     _, deadline = budget(proxy.client_connection, kwargs)
     kwargs["_resource_deadline"] = deadline
     container = hasattr(proxy, "container_link")
     op = "create_container" if container else "create_database"
     link = proxy.container_link.rsplit("/colls/", 1)[0] if container else ""
-    log = ResourceLog(proxy.client_connection, kwargs, op + "_if_not_exists")
-    kwargs["_resource_log"] = log
     working = dict(kwargs)
     options = resource_options(working)
     _set_throughput_options(throughput, options)
@@ -43,31 +38,24 @@ def _options(proxy, kwargs, throughput):
                 "offerThroughput", "autoUpgradePolicy", "offerType", "offerEnableRUPerMinuteThroughput",
                 "disableRUPerMinuteUsage",
             )}
-    return hook, deadline, read, log
+    return deadline, read
 
 
-def _finish(proxy, properties, hook, return_properties):
-    notify(hook, properties.get_response_headers(), deepcopy(properties))
+def _finish(proxy, properties, return_properties):
     return (proxy, properties) if return_properties else proxy
 
 
 def create_if_absent(proxy, create, kwargs, return_properties, throughput):
-    hook, deadline, read, log = _options(proxy, kwargs, throughput)
-    with log:
-        return _create(proxy, create, read, hook, deadline, return_properties)
+    deadline, read = _options(proxy, kwargs, throughput)
+    return _create(proxy, create, read, deadline, return_properties)
 
 
-def _create(proxy, create, read, hook, deadline, return_properties):
+def _create(proxy, create, read, deadline, return_properties):
     try:
         properties = proxy.read(**read)
     except CosmosResourceNotFoundError:
         try:
-            created = []
-            result = create(lambda _, properties: created.append(properties))
-            if return_properties:
-                proxy, properties = result
-            else:
-                proxy, properties = result, created[0]
+            proxy, properties = create()
         except CosmosResourceExistsError:
             count = 0
             while True:
@@ -77,26 +65,20 @@ def _create(proxy, create, read, hook, deadline, return_properties):
                 except CosmosResourceNotFoundError as error:
                     time.sleep(_delay(error, count, deadline, hasattr(proxy, "container_link")))
                     count += 1
-    return _finish(proxy, properties, hook, return_properties)
+    return _finish(proxy, properties, return_properties)
 
 
 async def create_if_absent_async(proxy, create, kwargs, return_properties, throughput):
-    hook, deadline, read, log = _options(proxy, kwargs, throughput)
-    with log:
-        return await _create_async(proxy, create, read, hook, deadline, return_properties)
+    deadline, read = _options(proxy, kwargs, throughput)
+    return await _create_async(proxy, create, read, deadline, return_properties)
 
 
-async def _create_async(proxy, create, read, hook, deadline, return_properties):
+async def _create_async(proxy, create, read, deadline, return_properties):
     try:
         properties = await proxy.read(**read)
     except CosmosResourceNotFoundError:
         try:
-            created = []
-            result = await create(lambda _, properties: created.append(properties))
-            if return_properties:
-                proxy, properties = result
-            else:
-                proxy, properties = result, created[0]
+            proxy, properties = await create()
         except CosmosResourceExistsError:
             count = 0
             while True:
@@ -106,7 +88,7 @@ async def _create_async(proxy, create, read, hook, deadline, return_properties):
                 except CosmosResourceNotFoundError as error:
                     await asyncio.sleep(_delay(error, count, deadline, hasattr(proxy, "container_link")))
                     count += 1
-    return _finish(proxy, properties, hook, return_properties)
+    return _finish(proxy, properties, return_properties)
 
 
 def parse_container_create_args(

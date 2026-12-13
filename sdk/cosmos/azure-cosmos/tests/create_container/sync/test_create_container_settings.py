@@ -77,22 +77,14 @@ def test_create_container_stores_explicit_partition_key_and_indexing_policy(
     assert "/excluded/*" in [path["path"] for path in policy["excludedPaths"]]
 
 
-def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook(
+def test_create_container_persists_ttl_and_unique_keys_and_returns_headers(
     database_id,
 ):
-    """default_ttl and unique_key_policy are stored.
-
-    The response hook runs once, and changes it makes to the headers or body
-    do not affect the returned result.
+    """default_ttl and unique_key_policy are stored, and the returned
+    properties carry the response headers of the create request.
     """
     with _create_client() as client:
         database = client.get_database_client(database_id)
-        hooks = []
-
-        def hook(headers, body):
-            assert "X-MS-REQUEST-CHARGE" in headers
-            hooks.append((headers, body))
-            headers["x-hook-only"] = "private"
 
         container, properties = run_operation(
             client,
@@ -103,19 +95,16 @@ def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook(
                 unique_key_policy={"uniqueKeys": [{"paths": ["/code"]}]},
                 timeout=10,
                 initial_headers={"x-my-app": "provisioner"},
-                response_hook=hook,
                 return_properties=True,
             ),
         )
 
-        assert len(hooks) == 1
-        assert hooks[0][1] == properties
-        assert hooks[0][1] is not properties
-        hooks[0][1]["uniqueKeyPolicy"]["uniqueKeys"].clear()
-        assert properties["uniqueKeyPolicy"] == {"uniqueKeys": [{"paths": ["/code"]}]}
+        headers = properties.get_response_headers()
+        assert float(headers["x-ms-request-charge"]) > 0
+        assert headers["x-ms-activity-id"]
+        headers["x-ms-request-charge"] = "changed"
+        assert properties.get_response_headers()["x-ms-request-charge"] != "changed"
         assert container.id == properties["id"]
-        assert "x-hook-only" not in properties.get_response_headers()
-        assert "x-hook-only" not in client.client_connection.last_response_headers
         assert properties["defaultTtl"] == 3600
         assert properties["uniqueKeyPolicy"] == {"uniqueKeys": [{"paths": ["/code"]}]}
 

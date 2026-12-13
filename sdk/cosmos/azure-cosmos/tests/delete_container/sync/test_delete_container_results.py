@@ -46,64 +46,43 @@ def _target(database, name, kind):
 
 
 @pytest.mark.parametrize("target_kind", ["name", "mapping", "proxy"])
-def test_delete_container_returns_none_and_repeat_delete_raises_not_found(
+def test_delete_container_returns_empty_result_and_repeat_delete_raises_not_found(
     owned_database, target_kind
 ):
-    """Deleting by name, by a dict with the id, or by a ContainerProxy returns None.
-
-    The response hook is called once with no body, and header changes it makes don't
-    leak into the client's saved response headers. Deleting again raises 404.
+    """Deleting by name, by a dict with the id, or by a ContainerProxy returns an empty
+    result that carries the response headers of the delete. Deleting again raises 404.
     """
     name = "container_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
-    calls = []
-
-    class Hook:
-        # The hook must be called even though it evaluates as False.
-        def __bool__(self):
-            return False
-
-        def __call__(self, headers, body):
-            assert body is None
-            assert headers["X-MS-ACTIVITY-ID"]
-            headers["x-test-mutation"] = "isolated"
-            calls.append(body)
 
     with _client() as client:
         database = client.get_database_client(owned_database.id)
         target = _target(database, name, target_kind)
-        assert (
-            run_operation(
-                client,
-                lambda: database.delete_container(
-                    target, response_hook=Hook(), timeout=30
-                ),
-            )
-            is None
+        result = run_operation(
+            client, lambda: database.delete_container(target, timeout=30)
         )
+        assert result == {}
+        headers = result.get_response_headers()
+        assert headers["x-ms-activity-id"]
+        assert float(headers["x-ms-request-charge"]) > 0
         with pytest.raises(exceptions.CosmosResourceNotFoundError):
             run_operation(
                 client, lambda: database.delete_container(target, timeout=30)
             )
 
-    assert calls == [None]
     with pytest.raises(exceptions.CosmosResourceNotFoundError):
         owned_database.get_container_client(name).read()
 
 
 @pytest.mark.parametrize("used", [False, True], ids=["missing", "used"])
 def test_delete_used_or_missing_container(owned_database, used):
-    """If the client has already written an item to the container, deleting it returns None
-    and calls the hook once. If the container doesn't exist, the delete raises 404 and the
-    hook isn't called.
+    """If the client has already written an item to the container, deleting it returns an
+    empty result with the delete's response headers. If the container doesn't exist, the
+    delete raises 404.
     """
     name = "resolution_" + uuid.uuid4().hex
     if used:
         owned_database.create_container(name, PartitionKey(path="/id"))
-    hooks = []
-
-    def hook(headers, body):
-        hooks.append(body)
 
     def delete():
         with _client() as client:
@@ -116,17 +95,15 @@ def test_delete_used_or_missing_container(owned_database, used):
                 assert item["id"] == "order-1" and item["value"] == 42
             return run_operation(
                 client,
-                lambda: database.delete_container(
-                    name, response_hook=hook, timeout=30
-                ),
+                lambda: database.delete_container(name, timeout=30),
             )
 
     if used:
-        assert delete() is None
-        assert hooks == [None]
+        result = delete()
+        assert result == {}
+        assert result.get_response_headers()["x-ms-activity-id"]
     else:
         with pytest.raises(exceptions.CosmosResourceNotFoundError):
             delete()
-        assert hooks == []
     with pytest.raises(exceptions.CosmosResourceNotFoundError):
         owned_database.get_container_client(name).read()

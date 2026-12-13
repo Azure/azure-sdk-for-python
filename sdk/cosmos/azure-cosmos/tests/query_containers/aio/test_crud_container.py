@@ -18,7 +18,6 @@ import pytest
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos.diagnostics import RecordDiagnostics  # pylint: disable=no-name-in-module
 from azure.cosmos.http_constants import StatusCodes
 from azure.cosmos.partition_key import PartitionKey
 from common._operation_checks import run_operation_async
@@ -146,18 +145,15 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         before_create_collections_count = len(collections)
         collection_id = 'test_collection_crud ' + str(uuid.uuid4())
         partition_key = PartitionKey(path=["/pk1", "/pk2"], kind="MultiHash")
-        created_recorder = RecordDiagnostics()
-        created_collection = await created_db.create_container(
+        created_collection, created_body = await created_db.create_container(
             id=collection_id,
             indexing_policy={'indexingMode': 'consistent'},
             partition_key=partition_key,
-            response_hook=created_recorder,
+            return_properties=True,
         )
         assert collection_id == created_collection.id
-        assert isinstance(created_recorder.headers, Mapping)
-        # Content-Type is not required in the modeled success headers.
-        assert isinstance(created_recorder.body, Mapping)
-        assert 'id' in created_recorder.body
+        assert isinstance(created_body.get_response_headers(), Mapping)
+        assert 'id' in created_body
 
         created_properties = await created_collection.read()
         assert 'consistent' == created_properties['indexingPolicy']['indexingMode']

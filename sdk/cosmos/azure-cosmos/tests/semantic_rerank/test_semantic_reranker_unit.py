@@ -7,15 +7,22 @@ These tests pass a mocked client connection to the inference service.
 """
 import asyncio
 import json
+import logging
 import os
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from azure.core.exceptions import DecodeError, ServiceRequestError, ServiceResponseError
+from azure.core.pipeline import PipelineContext, PipelineRequest, PipelineResponse
+from azure.core.rest import HttpRequest
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos._cosmos_client_connection import CosmosClientConnection as _SyncCosmosClientConnection
+from azure.cosmos._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
 from azure.cosmos._inference_service import _InferenceService as _SyncInferenceService
 from azure.cosmos.aio._cosmos_client_connection_async import (
     CosmosClientConnection as _AsyncCosmosClientConnection,
@@ -577,6 +584,62 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         second = _AsyncCosmosClientConnection._get_inference_service(mock_conn)
         self.assertIsNotNone(first)
         self.assertIs(first, second)
+
+    def test_diagnostics_logging_setting_controls_rerank_request_logging(self):
+        """With enable_diagnostics_logging on, the reranker logs each request at INFO level to the
+        azure.cosmos logger, with Cosmos details such as the activity ID. With it off, only the
+        standard Azure Core request log is written, without those details."""
+        logger = logging.getLogger("azure.cosmos")
+        for service_type in (_SyncInferenceService, _AsyncInferenceService):
+            for enabled in (True, False):
+                with self.subTest(service=service_type.__module__, enabled=enabled):
+                    connection = self._create_mock_connection()
+                    connection._enable_diagnostics_logging = enabled
+                    service = service_type(connection)
+                    policy = next(
+                        getattr(runner, "_policy", runner)
+                        for runner in service._inference_pipeline_client._pipeline._impl_policies
+                        if isinstance(getattr(runner, "_policy", runner), CosmosHttpLoggingPolicy)
+                    )
+                    request = PipelineRequest(
+                        HttpRequest("POST", "https://example.com/inference/semanticReranking"),
+                        PipelineContext(None),
+                    )
+                    records = []
+                    handler = logging.Handler()
+                    handler.emit = records.append
+                    previous_level = logger.level
+                    logger.addHandler(handler)
+                    logger.setLevel(logging.INFO)
+                    try:
+                        policy.on_request(request)
+                    finally:
+                        logger.removeHandler(handler)
+                        logger.setLevel(previous_level)
+                    self.assertTrue(records)
+                    self.assertTrue(all(record.levelno == logging.INFO for record in records))
+                    self.assertEqual(any(hasattr(record, "activity_id") for record in records), enabled)
+
+
+@pytest.mark.parametrize("multi_record", [False, True])
+def test_rerank_logging_records_request_and_response_without_the_token(caplog, monkeypatch, multi_record):
+    """The reranker's log shows the request URL and the response status, in both log formats,
+    and never shows the authorization token."""
+    policy = CosmosHttpLoggingPolicy(enable_diagnostics_logging=True)
+    if multi_record:
+        monkeypatch.setenv(policy.MULTI_RECORD_LOG, "1")
+    else:
+        monkeypatch.delenv(policy.MULTI_RECORD_LOG, raising=False)
+    request = HttpRequest("POST", "https://inference.invalid/rerank", headers={"Authorization": "private-token"})
+    context = PipelineContext(None)
+    pipeline_request = PipelineRequest(request, context)
+    response = PipelineResponse(request, SimpleNamespace(status_code=200, headers={}), context)
+    with caplog.at_level(logging.INFO, logger=policy.logger.name):
+        policy.on_request(pipeline_request)
+        policy.on_response(pipeline_request, response)
+    assert "Request URL: 'https://inference.invalid/rerank'" in caplog.text
+    assert "Response status: 200" in caplog.text
+    assert "private-token" not in caplog.text
 
 
 if __name__ == "__main__":

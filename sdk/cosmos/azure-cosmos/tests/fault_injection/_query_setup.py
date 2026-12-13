@@ -44,7 +44,7 @@ def setup_rules(metadata_id, guard_id, container_id, inject):
 
 
 def assert_setup_failure(
-    error, pages, cursor, hooks, metadata_hits, guard_hits, elapsed
+    error, pages, cursor, page_headers, metadata_hits, guard_hits, elapsed
 ):
     assert isinstance(
         error, exceptions.CosmosHttpResponseError
@@ -57,7 +57,7 @@ def assert_setup_failure(
     assert guard_hits == 0, "Query execution occurred before setup completed"
     assert math.isfinite(elapsed) and 0 <= elapsed < PAGE_BUDGET
     assert (
-        not hooks
+        not page_headers
         and pages.continuation_token is None
         and error.continuation_token is None
     )

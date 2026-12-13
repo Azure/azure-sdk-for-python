@@ -60,20 +60,19 @@ async def test_query_failure_resumes_from_delivered_bookmark_async(
         )
         await container.read(timeout=30)
         calls = capture_query_calls(monkeypatch, asynchronous=True)
-        hooks = []
         pager = container.query_items(
             QUERY,
             partition_key=partition,
             max_item_count=1,
             timeout=PAGE_BUDGET,
-            response_hook=lambda headers, body: hooks.append(dict(headers)),
         )
         pages = pager.by_page()
         before = _binding_operation_count()
         first = [row async for row in await pages.__anext__()]
         assert len(first) == 1 and first[0]["id"] == items[0]["id"]
         assert_route(before, _binding_operation_count())
-        assert len(calls) == len(hooks) == 1
+        first_headers = pager.get_response_headers()
+        assert len(calls) == 1 and first_headers["x-ms-activity-id"]
         _, cursor = calls[0]
         assert pages.state.cursor is cursor
         bookmark = pages.continuation_token
@@ -105,14 +104,13 @@ async def test_query_failure_resumes_from_delivered_bookmark_async(
             error_type=None if error is None else type(error).__name__,
             status=None if error is None else getattr(error, "status_code", None),
             bookmark_preserved=pages.continuation_token == bookmark,
-            hook_count=len(hooks),
             operation_delta=after - before,
         )
         assert_route(before, after)
         assert len(calls) == 2 and calls[1][1] is cursor
         if inject:
             assert_failure(error, bookmark, hits, elapsed)
-            assert second is None and len(hooks) == 1
+            assert second is None and pager.get_response_headers() == first_headers
             assert pages.state.failed and pages.state.cursor is None
             assert pages.continuation_token == bookmark
             with pytest.raises(RuntimeError, match="Query pager failed"):
@@ -121,7 +119,8 @@ async def test_query_failure_resumes_from_delivered_bookmark_async(
             assert _binding_operation_count() == after
             resume_token = error.continuation_token
         else:
-            assert error is None and hits == 0 and len(hooks) == 2
+            assert error is None and hits == 0
+            assert pager.get_response_headers()["x-ms-activity-id"] != first_headers["x-ms-activity-id"]
             assert len(second) == 1 and second[0]["id"] == items[1]["id"]
             original_remainder = second + [
                 row async for page in pages async for row in page

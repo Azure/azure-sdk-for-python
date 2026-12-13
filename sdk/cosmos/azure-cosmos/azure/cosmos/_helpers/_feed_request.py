@@ -123,7 +123,6 @@ _PUBLIC_NAMES = {
 _COMMON_KEYWORDS = {
     "read_consistency_strategy", "utf8_decoding_mode", "session_token", "initial_headers", "priority",
     "throughput_bucket", "excluded_locations", "timeout", "tracing_options", "tracing_attributes",
-    "logger", "logging_enable",
 }
 
 
@@ -222,9 +221,8 @@ class FeedConfig:
             raise RuntimeError(f"{operation} requires a container client created from a CosmosClient.")
         self.tracing = {
             key: deepcopy(kwargs[key]) if key in ("tracing_options", "tracing_attributes") else kwargs[key]
-            for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable") if key in kwargs
+            for key in ("tracing_options", "tracing_attributes") if key in kwargs
         }
-        self.hook = kwargs.pop("response_hook", None)
         source, chosen = take_options(kwargs)
         options = deepcopy(dict(chosen or {}))
 
@@ -261,12 +259,9 @@ class FeedConfig:
         bucket_header = "x-ms-cosmos-throughput-bucket"
         if bucket_header in defaults:
             defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=operation,
+        headers, settings, _ = item_settings(kwargs, defaults, operation=operation,
                                             client_headers=self.client._config["headers"])
         count = _page_size(operation, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
         self.prepared = PreparedFeed(operation, proxy.container_link, body, key, scope, headers,
                                      replace(settings, query=replace(query, max_item_count=count)))
-        clear = getattr(self.hook, "clear", None)
-        if callable(clear):
-            clear()

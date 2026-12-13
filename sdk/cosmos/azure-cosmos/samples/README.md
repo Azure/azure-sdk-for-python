@@ -74,7 +74,6 @@ Cosmos DB users and permissions, so the AAD samples remain.
 
 * [tracing-open-telemetry](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py) - Example demonstrating how to use OpenTelemetry tracing with our SDK.
 
-* [diagnostics_filter_sample.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/diagnostics_filter_sample.py) - Example using logging filters for diagnostics filtering
 
 * [compact_utf8_item_writes.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes.py) - Example demonstrating the `enable_compact_utf8_item_writes` client option:
     * Sending item write bodies as compact UTF-8 instead of `\uXXXX` escape sequences

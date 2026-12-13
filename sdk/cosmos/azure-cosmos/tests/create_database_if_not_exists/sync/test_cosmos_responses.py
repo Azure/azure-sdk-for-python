@@ -103,11 +103,7 @@ class TestCosmosResponses(unittest.TestCase):
 
     def _exercise_creation_race(self, *, delete_winner):
         database_id = "responses_race_" + str(uuid.uuid4())
-        responses, hooks, winner = [], [], []
-
-        def hook(headers, properties):
-            hooks.append((dict(headers), dict(properties)))
-            properties["id"] = "hook-only"
+        responses, winner = [], []
 
         with CosmosClient(
             os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
@@ -150,20 +146,17 @@ class TestCosmosResponses(unittest.TestCase):
             stack.enter_context(patch.object(DatabaseProxy, "read", new=read_with_other_client))
             stack.enter_context(patch.object(self.client, "create_database", new=create_with_other_client))
             try:
-                options = dict(offer_throughput=2000, return_properties=True, response_hook=hook, timeout=30)
+                options = dict(offer_throughput=2000, return_properties=True, timeout=30)
                 if delete_winner:
                     with pytest.raises(exceptions.CosmosResourceNotFoundError) as caught:
                         self.client.create_database_if_not_exists(database_id, **options)
                     assert caught.value.status_code == 404
                     assert caught.value.headers["x-ms-activity-id"] == responses[-1][2]["x-ms-activity-id"]
-                    assert hooks == []
                 else:
                     database, properties = self.client.create_database_if_not_exists(database_id, **options)
                     assert database.id == properties["id"] == database_id
                     assert properties["_rid"] == winner[0]["_rid"]
-                    assert len(hooks) == 1
-                    assert hooks[0][1]["_rid"] == winner[0]["_rid"]
-                    assert hooks[0][0]["x-ms-activity-id"] == responses[-1][2]["x-ms-activity-id"]
+                    assert properties.get_response_headers()["x-ms-activity-id"] == responses[-1][2]["x-ms-activity-id"]
                     assert other_client.get_database_client(database_id).get_throughput().offer_throughput == 1000
                 assert [(operation, status) for operation, status, _ in responses] == [
                     ("read_database", 404), ("create_database", 409),

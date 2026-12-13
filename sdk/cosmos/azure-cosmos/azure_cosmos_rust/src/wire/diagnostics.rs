@@ -1,8 +1,10 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Builds the diagnostics log summary, plus test-only data and counters.
+//! Test-only diagnostics: the summary text tests read, the fault payload, and
+//! counters. Other builds do not format diagnostics.
 
+#[cfg(any(test, feature = "test-probes"))]
 use azure_data_cosmos_driver::diagnostics::DiagnosticsContext;
 #[cfg(any(test, feature = "test-probes"))]
 use azure_data_cosmos_driver::diagnostics::ExecutionContext;
@@ -12,6 +14,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(any(test, feature = "test-probes"))]
 use std::sync::Arc;
 
 /// Test-only. Lists each attempt for the fault-injection tests: endpoint,
@@ -98,13 +101,13 @@ pub(crate) fn retry_count() -> u64 {
     RETRY_COUNT.load(Ordering::Relaxed)
 }
 
-/// Builds the summary text: the driver's summary, then
+/// Test-only. Counts the attempts, then builds the summary text: the driver's summary, then
 /// `transports=[pipeline/transport,...]` with one entry per kept attempt record,
 /// then `regions=[...]` with each region the operation contacted, in order.
 /// The driver may keep only some records, so the transport list can be shorter
 /// than the attempt count.
+#[cfg(any(test, feature = "test-probes"))]
 pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String {
-    #[cfg(any(test, feature = "test-probes"))]
     count_attempts(&diagnostics);
     let requests = diagnostics.requests();
     let mut summary = diagnostics.to_string();
@@ -136,6 +139,7 @@ pub(super) fn count_attempts(diagnostics: &DiagnosticsContext) {
 }
 
 /// Appends ` transports=[pipeline/transport,...]` to `summary`.
+#[cfg(any(test, feature = "test-probes"))]
 fn append_transport_summary<'a>(
     summary: &mut String,
     attempts: impl IntoIterator<Item = (&'a str, &'a str)>,
@@ -153,6 +157,7 @@ fn append_transport_summary<'a>(
 }
 
 /// Appends ` regions=[region,...]` to `summary`.
+#[cfg(any(test, feature = "test-probes"))]
 fn append_region_summary<'a>(summary: &mut String, regions: impl IntoIterator<Item = &'a str>) {
     summary.push_str(" regions=[");
     for (index, region) in regions.into_iter().enumerate() {

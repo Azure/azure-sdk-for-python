@@ -50,7 +50,6 @@ async def test_query_fault_after_initialization(monkeypatch, record_property, as
     query = "SELECT * FROM root r WHERE r.id=@id"
     parameters = [{"name": "@id", "value": "query-fault-missing-" + uuid.uuid4().hex}]
     calls = []
-    hooks = []
     handle = None
 
     async def successful_query():
@@ -86,9 +85,8 @@ async def test_query_fault_after_initialization(monkeypatch, record_property, as
         monkeypatch.setattr(_rust, operation, observed_fetch)
         monkeypatch.setattr(_rust, "acquire_driver_handle", observed_acquire)
         _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, True)
-        pager = client.query_databases(
-            query, parameters=parameters, timeout=timeout, response_hook=hooks.append
-        ).by_page()
+        listing = client.query_databases(query, parameters=parameters, timeout=timeout)
+        pager = listing.by_page()
         assert calls == []
         bookmark = pager.continuation_token
         started = time.monotonic()
@@ -111,7 +109,7 @@ async def test_query_fault_after_initialization(monkeypatch, record_property, as
             assert hits >= 2, "The driver did not retry the injected 429"
             assert timeout - 0.5 <= elapsed < timeout + 5, "The query did not exhaust its timeout budget"
         assert calls == [operation], "The failure must come from querying, not initialization"
-        assert hooks == []
+        assert not listing.get_response_headers()
         assert pager.continuation_token == bookmark
 
         with pytest.raises(RuntimeError, match="page iterator failed"):

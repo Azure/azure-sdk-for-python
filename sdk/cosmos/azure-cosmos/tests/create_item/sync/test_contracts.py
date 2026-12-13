@@ -226,13 +226,11 @@ def test_document_crud_response_payload_on_write_disabled(contract_client, monke
     container = shared_container(contract_client)
     create_call = observe_create(monkeypatch, contract_client)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "name": "sample document"}
-    captured = []
-    created = container.create_item(body, response_hook=lambda headers, _: captured.append(dict(headers)))
+    created = container.create_item(body)
     assert_created(created, body, True, create_call)
-    assert len(captured) == 1
     stored = container.read_item(body["id"], partition_key=body["pk"])
     assert_fields(stored, body)
-    assert captured[0]["etag"] == stored["_etag"]
+    assert created.get_response_headers()["etag"] == stored["_etag"]
 
 
 def _token_credential_create(monkeypatch, compact, query=False):

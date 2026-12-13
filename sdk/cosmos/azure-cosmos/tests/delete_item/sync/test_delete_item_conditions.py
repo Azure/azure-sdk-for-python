@@ -86,7 +86,8 @@ def test_delete_with_current_etag_if_not_modified_succeeds_without_warning(conta
             item_id, partition_key="a", etag=current_etag, match_condition=MatchConditions.IfNotModified,
         ))
 
-    assert result is None
+    assert result == {}
+    assert "x-ms-request-charge" in result.get_response_headers()
     offending = [
         str(w.message) for w in recorded
         if issubclass(w.category, DeprecationWarning)

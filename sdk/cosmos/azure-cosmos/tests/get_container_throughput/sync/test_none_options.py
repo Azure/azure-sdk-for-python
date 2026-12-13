@@ -29,5 +29,5 @@ class TestNoneOptions(unittest.TestCase):
         )
 
     def test_get_throughput_none_options(self):
-        tp = self.key_container.get_throughput(response_hook=None)
+        tp = self.key_container.get_throughput(timeout=None)
         assert tp.offer_throughput > 0

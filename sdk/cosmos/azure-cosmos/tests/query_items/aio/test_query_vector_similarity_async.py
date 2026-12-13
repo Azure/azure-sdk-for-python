@@ -58,8 +58,8 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         )
         if self._testMethodName in (
             "test_vector_query_pagination_async",
-            "test_vector_query_partitioned_response_hook_async",
-            "test_vector_query_cross_partition_response_hook_async",
+            "test_vector_query_partitioned_response_headers_async",
+            "test_vector_query_cross_partition_response_headers_async",
         ):
             self.profiles = self.profiles[:1]
         elif self._testMethodName in (
@@ -293,7 +293,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert len(all_fetched_res) == 8
         verify_ordering(all_fetched_res, "cosine")
 
-    async def test_vector_query_cross_partition_response_hook_async(self):
+    async def test_vector_query_cross_partition_response_headers_async(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -301,16 +301,15 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
                 "'cosine'}})".format(vector_string, vector_string)
 
-        hook_pages = []
-        query_iterable = self.created_quantized_cosine_container.query_items(
-            query=query, response_hook=lambda _, body: hook_pages.append(body["Documents"]),
-        )
-        pages = [[item async for item in page] async for page in query_iterable.by_page()]
+        query_iterable = self.created_quantized_cosine_container.query_items(query=query)
+        pages = []
+        async for page in query_iterable.by_page():
+            pages.append([item async for item in page])
+            # Each page reports the request charge the service sent for it.
+            assert float(query_iterable.get_response_headers()["x-ms-request-charge"]) > 0
         assert sum(len(page) for page in pages) == 5
-        # The hook runs once per backend page; empty pages are never shown to the caller.
-        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
-    async def test_vector_query_partitioned_response_hook_async(self):
+    async def test_vector_query_partitioned_response_headers_async(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -318,10 +317,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
                 "'cosine'}})".format(vector_string, vector_string)
 
-        response_hook = test_config.ResponseHookCaller()
-        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             partition_key='1',
-                                                                             response_hook=response_hook)
+        query_iterable = self.created_quantized_cosine_container.query_items(query=query, partition_key='1')
         result_list = [item async for item in query_iterable]
         assert len(result_list) == 4
-        assert response_hook.count == 1
+        assert float(query_iterable.get_response_headers()["x-ms-request-charge"]) > 0

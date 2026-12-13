@@ -33,6 +33,7 @@ from . import _utils
 from . import exceptions, http_constants
 from ._availability_strategy_config import CrossRegionHedgingStrategy, validate_client_hedging_strategy
 from ._backend.item_client import ItemOperationClient
+from ._connection_policy import take_diagnostics_logging
 from ._inference_service import _InferenceService
 from .documents import ConnectionPolicy
 
@@ -72,7 +73,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         :keyword int throughput_bucket: The throughput bucket for every request from this client.
         :keyword Literal["High", "Low"] priority: The priority for every request from this client.
         :keyword str user_agent_suffix: Text added to the end of the user agent.
-        :keyword bool enable_diagnostics_logging: Whether to write request details to the logger.
+        :keyword bool enable_diagnostics_logging: Whether to log semantic reranking requests.
         """
         self._enable_compact_utf8_item_writes = _utils._validate_enable_compact_utf8_item_writes(
             enable_compact_utf8_item_writes
@@ -100,7 +101,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         # The headers of the latest response from the service.
         self.last_response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
         self._user_agent: str = _utils.get_user_agent(kwargs.pop("user_agent_suffix", None))
-        self._enable_diagnostics_logging = kwargs.pop("enable_diagnostics_logging", False)
+        self._enable_diagnostics_logging = take_diagnostics_logging(kwargs)
         self._inference_service: Optional[_InferenceService] = None
         self._inference_service_lock = threading.Lock()
 

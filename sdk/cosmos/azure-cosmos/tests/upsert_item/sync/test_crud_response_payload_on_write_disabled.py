@@ -13,7 +13,6 @@ is retained in ``tests/query_items/sync/test_crud_response_payload_on_write_disa
 import unittest
 import uuid
 from types import SimpleNamespace
-from typing import Any, Dict, Optional
 
 import pytest
 from common.partition_delete import assert_remaining_items
@@ -23,14 +22,6 @@ import azure.cosmos.exceptions as exceptions
 from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
-
-
-class CosmosResponseHeaderEnvelope:
-    def __init__(self):
-        self.headers: Optional[Dict[str, Any]] = None
-
-    def capture_response_headers(self, headers: Dict[str, Any], response: Dict[str, Any]):
-        self.headers = headers
 
 
 @pytest.mark.cosmosLong
@@ -86,12 +77,11 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'key': 'value'}
 
         # create document using Upsert API
-        headerEnvelope = CosmosResponseHeaderEnvelope()
-        none_response = created_collection.upsert_item(body=document_definition, response_hook=headerEnvelope.capture_response_headers)
+        none_response = created_collection.upsert_item(body=document_definition)
         self.assertDictEqual(none_response, {})
 
         created_document = created_collection.read_item(item='doc', partition_key=document_definition['pk'])
-        self.assertEqual(headerEnvelope.headers['etag'], created_document['_etag'])
+        self.assertEqual(none_response.get_response_headers()['etag'], created_document['_etag'])
 
         # verify id property
         self.assertEqual(created_document['id'],
@@ -114,11 +104,11 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         created_document['spam'] = 'not eggs'
 
         # should replace document since it already exists
-        none_response = created_collection.upsert_item(body=created_document, response_hook=headerEnvelope.capture_response_headers)
+        none_response = created_collection.upsert_item(body=created_document)
         self.assertDictEqual(none_response, {})
 
         upserted_document = created_collection.read_item(item=id, partition_key=document_definition['pk'])
-        self.assertEqual(headerEnvelope.headers['etag'], upserted_document['_etag'])
+        self.assertEqual(none_response.get_response_headers()['etag'], upserted_document['_etag'])
 
         # verify the changed properties
         self.assertEqual(upserted_document['name'],
@@ -143,11 +133,11 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         created_document['id'] = 'new id'
 
         # Upsert should create new document since the id is different
-        none_response = created_collection.upsert_item(body=created_document, response_hook=headerEnvelope.capture_response_headers)
+        none_response = created_collection.upsert_item(body=created_document)
         self.assertDictEqual(none_response, {})
 
         new_document = created_collection.read_item(item='new id', partition_key=document_definition['pk'])
-        self.assertEqual(headerEnvelope.headers['etag'], new_document['_etag'])
+        self.assertEqual(none_response.get_response_headers()['etag'], new_document['_etag'])
 
         # Test modified access conditions
         created_document['spam'] = 'more eggs'

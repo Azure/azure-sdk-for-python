@@ -4,7 +4,6 @@
 
 import os
 import uuid
-from unittest.mock import MagicMock
 
 import pytest
 from azure.core import MatchConditions
@@ -37,13 +36,12 @@ async def _replace(client, database, target, **kwargs):
 
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
 async def test_replace_container_honors_if_not_modified_async(owned_database, warm):
-    """A stale etag with IfNotModified fails with 412, skips the hook and leaves the container unchanged.
+    """A stale etag with IfNotModified fails with 412 and leaves the container unchanged.
 
-    Replacing with the current etag then succeeds and calls the hook once.
+    Replacing with the current etag then succeeds and returns properties with response headers.
     """
     name = "conditional_" + uuid.uuid4().hex
     original = owned_database.create_container(name, PK, default_ttl=60)
-    hook = MagicMock()
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(owned_database.id)
         if warm:
@@ -52,17 +50,16 @@ async def test_replace_container_honors_if_not_modified_async(owned_database, wa
         with pytest.raises(exceptions.CosmosHttpResponseError) as raised:
             await _replace(
                 client, database, name, default_ttl=3600, etag='"stale"',
-                match_condition=MatchConditions.IfNotModified, response_hook=hook, timeout=30,
+                match_condition=MatchConditions.IfNotModified, timeout=30,
             )
         assert raised.value.status_code == 412
-        hook.assert_not_called()
         current = original.read()
         assert current["defaultTtl"] == 60
 
         _, properties = await _replace(
             client, database, name, default_ttl=3600, etag=current["_etag"],
-            match_condition=MatchConditions.IfNotModified, return_properties=True, response_hook=hook, timeout=30,
+            match_condition=MatchConditions.IfNotModified, return_properties=True, timeout=30,
         )
         assert properties["defaultTtl"] == 3600
-        hook.assert_called_once()
+        assert properties.get_response_headers()["x-ms-activity-id"]
     assert original.read()["defaultTtl"] == 3600
