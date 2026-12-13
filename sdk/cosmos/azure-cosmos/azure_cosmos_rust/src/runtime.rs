@@ -1059,7 +1059,14 @@ mod tests {
             } else {
                 child.env_remove(SWITCH);
             }
-            assert!(child.status().unwrap().success(), "hedging case {case}");
+            // Capture the child's output so its own test summary does not appear in this run's log.
+            let output = child.output().unwrap();
+            assert!(
+                output.status.success(),
+                "hedging case {case} failed:\n{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+            );
         }
     }
 }

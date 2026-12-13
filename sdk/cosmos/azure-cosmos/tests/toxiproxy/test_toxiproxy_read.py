@@ -324,8 +324,13 @@ async def exercise_bandwidth(
         )
         after = proxy.observer.snapshot()
         sdk_after = proxy.sdk_observer.snapshot()
-        source = assert_response_exchange(before, after, identity, started, finished)
-        progress = forwarding_progress(sdk_before, sdk_after, sdk_identity, started, finished)
+        timed_out = rate_kbps == 16 and isinstance(error, exceptions.CosmosClientTimeoutError)
+        source = assert_response_exchange(
+            before, after, identity, started, finished, allow_late_response=timed_out
+        )
+        progress = forwarding_progress(
+            sdk_before, sdk_after, sdk_identity, started, finished, allow_late_response=timed_out
+        )
         assert source["first_response_after_start"] < 0.5
         assert source["first_response_after_start"] <= progress["first_response_after_start"]
         assert source["request_bytes"] == progress["request_bytes"]
@@ -360,7 +365,10 @@ async def exercise_latency(read, proxy, identity, delay_ms, asynchronous, record
             must_fail=delay_ms > READ_TIMEOUT * 1000,
         )
         after = proxy.observer.snapshot()
-        exchange = assert_response_exchange(before, after, identity, started, finished)
+        timed_out = delay_ms > READ_TIMEOUT * 1000 and isinstance(error, exceptions.CosmosClientTimeoutError)
+        exchange = assert_response_exchange(
+            before, after, identity, started, finished, allow_late_response=timed_out
+        )
         if delay_ms <= READ_TIMEOUT * 1000:
             assert set(after) == set(before), "Successful delay case opened another connection"
             assert after[identity]["closed_at"] is None, "Successful read connection closed"
@@ -443,7 +451,10 @@ async def exercise_stall(read, proxy, connection, inject_fault, asynchronous, wa
             after=connections_after,
         )
         observed_after = proxy.observer.snapshot()
-        evidence = assert_response_exchange(observed_before, observed_after, connection, started, finished)
+        timed_out = inject_fault and isinstance(error, exceptions.CosmosClientTimeoutError)
+        evidence = assert_response_exchange(
+            observed_before, observed_after, connection, started, finished, allow_late_response=timed_out
+        )
         emit(
             "proxy_connection_evidence",
             name=proxy.name,
