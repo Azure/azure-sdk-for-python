@@ -179,6 +179,43 @@ def test_live_responses_mcp_round_trip_preserves_tool_discriminators(source):
     assert restored.as_dict(exclude_readonly=True) == wire
 
 
+@pytest.mark.parametrize("source", ["self_deployed", "managed"])
+def test_live_responses_foundry_tools_keep_their_authored_references(source):
+    tools = [
+        models.LiveMCPToolInputParam(server_label="orders", project_connection_id="order-connection"),
+        models.LiveMCPToolInputParam(
+            server_label="iq",
+            server_url="https://search.example.com/knowledgebases/policies/mcp",
+            project_connection_id="knowledge-connection",
+            allowed_tools=["knowledge_base_retrieve"],
+        ),
+        models.LiveToolboxToolInputParam(
+            toolbox_name="support", toolbox_version="3", allowed_tools=["lookup"], require_approval="always"
+        ),
+    ]
+    definition = models.VoiceAgentLiveDefinition(
+        model_type=source,
+        model="live",
+        delegation=models.VoiceAgentLiveResponsesDelegation(
+            responses=models.LiveResponsesDelegationSettingsInputParam(model="backend", tools=tools)
+        ),
+    )
+    wire = definition.as_dict(exclude_readonly=True)
+    saved = wire["delegation"]["responses"]["tools"]
+    assert saved[0] == {"type": "mcp", "server_label": "orders", "project_connection_id": "order-connection"}
+    assert saved[1]["project_connection_id"] == "knowledge-connection"
+    assert saved[2] == {
+        "type": "toolbox",
+        "toolbox_name": "support",
+        "toolbox_version": "3",
+        "allowed_tools": ["lookup"],
+        "require_approval": "always",
+    }
+    restored = models.AgentVersionDetails({"definition": json.loads(json.dumps(wire))}).definition
+    assert isinstance(restored.delegation.responses.tools[2], models.LiveToolboxToolInputParam)
+    assert restored.as_dict(exclude_readonly=True) == wire
+
+
 def test_live_responses_update_preserves_mcp_and_unrecognized_tool_types():
     tools = [
         {

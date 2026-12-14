@@ -147,6 +147,7 @@ _LIVE_TOOL_MODELS = {
     "shell": _models.LiveHostedShellToolInputParam,
     "image_generation": _models.LiveImageGenerationToolInputParam,
     "mcp": _models.LiveMCPToolInputParam,
+    "toolbox": _models.LiveToolboxToolInputParam,
     "custom": _models.LiveCustomToolInputParam,
     "namespace": _models.LiveNamespaceToolInputParam,
     "tool_search": _models.LiveToolSearchToolInputParam,

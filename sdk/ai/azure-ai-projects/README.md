@@ -320,7 +320,25 @@ delegation = models.VoiceAgentLiveResponsesDelegation(
 )
 ```
 
-The backend runs the remote tools. Do not put credentials in the saved definition. Review
+For Foundry IQ or a versioned toolbox, supply these entries instead of the public server. Use your
+knowledge base's MCP URL and its project connection. A connection can supply the URL when omitted.
+The service resolves these references at startup; the toolbox name doubles as its MCP label.
+
+```python
+tools = [
+    models.LiveMCPToolInputParam(
+        server_label="policies", server_url=knowledge_base_mcp_url,
+        project_connection_id="knowledge-connection", allowed_tools=["knowledge_base_retrieve"],
+        require_approval="always",
+    ),
+    models.LiveToolboxToolInputParam(
+        toolbox_name="support", toolbox_version="3", allowed_tools=["lookup"], require_approval="always",
+    ),
+]
+```
+
+Use distinct labels and only tool names that the server actually exposes. Set the tools on the agent,
+not in a client session update. The backend runs the tools. Never save tokens or headers. Review
 `mcp_approval_request` items from `response.output_item.done` inside `response.event`. For each,
 send `connection.response.item.create(item={"type": "mcp_approval_response", "approval_request_id": request_id, "approve": approved})`
 using the request item's ID and your decision. After all approvals and local function outputs for the

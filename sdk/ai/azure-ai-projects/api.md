@@ -12212,10 +12212,11 @@ namespace azure.ai.projects.models
 
     class azure.ai.projects.models.LiveMCPToolInputParam(_Model):
         allowed_tools: Optional[Union[list[str], MCPToolFilter]]
+        project_connection_id: Optional[str]
         require_approval: Optional[Union[MCPToolRequireApproval, Literal["always"], Literal["never"]]]
         server_description: Optional[str]
         server_label: str
-        server_url: str
+        server_url: Optional[str]
         type: Literal["mcp"]
 
         @overload
@@ -12223,10 +12224,11 @@ namespace azure.ai.projects.models
                 self, 
                 *, 
                 allowed_tools: Optional[Union[list[str], MCPToolFilter]] = ..., 
+                project_connection_id: Optional[str] = ..., 
                 require_approval: Optional[Union[MCPToolRequireApproval, Literal[always], Literal[never]]] = ..., 
                 server_description: Optional[str] = ..., 
                 server_label: str, 
-                server_url: str
+                server_url: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -12296,7 +12298,7 @@ namespace azure.ai.projects.models
         service_tier: Optional[Union[str, LiveResponsesServiceTier]]
         text: Optional[LiveDelegationTextInputParam]
         tool_choice: Optional[Union[str, LiveToolChoiceEnum, LiveFunctionToolChoiceParam, LiveMCPToolChoiceParam, LiveSpecificFileSearchParam, LiveSpecificWebSearchParam, LiveSpecificWebSearchPreviewParam, LiveSpecificImageGenParam, LiveSpecificComputerParam, LiveSpecificCodeInterpreterParam, LiveSpecificProgrammaticToolCallingParam, LiveSpecificFunctionShellParam, LiveSpecificCustomToolParam, LiveSpecificApplyPatchParam, LiveAllowedToolsChoiceParam]]
-        tools: Optional[list[Union[LiveFunctionToolInputParam, LiveWebSearchToolInputParam, LiveFileSearchToolInputParam, LiveCodeInterpreterToolInputParam, LiveHostedShellToolInputParam, LiveImageGenerationToolInputParam, LiveMCPToolInputParam, LiveCustomToolInputParam, LiveNamespaceToolInputParam, LiveToolSearchToolInputParam, LiveProgrammaticToolInputParam, LiveComputerToolInputParam, LiveApplyPatchToolInputParam]]]
+        tools: Optional[list[Union[LiveFunctionToolInputParam, LiveWebSearchToolInputParam, LiveFileSearchToolInputParam, LiveCodeInterpreterToolInputParam, LiveHostedShellToolInputParam, LiveImageGenerationToolInputParam, LiveMCPToolInputParam, LiveCustomToolInputParam, LiveNamespaceToolInputParam, LiveToolSearchToolInputParam, LiveProgrammaticToolInputParam, LiveComputerToolInputParam, LiveApplyPatchToolInputParam, LiveToolboxToolInputParam]]]
 
         @overload
         def __init__(
@@ -12310,7 +12312,7 @@ namespace azure.ai.projects.models
                 service_tier: Optional[Union[str, LiveResponsesServiceTier]] = ..., 
                 text: Optional[LiveDelegationTextInputParam] = ..., 
                 tool_choice: Optional[Union[str, LiveToolChoiceEnum, LiveFunctionToolChoiceParam, LiveMCPToolChoiceParam, LiveSpecificFileSearchParam, LiveSpecificWebSearchParam, LiveSpecificWebSearchPreviewParam, LiveSpecificImageGenParam, LiveSpecificComputerParam, LiveSpecificCodeInterpreterParam, LiveSpecificProgrammaticToolCallingParam, LiveSpecificFunctionShellParam, LiveSpecificCustomToolParam, LiveSpecificApplyPatchParam, LiveAllowedToolsChoiceParam]] = ..., 
-                tools: Optional[list[Union[LiveFunctionToolInputParam, LiveWebSearchToolInputParam, LiveFileSearchToolInputParam, LiveCodeInterpreterToolInputParam, LiveHostedShellToolInputParam, LiveImageGenerationToolInputParam, LiveMCPToolInputParam, LiveCustomToolInputParam, LiveNamespaceToolInputParam, LiveToolSearchToolInputParam, LiveProgrammaticToolInputParam, LiveComputerToolInputParam, LiveApplyPatchToolInputParam]]] = ...
+                tools: Optional[list[Union[LiveFunctionToolInputParam, LiveWebSearchToolInputParam, LiveFileSearchToolInputParam, LiveCodeInterpreterToolInputParam, LiveHostedShellToolInputParam, LiveImageGenerationToolInputParam, LiveMCPToolInputParam, LiveCustomToolInputParam, LiveNamespaceToolInputParam, LiveToolSearchToolInputParam, LiveProgrammaticToolInputParam, LiveComputerToolInputParam, LiveApplyPatchToolInputParam, LiveToolboxToolInputParam]]] = ...
             ) -> None: ...
 
         @overload
@@ -13286,6 +13288,27 @@ namespace azure.ai.projects.models
                 *args: Any, 
                 **kwargs: Any
             ) -> None: ...
+
+
+    class azure.ai.projects.models.LiveToolboxToolInputParam(_Model):
+        allowed_tools: Optional[Union[list[str], MCPToolFilter]]
+        require_approval: Optional[Union[MCPToolRequireApproval, Literal["always"], Literal["never"]]]
+        toolbox_name: str
+        toolbox_version: str
+        type: Literal["toolbox"]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                allowed_tools: Optional[Union[list[str], MCPToolFilter]] = ..., 
+                require_approval: Optional[Union[MCPToolRequireApproval, Literal[always], Literal[never]]] = ..., 
+                toolbox_name: str, 
+                toolbox_version: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.ai.projects.models.LiveTransportCallError(_Model):

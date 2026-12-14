@@ -21239,9 +21239,12 @@ class LiveMCPToolInputParam(_Model):  # pylint: disable=docstring-keyword-should
     :ivar require_approval: Is one of the following types: MCPToolRequireApproval,
      Literal["always"], Literal["never"]
     :vartype require_approval: ~azure.ai.projects.models.MCPToolRequireApproval or str or str
-    :ivar server_url: Public HTTPS endpoint of the MCP server. Do not include credentials.
-     Required.
+    :ivar server_url: HTTPS endpoint, required unless the connection supplies it. Do not include
+     credentials.
     :vartype server_url: str
+    :ivar project_connection_id: Foundry project connection name or ID. Resolved at agent session
+     startup, not in client session updates.
+    :vartype project_connection_id: str
     """
 
     type: Literal["mcp"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -21258,18 +21261,22 @@ class LiveMCPToolInputParam(_Model):  # pylint: disable=docstring-keyword-should
         rest_field(visibility=["read", "create", "update", "delete", "query"])
     )
     """Is one of the following types: MCPToolRequireApproval, Literal[\"always\"], Literal[\"never\"]"""
-    server_url: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Public HTTPS endpoint of the MCP server. Do not include credentials. Required."""
+    server_url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """HTTPS endpoint, required unless the connection supplies it. Do not include credentials."""
+    project_connection_id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Foundry project connection name or ID. Resolved at agent session startup, not in client session
+     updates."""
 
     @overload
     def __init__(
         self,
         *,
         server_label: str,
-        server_url: str,
         server_description: Optional[str] = None,
         allowed_tools: Optional[Union[list[str], "_models.MCPToolFilter"]] = None,
         require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = None,
+        server_url: Optional[str] = None,
+        project_connection_id: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -21402,7 +21409,8 @@ class LiveResponsesDelegationSettingsInputParam(
      ~azure.ai.projects.models.LiveToolSearchToolInputParam or
      ~azure.ai.projects.models.LiveProgrammaticToolInputParam or
      ~azure.ai.projects.models.LiveComputerToolInputParam or
-     ~azure.ai.projects.models.LiveApplyPatchToolInputParam]
+     ~azure.ai.projects.models.LiveApplyPatchToolInputParam or
+     ~azure.ai.projects.models.LiveToolboxToolInputParam]
     :ivar tool_choice: Controls which tool the Responses backend uses when handling a task
      delegated by the Live model. Is one of the following types: Union[str,
      "_models.LiveToolChoiceEnum"], LiveFunctionToolChoiceParam, LiveMCPToolChoiceParam,
@@ -21459,6 +21467,7 @@ class LiveResponsesDelegationSettingsInputParam(
                 "_models.LiveProgrammaticToolInputParam",
                 "_models.LiveComputerToolInputParam",
                 "_models.LiveApplyPatchToolInputParam",
+                "_models.LiveToolboxToolInputParam",
             ]
         ]
     ] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -21517,6 +21526,7 @@ class LiveResponsesDelegationSettingsInputParam(
                     "_models.LiveProgrammaticToolInputParam",
                     "_models.LiveComputerToolInputParam",
                     "_models.LiveApplyPatchToolInputParam",
+                    "_models.LiveToolboxToolInputParam",
                 ]
             ]
         ] = None,
@@ -23846,6 +23856,60 @@ class LiveSpecificWebSearchPreviewParam(_Model):  # pylint: disable=docstring-mi
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.type: Literal["web_search_preview"] = "web_search_preview"
+
+
+class LiveToolboxToolInputParam(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A pinned Foundry toolbox exposed to the Live Responses backend as a single remote MCP server.
+
+    :ivar type: Identifies a Foundry toolbox reference. Required. Default value is "toolbox".
+    :vartype type: str
+    :ivar toolbox_name: Toolbox in the agent's project. Also used as the MCP server label.
+     Required.
+    :vartype toolbox_name: str
+    :ivar toolbox_version: Immutable toolbox version to use for this session. Required.
+    :vartype toolbox_version: str
+    :ivar allowed_tools: Is either a [str] type or a MCPToolFilter type.
+    :vartype allowed_tools: list[str] or ~azure.ai.projects.models.MCPToolFilter
+    :ivar require_approval: Is one of the following types: MCPToolRequireApproval,
+     Literal["always"], Literal["never"]
+    :vartype require_approval: ~azure.ai.projects.models.MCPToolRequireApproval or str or str
+    """
+
+    type: Literal["toolbox"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Identifies a Foundry toolbox reference. Required. Default value is \"toolbox\"."""
+    toolbox_name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Toolbox in the agent's project. Also used as the MCP server label. Required."""
+    toolbox_version: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Immutable toolbox version to use for this session. Required."""
+    allowed_tools: Optional[Union[list[str], "_models.MCPToolFilter"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Is either a [str] type or a MCPToolFilter type."""
+    require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = (
+        rest_field(visibility=["read", "create", "update", "delete", "query"])
+    )
+    """Is one of the following types: MCPToolRequireApproval, Literal[\"always\"], Literal[\"never\"]"""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        toolbox_name: str,
+        toolbox_version: str,
+        allowed_tools: Optional[Union[list[str], "_models.MCPToolFilter"]] = None,
+        require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type: Literal["toolbox"] = "toolbox"
 
 
 class LiveToolSearchToolInputParam(_Model):  # pylint: disable=docstring-missing-param
