@@ -28,6 +28,7 @@ from .runtime import ConnectionPoolOptions, CosmosRuntime
 from .database import DatabaseProxy
 from .offer import Offer
 from .offer import ThroughputProperties
+from ._helpers._resource_throughput import ThroughputPoller
 from .documents import (
     ConsistencyLevel,
     DataType,
@@ -51,6 +52,7 @@ __all__ = (
     "IndexingMode",
     "ConnectionRetryPolicy",
     "ThroughputProperties",
+    "ThroughputPoller",
     "CosmosDict",
     "CosmosList",
     "GlobalSecondaryIndexDefinition"

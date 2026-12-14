@@ -253,7 +253,6 @@ class TestAggregateQuery(unittest.TestCase):
         # executes the query and validates the results against the expected results
         result_iterable = collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
 
         def _verify_result():

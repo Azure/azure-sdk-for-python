@@ -180,7 +180,7 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_repeated_pairs(self):
         """Repeated selections do not duplicate results."""
-        container_id = 'read_order_zip_container_' + str(uuid.uuid4())
+        container_id = 'repeated_pairs_container_' + str(uuid.uuid4())
         self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
         container_pk = self.database.get_container_client(container_id)
         try:

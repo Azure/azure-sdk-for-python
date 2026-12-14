@@ -95,7 +95,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             parameters = [{"name": "@id", "value": item_to_read['id']}]
             query_result = list(created_container.query_items(query=query,
                                                               parameters=parameters,
-                                                              enable_cross_partition_query=True))
+                                                              ))
             self.assertEqual(1, len(query_result))
         except exceptions.CosmosHttpResponseError:
             self.fail("Query should still succeed as item has same id despite the RID not matching.")
@@ -104,7 +104,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         query = "SELECT * FROM c WHERE c.id = @id"
         parameters = [{"name": "@id", "value": 'item1'}]
         query_result = list(
-            created_container.query_items(query=query, parameters=parameters, enable_cross_partition_query=True))
+            created_container.query_items(query=query, parameters=parameters))
         self.assertNotEqual(query_result[0], item_to_read)
         created_container = old_cache.pop(0)
         try:
@@ -113,7 +113,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             parameters = [{"name": "@partKey", "value": item_to_read2['PK']}]
             query_result = list(created_container.query_items(query=query,
                                                               parameters=parameters,
-                                                              enable_cross_partition_query=True))
+                                                              ))
             self.assertEqual(0, len(query_result))
         except exceptions.CosmosHttpResponseError:
             self.fail("Query should still succeed if container is recreated.")

@@ -33,7 +33,7 @@ from .._helpers._resource_conditions import check_conditions, IF_MATCH, IF_NONE_
 from .._backend._resource_request import resource_options, request_async as resource_request, nested_options, prepare
 from .._helpers._resource_paging import resource_pager
 from .._helpers._resource_create import create_if_absent_async as create_if_absent, parse_container_create_args
-from .._helpers._resource_throughput import throughput_operation_async as throughput_operation
+from .._helpers._resource_throughput import AsyncThroughputPoller, throughput_operation_async as throughput_operation
 from ._cosmos_client_connection_async import CosmosClientConnection
 from .._base import _set_throughput_options
 from ._container import ContainerProxy
@@ -1316,26 +1316,59 @@ class DatabaseProxy(object):
     @check_conditions()
     async def get_throughput(
             self,
-            **kwargs: Any) -> ThroughputProperties:
-        """Read the manual or autoscale throughput shared by this database.
+            **kwargs: Any) -> Optional[ThroughputProperties]:
+        """Read the throughput shared by the containers in this database.
 
-        One timeout covers reading the database properties, if they are not already
-        cached, and reading all of the database's throughput records (offers).
+        A database without shared throughput can still have containers with their
+        own throughput. ``None`` does not mean zero capacity.
 
-        :keyword float timeout: Time limit in seconds for the whole operation, including
-            metadata and all offer pages. None inherits the client default.
-            Must be a finite number of seconds from 1 up to, but not including, 2**64.
-        :returns: The database's configured manual or autoscale throughput.
-        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError:
-            The database does not exist or has no shared throughput.
+        :keyword float timeout: Time limit in seconds for the entire lookup, including the
+            database read if needed. ``None`` uses the client default. The value must be
+            at least 1 and less than 2**64.
+        :returns: The configured manual or autoscale throughput, or ``None`` if the
+            database exists but has no shared database throughput.
+        :rtype: Optional[~azure.cosmos.ThroughputProperties]
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The database does not exist.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be retrieved.
-        :raises ValueError: The timeout is not valid.
-        :raises TypeError: An availability strategy is set, or an unsupported keyword
-            is passed.
-        :rtype: ~azure.cosmos.ThroughputProperties
+        :raises TypeError: An unsupported option was supplied or an options dictionary is invalid.
+        :raises ValueError: The timeout is invalid.
         """
         reject_removed_keywords(kwargs, "get_throughput", RESULT_HEADERS)
         return await throughput_operation(self, None, kwargs)
+
+    @distributed_trace_async
+    @check_conditions()
+    async def begin_replace_throughput(
+        self,
+        throughput: Optional[Union[int, ThroughputProperties]] = None,
+        *,
+        continuation_token: Optional[str] = None,
+        **kwargs: Any
+    ) -> AsyncThroughputPoller:
+        """Start a change to shared database throughput or resume tracking an earlier change.
+
+        Keep the client open while the poller checks progress every five seconds.
+        Use ``await poller.result()`` to get the confirmed throughput. Each call to
+        ``wait(timeout=...)`` or ``result(timeout=...)`` has its own time limit.
+
+        :param throughput: An integer for manual RU/s or throughput settings for the current mode.
+            Omit this argument when resuming a change.
+        :type throughput: Optional[Union[int, ~azure.cosmos.ThroughputProperties]]
+        :keyword str continuation_token: The value returned by ``poller.continuation_token()``.
+            Use it instead of ``throughput`` to resume polling without submitting another change.
+        :keyword float timeout: Time limit in seconds for submission. Each later status read
+            gets a fresh time limit. ``None`` uses the client default.
+        :returns: A poller that tracks the change without resubmitting it.
+        :rtype: ~azure.cosmos.aio.AsyncThroughputPoller
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The database does not exist
+            or has no shared database throughput to replace.
+        :raises ValueError: The token or throughput settings are invalid, or both were supplied.
+        :raises TypeError: The throughput type or a request option is unsupported.
+        """
+        reject_removed_keywords(kwargs, "begin_replace_throughput", RESULT_HEADERS)
+        return await throughput_operation(
+            self, throughput, kwargs, replace=True, begin=True, continuation_token=continuation_token,
+        )
 
     @distributed_trace_async
     @check_conditions()
@@ -1344,20 +1377,24 @@ class DatabaseProxy(object):
         throughput: Union[int, ThroughputProperties],
         **kwargs: Any
     ) -> ThroughputProperties:
-        """Replace the manual or autoscale throughput shared by this database.
+        """Change the existing shared database throughput without switching modes.
 
-        One time limit covers the lookups and the replacement.
-        If no ThroughputProperties already exist for the database, an exception is raised.
+        The service may accept the change before it finishes applying it. If
+        ``result.is_replace_pending`` is ``True``, the new throughput is not yet
+        confirmed and the returned capacity fields are ``None``. To track the change
+        until it finishes, use :meth:`begin_replace_throughput` instead.
 
-        :param throughput: Manual RU/s as an integer, or manual/autoscale settings.
+        :param throughput: Manual RU/s as an integer, or manual or autoscale settings.
         :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the database
-            or the throughput properties could not be updated.
-        :returns: ThroughputProperties for the database, updated with new throughput.
-        :raises TypeError: An unsupported option, such as ``priority`` or ``throughput_bucket``, was passed.
-        :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
-            or neither a manual value nor a maximum autoscale throughput was set.
-        :rtype: ~azure.cosmos.offer.ThroughputProperties
+        :keyword float timeout: Time limit in seconds for the lookups and submission.
+        :returns: The confirmed throughput or a result marked as pending.
+        :rtype: ~azure.cosmos.ThroughputProperties
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The database does not exist
+            or has no shared database throughput to replace.
+        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be updated.
+        :raises TypeError: A request option or the throughput type is unsupported.
+        :raises ValueError: Manual and autoscale settings were combined or do not match the existing
+            mode, or neither a manual value nor an autoscale maximum was supplied.
         """
         reject_removed_keywords(kwargs, "replace_throughput", RESULT_HEADERS)
         return await throughput_operation(self, throughput, kwargs, replace=True)

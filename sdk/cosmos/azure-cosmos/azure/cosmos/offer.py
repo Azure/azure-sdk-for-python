@@ -28,9 +28,13 @@ if TYPE_CHECKING:
 
 
 class ThroughputProperties:
-    """Represents the throughput properties in an Azure Cosmos DB SQL API container.
+    """Manual or autoscale throughput settings for a database or container.
 
-    To read and update throughput properties, use the associated methods on the :class:`Container`.
+    If ``replace_throughput()`` returns ``is_replace_pending=True``, the service has
+    accepted the change but has not confirmed the new capacity. The capacity fields
+    are ``None`` in that response. Use ``begin_replace_throughput()`` instead when
+    you need to track the change until it finishes.
+
     If configuring auto-scale, `auto_scale_max_throughput` needs to be set and
     `auto_scale_increment_percent` can also be set in conjunction with it.
     The value of `offer_throughput` will not be allowed to be set in conjunction with the auto-scale settings.
@@ -40,6 +44,7 @@ class ThroughputProperties:
      value between 1000 and 1000000 inclusive, in increments of 1000.
     :keyword int auto_scale_increment_percent: is the % from the base selected RU it increases at a given time,
      the increment percent should be greater than or equal to zero.
+    :ivar bool is_replace_pending: Whether the service reported a pending throughput change.
     """
 
     def __init__(self, *args, **kwargs) -> None:
@@ -47,6 +52,8 @@ class ThroughputProperties:
         self.properties: Optional["CosmosDict"] = args[1] if len(args) > 1 else kwargs.get('properties')
         self.auto_scale_max_throughput: Optional[int] = kwargs.get('auto_scale_max_throughput')
         self.auto_scale_increment_percent: Optional[int] = kwargs.get('auto_scale_increment_percent')
+        self.diagnostics: Optional[str] = None
+        self.is_replace_pending = False
 
     def get_response_headers(self) -> Mapping[str, Any]:
         """Returns a copy of the response headers associated to this response

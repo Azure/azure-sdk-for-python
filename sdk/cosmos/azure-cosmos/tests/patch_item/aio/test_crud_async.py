@@ -268,7 +268,7 @@ class TestPatchWithoutResponse(_PatchSetup):
             },
             "company": "Microsoft",
             "number": 3}
-        newDoc = await created_container.create_item(item, no_response=False)
+        newDoc = await created_container.create_item(item)
         self.assertDictEqual(newDoc,{})
 
         # Define patch operations

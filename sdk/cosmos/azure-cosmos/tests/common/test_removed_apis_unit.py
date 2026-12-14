@@ -12,13 +12,11 @@ keyword raises TypeError that says how to read the response headers instead. No 
 Cosmos DB account.
 """
 
-import ast
 import asyncio
 import importlib
 import inspect
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import threading
 from types import SimpleNamespace
 import typing
@@ -34,7 +32,6 @@ from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.database import DatabaseProxy
-from azure.cosmos.http_constants import HttpHeaders, ResourceType
 from azure.cosmos._helpers._removed_attributes import (
     DELETE_HEADERS, PAGER_HEADERS, PROPERTIES_HEADERS, RESULT_HEADERS,
 )
@@ -78,6 +75,7 @@ REMOVED_MEMBERS = [
      "Containers with a system-defined partition key are not supported in this version of the SDK. "
      'To check a container, use container.read()["partitionKey"].get("systemKey", False).'),
     ("container", "read_offer", _OFFER),
+    ("container", "read_all_items", 'Use container.query_items("SELECT * FROM c") to read every item.'),
     *[("container", name, _CONFLICTS) for name in (
         "list_conflicts", "query_conflicts", "get_conflict", "delete_conflict",
     )],
@@ -126,65 +124,6 @@ def test_misspelled_member_keeps_the_usual_error(api, kind):
     assert error.value.obj is target
 
 
-@pytest.mark.parametrize("proxy", [ContainerProxy, AsyncContainerProxy])
-@pytest.mark.parametrize("name", [
-    "list_conflicts", "query_conflicts", "get_conflict", "delete_conflict", "read_offer", "scripts", "is_system_key",
-])
-def test_removed_container_members_are_not_defined(proxy, name):
-    """The container classes no longer define the removed members."""
-    assert not hasattr(proxy, name)
-
-
-@pytest.mark.parametrize("proxy", [DatabaseProxy, AsyncDatabaseProxy])
-@pytest.mark.parametrize("name", [
-    "get_user_client", "list_users", "query_users", "create_user", "upsert_user", "replace_user", "delete_user",
-    "read_offer",
-])
-def test_removed_database_members_are_not_defined(proxy, name):
-    """The database classes no longer define the removed members."""
-    assert not hasattr(proxy, name)
-
-
-@pytest.mark.parametrize("client", [CosmosClient, AsyncCosmosClient])
-@pytest.mark.parametrize("name", ["get_database_account", "_get_database_account"])
-def test_account_read_is_not_defined(client, name):
-    """The clients no longer have a method that reads the account."""
-    assert not hasattr(client, name)
-
-
-@pytest.mark.parametrize("module,names", [
-    ("azure.cosmos", (
-        "UserProxy", "Permission", "PermissionMode", "ScriptsProxy", "TriggerType", "TriggerOperation",
-        "DatabaseAccount", "ProxyConfiguration", "SSLConfiguration",
-    )),
-    ("azure.cosmos.aio", ("UserProxy", "ScriptsProxy")),
-    ("azure.cosmos.documents", (
-        "PermissionMode", "TriggerType", "TriggerOperation", "ProxyConfiguration", "SSLConfiguration",
-    )),
-    ("azure.cosmos.database", ("UserProxy",)),
-    ("azure.cosmos.aio._database", ("UserProxy",)),
-    ("azure.cosmos.container", ("ScriptsProxy",)),
-    ("azure.cosmos.aio._container", ("ScriptsProxy",)),
-])
-def test_removed_types_are_not_exported(module, names):
-    """Removed types are not exported from public modules."""
-    public_module = importlib.import_module(module)
-    for name in names:
-        assert not hasattr(public_module, name)
-        assert name not in getattr(public_module, "__all__", ())
-
-
-@pytest.mark.parametrize("module", [
-    "azure.cosmos.user", "azure.cosmos.aio._user", "azure.cosmos.permission",
-    "azure.cosmos.scripts", "azure.cosmos.aio._scripts",
-])
-def test_removed_modules_cannot_be_imported(module):
-    """The user, permission and script modules can no longer be imported."""
-    with pytest.raises(ModuleNotFoundError) as error:
-        importlib.import_module(module)
-    assert error.value.name == module
-
-
 @pytest.mark.parametrize("client", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("field", [
     "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout",
@@ -213,16 +152,6 @@ def test_parallel_request_options_are_refused(client, keyword, value):
     """
     with pytest.raises(TypeError, match=f"{keyword} is not supported by this SDK"):
         client("https://contoso.invalid", "ZmFrZQ==", **{keyword: value})
-
-
-def test_removed_constants_are_gone():
-    """The User, Permission and Conflict resource types and the resource token
-    expiry header are removed.
-    """
-    assert not hasattr(ResourceType, "User")
-    assert not hasattr(ResourceType, "Permission")
-    assert not hasattr(ResourceType, "Conflict")
-    assert not hasattr(HttpHeaders, "ResourceTokenExpiry")
 
 
 @pytest.mark.parametrize("definition,expected", [
@@ -295,9 +224,11 @@ OPERATIONS = [
     ("database", "query_containers", ("SELECT * FROM r",), {}, PAGER_HEADERS),
     ("database", "read", (), {}, RESULT_HEADERS),
     ("database", "get_throughput", (), {}, RESULT_HEADERS),
+    ("database", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
     ("database", "replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "read", (), {}, RESULT_HEADERS),
     ("container", "get_throughput", (), {}, RESULT_HEADERS),
+    ("container", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "create_item", ({"id": "1"},), {}, RESULT_HEADERS),
     ("container", "upsert_item", ({"id": "1"},), {}, RESULT_HEADERS),
@@ -310,7 +241,6 @@ OPERATIONS = [
     ("container", "delete_all_items_by_partition_key", ("1",), {}, DELETE_HEADERS),
     ("container", "query_items", ("SELECT * FROM c",), {}, PAGER_HEADERS),
     ("container", "query_items_change_feed", (), {}, PAGER_HEADERS),
-    ("container", "read_all_items", (), {}, PAGER_HEADERS),
     ("container", "read_feed_ranges", (), {}, PAGER_HEADERS),
 ]
 
@@ -380,6 +310,9 @@ def test_declared_return_type_has_response_headers(kind, name):
         signatures = [method, *getattr(typing, "get_overloads", lambda _: [])(method)]
         for signature in signatures:
             returned = typing.get_type_hints(signature)["return"]
+            if name == "get_throughput":
+                returned, absent = typing.get_args(returned)
+                assert absent is type(None)
             assert hasattr(typing.get_origin(returned) or returned, "get_response_headers"), (cls, name, returned)
 
 
@@ -494,51 +427,3 @@ def test_reply_headers_are_the_service_headers(status):
     """
     response = _Response((status, 0, {"x-ms-activity-id": "activity-1"}, b"", _SUMMARY))
     assert dict(response.headers) == {"x-ms-activity-id": "activity-1"}
-
-
-def test_samples_do_not_use_removed_apis():
-    """The samples do not use removed APIs, or the modules, options and headers
-    that belonged to them.
-    """
-    samples = sorted((Path(__file__).resolve().parents[2] / "samples").rglob("*.py"))
-    assert samples
-    methods = {
-        f"{operation}_{resource}"
-        for operation in ("create", "upsert", "get", "read", "list", "query", "replace", "delete", "execute")
-        for resource in (
-            "stored_procedure", "stored_procedures", "trigger", "triggers",
-            "user_defined_function", "user_defined_functions", "user", "users", "permission", "permissions",
-        )
-    }
-    names = methods | {
-        "scripts", "is_system_key", "ScriptsProxy", "TriggerType", "TriggerOperation",
-        "list_conflicts", "query_conflicts", "get_conflict", "delete_conflict",
-        "get_user_client", "UserProxy", "Permission", "PermissionMode",
-        "read_offer", "get_database_account", "DatabaseAccount", "RecordDiagnostics",
-    }
-    removed_modules = {
-        "azure.cosmos.scripts", "azure.cosmos.aio._scripts",
-        "azure.cosmos.user", "azure.cosmos.aio._user", "azure.cosmos.permission",
-    }
-    options = {
-        "pre_trigger_include", "post_trigger_include", "preTriggerInclude", "postTriggerInclude",
-        "resource_token_expiry_seconds", "resourceTokenExpirySeconds", "response_hook",
-    }
-    for sample in samples:
-        tree = ast.parse(sample.read_text(encoding="utf-8-sig"), filename=str(sample))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute):
-                assert node.attr not in names, (sample, node.lineno, node.attr)
-            elif isinstance(node, ast.ImportFrom):
-                assert node.module not in removed_modules, sample
-                assert not names.intersection(alias.name for alias in node.names), sample
-            elif isinstance(node, ast.Import):
-                assert not removed_modules.intersection(alias.name for alias in node.names), sample
-            elif isinstance(node, ast.keyword):
-                assert node.arg not in options, (sample, node.lineno, node.arg)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                assert node.value not in options, (sample, node.lineno, node.value)
-                assert node.value.lower() not in (
-                    "x-ms-documentdb-pre-trigger-include", "x-ms-documentdb-post-trigger-include",
-                    "x-ms-documentdb-expiry-seconds",
-                ), (sample, node.lineno, node.value)

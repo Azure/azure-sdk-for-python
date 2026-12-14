@@ -83,9 +83,9 @@ def test_user_agent_rejection_depends_on_presence(name, value, location):
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("name", ["user_agent", "user_agent_overwrite", "user_agent_use_env"])
-@pytest.mark.parametrize("operation,args", [("read_item", ("order-42",)), ("read_all_items", ())])
+@pytest.mark.parametrize("operation,args", [("read_item", ("order-42",)), ("query_items", ("SELECT * FROM c",))])
 def test_public_operations_reject_user_agent_before_work(async_mode, name, operation, args):
-    """read_item and read_all_items reject the User-Agent options before any work.
+    """read_item and query_items reject the User-Agent options before any work.
 
     No request is sent.
     """

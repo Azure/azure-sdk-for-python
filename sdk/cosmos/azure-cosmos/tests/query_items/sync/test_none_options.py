@@ -74,7 +74,6 @@ class TestNoneOptions(unittest.TestCase):
             priority=None,
             session_token=None,
             throughput_bucket=None,
-            enable_cross_partition_query=True,
         )
         items = list(pager)
         assert len(items) >= 1

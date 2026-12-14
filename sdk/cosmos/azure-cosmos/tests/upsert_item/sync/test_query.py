@@ -108,7 +108,6 @@ class TestQuery(unittest.TestCase):
         query = "SELECT * FROM root r WHERE r.name=@name"
         parameters = [{'name': '@name', 'value': 'sample name'}]
         partition_key_value = partition_key_value2
-        enable_cross_partition_query = True
         max_item_count = 3
         enable_scan_in_query = True
         populate_query_metrics = True
@@ -116,10 +115,9 @@ class TestQuery(unittest.TestCase):
             query,
             parameters,
             partition_key_value,
-            enable_cross_partition_query,
-            max_item_count,
-            enable_scan_in_query,
-            populate_query_metrics,
+            max_item_count=max_item_count,
+            enable_scan_in_query=enable_scan_in_query,
+            populate_query_metrics=populate_query_metrics,
         ).by_page()
 
         ids = []

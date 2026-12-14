@@ -14,7 +14,7 @@ from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponse
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 
 
-class ReadAllReplies:
+class QueryReplies:
     def __init__(self):
         self.failure = None
         self.faults = []
@@ -40,7 +40,7 @@ class ReadAllReplies:
 
 
 async def _enumerate(container, asynchronous):
-    pager = container.read_all_items(max_item_count=25)
+    pager = container.query_items("SELECT * FROM c", max_item_count=25)
     ids = [row["id"] async for row in pager] if asynchronous else [row["id"] for row in pager]
     assert ids == [str(i) for i in range(76)]
 
@@ -51,8 +51,8 @@ async def _next(pages, asynchronous):
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("failure", ["retry", "gone", "failure", "later-page", "timeout"])
-async def test_read_all_fault_and_fresh_enumeration(asynchronous, failure):
-    replies = ReadAllReplies()
+async def test_query_fault_and_fresh_enumeration(asynchronous, failure):
+    replies = QueryReplies()
     with failover_gateway(200, regions=("East US",), data_reply=replies) as (options, requests, _):
         client = (AsyncCosmosClient if asynchronous else CosmosClient)(
             **options, retry_throttle_total=2 if failure == "retry" else 0)
@@ -62,7 +62,8 @@ async def test_read_all_fault_and_fresh_enumeration(asynchronous, failure):
             container = client.get_database_client("db").get_container_client("coll")
             if failure == "timeout":
                 await _enumerate(container, asynchronous)
-            pages = container.read_all_items(
+            pages = container.query_items(
+                "SELECT * FROM c",
                 max_item_count=1, timeout=1 if failure == "timeout" else 10).by_page()
             if failure == "later-page":
                 assert await _next(pages, asynchronous) == [{"id": "0", "pk": "0"}]
@@ -93,13 +94,13 @@ async def test_read_all_fault_and_fresh_enumeration(asynchronous, failure):
                 client.close()
 
 
-async def test_cancel_in_flight_read_all_then_enumerate():
-    replies = ReadAllReplies()
+async def test_cancel_in_flight_query_then_enumerate():
+    replies = QueryReplies()
     replies.failure = "cancel"
     with failover_gateway(200, regions=("East US",), data_reply=replies) as (options, _, _):
         async with AsyncCosmosClient(**options) as client:
             container = client.get_database_client("db").get_container_client("coll")
-            pages = container.read_all_items().by_page()
+            pages = container.query_items("SELECT * FROM c").by_page()
             pending = asyncio.create_task(anext(pages))
             try:
                 assert await asyncio.to_thread(replies.started.wait, 5)

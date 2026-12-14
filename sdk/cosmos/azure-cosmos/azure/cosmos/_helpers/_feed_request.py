@@ -12,20 +12,18 @@ from uuid import uuid4
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import item_settings, validate_read_all_headers
-from .._backend._read_many import _component, _sequence
+from .._backend._item_request import item_settings
+from .._backend._read_many import _component, _max_fan_out, _sequence
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings, RequestSettings
 from .._constants import _Constants
 from .._routing.routing_range import Range
-from ..exceptions import _cross_partition_disabled_error
 from ._feed_options import take_options, validate_feed_options
 
 
 @dataclass(frozen=True)
 class QueryScope:
     feed_range: Optional[tuple[str, str]]
-    allow_cross_partition: bool
 
 
 @dataclass(frozen=True)
@@ -38,6 +36,7 @@ class PreparedFeed:
     query_scope: Optional[QueryScope]
     headers: dict
     settings: RequestSettings
+    max_fan_out: Optional[int] = None
 
 
 def _feed_range(feed):
@@ -94,11 +93,9 @@ def _query_body(query, parameters, operation="query_items"):
     return json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def validate_token(op, token):
+def validate_token(token):
     if token is None:
         return
-    if op == "read_all_items":
-        raise ValueError("read_all_items does not support continuation tokens; continue using the same iterator.")
     if not isinstance(token, str):
         raise TypeError("query_items continuation token must be a string or None.")
     if token.startswith("cf1."):
@@ -137,17 +134,13 @@ def _query_scope(kwargs, take):
     feed = kwargs.pop("feed_range", None)
     if feed is not None and value is not None:
         raise ValueError("'feed_range' and 'partition_key' are exclusive parameters, please only set one of them.")
-    cross = take("enable_cross_partition_query", "enableCrossPartitionQuery")
-    if cross is not None and not isinstance(cross, bool):
-        raise TypeError("enable_cross_partition_query must be a bool or None.")
     key = BindingPartitionKey("cross_partition")
     if value is not None:
         parts = tuple(map(_component, value)) if _sequence(value) else (_component(value),)
-        if parts:
-            key = BindingPartitionKey("components", parts)
-        elif cross is not True:
-            raise _cross_partition_disabled_error()
-    return key, QueryScope(_feed_range(feed) if feed is not None else None, cross is not False)
+        if not parts:
+            raise ValueError("partition_key must contain at least one component; omit it to query the container.")
+        key = BindingPartitionKey("components", parts)
+    return key, QueryScope(_feed_range(feed) if feed is not None else None)
 
 
 def _query_settings(kwargs, take, source):
@@ -168,11 +161,18 @@ def _query_settings(kwargs, take, source):
         raise TypeError("full_text_score_scope must be a string or None.")
     if score is not None and score not in ("Local", "Global"):
         raise ValueError("full_text_score_scope must be 'Local' or 'Global'.")
+    mode = take("query_plan_mode", "queryPlanMode")
+    if mode is not None and not isinstance(mode, str):
+        raise TypeError("query_plan_mode must be a string or None.")
+    if mode is not None and mode not in ("LocalPreferred", "GatewayOnly"):
+        raise ValueError("query_plan_mode must be 'LocalPreferred' or 'GatewayOnly'.")
+    for name in (_Constants.HS_MAX_ITEMS_CONFIG, _Constants.MAX_ITEM_BUFFER_VS_CONFIG):
+        if name in os.environ:
+            raise ValueError(f"{name} is no longer supported; unset it and use max_buffered_query_window "
+                             "on query_items to set the result limit for an individual buffered query.")
     return QuerySettings(
         **fields, continuation_limit_kb=limit or None, full_text_score_scope=score,
-        hybrid_search_max_items=os.getenv(_Constants.HS_MAX_ITEMS_CONFIG, str(_Constants.HS_MAX_ITEMS_CONFIG_DEFAULT)),
-        vector_search_max_items=os.getenv(_Constants.MAX_ITEM_BUFFER_VS_CONFIG,
-                                          str(_Constants.MAX_ITEM_BUFFER_VS_CONFIG_DEFAULT)),
+        query_plan_mode=mode, max_buffered_query_window=take("max_buffered_query_window", "maxBufferedQueryWindow"),
     )
 
 
@@ -192,16 +192,6 @@ def _page_size(operation, count, raw_count):
     return count
 
 
-def _read_all_scope(kwargs, supplied):
-    if "partition_key" in kwargs or any("partitionKey" in opts for opts in supplied):
-        raise TypeError("read_all_items reads the whole container; use query_items with partition_key instead.")
-    for opts in supplied:
-        validate_token("read_all_items", opts.get("continuation"))
-        _reject_options("read_all_items", opts.keys() - _COMMON)
-        validate_read_all_headers(opts.get("initialHeaders"))
-    return b"", BindingPartitionKey("cross_partition"), None, QuerySettings()
-
-
 def _cache_staleness(options, cache, operation):
     if cache is not None:
         if type(cache) is not int:  # pylint: disable=unidiomatic-typecheck
@@ -212,9 +202,11 @@ def _cache_staleness(options, cache, operation):
 
 
 class FeedConfig:
-    def __init__(self, proxy, kwargs, operation):
+    def __init__(self, proxy, kwargs):
+        operation = "query_items"
         self.operation = operation
-        supplied = validate_feed_options(operation, kwargs)
+        validate_feed_options(operation, kwargs)
+        fan_out = _max_fan_out(operation, kwargs.pop("max_fan_out", None))
         self.connection = proxy.client_connection
         self.client = getattr(self.connection, "item_client", None)
         if self.client is None:
@@ -231,28 +223,25 @@ class FeedConfig:
             return nested if explicit is None else explicit
 
         self.token = take("continuation", "continuation")
-        validate_token(operation, self.token)
-        if operation == "query_items":
-            body = _query_body(kwargs.pop("query", None), kwargs.pop("parameters", None))
-            key, scope = _query_scope(kwargs, take)
-            query = _query_settings(kwargs, take, source)
-            options["correlatedActivityId"] = str(uuid4())
-            strategy_option = take("availability_strategy", "availabilityStrategy")
-            if strategy_option is True:
-                strategy = getattr(self.connection, "availability_strategy", None)
-                if strategy is not None:
-                    strategy_option = {"threshold_ms": strategy.threshold_ms}
-            if strategy_option is not None:
-                options["availabilityStrategy"] = strategy_option
-        else:
-            body, key, scope, query = _read_all_scope(kwargs, supplied)
+        validate_token(self.token)
+        body = _query_body(kwargs.pop("query", None), kwargs.pop("parameters", None))
+        key, scope = _query_scope(kwargs, take)
+        query = _query_settings(kwargs, take, source)
+        options["correlatedActivityId"] = str(uuid4())
+        strategy_option = take("availability_strategy", "availabilityStrategy")
+        if strategy_option is True:
+            strategy = getattr(self.connection, "availability_strategy", None)
+            if strategy is not None:
+                strategy_option = {"threshold_ms": strategy.threshold_ms}
+        if strategy_option is not None:
+            options["availabilityStrategy"] = strategy_option
         count = take("max_item_count", "maxItemCount")
         nested_timeout = options.pop("timeout", None)
         timeout = kwargs.pop("timeout", nested_timeout)
         kwargs["timeout"] = self.client._default_timeout if timeout is None else timeout
         _cache_staleness(options, take("max_integrated_cache_staleness_in_ms", "maxIntegratedCacheStaleness"),
                          operation)
-        allowed = _COMMON | ({"availabilityStrategy", "correlatedActivityId"} if operation == "query_items" else set())
+        allowed = _COMMON | {"availabilityStrategy", "correlatedActivityId"}
         _reject_options(operation, (options.keys() - allowed) | (kwargs.keys() - _COMMON_KEYWORDS))
         kwargs["request_options"] = options
         defaults = CaseInsensitiveDict(self.connection.default_headers)
@@ -264,4 +253,4 @@ class FeedConfig:
         count = _page_size(operation, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
         self.prepared = PreparedFeed(operation, proxy.container_link, body, key, scope, headers,
-                                     replace(settings, query=replace(query, max_item_count=count)))
+                                     replace(settings, query=replace(query, max_item_count=count)), fan_out)

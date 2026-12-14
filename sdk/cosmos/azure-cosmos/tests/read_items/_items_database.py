@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""A shared database layout for the read_items and read_all_items live tests."""
+"""A shared database layout for the read_items and query_items live tests."""
 
 import uuid
 from contextlib import contextmanager

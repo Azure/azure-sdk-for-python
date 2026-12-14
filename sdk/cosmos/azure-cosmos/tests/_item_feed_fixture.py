@@ -35,25 +35,21 @@ def recording(monkeypatch, request):
     return trace, provider, exporter
 
 
-def scripted_feed(operation, async_mode, monkeypatch, **client_options):
-    is_query = operation == "query_items"
+def scripted_feed(async_mode, monkeypatch, **client_options):
     clock = SimpleNamespace(now=100.0)
     clock.monotonic = lambda: clock.now
     monkeypatch.setattr(item_client, "time", clock)
     monkeypatch.setattr(_feed_paging, "time", clock)
     context = SimpleNamespace(
         calls=[], async_mode=async_mode, clock=clock, status=200, setup_status=0,
-        delay=0, init_delay=0, resumable=is_query, failure=None, token_prefix="c1.", diagnostics=None,
-        pages=[[{"id": "a", "nested": [1]}], [], [7, None, ["value"], "text"] if is_query else [{"id": "b"}],
-               None if is_query else []],
+        delay=0, init_delay=0, resumable=True, failure=None, token_prefix="c1.", diagnostics=None,
+        pages=[[{"id": "a", "nested": [1]}], [], [7, None, ["value"], "text"], None],
     )
 
     def page(_handle, prepared, state, *, timeout_seconds=None):
         context.calls.append((prepared, state, timeout_seconds))
-        assert prepared.op == operation
+        assert prepared.op == "query_items"
         token = prepared.settings.query.continuation
-        if not is_query:
-            assert prepared.body_bytes == b"" and token is None
         if context.setup_status:
             return context.setup_status, 0, {}, b'{"message":"setup failed"}', None
         state.can_retry_setup = False
@@ -66,19 +62,25 @@ def scripted_feed(operation, async_mode, monkeypatch, **client_options):
             state.index = int(token.removeprefix(context.token_prefix))
         rows = context.pages[state.index]
         state.index += 1
-        state.has_more = rows is not None if is_query else state.index < len(context.pages)
-        state.continuation_supported = context.resumable
+        state.has_more = rows is not None
         headers = {}
         if rows is not None:
             headers = {"x-ms-request-charge": "2", "x-ms-session-token": "session", "x-custom": "preserved"}
-            if context.resumable:
-                headers["x-ms-continuation"] = context.token_prefix + str(state.index)
         return context.status, 0, headers, json.dumps({"Documents": rows or []}).encode(), context.diagnostics
 
+    def cursor():
+        state = SimpleNamespace(index=0, has_more=True, can_retry_setup=True)
+
+        def bookmark():
+            if not context.resumable:
+                raise ValueError("This query cannot be resumed from a continuation token.")
+            return context.token_prefix + str(state.index)
+
+        state.query_continuation = Mock(side_effect=bookmark)
+        return state
+
     binding = SimpleNamespace(
-        _ItemFeedCursor=Mock(side_effect=lambda: SimpleNamespace(
-            index=0, has_more=True, continuation_supported=is_query, can_retry_setup=True,
-        )),
+        _ItemFeedCursor=Mock(side_effect=cursor),
         _DriverTransportError=ConnectionError,
         _DriverResponseError=type("DriverResponseError", (Exception,), {}),
         _UnsupportedQueryFeatureError=type("UnsupportedQueryError", (RuntimeError,), {}),

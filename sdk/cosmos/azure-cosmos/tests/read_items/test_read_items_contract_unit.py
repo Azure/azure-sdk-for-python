@@ -56,8 +56,8 @@ def fixture_read(read_with_proxy):
     return call, send
 
 
-def test_order_duplicates_missing_and_empty_pages(read):
-    """Keep the driver's rows across pages without replaying repeated requests."""
+def test_rows_and_charges_are_collected_across_pages(read):
+    """Rows from every page are kept in page order, an empty page adds no rows, and the charges are added up."""
     call, send = read
     first, second = object(), object()
     pairs = [("same", "a"), ("other", "a"), ("same", "b"), ("same", "a"), ("missing", "b")]

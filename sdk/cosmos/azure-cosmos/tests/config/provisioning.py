@@ -68,11 +68,8 @@ def _create_or_reconcile(
 def _verify_database_throughput(
     database: DatabaseProxy, expected: Optional[Union[int, ThroughputProperties]],
 ) -> None:
-    try:
-        actual = database.get_throughput()
-    except exceptions.CosmosResourceNotFoundError as error:
-        if error.status_code != 404:
-            raise
+    actual = database.get_throughput()
+    if actual is None:
         assert expected is None, "Recovered database has no requested throughput offer"
         return
     assert expected is not None, "Recovered database unexpectedly has a throughput offer"

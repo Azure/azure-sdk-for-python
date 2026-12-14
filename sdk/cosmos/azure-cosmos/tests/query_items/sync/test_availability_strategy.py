@@ -74,7 +74,6 @@ PATCH = "patch"
 BATCH = "batch"
 QUERY = "query"
 QUERY_PK = "query_pk"
-READ_ALL = "read_all"
 CHANGE_FEED = "change_feed"
 
 STEADY_STATE_HEDGING_THRESHOLD_MS = 5000
@@ -125,7 +124,6 @@ def _perform_read_operation(
         response = list(container.query_items(
             query="SELECT * FROM c WHERE c.id=@id",
             parameters=[{"name": "@id", "value": created_doc['id']}],
-            enable_cross_partition_query=True,
             excluded_locations=excluded_locations,
             **kwargs
         ))
@@ -139,13 +137,6 @@ def _perform_read_operation(
             **kwargs
         ))
         assert response[0]['id'] == created_doc['id']
-    elif operation == READ_ALL:
-        response = list(
-            container.read_all_items(
-                excluded_locations=excluded_locations,
-                **kwargs))
-        assert any(item['id'] == created_doc['id'] for item in response)
-
     elif operation == CHANGE_FEED:
         response = list(
             container.query_items_change_feed(
@@ -279,8 +270,6 @@ def _get_operation_type(test_operation_type: str) -> str:
         return OperationType.SqlQuery
     if test_operation_type == QUERY_PK:
         return OperationType.SqlQuery
-    if test_operation_type == READ_ALL:
-        return OperationType.ReadFeed
     if test_operation_type == CHANGE_FEED:
         return OperationType.ReadFeed
 
@@ -388,14 +377,14 @@ class TestAvailabilityStrategy:
 
     def _clean_up_container(self, database_id: str, container_id: str):
         container = self.client_without_fault.get_database_client(database_id).get_container_client(container_id)
-        all_items = list(container.read_all_items())
+        all_items = list(container.query_items("SELECT * FROM c"))
         for item in all_items:
             try:
                 container.delete_item(item['id'], item['pk'])
             except Exception:
                 pass
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
         (None, {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50}),
         ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50}, None),
@@ -419,7 +408,7 @@ class TestAvailabilityStrategy:
         excluded_uris = [regional_endpoint(self.host, self.REGION_2)]
 
         # Test operation
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             _perform_read_operation(
                 operation,
                 setup['col'],
@@ -437,7 +426,7 @@ class TestAvailabilityStrategy:
                 availability_strategy=request_availability_strategy)
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
         (None, {'threshold_ms':150, 'threshold_steps_ms':50}),
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
@@ -474,7 +463,7 @@ class TestAvailabilityStrategy:
         expected_uris = [uri_down, failed_over_uri]
         # Test operation with fault injection
 
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             _perform_read_operation(
                 operation,
                 setup['col'],
@@ -492,7 +481,7 @@ class TestAvailabilityStrategy:
                 availability_strategy=request_availability_strategy)
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
     def test_non_transient_errors_from_failed_over_region(self, operation, status_code: int, sub_status_code: Optional[int]):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
@@ -532,7 +521,7 @@ class TestAvailabilityStrategy:
 
         # Test should fail with original error without failover
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 _perform_read_operation(operation, setup['col'], doc, expected_uris, [], availability_strategy=strategy)
             else:
                 _perform_write_operation(
@@ -542,7 +531,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == status_code
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_transient_error_from_failed_over_region(self, operation):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
          the result from first result will be used as the final result"""
@@ -584,7 +573,7 @@ class TestAvailabilityStrategy:
 
         # Test should fail with error from the first region
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 _perform_read_operation(operation, setup['col'], doc, expected_uris, [], availability_strategy=strategy)
             else:
                 _perform_write_operation(
@@ -594,7 +583,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_request_level_disable_override_client_strategy(self, operation):
         """Test that request-level disabled policy overrides client-level enabled policy"""
         # Setup client with enabled hedging policy
@@ -622,7 +611,7 @@ class TestAvailabilityStrategy:
 
         # Test should fail with error from the first region
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 _perform_read_operation(operation, setup['col'], doc, expected_uris, excluded_uris, availability_strategy=False)
             else:
                 _perform_write_operation(
@@ -632,7 +621,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_request_level_enable_override_client_disable(self, operation):
         """Test that request-level enabled policy overrides client-level disabled policy"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
@@ -662,7 +651,7 @@ class TestAvailabilityStrategy:
         expected_uris = [uri_down, failed_over_uri]
         # Test operation with fault injection
 
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             _perform_read_operation(operation, setup['col'], doc, expected_uris, [], availability_strategy=request_strategy)
         else:
             _perform_write_operation(
@@ -670,7 +659,7 @@ class TestAvailabilityStrategy:
 
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_no_cross_region_request_with_exclude_regions(self, operation):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
@@ -700,7 +689,7 @@ class TestAvailabilityStrategy:
         # Test should fail with error from the first region
         strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 _perform_read_operation(
                     operation,
                     setup['col'],
@@ -765,7 +754,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup_with_transport['db'].id, setup_with_transport['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_default_availability_strategy_with_ppaf_enabled(self, operation):
         """Test availability strategy is enabled when ppaf is enabled, operations failover to second preferred location on errors"""
         uri_down = regional_endpoint(self.host, self.REGION_1)
@@ -799,7 +788,7 @@ class TestAvailabilityStrategy:
         expected_uris = [uri_down, failed_over_uri]
         # Test operation with fault injection
 
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             _perform_read_operation(
                 operation,
                 setup['col'],

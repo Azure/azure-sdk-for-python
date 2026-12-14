@@ -44,8 +44,8 @@ pub(crate) use diagnostics::{attempt_count, operation_count, retry_count};
 pub use errors::{_DriverResponseError, _DriverTransportError, _UnsupportedQueryFeatureError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use offers::{
-    run_get_throughput_operation, run_get_throughput_operation_async,
-    run_replace_throughput_operation, run_replace_throughput_operation_async,
+    run_get_throughput_operation, run_get_throughput_operation_async, run_offer_operation,
+    run_offer_operation_async,
 };
 pub(crate) use request::{
     extract_body_bytes, extract_container_feed_prepared_inputs,

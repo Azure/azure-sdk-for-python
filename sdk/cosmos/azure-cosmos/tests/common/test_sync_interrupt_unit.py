@@ -166,7 +166,7 @@ def _interrupt_case(phase, continue_after_signal=False):
         if phase == "metadata":
             return client.get_database_client("db").get_container_client("items").read(timeout=4)
         if phase == "page":
-            return list(client.get_database_client("db").get_container_client("items").read_all_items(timeout=4))
+            return list(client.get_database_client("db").get_container_client("items").query_items("SELECT * FROM c", timeout=4))
         database = client.get_database_client("db")
         database._properties = {"_self": "dbs/AQAAAA==/"}
         return database.get_throughput(timeout=4)

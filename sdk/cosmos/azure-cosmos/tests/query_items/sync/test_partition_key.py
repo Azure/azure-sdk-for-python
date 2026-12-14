@@ -155,7 +155,7 @@ def _perform_operations_on_pk(created_container, pk_field, pk_value):
     assert feed_range is not None
     items_iter = created_container.query_items(query='SELECT * FROM c',
                                                feed_range=feed_range,
-                                               enable_cross_partition_query=True)
+                                               )
     items_list = list(items_iter)
     assert len(items_list) > 0
     for item in items_list:

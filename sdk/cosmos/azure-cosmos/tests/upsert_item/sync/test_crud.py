@@ -232,14 +232,14 @@ class TestCRUDOperations(unittest.TestCase):
                 pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        assert_remaining_items(created_collection.read_all_items, [pk2_item])
+        assert_remaining_items(lambda: created_collection.query_items("SELECT * FROM c"), [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
         created_collection.delete_all_items_by_partition_key(None)
 
         # check that no changes were made by checking if the only item is still there
-        items = list(created_collection.read_all_items())
+        items = list(created_collection.query_items("SELECT * FROM c"))
 
         # items should only have 1 item, and it should equal pk2_item
         self.assertEqual([pk2_item], items)

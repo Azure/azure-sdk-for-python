@@ -22,9 +22,11 @@
 from ._container import ContainerProxy
 from ._cosmos_client import CosmosClient
 from ._database import DatabaseProxy
+from .._helpers._resource_throughput import AsyncThroughputPoller
 
 __all__ = (
     "CosmosClient",
     "DatabaseProxy",
     "ContainerProxy",
+    "AsyncThroughputPoller",
 )

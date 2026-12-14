@@ -200,7 +200,7 @@ class TestFullTextPolicy(SyncReplacementCase):
                     f"SELECT TOP 1 * FROM c WHERE FullTextContains(c.abstract, '{self.search_terms[language_code]}') "
                     f"ORDER BY RANK FullTextScore(c.abstract, '{self.search_terms[language_code]}')"
                 )
-                results = list(container.query_items(query, enable_cross_partition_query=True))
+                results = list(container.query_items(query))
                 assert len(results) > 0
                 assert any(result["abstract"] == item["abstract"] for result in results)
         finally:

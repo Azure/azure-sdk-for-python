@@ -139,7 +139,6 @@ PATCH = "patch"
 BATCH = "batch"
 QUERY = "query"
 QUERY_PK = "query_pk"
-READ_ALL = "read_all"
 CHANGE_FEED = "change_feed"
 
 STEADY_STATE_HEDGING_THRESHOLD_MS = 5000
@@ -204,11 +203,6 @@ async def _perform_read_operation(
             **kwargs
         )]
         assert response[0]['id'] == created_doc['id']
-    elif operation == READ_ALL:
-        response = [item async for item in container.read_all_items(
-            excluded_locations=excluded_locations,
-            **kwargs)]
-        assert any(item['id'] == created_doc['id'] for item in response)
     elif operation == CHANGE_FEED:
         response = [item async for item in container.query_items_change_feed(
             partition_key=created_doc['pk'],
@@ -335,8 +329,6 @@ def _get_operation_type(test_operation_type: str) -> str:
         return OperationType.SqlQuery
     if test_operation_type == QUERY_PK:
         return OperationType.SqlQuery
-    if test_operation_type == READ_ALL:
-        return OperationType.ReadFeed
     if test_operation_type == CHANGE_FEED:
         return OperationType.ReadFeed
 
@@ -411,7 +403,7 @@ class TestAsyncAvailabilityStrategy:
 
     async def _clean_up_container(self, client: CosmosClient, database_id:str, container_id:str):
         container = client.get_database_client(database_id).get_container_client(container_id)
-        all_items = [item async for item in container.read_all_items()]
+        all_items = [item async for item in container.query_items("SELECT * FROM c")]
         for item in all_items:
             try:
                 await container.delete_item(item['id'], item['pk'])
@@ -419,7 +411,7 @@ class TestAsyncAvailabilityStrategy:
                 pass
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
         (None, {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50}),
         ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50}, None),
@@ -448,7 +440,7 @@ class TestAsyncAvailabilityStrategy:
         excluded_uris = [regional_endpoint(self.host, setup['region_2'])]
 
         # Test operation
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             await _perform_read_operation(
                 operation,
                 container,
@@ -468,7 +460,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
         (None, {'threshold_ms':150, 'threshold_steps_ms':50}),
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
@@ -509,7 +501,7 @@ class TestAsyncAvailabilityStrategy:
         await setup_without_fault['col'].create_item(doc)
 
         # Test operation with fault injection
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             await _perform_read_operation(
                 operation,
                 setup_with_transport['col'],
@@ -530,7 +522,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
     async def test_non_transient_errors_from_failed_over_region_async(self, operation, status_code: int, sub_status_code: Optional[int], setup):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
@@ -577,7 +569,7 @@ class TestAsyncAvailabilityStrategy:
         # Test should fail with original error without failover
         strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 await _perform_read_operation(
                     operation,
                     setup_with_fault['col'],
@@ -601,7 +593,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_fault['db'].id, setup_with_fault['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_transient_error_from_failed_over_region_async(self, operation, setup):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
         the result from first result will be used as the final result"""
@@ -649,7 +641,7 @@ class TestAsyncAvailabilityStrategy:
 
         # Test should fail with error from the first region
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 await _perform_read_operation(
                     operation,
                     setup_with_transport['col'],
@@ -673,7 +665,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_request_level_disabled_override_client_strategy_async(self, operation, setup):
         """Test that request-level disabled strategy overrides client-level enabled strategy"""
         # Setup client with enabled hedging strategy
@@ -711,7 +703,7 @@ class TestAsyncAvailabilityStrategy:
 
         # Test should fail with error from the first region
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 await _perform_read_operation(operation, setup_with_transport['col'], doc, expected_uris, excluded_uris, availability_strategy=False)
             else:
                 await _perform_write_operation(
@@ -725,7 +717,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_request_level_enabled_override_client_disabled_async(self, operation, setup):
         """Test that request-level enabled policy overrides client-level disabled policy"""
         uri_down = regional_endpoint(self.host, setup['region_1'])
@@ -760,7 +752,7 @@ class TestAsyncAvailabilityStrategy:
         expected_uris = [uri_down, failed_over_uri]
         # Test operation with fault injection
 
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             await _perform_read_operation(operation, setup_with_transport['col'], doc, expected_uris, [], availability_strategy=request_strategy)
         else:
             await _perform_write_operation(
@@ -824,7 +816,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_no_cross_region_request_with_exclude_regions_async(self, operation, setup):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
 
@@ -861,7 +853,7 @@ class TestAsyncAvailabilityStrategy:
 
         # Test should fail with error from the first region
         with pytest.raises(CosmosHttpResponseError) as exc_info:
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+            if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
                 await _perform_read_operation(
                     operation,
                     setup_with_transport['col'],
@@ -888,7 +880,7 @@ class TestAsyncAvailabilityStrategy:
 
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_default_availability_strategy_with_ppaf_enabled_async(
             self,
             operation,
@@ -930,7 +922,7 @@ class TestAsyncAvailabilityStrategy:
         await setup_without_fault['col'].create_item(doc)
 
         # Test operation with fault injection
-        if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
+        if operation in [READ, QUERY, QUERY_PK, CHANGE_FEED]:
             await _perform_read_operation(
                 operation,
                 setup_with_transport['col'],

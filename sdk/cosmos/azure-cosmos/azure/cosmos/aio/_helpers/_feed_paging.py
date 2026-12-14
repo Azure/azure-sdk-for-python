@@ -2,10 +2,9 @@
 # Licensed under the MIT License.
 from azure.core.async_paging import AsyncList
 from azure.core.tracing.decorator_async import distributed_trace_async
-from azure.core.utils import CaseInsensitiveDict
 
 from ..._cosmos_responses import CosmosAsyncItemPaged
-from ..._helpers._feed_paging import FeedPageState
+from ..._helpers._feed_paging import FeedPageState, QueryHeaders
 from ..._helpers._feed_request import FeedConfig
 
 
@@ -15,7 +14,7 @@ async def _fetch(state, deadline, **_tracing_options):
 
 
 _FETCH = {op: distributed_trace_async(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch)
-          for op in ("query_items", "read_all_items", "query_items_change_feed")}
+          for op in ("query_items", "query_items_change_feed")}
 
 
 class AsyncFeedPageIterator:
@@ -43,7 +42,7 @@ class AsyncFeedPageIterator:
         return AsyncList(rows)
 
 
-def feed_pager(proxy, kwargs, operation):
-    config = FeedConfig(proxy, kwargs, operation)
-    headers = CaseInsensitiveDict()
+def feed_pager(proxy, kwargs):
+    config = FeedConfig(proxy, kwargs)
+    headers = QueryHeaders()
     return CosmosAsyncItemPaged(config, headers, page_iterator_class=AsyncFeedPageIterator, response_headers=headers)

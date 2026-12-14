@@ -70,25 +70,6 @@ def reject_threshold_steps(config: Any) -> None:
         raise TypeError(THRESHOLD_STEPS_ERROR)
 
 
-def _validate_request_hedging_strategy(
-        config: Optional[Union[bool, dict[str, Any]]]
-) -> Union[CrossRegionHedgingStrategy, bool, None]:
-    """Interpret a single request's hedging setting.
-
-    :param config: None inherits the client's setting. True enables hedging with the
-        client's threshold or the 500 ms default. False disables hedging for this
-        request. A dictionary supplies request-specific settings.
-    :type config: dict[str, Any] or bool or None
-    :returns: A strategy for a dictionary, or the original Boolean or None.
-    :rtype: Union[CrossRegionHedgingStrategy, bool, None]
-    """
-    if isinstance(config, dict):
-        # Validate dict values by attempting to create a strategy object
-        return CrossRegionHedgingStrategy(config)
-    # For bool and None, no validation needed as they are handled in the request object's `set_availability_strategy`
-    return config
-
-
 def validate_client_hedging_strategy(
         config: Union[bool, dict[str, Any]]
 ) -> Union[CrossRegionHedgingStrategy, None]:

@@ -137,7 +137,7 @@ def build_create_document(body: Any) -> dict[str, Any]:
 def serialize_document(
     body: Any, *, operation: str, compact_utf8: bool = False
 ) -> SerializedDocument:
-    """Encode a normalized document without generating an ID or changing input.
+    """Encode a normalized document without changing the caller's input.
 
     :param Any body: Document to encode, or a pre-encoded replacement body.
     :keyword str operation: One of create_item, upsert_item, or replace_item.

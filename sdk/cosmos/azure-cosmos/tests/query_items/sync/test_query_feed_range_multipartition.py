@@ -123,7 +123,6 @@ class TestFeedRangeMultiPartition(unittest.TestCase):
             ids = sorted(item['id'] for item in created_container.query_items(
                 query='SELECT c.id FROM c',
                 partition_key=['CA'],
-                enable_cross_partition_query=False,
             ))
             assert ids == [f'ca-doc-{i:03d}' for i in range(30)]
         finally:
@@ -394,7 +393,6 @@ class TestFeedRangeMultiPartitionShared:
             count_iterable = created_container.query_items(
                 query="SELECT VALUE COUNT(1) FROM c",
                 partition_key=full_key,
-                enable_cross_partition_query=False,
                 populate_query_metrics=True,
             )
             count_pager = count_iterable.by_page()

@@ -25,7 +25,22 @@ def partition_key_header_text(prepared):
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def query(request, monkeypatch):
-    return scripted_feed("query_items", request.param, monkeypatch)
+    return scripted_feed(request.param, monkeypatch)
+
+
+def test_query_max_fan_out_contract(query):
+    for value, error in [(True, TypeError), ("2", TypeError), (-1, ValueError), (2**32, ValueError)]:
+        with pytest.raises(error, match="max_fan_out"):
+            query.proxy.query_items("SELECT * FROM c", max_fan_out=value)
+    with pytest.raises(TypeError, match="max_fan_out as a keyword"):
+        query.proxy.query_items("SELECT * FROM c", request_options={}, feed_options={"maxFanOut": 1})
+    assert not query.calls
+    for kwargs, expected in [({}, None), ({"max_fan_out": None}, None), ({"max_fan_out": 0}, None),
+                             ({"max_fan_out": 101}, 101)]:
+        query.calls.clear()
+        query.collect(query.proxy.query_items("SELECT * FROM c", **kwargs))
+        assert query.calls
+        assert all(prepared.max_fan_out == expected for prepared, _, _ in query.calls)
 
 
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
@@ -50,71 +65,54 @@ def test_query_strategy_is_scoped_to_its_own_pager(query):
     assert all(p.settings.read_consistency_strategy is None for p, _, _ in query.calls)
 
 
-@pytest.mark.parametrize("value", [None, "1", "50000", "0"])
-def test_vector_buffer_allowance_is_snapshotted_per_query_not_page_size(query, monkeypatch, value):
-    if value is None:
-        monkeypatch.delenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, raising=False)
-    else:
-        monkeypatch.setenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, value)
-    pager = query.proxy.query_items("SELECT TOP 10 * FROM c", max_item_count=2)
-    monkeypatch.setenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, "17")
-    query.collect(pager)
-    assert query.calls
-    for prepared, _, _ in query.calls:
-        assert prepared.settings.query.vector_search_max_items == ("50000" if value is None else value)
-        assert prepared.settings.query.max_buffered_query_window is None
-        assert prepared.settings.query.max_item_count == 2
-        assert not any("buffer" in key.lower() for key in prepared.headers)
-
-    query.calls.clear()
-    query.collect(query.proxy.query_items("SELECT TOP 10 * FROM c"))
-    assert all(prepared.settings.query.vector_search_max_items == "17" for prepared, _, _ in query.calls)
-
-
-@pytest.mark.parametrize("value", ["", "abc", "1.5", "-1", str(2**64)])
-def test_invalid_vector_buffer_allowance_is_deferred_to_query_planning(query, monkeypatch, value):
-    monkeypatch.setenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, value)
-    pager = query.proxy.query_items("SELECT TOP 10 * FROM c")
+@pytest.mark.parametrize("name", [Constants.HS_MAX_ITEMS_CONFIG, Constants.MAX_ITEM_BUFFER_VS_CONFIG])
+def test_query_rejects_unenforceable_search_limits(query, monkeypatch, name):
+    monkeypatch.setenv(name, "10")
+    with pytest.raises(ValueError, match=name):
+        query.proxy.query_items("SELECT * FROM c")
     assert not query.calls
-    monkeypatch.setenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, "17")
-    query.collect(pager)
+
+
+@pytest.mark.parametrize("mode", [None, "LocalPreferred", "GatewayOnly"])
+def test_query_plan_mode_reaches_each_page(query, mode):
+    query.collect(query.proxy.query_items("SELECT * FROM c", query_plan_mode=mode))
     assert query.calls
-    assert all(prepared.settings.query.vector_search_max_items == value for prepared, _, _ in query.calls)
+    assert all(p.settings.query.query_plan_mode == mode for p, _, _ in query.calls)
 
 
-@pytest.mark.parametrize(
-    "value", [None, "", "0", "12", "-1", "invalid", "50_000", str(2**100)]
-)
-def test_hybrid_limit_is_snapshotted_separately_from_vector_limit(
-    query, monkeypatch, value
-):
-    if value is None:
-        monkeypatch.delenv(Constants.HS_MAX_ITEMS_CONFIG, raising=False)
-    else:
-        monkeypatch.setenv(Constants.HS_MAX_ITEMS_CONFIG, value)
-    monkeypatch.setenv(Constants.MAX_ITEM_BUFFER_VS_CONFIG, "17")
-    pager = query.proxy.query_items(
-        "SELECT TOP 10 c.id FROM c ORDER BY RANK FullTextScore(c.text, 'late')",
-        max_item_count=2,
-    )
-    monkeypatch.setenv(Constants.HS_MAX_ITEMS_CONFIG, "99")
-    query.collect(pager)
+@pytest.mark.parametrize("kwargs,expected", [
+    ({}, None), ({"max_buffered_query_window": None}, None), ({"max_buffered_query_window": 0}, 0),
+    ({"request_options": {"maxBufferedQueryWindow": 1100}}, 1100),
+    ({"feed_options": {"maxBufferedQueryWindow": 5}, "max_buffered_query_window": 0}, 0),
+    ({"max_buffered_query_window": 2**64 - 1}, 2**64 - 1),
+])
+def test_query_window_is_a_plan_setting_not_a_page_size(query, kwargs, expected):
+    query.collect(query.proxy.query_items("SELECT * FROM c", max_item_count=3, **kwargs))
     assert query.calls
     for prepared, _, _ in query.calls:
-        expected = (
-            str(Constants.HS_MAX_ITEMS_CONFIG_DEFAULT) if value is None else value
-        )
-        assert prepared.settings.query.hybrid_search_max_items == expected
-        assert prepared.settings.query.vector_search_max_items == "17"
-        assert prepared.settings.query.max_buffered_query_window is None
-        assert prepared.settings.query.max_item_count == 2
-        assert not any("hybrid" in key.lower() for key in prepared.headers)
-    query.calls.clear()
-    query.collect(query.proxy.query_items("SELECT * FROM c"))
-    assert all(
-        prepared.settings.query.hybrid_search_max_items == "99"
-        for prepared, _, _ in query.calls
-    )
+        assert prepared.settings.query.max_buffered_query_window == expected
+        assert prepared.settings.query.max_item_count == 3
+
+
+@pytest.mark.parametrize("value,error", [(False, TypeError), (1.5, TypeError), (-1, ValueError), (2**64, ValueError)])
+def test_query_rejects_invalid_buffer_window_before_dispatch(query, value, error):
+    with pytest.raises(error, match="max_buffered_query_window"):
+        query.proxy.query_items("SELECT * FROM c", max_buffered_query_window=value)
+    assert not query.calls
+
+
+@pytest.mark.parametrize("value,error", [("LocalOnly", ValueError), (False, TypeError)])
+def test_query_rejects_unknown_plan_mode(query, value, error):
+    with pytest.raises(error, match="query_plan_mode"):
+        query.proxy.query_items("SELECT * FROM c", query_plan_mode=value)
+    assert not query.calls
+
+
+def test_removed_sync_positional_flag_cannot_be_mistaken_for_page_size(monkeypatch):
+    query = scripted_feed(False, monkeypatch)
+    with pytest.raises(TypeError, match="fourth positional argument"):
+        query.proxy.query_items("SELECT * FROM c", None, None, False)
+    assert not query.calls
 
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
@@ -347,6 +345,43 @@ def test_continuations_pass_through_and_resume_independently(query, token_prefix
     assert query.calls[1][0].settings.query.continuation == bookmark
 
 
+def test_bookmark_failure_does_not_interrupt_paging(query):
+    pager = query.proxy.query_items("SELECT * FROM c")
+    pages = pager.by_page()
+    first = query.next_page(pages)
+    bookmark = query.calls[0][1].query_continuation
+    assert "x-ms-continuation" not in pager.get_response_headers()
+    bookmark.assert_not_called()
+    bookmark.side_effect = ValueError("cannot encode token")
+    with pytest.raises(ValueError, match="cannot encode"):
+        _ = pages.continuation_token
+    assert first == query.pages[0]
+    assert query.next_page(pages) == query.pages[2]
+    bookmark.assert_called_once()
+
+
+def test_saving_an_older_iterators_bookmark_keeps_latest_page_headers(query):
+    pager = query.proxy.query_items("SELECT * FROM c")
+    first, second = pager.by_page(), pager.by_page()
+    query.next_page(first)
+    query.next_page(second)
+    query.next_page(second)
+    assert second.continuation_token == "c1.3"
+    assert first.continuation_token == "c1.1"
+    assert pager.get_response_headers()["x-ms-continuation"] == "c1.3"
+
+
+def test_failed_fetch_does_not_generate_an_unsaved_bookmark(query):
+    pages = query.proxy.query_items("SELECT * FROM c").by_page()
+    query.next_page(pages)
+    query.status = 503
+    with pytest.raises(CosmosHttpResponseError) as error:
+        query.next_page(pages)
+    assert error.value.continuation_token is None
+    assert pages.continuation_token is None
+    query.calls[0][1].query_continuation.assert_not_called()
+
+
 def test_nonresumable_queries_enumerate_but_bookmark_access_raises(query):
     query.resumable = False
     pages = query.proxy.query_items("SELECT DISTINCT VALUE c.value FROM c").by_page()
@@ -567,33 +602,10 @@ def test_invalid_raw_page_size_header_fails_without_dispatch(query, count):
 
 
 @pytest.mark.parametrize("key", [[], ()])
-@pytest.mark.parametrize("cross", [None, False, True])
-@pytest.mark.parametrize("nested", [False, True])
-def test_empty_partition_key_error_contract(query, key, cross, nested):
-
-    options = (
-        {"request_options": {"partitionKey": key, "enableCrossPartitionQuery": cross}}
-        if nested
-        else {"partition_key": key, "enable_cross_partition_query": cross}
-    )
-    if cross is True:
-        query.collect(query.proxy.query_items("SELECT * FROM c", **options))
-        assert query.calls
-        assert all(
-            prepared.partition_key.kind == "cross_partition"
-            for prepared, _, _ in query.calls
-        )
-    else:
-        with pytest.raises(CosmosHttpResponseError) as caught:
-            query.proxy.query_items("SELECT * FROM c", **options)
-        assert caught.value.status_code == 400
-        assert caught.value.message == (
-            "Status code: 400\n"
-            "Cross partition query is required but disabled. Please set "
-            "x-ms-documentdb-query-enablecrosspartition to true, specify "
-            "x-ms-documentdb-partitionkey, or revise your query to avoid this exception."
-        )
-        assert not query.calls
+def test_empty_partition_key_error_contract(query, key):
+    with pytest.raises(ValueError, match="at least one component"):
+        query.proxy.query_items("SELECT * FROM c", partition_key=key)
+    assert not query.calls
 
 
 @pytest.mark.parametrize("key", ["customer-501", [], [None]])
@@ -616,11 +628,13 @@ def test_empty_pages_share_deadline_and_add_their_charge_to_the_next_page(query)
     pager = query.proxy.query_items("SELECT * FROM c", timeout=1)
     pages = pager.by_page()
     assert query.next_page(pages) == [{"id": "a"}]
+    assert pages.continuation_token == "c1.2"
     headers = pager.get_response_headers()
     # The skipped empty response (2) and the response with the item (2) are both counted.
     assert float(headers["x-ms-request-charge"]) == 4
     assert headers["x-custom"] == "preserved"
     assert headers["x-ms-continuation"] == pages.continuation_token == "c1.2"
+    query.calls[0][1].query_continuation.assert_called_once()
     assert query.calls[1][2] == pytest.approx(0.7)
 
 
@@ -698,54 +712,25 @@ def test_query_validates_effective_cache_staleness(query, source):
     assert all(prepared.settings.item.max_staleness_ms == 1000 for prepared, _, _ in query.calls)
 
 
-@pytest.mark.parametrize(
-    "scope",
-    [
-        pytest.param({}, id="omitted-scope"),
-        pytest.param({"partition_key": None}, id="none-key"),
-        pytest.param({"feed_range": None}, id="none-range"),
-        pytest.param({"partition_key": "customer-501"}, id="complete-key"),
-        pytest.param({"partition_key": False}, id="false-key"),
-        pytest.param({"partition_key": 0}, id="zero-key"),
-        pytest.param({"partition_key": NullPartitionKeyValue}, id="null-key"),
-        pytest.param({"partition_key": NonePartitionKeyValue}, id="undefined-key"),
-        pytest.param(
-            {"feed_range": {"Range": {"min": "", "max": "FF"}}},
-            id="feed-range",
-        ),
-    ],
-)
-@pytest.mark.parametrize(
-    "query_options,expected",
-    [
-        pytest.param({}, True, id="omitted"),
-        pytest.param({"enable_cross_partition_query": None}, True, id="none"),
-        pytest.param({"enable_cross_partition_query": True}, True, id="true"),
-        pytest.param({"enable_cross_partition_query": False}, False, id="false"),
-    ],
-)
-def test_query_cross_partition_defaults(query, scope, query_options, expected):
-    query.collect(query.proxy.query_items("SELECT * FROM c", **scope, **query_options))
-    assert query.calls
-    assert all(prepared.query_scope.allow_cross_partition is expected for prepared, _, _ in query.calls)
+@pytest.mark.parametrize("value", [None, True, False])
+@pytest.mark.parametrize("source", ["keyword", "request_options", "shadowed_feed_options"])
+def test_query_rejects_removed_cross_partition_flag(query, source, value):
+    options = {
+        "keyword": {"enable_cross_partition_query": value},
+        "request_options": {"request_options": {"enableCrossPartitionQuery": value}},
+        "shadowed_feed_options": {"request_options": {}, "feed_options": {"enableCrossPartitionQuery": value}},
+    }[source]
+    with pytest.raises(TypeError, match="pass partition_key or feed_range"):
+        query.proxy.query_items("SELECT * FROM c", **options)
+    assert not query.calls
 
 
 @pytest.mark.parametrize("mapping", ["request_options", "feed_options"])
-@pytest.mark.parametrize("key,cross,expected_key,expected_cross", [
-    (None, None, "a", False),
-    ("b", True, "b", True),
-])
-def test_query_scope_option_precedence(query, mapping, key, cross, expected_key, expected_cross):
-    pager = query.proxy.query_items(
-        "SELECT * FROM c",
-        partition_key=key,
-        enable_cross_partition_query=cross,
-        **{mapping: {"partitionKey": "a", "enableCrossPartitionQuery": False}},
-    )
+@pytest.mark.parametrize("key,expected_key", [(None, "a"), ("b", "b")])
+def test_query_scope_option_precedence(query, mapping, key, expected_key):
+    pager = query.proxy.query_items("SELECT * FROM c", partition_key=key, **{mapping: {"partitionKey": "a"}})
     query.collect(pager)
-    prepared = query.calls[0][0]
-    assert json.loads(partition_key_header_text(prepared)) == [expected_key]
-    assert prepared.query_scope.allow_cross_partition is expected_cross
+    assert json.loads(partition_key_header_text(query.calls[0][0])) == [expected_key]
 
 
 @pytest.mark.parametrize("request_options,expected", [(None, ("components", '["a"]')), ({}, ("cross_partition", None))])
@@ -754,7 +739,6 @@ def test_query_request_options_none_does_not_hide_feed_options(query, request_op
     # An empty mapping was given, so it wins and the key in feed_options is not used.
     query.collect(query.proxy.query_items(
         "SELECT * FROM c", request_options=request_options, feed_options={"partitionKey": "a"},
-        enable_cross_partition_query=True,
     ))
     prepared = query.calls[0][0]
     kind = prepared.partition_key.kind
@@ -824,7 +808,7 @@ def test_cancelled_second_query_page_preserves_resume_boundary(query, after_empt
         try:
             await asyncio.wait_for(entered.wait(), 2)
             assert pages.continuation_token == bookmark == "c1.1"
-            assert pages.state.token == ("c1.2" if after_empty_page else bookmark)
+            assert pages.state.token is None
             pending.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await pending
@@ -878,7 +862,8 @@ def test_parameterized_body_is_reused_while_page_settings_advance(query):
     body = query.calls[0][0].body_bytes
     assert json.loads(body) == {"query": "SELECT VALUE @p", "parameters": [{"name": "@p", "value": {"nested": [1]}}]}
     assert all(prepared.body_bytes is body for prepared, _, _ in query.calls)
-    assert [prepared.settings.query.continuation for prepared, _, _ in query.calls] == [None, "c1.1", "c1.2", "c1.3"]
+    assert all(prepared.settings.query.continuation is None for prepared, _, _ in query.calls)
+    query.calls[0][1].query_continuation.assert_not_called()
     assert [timeout for _, _, timeout in query.calls] == [10, 10, 9.75, 10]
 
 
@@ -1036,33 +1021,28 @@ def test_cursor_dispatch_rejects_an_unregistered_handle(query):
         dispatch(object(), request, driver._ItemFeedCursor())
 
 
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
 @pytest.mark.parametrize("nested,error", [
     ({"initialHeaders": {"If-Match": "a"}}, TypeError),
     ({"initialHeaders": {"If-None-Match": "b"}}, TypeError),
     ({"read_consistency_strategy": "stronger"}, ValueError),
 ])
-def test_invalid_shadowed_options_fail_before_fetch(query, operation, nested, error):
-    fetch = getattr(query.proxy, operation)
+def test_invalid_shadowed_options_fail_before_fetch(query, nested, error):
     with pytest.raises(error):
-        fetch(*(["SELECT * FROM c"] if operation == "query_items" else []), request_options={}, feed_options=nested)
+        query.proxy.query_items("SELECT * FROM c", request_options={}, feed_options=nested)
     query.backend._acquire.assert_not_called()
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
-def test_none_condition_does_not_limit_feed_reads(monkeypatch, async_mode, operation):
-    feed = scripted_feed(operation, async_mode, monkeypatch)
-    args = ["SELECT * FROM c"] if operation == "query_items" else []
-    assert feed.collect(getattr(feed.proxy, operation)(*args, if_match=None))
+def test_none_condition_does_not_limit_feed_reads(monkeypatch, async_mode):
+    feed = scripted_feed(async_mode, monkeypatch)
+    assert feed.collect(feed.proxy.query_items("SELECT * FROM c", if_match=None))
     assert all("if-match" not in request.headers for request, _, _ in feed.calls)
 
 
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
-def test_missing_item_client_is_rejected_before_fetch(query, operation):
+def test_missing_item_client_is_rejected_before_fetch(query):
     query.connection.item_client = None
     with pytest.raises(RuntimeError, match="requires a container client"):
-        getattr(query.proxy, operation)(*(["SELECT * FROM c"] if operation == "query_items" else []))
+        query.proxy.query_items("SELECT * FROM c")
     assert not query.calls
 
 
@@ -1093,7 +1073,6 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
     assert not query.calls
 
 
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("options,expected", [
     ({"request_options": {"timeout": 3}}, 3),
@@ -1101,23 +1080,19 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
     ({"timeout": 0.5}, 1),
     ({"timeout": 0}, 1),
 ])
-def test_feed_dispatch_timeout(monkeypatch, async_mode, operation, options, expected):
-    feed = scripted_feed(operation, async_mode, monkeypatch, timeout=10)
-    args = ["SELECT * FROM c"] if operation == "query_items" else []
-    assert feed.collect(getattr(feed.proxy, operation)(*args, **options))
+def test_feed_dispatch_timeout(monkeypatch, async_mode, options, expected):
+    feed = scripted_feed(async_mode, monkeypatch, timeout=10)
+    assert feed.collect(feed.proxy.query_items("SELECT * FROM c", **options))
     assert all(timeout == expected for _, _, timeout in feed.calls)
 
 
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_fetch_spans_follow_consumption_and_do_not_leak_into_the_caller(monkeypatch, async_mode, operation, recording):
+def test_fetch_spans_follow_consumption_and_do_not_leak_into_the_caller(monkeypatch, async_mode, recording):
     trace, _, exporter = recording
-    feed = scripted_feed(operation, async_mode, monkeypatch)
-    args = ["SELECT * FROM c"] if operation == "query_items" else []
-    method = getattr(feed.proxy, operation)
+    feed = scripted_feed(async_mode, monkeypatch)
     options = {"enabled": True, "attributes": {"page.tag": "initial"}}
     attrs = {"caller.tag": "initial"}
-    pager = method(*args, tracing_options=options, tracing_attributes=attrs)
+    pager = feed.proxy.query_items("SELECT * FROM c", tracing_options=options, tracing_attributes=attrs)
     options["enabled"] = False
     options["attributes"]["page.tag"] = attrs["caller.tag"] = "changed"
     assert not feed.calls
@@ -1131,11 +1106,11 @@ def test_fetch_spans_follow_consumption_and_do_not_leak_into_the_caller(monkeypa
     spans = exporter.get_finished_spans()
     *calls, consumer_span = spans
     assert consumer_span.context == consumer.context
-    assert [s.name for s in calls] == [f"ContainerProxy.{operation}.fetch"] * 3
+    assert [s.name for s in calls] == ["ContainerProxy.query_items.fetch"] * 3
     assert all(s.parent == consumer.context for s in calls)
     assert all(s.attributes["page.tag"] == s.attributes["caller.tag"] == "initial" for s in calls)
     exporter.clear()
-    feed.next_page(method(*args, tracing_options={"enabled": False}).by_page())
+    feed.next_page(feed.proxy.query_items("SELECT * FROM c", tracing_options={"enabled": False}).by_page())
     assert not exporter.get_finished_spans()
 
 
@@ -1167,6 +1142,7 @@ def test_failed_fetch_ends_its_span_without_changing_the_last_bookmark(query, re
     trace, _, exporter = recording
     pages = query.proxy.query_items("SELECT * FROM c", tracing_options={"enabled": True}).by_page()
     assert query.next_page(pages) == query.pages[0]
+    assert pages.continuation_token == "c1.1"
     exporter.clear()
     if failure == "service":
         query.status = 503

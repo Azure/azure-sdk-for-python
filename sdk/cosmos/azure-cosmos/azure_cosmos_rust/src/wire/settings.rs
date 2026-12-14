@@ -140,8 +140,7 @@ header_group!(resource_headers, RESOURCE_FIELDS, {
 const QUERY_FEED_FIELDS: &[&str] = &[
     "max_buffered_query_window",
     "full_text_score_scope",
-    "hybrid_search_max_items",
-    "vector_search_max_items",
+    "query_plan_mode",
 ];
 
 /// Top-level setting names. `item`, `query` and `resource` hold the groups
@@ -167,7 +166,6 @@ const CORE_FIELDS: &[&str] = &[
 const READ_OPERATIONS: &[&str] = &[
     "read_item",
     "read_items",
-    "read_all_items",
     "query_items",
     "query_items_change_feed",
     "read_database",
@@ -177,6 +175,7 @@ const READ_OPERATIONS: &[&str] = &[
     "list_containers",
     "query_containers",
     "get_throughput",
+    "read_offer",
 ];
 
 /// The setting names this module reads, grouped by settings class.

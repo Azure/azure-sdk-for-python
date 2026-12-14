@@ -89,7 +89,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert read_document.get('key') == created_document.get('key')
 
         # Read document feed doesn't require partitionKey as it's always a cross partition query
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert 1 == len(document_list)
 
         # replace document
@@ -124,13 +124,12 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert upserted_document.get('id') == document_definition.get('id')
         assert upserted_document.get('key') == document_definition.get('key')
 
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert len(document_list) == 2
 
         # delete document
         await created_collection.delete_item(item=upserted_document, partition_key=upserted_document.get('id'))
 
-        # query document on the partition key specified in the predicate will pass even without setting enableCrossPartitionQuery or passing in the partitionKey value
         document_list = [document async for document in created_collection.query_items(
             query='SELECT * FROM root r WHERE r.id=\'' + replaced_document.get('id') + '\''  # nosec
         )]
@@ -156,7 +155,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         # create a document
         before_create_documents_count = len(document_list)
 
@@ -196,7 +195,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                                                      created_collection.create_item,
                                                      duplicated_definition_with_id)
         # read documents after creation
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert len(document_list) == before_create_documents_count + 4
         # query documents
         document_list = [document async for document in created_collection.query_items(

@@ -65,7 +65,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         created_collection = self.databaseForTest.get_container_client(self.multi_partition_container_id)
 
         # read documents and check count
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         before_create_documents_count = len(documents)
 
         # create document definition
@@ -93,7 +93,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             created_collection.upsert_item(body=document_definition)
 
         # read documents after creation and verify updated count
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count + 1,
@@ -124,7 +124,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                          'document id should stay the same')
 
         # read documents after upsert and verify count doesn't increases again
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count + 1,
@@ -154,7 +154,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                          'document id should be same')
 
         # read documents after upsert and verify count increases
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count + 2,
@@ -165,7 +165,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         created_collection.delete_item(item=new_document, partition_key=new_document['pk'])
 
         # read documents after delete and verify count is same as original
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count,
@@ -208,14 +208,14 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                 pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        assert_remaining_items(data_collection.read_all_items, [pk2_item])
+        assert_remaining_items(lambda: data_collection.query_items("SELECT * FROM c"), [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
         data_collection.delete_all_items_by_partition_key(None)
 
         # check that no changes were made by checking if the only item is still there
-        items = list(data_collection.read_all_items())
+        items = list(data_collection.query_items("SELECT * FROM c"))
 
         # items should only have 1 item, and it should equal pk2_item
         self.assertEqual([pk2_item], items)

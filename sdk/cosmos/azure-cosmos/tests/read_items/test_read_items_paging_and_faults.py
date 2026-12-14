@@ -34,7 +34,7 @@ def read_database():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchronous, monkeypatch):
+async def test_read_items_paging_and_keys(read_database, asynchronous, monkeypatch):
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         TestSettings.host, TestSettings.masterKey, timeout=30
     )
@@ -42,7 +42,8 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         await client.__aenter__()
     try:
         container = client.get_database_client(read_database.id).get_container_client("items")
-        container._get_properties_with_options = MagicMock(side_effect=AssertionError("container metadata"))
+        metadata = MagicMock(side_effect=AssertionError("container metadata"))
+        monkeypatch.setattr(container, "_get_properties", metadata)
         name = "read_items_async" if asynchronous else "read_items"
         original = getattr(_rust, name)
         captured = []
@@ -77,24 +78,8 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         result = await result if asynchronous else result
         assert sorted(key_identity(row.get("pk", NonePartitionKeyValue)) for row in result) == sorted(
             key_identity(key) for key in keys)
-        container._get_properties_with_options.assert_not_called()
+        metadata.assert_not_called()
         monkeypatch.undo()
-
-        pages = container.read_all_items(max_item_count=5).by_page()
-        if asynchronous:
-            first = [row async for row in await pages.__anext__()]
-        else:
-            first = list(next(pages))
-        with pytest.raises(ValueError, match="cannot be resumed"):
-            _ = pages.continuation_token
-        if asynchronous:
-            rest = [row async for group in pages async for row in group]
-        else:
-            rest = [row for group in pages for row in group]
-        assert rest
-        all_rows = first + rest
-        identities = {(row["id"], key_identity(row.get("pk", NonePartitionKeyValue))) for row in all_rows}
-        assert len(all_rows) == len(identities) == 76
 
         hpk = client.get_database_client(read_database.id).get_container_client("hpk")
         selected = hpk.read_items([("a", ["t", "u"]), ("missing", ["t", "u"])])

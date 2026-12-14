@@ -137,14 +137,58 @@ def resolve_no_response(kwargs, options, connection):
     return nested if nested is not None else connection.connection_policy.ResponsePayloadOnWriteDisabled
 
 
-def prepare_write(container, op, kwargs, default_timeout, client_headers=None):  # pylint: disable=too-many-locals,too-many-statements
-    started = time.monotonic()
-    connection = container.client_connection
-    validate_write_options(op, kwargs)
+def _patch_options(kwargs, options):
+    """Take the patch-only options out of the call and check them.
+
+    :param dict kwargs: The call's keyword arguments. The patch options are removed.
+    :param dict options: The call's request options. ``filterPredicate`` is removed.
+    :return: The patch operations, filter predicate, patch strategy, and tracking ID.
+    :rtype: tuple
+    """
+    operations = kwargs.pop("patch_operations")
+    tracking_id = kwargs.pop("patch_tracking_id", None)
+    if tracking_id is not None:
+        if not isinstance(tracking_id, (str, UUID)):
+            raise TypeError("patch_tracking_id must be a UUID or a UUID string.")
+        try:
+            tracking_id = str(UUID(tracking_id) if isinstance(tracking_id, str) else tracking_id)
+        except ValueError as exc:
+            raise ValueError("patch_tracking_id must be a valid UUID.") from exc
+    strategy = kwargs.pop("patch_strategy", None)
+    if strategy is not None and not isinstance(strategy, str):
+        raise TypeError("patch_strategy must be a string.")
+    if strategy not in (None, "Auto", "ServerSide", "ClientSide"):
+        raise ValueError("patch_strategy must be 'Auto', 'ServerSide', or 'ClientSide'.")
+    predicate = kwargs.pop("filter_predicate")
+    nested_predicate = options.pop("filterPredicate", None)
+    if predicate is None:
+        predicate = nested_predicate
+    if strategy == "ClientSide" and predicate is not None:
+        raise ValueError("ClientSide patch_strategy does not support filter_predicate.")
+    return operations, predicate, strategy, tracking_id
+
+
+def take_request_options(kwargs, default_timeout):
+    """Copy the call's request options into kwargs and fill in the client's default timeout.
+
+    :param dict kwargs: The call's keyword arguments. Updated in place.
+    :param default_timeout: The client's timeout in seconds, or None for no timeout.
+    :type default_timeout: float or int or None
+    :return: The copied request options.
+    :rtype: dict
+    """
     options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
     kwargs["request_options"] = options
     if kwargs.get("timeout", options.get("timeout")) is None and default_timeout is not None:
         kwargs["timeout"] = default_timeout
+    return options
+
+
+def prepare_write(container, op, kwargs, default_timeout, client_headers=None):  # pylint: disable=too-many-locals,too-many-statements
+    started = time.monotonic()
+    connection = container.client_connection
+    validate_write_options(op, kwargs)
+    options = take_request_options(kwargs, default_timeout)
     if op == "create_item" and "accessCondition" in options:
         raise TypeError("create_item() does not support request option 'accessCondition'.")
     body = kwargs.pop("body") if op in ("create_item", "upsert_item", "replace_item") else None
@@ -168,26 +212,7 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     strategy = None
     tracking_id = None
     if op == "patch_item":
-        operations = kwargs.pop("patch_operations")
-        tracking_id = kwargs.pop("patch_tracking_id", None)
-        if tracking_id is not None:
-            if not isinstance(tracking_id, (str, UUID)):
-                raise TypeError("patch_tracking_id must be a UUID or a UUID string.")
-            try:
-                tracking_id = str(UUID(tracking_id) if isinstance(tracking_id, str) else tracking_id)
-            except ValueError as exc:
-                raise ValueError("patch_tracking_id must be a valid UUID.") from exc
-        strategy = kwargs.pop("patch_strategy", None)
-        if strategy is not None and not isinstance(strategy, str):
-            raise TypeError("patch_strategy must be a string.")
-        if strategy not in (None, "Auto", "ServerSide", "ClientSide"):
-            raise ValueError("patch_strategy must be 'Auto', 'ServerSide', or 'ClientSide'.")
-        predicate = kwargs.pop("filter_predicate")
-        nested_predicate = options.pop("filterPredicate", None)
-        if predicate is None:
-            predicate = nested_predicate
-        if strategy == "ClientSide" and predicate is not None:
-            raise ValueError("ClientSide patch_strategy does not support filter_predicate.")
+        operations, predicate, strategy, tracking_id = _patch_options(kwargs, options)
     headers, settings, deadline = item_settings(
         kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,

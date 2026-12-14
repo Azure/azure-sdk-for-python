@@ -236,43 +236,17 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         doc2 = await collection.upsert_item(body={'id': 'doc2', 'prop1': 'value2'}, no_response=False)
         doc3 = await collection.upsert_item(body={'id': 'doc3', 'prop1': 'value3'}, no_response=False)
         await asyncio.sleep(1)
-        resources = {
-            'coll': collection,
-            'doc1': doc1,
-            'doc2': doc2,
-            'doc3': doc3
-        }
-        # Validate QueryIterable by converting it to a list.
-        results = resources['coll'].read_all_items(max_item_count=2)
-        docs = [doc async for doc in results]
-        assert 3 == len(docs)
-        assert resources['doc1']['id'] == docs[0]['id']
-        assert resources['doc2']['id'] == docs[1]['id']
-        assert resources['doc3']['id'] == docs[2]['id']
+        expected = sorted(doc["id"] for doc in (doc1, doc2, doc3))
+        results = collection.query_items("SELECT * FROM c", max_item_count=2)
+        assert sorted([doc["id"] async for doc in results]) == expected
 
-        # Validate QueryIterable iterator with 'for'.
-        results = resources['coll'].read_all_items(max_item_count=2)
-        counter = 0
-        # test QueryIterable with 'for'.
-        async for doc in results:
-            counter += 1
-            if counter == 1:
-                assert resources['doc1']['id'] == doc['id']
-            elif counter == 2:
-                assert resources['doc2']['id'] == doc['id']
-            elif counter == 3:
-                assert resources['doc3']['id'] == doc['id']
-        assert counter == 3
-
-        # Get query results page by page.
-        results = resources['coll'].read_all_items(max_item_count=2)
-
-        page_iter = results.by_page()
-        first_block = [page async for page in await page_iter.__anext__()]
-        assert 2 == len(first_block)
-        assert resources['doc1']['id'] == first_block[0]['id']
-        assert resources['doc2']['id'] == first_block[1]['id']
-        assert 1 == len([page async for page in await page_iter.__anext__()])
+        page_iter = collection.query_items("SELECT * FROM c", max_item_count=2).by_page()
+        ids = []
+        async for page in page_iter:
+            page_ids = [doc["id"] async for doc in page]
+            assert len(page_ids) <= 2
+            ids.extend(page_ids)
+        assert sorted(ids) == expected
         with self.assertRaises(StopAsyncIteration):
             await page_iter.__anext__()
 
@@ -312,14 +286,14 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        await assert_remaining_items_async(created_collection.read_all_items, [pk2_item])
+        await assert_remaining_items_async(lambda: created_collection.query_items("SELECT * FROM c"), [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
         await created_collection.delete_all_items_by_partition_key(None)
 
         # check that no changes were made by checking if the only item is still there
-        items = [item async for item in created_collection.read_all_items()]
+        items = [item async for item in created_collection.query_items("SELECT * FROM c")]
 
         # items should only have 1 item, and it should equal pk2_item
         self.assertEqual([pk2_item], items)

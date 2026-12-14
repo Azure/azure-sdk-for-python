@@ -103,7 +103,18 @@ def test_batch_call_overrides_nested_and_client_content_settings(batch):
     assert options == {"responsePayloadOnWriteDisabled": True}
 
 
-def test_acknowledged_batch_survives_expired_deadline(batch, monkeypatch):
+@pytest.mark.parametrize("client_setting", [None, True, False])
+def test_batch_with_a_read_uses_the_client_content_setting(batch, client_setting):
+    """A read in the batch does not change the body setting, and a returned read body is kept."""
+    batch.connection.connection_policy.ResponsePayloadOnWriteDisabled = client_setting
+    rows = [{"statusCode": 201}, {"statusCode": 200, "resourceBody": ITEM}]
+    batch.send.return_value = _reply(rows)
+    result = batch.call([("create", (ITEM,)), ("read", (ITEM["id"],))])
+    assert batch.prepared.settings.no_response is client_setting
+    assert result == rows
+
+
+def test_acknowledged_batch_returns_result_after_the_time_limit(batch, monkeypatch):
     rows = [{"statusCode": 201, "resourceBody": ITEM}]
 
     def reply_after_deadline(*args, **kwargs):
@@ -115,6 +126,21 @@ def test_acknowledged_batch_survives_expired_deadline(batch, monkeypatch):
     assert isinstance(result, CosmosList)
     assert result == rows
     assert result.get_response_headers() == HEADERS
+    batch.send.assert_called_once()
+
+
+def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, monkeypatch):
+    """A failed batch that was answered in time reports its real failure, not a timeout."""
+    rows = [{"statusCode": 412}, {"statusCode": 424}]
+
+    def reply_after_deadline(*args, **kwargs):
+        monkeypatch.setattr("azure.cosmos._backend.item_client.time", SimpleNamespace(monotonic=lambda: float("inf")))
+        return _reply(rows, 207)
+
+    batch.send.side_effect = reply_after_deadline
+    with pytest.raises(CosmosBatchOperationError) as caught:
+        batch.call(timeout=1)
+    assert caught.value.error_index == 0 and caught.value.status_code == 412
     batch.send.assert_called_once()
 
 

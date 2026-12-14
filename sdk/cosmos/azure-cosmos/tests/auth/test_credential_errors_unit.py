@@ -174,7 +174,7 @@ def test_credential_timeout_is_not_reported_as_operation_timeout(
         elif operation == "database_page":
             list(client.list_databases(**options))
         else:
-            list(database.get_container_client("container").read_all_items(**options))
+            list(database.get_container_client("container").query_items("SELECT * FROM c", **options))
 
     async def async_steps():
         async with AsyncCosmosClient(endpoint, "dGVzdC1rZXk=") as client:
@@ -185,7 +185,7 @@ def test_credential_timeout_is_not_reported_as_operation_timeout(
             elif operation == "database_page":
                 [_ async for _ in client.list_databases(**options)]
             else:
-                [_ async for _ in database.get_container_client("container").read_all_items(**options)]
+                [_ async for _ in database.get_container_client("container").query_items("SELECT * FROM c", **options)]
 
     becomes_client_timeout = has_time_limit and not credential_error
     with pytest.raises(CosmosClientTimeoutError if becomes_client_timeout else CustomTimeoutError) as caught:

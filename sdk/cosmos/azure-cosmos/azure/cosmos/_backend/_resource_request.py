@@ -21,6 +21,11 @@ from ._item_request import _hedging, check_timeout
 from .item_client import OperationContext, _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
 
+_RESOURCE_WRITES = {
+    "create_database", "delete_database", "create_container", "replace_container", "delete_container",
+    "replace_throughput",
+}
+
 
 @dataclass(frozen=True)
 class PreparedResource:
@@ -159,7 +164,7 @@ def _resource_fields(op, options):
                         "disableRUPerMinuteUsage"))
     if op == "read_container":
         allowed.update(("populatePartitionKeyRangeStatistics", "populateQuotaInfo"))
-    if op in ("get_throughput", "replace_throughput"):
+    if op in ("get_throughput", "replace_throughput", "read_offer"):
         allowed.add("containerRID")
     resource = {_RESOURCE_FIELDS[k]: options.pop(k) for k in allowed if k in options}
     if isinstance(resource.get("offer_throughput"), int):
@@ -193,7 +198,7 @@ def _common_fields(op, options, headers, default_headers):
     ):
         if common.get(field) is not None:
             headers.pop(header, None)
-        elif header not in headers and op not in ("get_throughput", "replace_throughput"):
+        elif header not in headers and op not in ("get_throughput", "replace_throughput", "read_offer"):
             common[field] = default_headers.get(header)
     if common.get("priority") is not None:
         if not isinstance(common["priority"], str):
@@ -228,7 +233,7 @@ def prepare(connection, op, link, body, options, kwargs):
     timeout, deadline = budget(connection, kwargs, options)
     unknown = kwargs.keys() - {
         "timeout", "tracing_attributes", "tracing_options", "_resource_deadline", "_resource_started_at",
-        _Constants.OperationStartTime, "timeout_scope",
+        _Constants.OperationStartTime, "timeout_scope", "_resource_metrics",
     }
     if unknown:
         raise TypeError(f"{op} does not support option {sorted(unknown)[0]!r}.")
@@ -253,17 +258,20 @@ def prepare(connection, op, link, body, options, kwargs):
     payload = (body if isinstance(body, bytes) else
                json.dumps(body, separators=(",", ":"), allow_nan=False).encode() if body is not None else b"")
     prepared = PreparedResource(op, link, item_id, payload, headers, settings)
-    return prepared, deadline, ResourceContext(connection, op)
+    return prepared, deadline, ResourceContext(connection, op, kwargs.get("_resource_metrics"))
 
 
 class ResourceContext(OperationContext):
     """Keep each database or container response's headers as the client's last response headers."""
 
-    def __init__(self, connection, operation):
+    def __init__(self, connection, operation, metrics=None):
         super().__init__(operation)
         self.connection = connection
+        self.metrics = metrics
 
     def record(self, response):
+        if self.metrics is not None:
+            self.metrics.record(self.operation, response)
         self.connection.last_response_headers = response.headers.copy()
 
 
@@ -274,7 +282,13 @@ def finish(raw, prepared, deadline, context):
     conditional = response.status_code == 304 and prepared.op in ("read_container", "read_database")
     if not 200 <= response.status_code < 300 and not conditional:
         raise response.error()
-    _remaining(deadline)
+    # A confirmed write must not become a timeout while Python handles the reply.
+    if prepared.op not in _RESOURCE_WRITES:
+        _remaining(deadline)
+    if prepared.op in ("replace_throughput", "read_offer") and (
+        response.status_code == 202 or headers.get("x-ms-offer-replace-pending", "").lower() == "true"
+    ):
+        return None
     return CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
 
 
@@ -286,6 +300,9 @@ def request(connection, op, link, body, options, kwargs):
 
 async def request_async(connection, op, link, body, options, kwargs):
     prepared, deadline, context = prepare(connection, op, link, body, options, kwargs)
+    # The binding enforces one deadline across all offer pages. Cancelling it here can lose
+    # the charges for completed pages. finish() still checks the deadline on a successful read.
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-        connection, prepared, deadline, context, enforce_timeout=True)
+        connection, prepared, deadline, context,
+        enforce_timeout=prepared.op not in _RESOURCE_WRITES and prepared.op != "get_throughput")
     return finish(raw, prepared, deadline, context)

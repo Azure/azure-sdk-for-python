@@ -154,7 +154,6 @@ class TestFeedRangeMultiPartitionRegressionsAsync(_PrefixQueryTestCase):
             ids = sorted([item['id'] async for item in created_container.query_items(
                 query='SELECT c.id FROM c',
                 partition_key=['CA'],
-                enable_cross_partition_query=False,
             )])
             assert ids == [f'ca-doc-async-{i:03d}' for i in range(30)]
         finally:

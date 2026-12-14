@@ -32,7 +32,7 @@ _PPAF_SKIP_REASON = (
 )
 
 #: Fault rule operation names for each operation type the tests use.
-# Patch has its own PatchItem rule. read_all_items is sent as a query.
+# Patch has its own PatchItem rule.
 _FAULT_RULE_OPERATIONS = {
     OperationType.Read: ("ReadItem",),
     OperationType.SqlQuery: ("QueryItem",),

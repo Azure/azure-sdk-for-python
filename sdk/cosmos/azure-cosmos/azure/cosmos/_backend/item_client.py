@@ -37,7 +37,7 @@ from ._item_request import (
 )
 from ._read_many import ReadManyRequest
 from ._write_request import DELETE_ALL, prepare_write
-from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
+from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError, raise_if_fan_out_exceeded
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error
 
@@ -271,7 +271,8 @@ def _finish(raw, connection, deadline, context):
     if is_batch:
         check_batch_results(data, headers)
     deleted = context.operation in ("delete_item", "delete_all_items_by_partition_key")
-    # A late deadline must not hide an acknowledged write or batch outcome.
+    # Once the service has confirmed a write or batch, return its result even if the time limit has just passed.
+    # Only a read is checked against the time limit again here.
     if context.operation == "read_item":
         _remaining(deadline)
     if is_batch:
@@ -595,6 +596,8 @@ class ItemOperationClient:
         context.record(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()
+            if context.operation == "query_items":
+                raise_if_fan_out_exceeded(context.operation, response)
             raise response.error(query=state.is_query)
         return response
 
@@ -611,25 +614,25 @@ class ItemOperationClient:
         context = OperationContext("read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
-        while request.prepared.read_many_items:
+        more = bool(request.prepared.read_many_items)
+        while more:
             result = self._send_raw(
                 request.connection, request.prepared, request.deadline, context, cursor=cursor)
             cursor = self._consume_read_page(request, context, result)
-            if cursor is None:
-                break
+            more = cursor is not None
         return request.finish(_remaining)
 
     async def read_many_async(self, container, items, **kwargs):
         context = OperationContext("read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
-        while request.prepared.read_many_items:
+        more = bool(request.prepared.read_many_items)
+        while more:
             result = await self._send_raw_async(
                 request.connection, request.prepared, request.deadline, context, cursor=cursor,
             )
             cursor = self._consume_read_page(request, context, result)
-            if cursor is None:
-                break
+            more = cursor is not None
         return request.finish(_remaining)
 
     def _prepare_write(self, container, op, kwargs):

@@ -50,7 +50,6 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
             results = list(container2.query_items(
                 "SELECT * FROM c WHERE c.pk = 'pk-0'",
-                enable_cross_partition_query=True
             ))
             self.assertTrue(len(results) > 0)
 
@@ -73,7 +72,6 @@ class TestSharedCacheIntegration(unittest.TestCase):
         # Query
         results = list(self.container.query_items(
             f"SELECT * FROM c WHERE c.id = '{crud_id}'",
-            enable_cross_partition_query=True
         ))
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["data"], "updated")

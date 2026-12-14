@@ -88,7 +88,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         # create a document
         before_create_documents_count = len(document_list)
 
@@ -118,7 +118,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                                      created_collection.create_item,
                                                      duplicated_definition_with_id)
         # read documents after creation
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert len(document_list) == before_create_documents_count + 2
         # query documents
         document_list = [document async for document in created_collection.query_items(

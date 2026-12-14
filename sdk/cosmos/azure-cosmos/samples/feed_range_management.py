@@ -178,8 +178,6 @@ def query_items_with_feed_range(container):
         print('Querying items in feed range {}...'.format(i + 1))
 
         # Use the feed_range keyword to scope the query to a specific feed range.
-        # This replaces the need for enable_cross_partition_query when you want to
-        # process data in parallel across feed ranges.
         items = list(container.query_items(
             query="SELECT c.id, c.city, c.name FROM c",
             feed_range=feed_range

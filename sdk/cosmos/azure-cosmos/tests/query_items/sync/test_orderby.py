@@ -80,7 +80,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         result_iterable = self.created_container.query_items(
             query=query,
-            enable_cross_partition_query=True,
             max_item_count=page_size
         )
 
@@ -203,7 +202,7 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
     def _check_unordered_top(self, query, count):
         expected = {doc["id"] for doc in self.document_definitions}
-        pages = self.created_container.query_items(query, enable_cross_partition_query=True, max_item_count=2).by_page()
+        pages = self.created_container.query_items(query, max_item_count=2).by_page()
         ids = []
         for page in pages:
             rows = list(page)
@@ -325,7 +324,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         result_iterable = self.created_container.query_items(
             query=query,
-            enable_cross_partition_query=True,
             max_item_count=2
         )
         results = list(result_iterable)

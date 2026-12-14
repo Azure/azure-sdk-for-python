@@ -19,7 +19,7 @@ from azure.core import MatchConditions
 from azure.core.exceptions import ServiceResponseError
 import pytest
 
-from azure.cosmos._backend import _write_request, item_client as item_client_module
+from azure.cosmos._backend import _item_request, _write_request, item_client as item_client_module
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
@@ -55,6 +55,7 @@ class _Writes:
         clock = SimpleNamespace(monotonic=lambda: self.now)
         monkeypatch.setattr(item_client_module, "time", clock)
         monkeypatch.setattr(_write_request, "time", clock)
+        monkeypatch.setattr(_item_request, "time", clock)
         self.client = ItemOperationClient({})
         self.connection = SimpleNamespace(
             default_headers={}, UseMultipleWriteLocations=False,
@@ -67,7 +68,7 @@ class _Writes:
         self.fake_module = fake_module = SimpleNamespace(
             _DriverResponseError=_ResponseError, _DriverTransportError=ConnectionError,
         )
-        for op in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
+        for op in ("read_item", "create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
                    "delete_all_items_by_partition_key"):
             setattr(fake_module, op, self._send)
             setattr(fake_module, op + "_async", self._send_async)
@@ -379,7 +380,7 @@ def test_unsupported_options_are_rejected_before_sending(writes, operation, kwar
     )
     if not (operation == "patch_item" and set(kwargs) & {"filter_predicate", "patch_operations"})
     and not (operation == "patch_item" and kwargs.get("request_options", {}).get("filterPredicate"))
-    and not (operation == "create_item" and set(kwargs) & {"enable_automatic_id_generation", "indexing_directive"})
+    and not (operation == "create_item" and "indexing_directive" in kwargs)
     and not (operation == "create_item" and "indexingDirective" in kwargs.get("request_options", {}))
     and not (operation != "delete_item" and ("no_response" in kwargs or "responsePayloadOnWriteDisabled"
                                               in kwargs.get("request_options", {})))
@@ -680,6 +681,14 @@ def test_acknowledged_write_returns_result_after_the_time_limit(writes, operatio
     assert len(writes.sent) == 1
     assert writes.connection.last_response_headers == HEADERS
     assert result.get_response_headers() == HEADERS
+
+
+def test_read_reply_after_the_time_limit_raises_timeout(writes):
+    writes.response_delay = 2
+    writes.reply = (200, 0, HEADERS, b'{"id":"item1"}', None)
+    with pytest.raises(CosmosClientTimeoutError):
+        writes.call("read_item", "item1", "pk1", timeout=1)
+    assert len(writes.sent) == 1
 
 
 def test_async_create_reads_its_body_and_starts_its_time_limit_when_awaited(monkeypatch):

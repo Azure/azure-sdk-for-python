@@ -30,7 +30,6 @@ from azure.core.exceptions import (
     ResourceNotFoundError
 )
 from . import http_constants
-from .http_constants import StatusCodes as _StatusCode, SubStatusCodes as _SubStatusCodes
 
 class CosmosHttpResponseError(HttpResponseError):
     """An HTTP request to the Azure Cosmos database service has failed."""
@@ -64,14 +63,6 @@ class CosmosHttpResponseError(HttpResponseError):
         if self.sub_status:
             parts.append(f"Sub Status: {self.sub_status}")
         return " , ".join(parts)
-
-
-def _cross_partition_disabled_error() -> CosmosHttpResponseError:
-    return CosmosHttpResponseError(status_code=400, message=(
-        "Cross partition query is required but disabled. Please set "
-        "x-ms-documentdb-query-enablecrosspartition to true, specify "
-        "x-ms-documentdb-partitionkey, or revise your query to avoid this exception."
-    ))
 
 
 class CosmosResourceNotFoundError(ResourceNotFoundError, CosmosHttpResponseError):
@@ -146,27 +137,3 @@ class CosmosClientTimeoutError(AzureError):
         self.response = None
         self.history = None
         super(CosmosClientTimeoutError, self).__init__(message, **kwargs)
-
-class _InternalCosmosException:
-    def __init__(self, status_code, headers, reason=None):
-        self.status_code = status_code
-        self.headers = headers
-        self.reason = reason
-
-def _partition_range_is_gone(e):
-    if (e.status_code == _StatusCode.GONE
-            and e.sub_status == _SubStatusCodes.PARTITION_KEY_RANGE_GONE):
-        return True
-    return False
-
-def _container_recreate_exception(e) -> bool:
-    is_bad_request = e.status_code == _StatusCode.BAD_REQUEST
-    is_collection_rid_mismatch = e.sub_status == _SubStatusCodes.COLLECTION_RID_MISMATCH
-
-    is_not_found = e.status_code == _StatusCode.NOT_FOUND
-    is_throughput_not_found = e.sub_status == _SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND
-
-    return (is_bad_request and is_collection_rid_mismatch) or (is_not_found and is_throughput_not_found)
-
-def _is_partition_split_or_merge(e):
-    return e.status_code == _StatusCode.GONE and e.sub_status == _SubStatusCodes.COMPLETING_SPLIT

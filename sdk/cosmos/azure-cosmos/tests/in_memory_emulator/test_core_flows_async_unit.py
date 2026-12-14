@@ -145,7 +145,6 @@ async def test_queries(container):
     assert await _ids(container.query_items("SELECT * FROM c")) == ["1", "2", "3"]
     totals = [t async for t in container.query_items("SELECT VALUE c.total FROM c", partition_key="a")]
     assert sorted(totals) == [10, 20]
-    assert await _ids(container.read_all_items()) == ["1", "2", "3"]
 
 
 async def test_server_side_patch_does_not_fall_back_to_client_side(container):
@@ -283,7 +282,7 @@ async def test_replace_container(client):
 async def test_delete_all_items_by_partition_key(container):
     await _seed(container)
     await container.delete_all_items_by_partition_key("a")
-    assert await _ids(container.read_all_items()) == ["3"]
+    assert await _ids(container.query_items("SELECT * FROM c")) == ["3"]
 
 
 async def test_change_feed_for_partition_key(container):

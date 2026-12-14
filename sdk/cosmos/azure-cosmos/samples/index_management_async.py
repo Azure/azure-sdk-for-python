@@ -65,7 +65,7 @@ async def query_entities(parent, entity_type, id = None):
 
         elif entity_type == 'document':
             if id == None:
-                entities = [entity async for entity in parent.read_all_items()]
+                entities = [entity async for entity in parent.query_items("SELECT * FROM c")]
             else:
                 entities = [entity async for entity in parent.query_items(find_entity_by_id_query)]
     except exceptions.AzureError as e:

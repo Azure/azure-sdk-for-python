@@ -5,6 +5,7 @@
 import base64
 import inspect
 import json
+import time
 from collections import Counter
 
 import pytest
@@ -18,7 +19,28 @@ from common.change_feed_samples import load_change_feed_sample
 from config.clients import create_data_client, create_data_client_async, create_setup_client
 from config.settings import TestSettings, unique_database_id
 from query_items.sync.test_excluded_locations import read_item_test_data
-from read_all_items.test_excluded_locations import regional_container  # pylint: disable=unused-import
+
+
+@pytest.fixture(scope="module")
+def regional_container():
+    if not TestSettings.WRITE_LOCATION or not TestSettings.READ_LOCATION:
+        pytest.skip(
+            "environment-gap: WRITE_LOCATION and READ_LOCATION must identify the account's regions"
+        )
+    assert TestSettings.WRITE_LOCATION != TestSettings.READ_LOCATION
+    with create_setup_client() as client:
+        database = client.create_database(unique_database_id("change-feed-regions"))
+        try:
+            container = database.create_container(
+                "items",
+                partition_key=PartitionKey(path=["/pk1", "/pk2"], kind="MultiHash"),
+                offer_throughput=TestSettings.THROUGHPUT_FOR_5_PARTITIONS,
+            )
+            container.upsert_item({"id": "doc1", "pk1": "value1", "pk2": "value2"})
+            time.sleep(3)
+            yield database.id, container.id
+        finally:
+            client.delete_database(database.id)
 
 
 async def result(value):

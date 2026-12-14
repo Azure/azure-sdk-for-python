@@ -49,7 +49,7 @@ def create_items(container, size, partition_key_value):
 def clean_up(container):
     print('\nClean up the container\n')
 
-    for item in container.query_items(query='SELECT * FROM c', enable_cross_partition_query=True):
+    for item in container.query_items(query='SELECT * FROM c'):
         # Deleting the current item
         container.delete_item(item, partition_key=item['address']['state'])
 

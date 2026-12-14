@@ -136,11 +136,10 @@ def test_queries(container):
         "SELECT * FROM c WHERE c.total > @min", parameters=[{"name": "@min", "value": 10}], partition_key="a"
     )
     assert [d["id"] for d in in_partition] == ["2"]
-    everything = container.query_items("SELECT * FROM c", enable_cross_partition_query=True)
+    everything = container.query_items("SELECT * FROM c")
     assert sorted(d["id"] for d in everything) == ["1", "2", "3"]
     totals = container.query_items("SELECT VALUE c.total FROM c", partition_key="a")
     assert sorted(totals) == [10, 20]
-    assert sorted(d["id"] for d in container.read_all_items()) == ["1", "2", "3"]
 
 
 @pytest.mark.parametrize("strategy,tracked", [("ServerSide", False), ("ClientSide", True), ("Auto", True)])
@@ -280,12 +279,23 @@ def test_query_pages_and_continuation(container):
 def test_cross_partition_query_operators(container):
     for i in range(6):
         container.create_item({"id": str(i), "pk": "a" if i < 3 else "b", "n": i})
-    ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC", enable_cross_partition_query=True)
+    ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC")
     assert [d["n"] for d in ordered] == [5, 4, 3, 2, 1, 0]
-    count = container.query_items("SELECT VALUE COUNT(1) FROM c", enable_cross_partition_query=True)
+    count = container.query_items("SELECT VALUE COUNT(1) FROM c")
     assert list(count) == [6]
-    window = container.query_items("SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2", enable_cross_partition_query=True)
+    window = container.query_items("SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2")
     assert [d["n"] for d in window] == [1, 2]
+
+
+def test_buffered_query_window_counts_skipped_rows_and_is_per_call(container):
+    _seed(container)
+    sql = "SELECT DISTINCT VALUE c.id FROM c OFFSET 1 LIMIT 2"
+    with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+        list(container.query_items(sql, max_buffered_query_window=2))
+    assert len(list(container.query_items(sql, max_buffered_query_window=3))) == 2
+    with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+        list(container.query_items(sql, max_buffered_query_window=0))
+    assert len(list(container.query_items(sql))) == 2
 
 
 def test_replace_container(client):
@@ -299,7 +309,7 @@ def test_replace_container(client):
 def test_delete_all_items_by_partition_key(container):
     _seed(container)
     container.delete_all_items_by_partition_key("a")
-    assert [d["id"] for d in container.read_all_items()] == ["3"]
+    assert [d["id"] for d in container.query_items("SELECT * FROM c")] == ["3"]
 
 
 def test_change_feed_for_partition_key(container):

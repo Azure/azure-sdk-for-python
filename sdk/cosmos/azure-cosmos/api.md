@@ -313,23 +313,6 @@ namespace azure.cosmos
             ) -> CosmosDict: ...
 
         @distributed_trace
-        def read_all_items(
-                self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                session_token: Optional[str] = ..., 
-                throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
         def read_feed_ranges(
                 self, 
                 *, 
@@ -1587,22 +1570,6 @@ namespace azure.cosmos.aio
             ) -> CosmosDict: ...
 
         @distributed_trace
-        def read_all_items(
-                self, 
-                *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                max_item_count: Optional[int] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                session_token: Optional[str] = ..., 
-                throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
         def read_feed_ranges(
                 self, 
                 *, 
@@ -2643,23 +2610,6 @@ namespace azure.cosmos.container
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def read_all_items(
-                self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                session_token: Optional[str] = ..., 
-                throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
 
         @distributed_trace
         def read_feed_ranges(

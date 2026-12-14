@@ -85,6 +85,11 @@ def validate_feed_options(operation, kwargs):
     _reject_conditions(operation, kwargs, supplied)
     for options in (kwargs, *supplied.values()):
         for name, value in options.items():
+            if options is not kwargs and name in ("max_fan_out", "maxFanOut"):
+                raise TypeError(f"{operation}() requires max_fan_out as a keyword argument.")
+            if operation == "query_items" and name in ("enable_cross_partition_query", "enableCrossPartitionQuery"):
+                raise TypeError("enable_cross_partition_query was removed; pass partition_key or feed_range "
+                                "to restrict the query, or omit both to query the whole container.")
             if name in _UNSUPPORTED:
                 raise TypeError(f"{operation}() does not support {name!r}.")
             if name in ("consistency_level", "consistencyLevel"):
@@ -95,8 +100,6 @@ def validate_feed_options(operation, kwargs):
             if name == "read_consistency_strategy":
                 validate_read_consistency_strategy(value)
             if name in ("availability_strategy", "availabilityStrategy"):
-                if operation == "read_all_items":
-                    raise TypeError("read_all_items does not accept availability_strategy.")
                 if isinstance(value, Mapping) and "threshold_steps_ms" in value:
                     raise TypeError("query_items() does not support threshold_steps_ms.")
             if name in ("headers", "initial_headers", "initialHeaders") and isinstance(value, Mapping):

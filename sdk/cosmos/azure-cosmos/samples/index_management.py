@@ -55,7 +55,7 @@ def query_entities(parent, entity_type, id = None):
                 entities = list(parent.query_containers(find_entity_by_id_query))
         elif entity_type == 'document':
             if id == None:
-                entities = list(parent.read_all_items())
+                entities = list(parent.query_items("SELECT * FROM c"))
             else:
                 entities = list(parent.query_items(find_entity_by_id_query))
         else:
@@ -88,7 +88,7 @@ def fetch_all_databases(client):
 
 def query_documents_with_custom_query(container, query_with_optional_parameters, message = "Document(s) found by query: "):
     try:
-        results = list(container.query_items(query_with_optional_parameters, enable_cross_partition_query=True))
+        results = list(container.query_items(query_with_optional_parameters))
         print(message)
         for doc in results:
             print(doc)
@@ -348,7 +348,6 @@ def range_scan_on_hash_index(db):
         results = list(created_Container.query_items(
             query,
             enable_scan_in_query=True,
-            enable_cross_partition_query=True
         ))
         print("Printing documents queried by range by providing enableScanInQuery = True")
         for doc in results: print(doc["id"])

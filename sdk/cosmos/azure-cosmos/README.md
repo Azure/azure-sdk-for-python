@@ -208,11 +208,11 @@ Once you've initialized a [CosmosClient][ref_cosmosclient], you can interact wit
 For more information about these resources, see [Working with Azure Cosmos databases, containers and items][cosmos_resources].
 
 
-## How to use `enable_cross_partition_query`
+## Read every item in a container
 
-A query without a partition key runs across all partitions, on both the sync and
-async clients. Setting `enable_cross_partition_query=False` without a partition
-key returns a 400 error.
+Use `container.query_items("SELECT * FROM c")` on both sync and async clients.
+To read only one logical partition, pass its `partition_key`. See the
+[v4 migration note](docs/api-review.md#containerproxyread_all_items) if you used `read_all_items()`.
 
 ## Note on using queries by id
 
@@ -303,6 +303,7 @@ The following sections provide several code snippets covering some of the most c
 * [Query the database](#query-the-database "Query the database")
 * [Get database properties](#get-database-properties "Get database properties")
 * [Get database and container throughputs](#get-database-and-container-throughputs "Get database and container throughputs")
+* [Change database or container throughput](#change-database-or-container-throughput "Change database or container throughput")
 * [Modify container properties](#modify-container-properties "Modify container properties")
 * [Using the asynchronous client](#using-the-asynchronous-client "Using the asynchronous client")
 
@@ -431,8 +432,7 @@ CONTAINER_NAME = 'products'
 container = database.get_container_client(CONTAINER_NAME)
 
 for item in container.query_items(
-        query='SELECT * FROM products p WHERE p.productModel = "Model 2"',
-        enable_cross_partition_query=True):
+        query='SELECT * FROM products p WHERE p.productModel = "Model 2"'):
     container.delete_item(item, partition_key='Widget')
 ```
 
@@ -459,8 +459,7 @@ container = database.get_container_client(CONTAINER_NAME)
 # Enumerate the returned items
 import json
 for item in container.query_items(
-        query='SELECT * FROM mycontainer r WHERE r.id="item3"',
-        enable_cross_partition_query=True):
+        query='SELECT * FROM mycontainer r WHERE r.id="item3"'):
     print(json.dumps(item, indent=True))
 ```
 
@@ -473,8 +472,7 @@ discontinued_items = container.query_items(
     query='SELECT * FROM products p WHERE p.productModel = @model',
     parameters=[
         dict(name='@model', value='Model 7')
-    ],
-    enable_cross_partition_query=True
+    ]
 )
 for item in discontinued_items:
     print(json.dumps(item, indent=True))
@@ -502,30 +500,66 @@ print(json.dumps(properties))
 
 ### Get database and container throughputs
 
-Get and display the throughput values of a database and of a container with dedicated throughput:
+Read shared throughput from the database and dedicated throughput from the container.
+`get_throughput()` returns `None` when the resource exists but has no throughput
+setting of its own. A missing database or container raises `CosmosResourceNotFoundError`.
 
 ```python
 from azure.cosmos import CosmosClient
 import os
-import json
 
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
-client = CosmosClient(URL, credential=KEY)
+with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY']) as client:
+    database = client.get_database_client('testDatabase')
+    container = database.get_container_client('testContainer')
 
-# Database
-DATABASE_NAME = 'testDatabase'
-database = client.get_database_client(DATABASE_NAME)
-db_offer = database.get_throughput()
-print('Found Offer \'{0}\' for Database \'{1}\' and its throughput is \'{2}\''.format(db_offer.properties['id'], database.id, db_offer.properties['content']['offerThroughput']))
-
-# Container with dedicated throughput only. Will return error "offer not found" for containers without dedicated throughput
-CONTAINER_NAME = 'testContainer'
-container = database.get_container_client(CONTAINER_NAME)
-container_offer = container.get_throughput()
-print('Found Offer \'{0}\' for Container \'{1}\' and its throughput is \'{2}\''.format(container_offer.properties['id'], container.id, container_offer.properties['content']['offerThroughput']))
+    for resource in (database, container):
+        settings = resource.get_throughput()
+        if settings is None:
+            print(f"{resource.id}: no throughput configured at this level")
+        elif settings.auto_scale_max_throughput is not None:
+            print(f"{resource.id}: autoscale maximum {settings.auto_scale_max_throughput} RU/s")
+        else:
+            print(f"{resource.id}: {settings.offer_throughput} RU/s")
 ```
 
+### Change database or container throughput
+
+`replace_throughput()` returns when the service accepts the change. If
+`result.is_replace_pending` is `True`, the new capacity is not yet confirmed
+and the capacity fields are `None`.
+
+To wait for confirmation, use `begin_replace_throughput()` **instead of**
+`replace_throughput()`. For example, to change a container's existing manual
+throughput to 50,000 RU/s and wait up to 30 seconds:
+
+```python
+import os
+from azure.cosmos import CosmosClient
+
+with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY']) as client:
+    database = client.get_database_client('testDatabase')
+    container = database.get_container_client('testContainer')
+    poller = container.begin_replace_throughput(50000)
+    poller.wait(timeout=30)
+    if poller.done():
+        result = poller.result()
+        print(f"Confirmed throughput: {result.offer_throughput} RU/s")
+    else:
+        token = poller.continuation_token()
+    print(poller.get_response_headers().get('x-ms-request-charge'))
+```
+
+If the wait expires, the change continues. Save `token` and pass it to
+`container.begin_replace_throughput(continuation_token=token)` to resume
+tracking without submitting another change. Use the same methods on the
+database to change shared throughput. On the async client, await
+`begin_replace_throughput()`, `wait()` and `result()`.
+
+`get_response_headers()` reports the total request charge in request units
+(RU) for the operation, not just the last request. This includes resource
+lookups, all pages of throughput settings, recovery reads, the replacement
+and any status checks made so far. A resumed poller counts only the requests
+made since it resumed.
 
 ### Modify container properties
 
@@ -896,12 +930,15 @@ database.create_container(id=container_id, partition_key=PartitionKey(path="/id"
 
 ### Vector Search
 
-With the addition of the vector indexing and vector embedding capabilities, the SDK can now perform order by vector search queries.
-These queries specify the VectorDistance to use as a metric within the query text. These must always use a TOP or LIMIT clause within the query though,
-since vector search queries have to look through a lot of data otherwise and may become too expensive or long-running.
-Since these queries are relatively expensive, the SDK sets a default limit of 50000 max items per query - if you'd like to raise that further, you
-can use the `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` environment variable to do so. However, be advised that queries with too many vector results
-may have additional latencies associated with searching in the service.
+Use `ORDER BY VectorDistance(...)` to rank items by similarity. For a vector
+search across partitions, include `TOP` or `LIMIT`. By default, the number of
+rows to skip plus the number to return cannot exceed 1,000.
+
+For example, `TOP 1001` exceeds the default even if fewer than 1,001 items
+match. To allow that query, pass `max_buffered_query_window=1001` to
+`container.query_items()`. This changes the limit for that query only,
+not the page size.
+
 The query syntax for these operations looks like this:
 ```python
 VectorDistance(<embedding1>, <embedding2>, [,<exact_search>], [,<specification>])
@@ -1008,10 +1045,11 @@ This is done by passing in a list of weights to the RRF function in the query. *
 
 - `SELECT TOP 10 c.id, c.text FROM c ORDER BY RANK RRF(FullTextScore(c.text, ['quantum', 'theory']), FullTextScore(c.text, ['model']), VectorDistance(c.embedding, {item_embedding}), [-0.5, 0.3, 0.2])`
 
-These queries must always use a TOP or LIMIT clause within the query since hybrid search queries have to look through a lot of data otherwise and may become too expensive or long-running.
-Since these queries are relatively expensive, the SDK sets a default limit of 1000 max items per query - if you'd like to raise that further, you
-can use the `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS` environment variable to do so. However, be advised that queries with too many vector results
-may have additional latencies associated with searching in the service.
+For a hybrid search across partitions, include `TOP` or `LIMIT`. The default
+limit of 1,000 rows includes rows skipped by `OFFSET`. For example,
+`OFFSET 500 LIMIT 600` requires a window of 1,100 rows. Pass
+`max_buffered_query_window=1100` to `container.query_items()` for that query.
+Raising the limit does not remove the need for `TOP` or `LIMIT`.
 
 You can find our sync samples [here][cosmos_index_sample] and our async samples [here][cosmos_index_sample_async] as well for additional guidance.
 

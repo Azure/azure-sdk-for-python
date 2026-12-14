@@ -315,7 +315,7 @@ class TestQueryAsync(_QueryTestCase):
     async def test_unordered_distinct_requires_total_limit_async(self):
         for i, status in enumerate(("active", "pending", "active", "shipped")):
             await self.container.create_item({"id": str(i), "pk": str(i), "status": status})
-        options = {"enable_cross_partition_query": True, "max_item_count": 1}
+        options = {"max_item_count": 1}
         rows = self.container.query_items("SELECT DISTINCT VALUE c.status FROM c", **options)
         with pytest.raises(ValueError, match="400/20125"):
             await anext(aiter(rows))
@@ -968,7 +968,6 @@ class TestQueryRegressionsAsync(_QueryTestCase):
                     query="SELECT * FROM c",
                     max_item_count=1,
                     continuation_token_limit=1,
-                    enable_cross_partition_query=True,
                     **scope,
                 )
                 pages = container.query_items(**options).by_page()
@@ -983,9 +982,7 @@ class TestQueryRegressionsAsync(_QueryTestCase):
                 self.assertEqual(len(rows), len(expected))
                 self.assertEqual({row["id"] for row in rows}, expected)
 
-    async def test_cross_partition_disabled_without_partition_key_runs_only_single_key_queries_async(self):
-        """Without partition_key, False runs only a query that the filter pins to one key."""
-        # Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
+    async def test_query_with_explicit_key_or_range_async(self):
         container = await self._create_multi_partition_container()
         ranges = [feed_range async for feed_range in container.read_feed_ranges()]
         self.assertGreater(len(ranges), 1)
@@ -994,21 +991,10 @@ class TestQueryRegressionsAsync(_QueryTestCase):
 
         async def ids(query, **scope):
             return sorted([row["id"] async for row in container.query_items(
-                query=query, enable_cross_partition_query=False, **scope)])
+                query=query, **scope)])
 
-        self.assertEqual(await ids("SELECT c.id FROM c WHERE c.pk = 'c-501'"), ["order-1", "order-2"])
-        self.assertEqual(await ids("SELECT c.id FROM c WHERE c.pk = 'c-501' ORDER BY c.id DESC"),
-                         ["order-1", "order-2"])
+        self.assertEqual(await ids("SELECT c.id FROM c", partition_key="c-501"), ["order-1", "order-2"])
         feed_range = await container.feed_range_from_partition_key("c-501")
         self.assertEqual(await ids("SELECT c.id FROM c", feed_range=feed_range), ["order-1", "order-2"])
-        for query in (
-            "SELECT c.id FROM c",
-            "SELECT c.id FROM c WHERE c.id = 'order-1'",
-            "SELECT c.id FROM c WHERE c.pk IN ('c-501', 'c-502')",
-        ):
-            with self.subTest(query=query):
-                with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
-                    await ids(query)
-                self.assertEqual(caught.exception.status_code, 400)
-                self.assertIn("Cross partition query is required but disabled", caught.exception.message)
-
+        for mode in ("LocalPreferred", "GatewayOnly"):
+            self.assertEqual(await ids("SELECT c.id FROM c", query_plan_mode=mode), ["order-1", "order-2", "order-3"])

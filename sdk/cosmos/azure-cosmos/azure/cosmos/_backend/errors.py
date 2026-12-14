@@ -3,8 +3,28 @@
 """Errors for query features the SDK cannot execute."""
 from azure.core.exceptions import ODataV4Format
 
+from ..exceptions import CosmosHttpResponseError
+from ..http_constants import SubStatusCodes
+
 
 _AGGREGATE_MESSAGE = "This aggregate query is not supported by this SDK for the requested query scope."
+
+
+def raise_if_fan_out_exceeded(operation, response):
+    if (response.status_code == 400
+            and response.sub_status == SubStatusCodes.CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED):
+        hint = f"To allow a broader read, set {operation}(max_fan_out=...)."
+
+        def format_error(body):
+            # Azure Core prefers the parsed JSON error over the exception's message.
+            error = ODataV4Format(body)
+            error.message = f"{error.message} {hint}"
+            return error
+
+        raise CosmosHttpResponseError(
+            status_code=400, sub_status=response.sub_status, response=response,
+            message=f"{response.text()} {hint}", error_format=format_error,
+        )
 
 
 class UnsupportedQueryError(RuntimeError):

@@ -12,6 +12,7 @@ use azure_data_cosmos_driver::models::{
 };
 use azure_data_cosmos_driver::options::PatchStrategy;
 use pyo3::exceptions::PyTypeError;
+use std::str::FromStr;
 
 /// Choose which item to target. Use the item's `_self` link when the SDK has it
 /// (the customer passed the item as a dict). Otherwise use the item id.
@@ -38,14 +39,20 @@ fn extract_read_item_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemInputs>
     )
 }
 
-fn extract_patch_strategy(prepared: &Bound<'_, PyAny>) -> PyResult<Option<PatchStrategy>> {
+/// Read an optional text attribute and parse it. A value that does not parse
+/// raises ValueError with the message built by `message`.
+fn extract_parsed_attr<T: FromStr>(
+    prepared: &Bound<'_, PyAny>,
+    name: &str,
+    message: impl FnOnce(T::Err) -> String,
+) -> PyResult<Option<T>> {
     prepared
-        .getattr("patch_strategy")?
+        .getattr(name)?
         .extract::<Option<String>>()?
         .as_deref()
-        .map(str::parse::<PatchStrategy>)
+        .map(str::parse::<T>)
         .transpose()
-        .map_err(|error| PyValueError::new_err(error.to_string()))
+        .map_err(|error| PyValueError::new_err(message(error)))
 }
 
 /// Check the patch conditions and return the If-Match condition, if any.
@@ -111,14 +118,56 @@ fn patch_operation(
     }
 }
 
-fn extract_patch_tracking_id(prepared: &Bound<'_, PyAny>) -> PyResult<Option<PatchTrackingId>> {
-    prepared
-        .getattr("patch_tracking_id")?
-        .extract::<Option<String>>()?
-        .as_deref()
-        .map(str::parse::<PatchTrackingId>)
-        .transpose()
-        .map_err(|error| PyValueError::new_err(format!("Invalid patch_tracking_id: {error}")))
+/// Everything a patch call needs, read and checked once for the sync and async forms.
+struct PatchInputs {
+    container_link: String,
+    partition_key: BindingPartitionKey,
+    modifiers: RequestHeadersAndOptions,
+    target: ItemTarget,
+    body_bytes: Vec<u8>,
+    precondition: Option<Precondition>,
+    tracking_id: Option<PatchTrackingId>,
+}
+
+fn prepare_patch(
+    prepared: &Bound<'_, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<PatchInputs> {
+    validate_prepared_operation(prepared, "patch_item")?;
+    let BodyInputs {
+        container_link,
+        partition_key,
+        mut modifiers,
+        body_bytes,
+    } = extract_body_inputs(prepared)?;
+    let target = item_target(prepared, || {
+        extract_required_item_id(prepared, PATCH_ITEM_ID_REQUIRED)
+    })?;
+    modifiers.remaining_binding_timeout =
+        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    modifiers.patch_strategy =
+        extract_parsed_attr::<PatchStrategy>(prepared, "patch_strategy", |error| {
+            error.to_string()
+        })?;
+    let tracking_id =
+        extract_parsed_attr::<PatchTrackingId>(prepared, "patch_tracking_id", |error| {
+            format!("Invalid patch_tracking_id: {error}")
+        })?;
+    let precondition = patch_precondition(&mut modifiers, &body_bytes)?;
+    if matches!(partition_key, BindingPartitionKey::Extract) {
+        return Err(PyValueError::new_err(
+            "patch_item requires an explicit partition key",
+        ));
+    }
+    Ok(PatchInputs {
+        container_link,
+        partition_key,
+        modifiers,
+        target,
+        body_bytes,
+        precondition,
+        tracking_id,
+    })
 }
 
 /// Defines the Python function `$name` on top of `$body`. Test-probe builds
@@ -380,26 +429,15 @@ pub(crate) fn patch_item<'py>(
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    validate_prepared_operation(prepared, "patch_item")?;
-    let BodyInputs {
+    let PatchInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        modifiers,
+        target,
         body_bytes,
-    } = extract_body_inputs(prepared)?;
-    let target = item_target(prepared, || {
-        extract_required_item_id(prepared, PATCH_ITEM_ID_REQUIRED)
-    })?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    modifiers.patch_strategy = extract_patch_strategy(prepared)?;
-    let tracking_id = extract_patch_tracking_id(prepared)?;
-    let precondition = patch_precondition(&mut modifiers, &body_bytes)?;
-    if matches!(partition_key, BindingPartitionKey::Extract) {
-        return Err(PyValueError::new_err(
-            "patch_item requires an explicit partition key",
-        ));
-    }
+        precondition,
+        tracking_id,
+    } = prepare_patch(prepared, timeout_seconds)?;
 
     execute_item_operation_sync(
         py,
@@ -665,26 +703,15 @@ pub(crate) fn patch_item_async<'py>(
     prepared: &Bound<'py, PyAny>,
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    validate_prepared_operation(prepared, "patch_item")?;
-    let BodyInputs {
+    let PatchInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        modifiers,
+        target,
         body_bytes,
-    } = extract_body_inputs(prepared)?;
-    let target = item_target(prepared, || {
-        extract_required_item_id(prepared, PATCH_ITEM_ID_REQUIRED)
-    })?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    modifiers.patch_strategy = extract_patch_strategy(prepared)?;
-    let tracking_id = extract_patch_tracking_id(prepared)?;
-    let precondition = patch_precondition(&mut modifiers, &body_bytes)?;
-    if matches!(partition_key, BindingPartitionKey::Extract) {
-        return Err(PyValueError::new_err(
-            "patch_item requires an explicit partition key",
-        ));
-    }
+        precondition,
+        tracking_id,
+    } = prepare_patch(prepared, timeout_seconds)?;
 
     execute_item_operation_async(
         py,

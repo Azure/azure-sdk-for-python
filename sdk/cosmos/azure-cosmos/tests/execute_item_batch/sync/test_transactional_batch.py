@@ -336,11 +336,11 @@ class TestTransactionalBatch(unittest.TestCase):
 
         batch_response = container.execute_item_batch(batch_operations=create_batch, partition_key="Microsoft")
         assert len(batch_response) == 10
-        assert len(list(container.read_all_items())) == 10
+        assert len(list(container.query_items("SELECT * FROM c"))) == 10
 
         batch_response = container.execute_item_batch(batch_operations=delete_batch, partition_key="Microsoft")
         assert len(batch_response) == 10
-        assert len(list(container.read_all_items())) == 0
+        assert len(list(container.query_items("SELECT * FROM c"))) == 0
 
         # delete non-existent item
         batch = [("delete", ("new-item",)),

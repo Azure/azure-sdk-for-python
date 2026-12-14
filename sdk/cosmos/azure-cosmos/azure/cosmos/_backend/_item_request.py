@@ -106,8 +106,6 @@ _RESERVED_FEED_HEADERS = frozenset({
     "x-ms-start-epk", "x-ms-end-epk", "x-ms-cosmos-query-version", "x-ms-cosmos-supported-query-features",
     "x-ms-documentdb-responsecontinuationtokenlimitinkb",
 })
-_READ_ALL_HEADERS = (_RESERVED_FEED_HEADERS | _MULTI_ITEM_UNSUPPORTED_HEADERS
-                     | {"if-match", "if-none-match", "x-ms-cosmos-correlated-activityid"})
 
 _READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {
     "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
@@ -158,11 +156,6 @@ def _add_headers(headers, conditions, raw, operation, unsupported_headers):
             headers[name] = str(value)
 
 
-def validate_read_all_headers(raw):
-    if raw is not None:
-        _add_headers({}, [], raw, "read_all_items", _READ_ALL_HEADERS)
-
-
 def _add_condition(conditions, value):
     if value is None:
         return
@@ -200,7 +193,7 @@ def check_conditions(operation, conditions):
 
 def _operation_options(operation):
     change_feed = operation == "query_items_change_feed"
-    feed = operation in ("query_items", "read_all_items") or change_feed
+    feed = operation == "query_items" or change_feed
     is_read = operation in ("read_item", "read_items") or feed
     supported = _OPTIONS if is_read else {
         key: value for key, value in _OPTIONS.items()
@@ -212,7 +205,7 @@ def _operation_options(operation):
         if change_feed:
             excluded += ("availability_strategy", "max_integrated_cache_staleness_in_ms")
         supported = {k: v for k, v in supported.items() if k not in excluded}
-        unsupported_headers = _READ_ALL_HEADERS if operation == "read_all_items" else _RESERVED_FEED_HEADERS
+        unsupported_headers = _RESERVED_FEED_HEADERS
         if change_feed:
             # The change feed sends the caller's own headers as given.
             unsupported_headers = frozenset()
@@ -314,7 +307,7 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
-    if operation in ("read_items", "query_items", "read_all_items") and conditions:
+    if operation in ("read_items", "query_items") and conditions:
         raise TypeError(f"{operation} does not support conditional headers.")
     if is_read:
         condition = check_conditions(operation, conditions)

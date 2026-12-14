@@ -89,7 +89,7 @@ async def main():
             concurrent_per = 100 * (sequential_item_time - concurrent_batch_time) / sequential_item_time
             print(f"Time saved by concurrent batching compared with sequential item creation: {concurrent_per:.2f}%")
 
-            item_list = [i async for i in container.read_all_items()]
+            item_list = [i async for i in container.query_items("SELECT * FROM c")]
             print(f"End of the test. Read {len(item_list)} items.")
 
         finally:

@@ -338,12 +338,12 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
         batch_response = await container.execute_item_batch(batch_operations=create_batch, partition_key="Microsoft")
         assert len(batch_response) == 10
-        all_items = [item async for item in container.read_all_items()]
+        all_items = [item async for item in container.query_items("SELECT * FROM c")]
         assert len(all_items) == 10
 
         batch_response = await container.execute_item_batch(batch_operations=delete_batch, partition_key="Microsoft")
         assert len(batch_response) == 10
-        all_items = [item async for item in container.read_all_items()]
+        all_items = [item async for item in container.query_items("SELECT * FROM c")]
         assert len(all_items) == 0
 
         # delete non-existent item

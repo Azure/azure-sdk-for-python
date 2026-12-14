@@ -93,6 +93,8 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ffi::query_databases, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::query_databases_async, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::get_throughput, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::read_offer, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::read_offer_async, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::replace_throughput, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::get_throughput_async, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::replace_throughput_async, m)?)?;
