@@ -390,7 +390,7 @@ def _subtract_range(r, partition_key_range):
     boundary = partition_key_range[PartitionKeyRange.MaxExclusive]
     if Range._compare_helper(boundary, r.min) <= 0:
         return r
-    return Range(boundary, r.max, False, r.isMaxInclusive)
+    return Range(boundary, r.max, True, r.isMaxInclusive)
 
 
 class PartitionKeyRangeWrapper(object):
