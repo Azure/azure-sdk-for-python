@@ -21236,8 +21236,9 @@ class LiveMCPToolInputParam(_Model):  # pylint: disable=docstring-keyword-should
     :vartype server_description: str
     :ivar allowed_tools: Is either a [str] type or a MCPToolFilter type.
     :vartype allowed_tools: list[str] or ~azure.ai.projects.models.MCPToolFilter
-    :ivar require_approval: Is one of the following types: MCPToolRequireApproval,
-     Literal["always"], Literal["never"]
+    :ivar require_approval: If omitted, the voice agent uses ``never`` for recognized Foundry IQ
+     knowledge bases and ``always`` for other MCP servers. An explicit policy takes precedence. Is
+     one of the following types: MCPToolRequireApproval, Literal["always"], Literal["never"]
     :vartype require_approval: ~azure.ai.projects.models.MCPToolRequireApproval or str or str
     :ivar server_url: HTTPS endpoint, required unless the connection supplies it. Do not include
      credentials.
@@ -21260,7 +21261,9 @@ class LiveMCPToolInputParam(_Model):  # pylint: disable=docstring-keyword-should
     require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = (
         rest_field(visibility=["read", "create", "update", "delete", "query"])
     )
-    """Is one of the following types: MCPToolRequireApproval, Literal[\"always\"], Literal[\"never\"]"""
+    """If omitted, the voice agent uses ``never`` for recognized Foundry IQ knowledge bases and
+     ``always`` for other MCP servers. An explicit policy takes precedence. Is one of the following
+     types: MCPToolRequireApproval, Literal[\"always\"], Literal[\"never\"]"""
     server_url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """HTTPS endpoint, required unless the connection supplies it. Do not include credentials."""
     project_connection_id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -23870,8 +23873,9 @@ class LiveToolboxToolInputParam(_Model):  # pylint: disable=docstring-keyword-sh
     :vartype toolbox_version: str
     :ivar allowed_tools: Is either a [str] type or a MCPToolFilter type.
     :vartype allowed_tools: list[str] or ~azure.ai.projects.models.MCPToolFilter
-    :ivar require_approval: Is one of the following types: MCPToolRequireApproval,
-     Literal["always"], Literal["never"]
+    :ivar require_approval: If omitted, the voice agent uses ``never``. Set ``always`` or a
+     per-tool policy to require approval for sensitive operations. Is one of the following types:
+     MCPToolRequireApproval, Literal["always"], Literal["never"]
     :vartype require_approval: ~azure.ai.projects.models.MCPToolRequireApproval or str or str
     """
 
@@ -23888,7 +23892,9 @@ class LiveToolboxToolInputParam(_Model):  # pylint: disable=docstring-keyword-sh
     require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = (
         rest_field(visibility=["read", "create", "update", "delete", "query"])
     )
-    """Is one of the following types: MCPToolRequireApproval, Literal[\"always\"], Literal[\"never\"]"""
+    """If omitted, the voice agent uses ``never``. Set ``always`` or a per-tool policy to require
+     approval for sensitive operations. Is one of the following types: MCPToolRequireApproval,
+     Literal[\"always\"], Literal[\"never\"]"""
 
     @overload
     def __init__(

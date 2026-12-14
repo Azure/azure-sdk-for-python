@@ -329,13 +329,16 @@ tools = [
     models.LiveMCPToolInputParam(
         server_label="policies", server_url=knowledge_base_mcp_url,
         project_connection_id="knowledge-connection", allowed_tools=["knowledge_base_retrieve"],
-        require_approval="always",
     ),
     models.LiveToolboxToolInputParam(
-        toolbox_name="support", toolbox_version="3", allowed_tools=["lookup"], require_approval="always",
+        toolbox_name="support", toolbox_version="3", allowed_tools=["lookup"],
     ),
 ]
 ```
+
+Omitting `require_approval` lets the voice agent use `never` for recognized Foundry IQ knowledge bases
+and toolboxes, and `always` for other MCP servers. Restrict unattended calls to trusted tools.
+Set `require_approval="always"` or a per-tool policy for sensitive operations.
 
 Use distinct labels and only tool names that the server actually exposes. Set the tools on the agent,
 not in a client session update. The backend runs the tools. Never save tokens or headers. Review

@@ -192,6 +192,7 @@ def test_live_responses_foundry_tools_keep_their_authored_references(source):
         models.LiveToolboxToolInputParam(
             toolbox_name="support", toolbox_version="3", allowed_tools=["lookup"], require_approval="always"
         ),
+        models.LiveToolboxToolInputParam(toolbox_name="catalog", toolbox_version="1", allowed_tools=["lookup"]),
     ]
     definition = models.VoiceAgentLiveDefinition(
         model_type=source,
@@ -204,6 +205,8 @@ def test_live_responses_foundry_tools_keep_their_authored_references(source):
     saved = wire["delegation"]["responses"]["tools"]
     assert saved[0] == {"type": "mcp", "server_label": "orders", "project_connection_id": "order-connection"}
     assert saved[1]["project_connection_id"] == "knowledge-connection"
+    assert "require_approval" not in saved[1]
+    assert "require_approval" not in saved[3]
     assert saved[2] == {
         "type": "toolbox",
         "toolbox_name": "support",
