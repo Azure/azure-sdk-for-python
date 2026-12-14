@@ -620,14 +620,14 @@ def get_smart_overlapping_ranges(partition_key_ranges):
             lastKnownTargetRange = routing_range.Range.PartitionKeyRangeToRange(
                 target_partition_key_ranges[-1]
             )
-            assert currentProvidedRange.max <= lastKnownTargetRange.max, (
+            assert routing_range.Range._compare_helper(currentProvidedRange.max, lastKnownTargetRange.max) <= 0, (
                 "code bug: returned overlapping ranges {} does not contain "
                 "the requested range {}".format(overlappingRanges, queryRange)
             )
 
             currentProvidedRange = next(it)
 
-            while currentProvidedRange.max <= lastKnownTargetRange.max:
+            while routing_range.Range._compare_helper(currentProvidedRange.max, lastKnownTargetRange.max) <= 0:
                 currentProvidedRange = next(it)
     except StopIteration:
         pass
