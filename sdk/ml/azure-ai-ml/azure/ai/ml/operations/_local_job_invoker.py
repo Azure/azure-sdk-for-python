@@ -1,6 +1,7 @@
 # ---------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
+# cspell:ignore SHGFP OICI geteuid
 
 import base64
 import ctypes
@@ -62,7 +63,7 @@ def _create_windows_local_run_directory() -> Path:
         raise OSError("Could not locate the default Local AppData directory")
     root = Path(profile_dir.value)
     if not root.is_absolute() or root.resolve(strict=True) != root:
-        raise PermissionError("Local AppData must be an unredirected profile directory")
+        raise PermissionError("Local AppData must be a profile directory without redirection")
 
     get_volume_information = kernel32.GetVolumeInformationW
     flags_pointer = ctypes.POINTER(wintypes.DWORD)
