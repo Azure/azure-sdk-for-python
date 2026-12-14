@@ -10,6 +10,8 @@
 
 #### Bugs Fixed
 
+* Improved query efficiency for partial hierarchical partition keys by sending the logical prefix alongside EPK routing in both sync and async clients.
+
 * Fixed duplicate or missing query results during partition splits, including cascading splits and recovery after consumed pages, in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 * Fixed per-range queries retrying retired partition IDs after routing metadata refresh in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 
