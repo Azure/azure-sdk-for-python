@@ -517,7 +517,7 @@ class EvalRun(contextlib.AbstractContextManager):  # pylint: disable=too-many-in
 
         :param key: The metric name to be logged.
         :type key: str
-        :param value: The valure to be logged.
+        :param value: The value to be logged.
         :type value: float
         """
         if not self._check_state_and_log("log metric", {RunStatus.BROKEN, RunStatus.NOT_STARTED}, False):
