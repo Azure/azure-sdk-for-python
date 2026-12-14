@@ -5,7 +5,7 @@
 # --------------------------------------------------------------------------
 from enum import Enum
 import json
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .config import PROXY_URL
 from .helpers import get_http_client, get_recording_id, is_live, is_live_and_not_recording
@@ -432,7 +432,12 @@ def add_uri_subscription_id_sanitizer(**kwargs) -> None:
     _send_sanitizer_request("UriSubscriptionIdSanitizer", request_args, {"x-recording-id": x_recording_id})
 
 
-def add_batch_sanitizers(sanitizers: Dict[str, List[Optional[Dict[str, str]]]], headers: Optional[Dict] = None) -> None:
+def add_batch_sanitizers(
+    sanitizers: Dict[str, List[Optional[Dict[str, Any]]]],
+    headers: Optional[Dict] = None,
+    *,
+    check_status: bool = False,
+) -> None:
     """Registers a batch of sanitizers at once.
 
     If live tests are being run with recording turned off via the AZURE_SKIP_LIVE_RECORDING environment variable, no
@@ -442,6 +447,7 @@ def add_batch_sanitizers(sanitizers: Dict[str, List[Optional[Dict[str, str]]]], 
         enum) and values should be lists containing dictionaries of sanitizer constructor parameters. The parameters
         should be formatted as key-value pairs aligning with keyword-only arguments to sanitizer methods.
     :type sanitizers: dict[str, list[Optional[dict]]]
+    :keyword bool check_status: Raise if the test proxy rejects the batch. Defaults to False.
     """
 
     if is_live_and_not_recording():
@@ -467,12 +473,14 @@ def add_batch_sanitizers(sanitizers: Dict[str, List[Optional[Dict[str, str]]]], 
                 headers_to_send[key] = headers[key]
 
     http_client = get_http_client()
-    http_client.request(
+    response = http_client.request(
         method="POST",
         url="{}/Admin/AddSanitizers".format(PROXY_URL()),
         headers=headers_to_send,
         body=json.dumps(data).encode("utf-8"),
     )
+    if check_status and not 200 <= response.status < 300:
+        raise RuntimeError(f"Test proxy rejected the sanitizer batch (HTTP {response.status}).")
 
 
 def remove_batch_sanitizers(sanitizers: List[str], headers: Optional[Dict] = None) -> None:
