@@ -256,6 +256,7 @@
         "azure.ai.projects.models.DimensionUpdatedDiagnosticChange": "Azure.AI.Projects.DimensionUpdatedDiagnosticChange",
         "azure.ai.projects.models.DispatchRoutineResult": "Azure.AI.Projects.DispatchRoutineResponse",
         "azure.ai.projects.models.EasyInputMessage": "OpenAI.EasyInputMessage",
+        "azure.ai.projects.models.EdgeMafHarness": "Azure.AI.Projects.EdgeMafHarness",
         "azure.ai.projects.models.EgressPolicy": "Azure.AI.Projects.EgressPolicy",
         "azure.ai.projects.models.EmbeddingConfiguration": "Azure.AI.Projects.EmbeddingConfiguration",
         "azure.ai.projects.models.EmptyModelParam": "OpenAI.EmptyModelParam",
@@ -1482,5 +1483,5 @@
         "azure.ai.projects.operations.SkillsOperations.delete_version": "Azure.AI.Projects.Skills.deleteSkillVersion",
         "azure.ai.projects.aio.operations.SkillsOperations.delete_version": "Azure.AI.Projects.Skills.deleteSkillVersion"
     },
-    "CrossLanguageVersion": "a8ac4011f728"
+    "CrossLanguageVersion": "bfc5f1657290"
 }

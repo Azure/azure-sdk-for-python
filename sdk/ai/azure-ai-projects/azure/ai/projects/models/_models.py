@@ -1483,7 +1483,7 @@ class AgentHarness(_Model):  # pylint: disable=docstring-keyword-should-match-ke
     """A managed runtime and agent loop used to execute a prompt agent.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
-    GitHubCopilotHarness, MicrosoftCopilotHarness
+    EdgeMafHarness, GitHubCopilotHarness, MicrosoftCopilotHarness
 
     :ivar type: The type of managed harness. Required. Default value is None.
     :vartype type: str
@@ -11999,6 +11999,34 @@ class EasyInputMessage(_Model):  # pylint: disable=docstring-keyword-should-matc
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class EdgeMafHarness(AgentHarness, discriminator="edge_maf"):
+    """The managed Microsoft Agent Framework harness for running prompt agents at the edge.
+
+    :ivar type: The type of managed harness. Always ``edge_maf``. Required. Default value is
+     "edge_maf".
+    :vartype type: str
+    """
+
+    type: Literal["edge_maf"] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The type of managed harness. Always ``edge_maf``. Required. Default value is \"edge_maf\"."""
+
+    @overload
+    def __init__(
+        self,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = "edge_maf"  # type: ignore
 
 
 class EgressPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only

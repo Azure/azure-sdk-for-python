@@ -118,6 +118,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
         get_async_sample_paths(
             "agents",
             samples_to_skip=[
+                "sample_agent_edge_maf_async.py",  # Requires an enabled subscription and a cluster recording.
                 "sample_workflow_multi_agent_async.py",
             ],
         ),

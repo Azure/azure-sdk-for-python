@@ -24,6 +24,7 @@ from ..._utils.polling import AsyncAIProjectsLROBasePolling
 from ...models import AsyncAgentOptimizationLROPoller
 from ...operations._patch_agents import _compute_sha256_from_stream
 from ...models._patch import (
+    _edge_target_headers,
     _FOUNDRY_FEATURES_HEADER_NAME,
     _has_header_case_insensitive,
     _AGENT_OPERATION_FEATURE_HEADERS,
@@ -55,6 +56,7 @@ class AgentsOperations(GeneratedAgentsOperations):
         description: Optional[str] = None,
         blueprint_reference: Optional[_models.AgentBlueprintReference] = None,
         draft: Optional[bool] = None,
+        edge_target: Optional[_models.EdgeAgentTarget] = None,
         **kwargs: Any,
     ) -> _models.AgentVersionDetails:
         """Create an agent version.
@@ -90,6 +92,8 @@ class AgentsOperations(GeneratedAgentsOperations):
          versions are recorded but excluded from default 'latest' resolution and are not auto-promoted.
          Default value is None.
         :paramtype draft: bool
+        :keyword edge_target: Edge cluster target for the first version. Omit for subsequent versions.
+        :paramtype edge_target: ~azure.ai.projects.models.EdgeAgentTarget
         :return: AgentVersionDetails. The AgentVersionDetails is compatible with MutableMapping
         :rtype: ~azure.ai.projects.models.AgentVersionDetails
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -97,7 +101,13 @@ class AgentsOperations(GeneratedAgentsOperations):
 
     @overload
     async def create_version(
-        self, agent_name: str, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        agent_name: str,
+        body: JSON,
+        *,
+        content_type: str = "application/json",
+        edge_target: Optional[_models.EdgeAgentTarget] = None,
+        **kwargs: Any,
     ) -> _models.AgentVersionDetails:
         """Create an agent version.
 
@@ -112,6 +122,8 @@ class AgentsOperations(GeneratedAgentsOperations):
         :type agent_name: str
         :param body: Required.
         :type body: JSON
+        :keyword edge_target: Edge cluster target for the first version. Omit for subsequent versions.
+        :paramtype edge_target: ~azure.ai.projects.models.EdgeAgentTarget
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -122,7 +134,13 @@ class AgentsOperations(GeneratedAgentsOperations):
 
     @overload
     async def create_version(
-        self, agent_name: str, body: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
+        self,
+        agent_name: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        edge_target: Optional[_models.EdgeAgentTarget] = None,
+        **kwargs: Any,
     ) -> _models.AgentVersionDetails:
         """Create an agent version.
 
@@ -137,6 +155,8 @@ class AgentsOperations(GeneratedAgentsOperations):
         :type agent_name: str
         :param body: Required.
         :type body: IO[bytes]
+        :keyword edge_target: Edge cluster target for the first version. Omit for subsequent versions.
+        :paramtype edge_target: ~azure.ai.projects.models.EdgeAgentTarget
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -156,6 +176,7 @@ class AgentsOperations(GeneratedAgentsOperations):
         description: Optional[str] = None,
         blueprint_reference: Optional[_models.AgentBlueprintReference] = None,
         draft: Optional[bool] = None,
+        edge_target: Optional[_models.EdgeAgentTarget] = None,
         **kwargs: Any,
     ) -> _models.AgentVersionDetails:
         """Create an agent version.
@@ -190,10 +211,14 @@ class AgentsOperations(GeneratedAgentsOperations):
          versions are recorded but excluded from default 'latest' resolution and are not auto-promoted.
          Default value is None.
         :paramtype draft: bool
+        :keyword edge_target: Edge cluster target for the first version. Omit for subsequent versions.
+        :paramtype edge_target: ~azure.ai.projects.models.EdgeAgentTarget
         :return: AgentVersionDetails. The AgentVersionDetails is compatible with MutableMapping
         :rtype: ~azure.ai.projects.models.AgentVersionDetails
         :raises ~azure.core.exceptions.HttpResponseError:
         """
+        if edge_target is not None:
+            kwargs["headers"] = _edge_target_headers(edge_target, kwargs.get("headers"))
         if getattr(self._config, "allow_preview", False):
             # Add Foundry-Features header if not already present
             headers = kwargs.get("headers")

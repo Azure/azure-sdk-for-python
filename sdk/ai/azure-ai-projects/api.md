@@ -405,6 +405,7 @@ namespace azure.ai.projects.aio.operations
                 definition: AgentDefinition, 
                 description: Optional[str] = ..., 
                 draft: Optional[bool] = ..., 
+                edge_target: Optional[EdgeAgentTarget] = ..., 
                 metadata: Optional[dict[str, str]] = ..., 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
@@ -416,6 +417,7 @@ namespace azure.ai.projects.aio.operations
                 body: JSON, 
                 *, 
                 content_type: str = "application/json", 
+                edge_target: Optional[EdgeAgentTarget] = ..., 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
 
@@ -426,6 +428,7 @@ namespace azure.ai.projects.aio.operations
                 body: IO[bytes], 
                 *, 
                 content_type: str = "application/json", 
+                edge_target: Optional[EdgeAgentTarget] = ..., 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
 
@@ -8295,6 +8298,30 @@ namespace azure.ai.projects.models
                 status: Optional[Literal[in_progress, completed, incomplete]] = ..., 
                 type: Literal[InputItemType.MESSAGE]
             ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.ai.projects.models.EdgeAgentTarget:
+        cluster_base_url: str
+        extension_client_id: str
+        extension_tenant_id: str
+
+        def __init__(
+                self, 
+                *, 
+                cluster_base_url: str, 
+                extension_client_id: str, 
+                extension_tenant_id: str
+            ) -> None: ...
+
+
+    class azure.ai.projects.models.EdgeMafHarness(AgentHarness, discriminator='edge_maf'):
+        type: Literal["edge_maf"]
+
+        @overload
+        def __init__(self) -> None: ...
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
@@ -24777,6 +24804,7 @@ namespace azure.ai.projects.operations
                 definition: AgentDefinition, 
                 description: Optional[str] = ..., 
                 draft: Optional[bool] = ..., 
+                edge_target: Optional[EdgeAgentTarget] = ..., 
                 metadata: Optional[dict[str, str]] = ..., 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
@@ -24788,6 +24816,7 @@ namespace azure.ai.projects.operations
                 body: JSON, 
                 *, 
                 content_type: str = "application/json", 
+                edge_target: Optional[EdgeAgentTarget] = ..., 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
 
@@ -24798,6 +24827,7 @@ namespace azure.ai.projects.operations
                 body: IO[bytes], 
                 *, 
                 content_type: str = "application/json", 
+                edge_target: Optional[EdgeAgentTarget] = ..., 
                 **kwargs: Any
             ) -> AgentVersionDetails: ...
 

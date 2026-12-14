@@ -133,6 +133,46 @@ def _has_header_case_insensitive(headers: Any, header_name: str) -> bool:
         return False
 
 
+class EdgeAgentTarget:
+    """Target for the first version of a managed edge prompt agent.
+
+    Pass this to ``agents.create_version`` rather than including it in the agent definition.
+
+    :keyword cluster_base_url: Base URL of the edge cluster. Required.
+    :paramtype cluster_base_url: str
+    :keyword extension_client_id: Client ID of the cluster extension. Required.
+    :paramtype extension_client_id: str
+    :keyword extension_tenant_id: Tenant ID of the cluster extension. Required.
+    :paramtype extension_tenant_id: str
+    """
+
+    cluster_base_url: str
+    extension_client_id: str
+    extension_tenant_id: str
+
+    def __init__(self, *, cluster_base_url: str, extension_client_id: str, extension_tenant_id: str) -> None:
+        self.cluster_base_url = cluster_base_url
+        self.extension_client_id = extension_client_id
+        self.extension_tenant_id = extension_tenant_id
+
+
+def _edge_target_headers(target: EdgeAgentTarget, headers: Optional[Mapping[str, str]]) -> MutableMapping[str, str]:
+    if not isinstance(target, EdgeAgentTarget):
+        raise TypeError("edge_target must be an EdgeAgentTarget.")
+    merged = case_insensitive_dict(headers or {})
+    for name, value in (
+        ("x-ms-oai-backend-host", target.cluster_base_url),
+        ("x-ms-oai-entra-client-id", target.extension_client_id),
+        ("x-ms-oai-entra-tenant-id", target.extension_tenant_id),
+    ):
+        if not isinstance(value, str):
+            raise TypeError(f"Value for {name} must be a string.")
+        if not value.strip() or "\r" in value or "\n" in value:
+            raise ValueError(f"Value for {name} must be a non-empty, single-line header value.")
+        merged.setdefault(name, value)
+    return merged
+
+
 class CustomCredential(CustomCredentialGenerated, discriminator="CustomKeys"):
     """Custom credential definition.
 
@@ -794,6 +834,7 @@ __all__: List[str] = [
     "AzureAIResponsesEvalRunDataSource",
     "CustomCredential",
     "DatasetGenerationLROPoller",
+    "EdgeAgentTarget",
     "EvaluatorGenerationLROPoller",
     "EvalCsvFileIdSource",
     "EvalCsvRunDataSource",
