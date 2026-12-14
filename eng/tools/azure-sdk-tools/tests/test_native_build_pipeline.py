@@ -489,6 +489,93 @@ def test_platform_selection_uses_artifact_opt_in(tmp_path, sign_binaries):
     assert f"variable=SDK_BUILD_LOGLEVEL]{'DEBUG' if sign_binaries else 'INFO'}" in result.stdout
 
 
+PR_DIFF_GATE = "${{ if parameters.UseServicePrDiff }}"
+
+
+def test_storage_pr_builds_use_shared_discovery_filtered_to_the_service():
+    storage = yaml.safe_load((REPO_ROOT / "sdk" / "storage" / "ci.yml").read_text())
+    assert storage["extends"]["parameters"]["SelectPackagesFromPrDiff"] is True
+
+    steps = load_template("steps/build-package-artifacts.yml")["steps"]
+    pr_steps = next(step[PR_DIFF_GATE] for step in steps if PR_DIFF_GATE in step)
+    discover = next(step for step in pr_steps if step.get("template", "").endswith("save-package-properties.yml"))
+    keep = next(
+        step for step in pr_steps if step.get("inputs", {}).get("filePath", "").endswith("Select-ServicePrPackages.ps1")
+    )
+    assert discover["parameters"]["ServiceDirectory"] == "auto"
+    assert pr_steps.index(discover) < pr_steps.index(keep)
+
+    # An empty selection resolves to "null"; nothing is built or verified.
+    for name in ("Generate Packages", "Verify Readme"):
+        step = next(step for step in steps if step.get("displayName") == name)
+        assert "ne(variables['TargetingString'], 'null')" in step["condition"]
+
+    matrix = next(
+        job["parameters"]
+        for job in load_template("jobs/ci.yml")["jobs"]
+        if job.get("template", "").endswith("generate-job-matrix.yml")
+    )
+    assert matrix[PR_DIFF_GATE]["PreGenerationSteps"][0]["inputs"]["artifactName"] == "packages_linux"
+
+
+def test_pr_diff_validation_fails_when_target_branch_is_missing():
+    steps = load_template("steps/build-package-artifacts.yml")["steps"]
+    pr_steps = next(step[PR_DIFF_GATE] for step in steps if PR_DIFF_GATE in step)
+    validate = next(step for step in pr_steps if step.get("displayName") == "Validate PR diff inputs")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+
+    def run(branch):
+        return subprocess.run(
+            [shutil.which("pwsh") or pytest.skip("PowerShell is required"), "-NoProfile", "-Command", validate["pwsh"]],
+            cwd=REPO_ROOT,
+            env={**os.environ, "SYSTEM_PULLREQUEST_TARGETBRANCH": branch, "SYSTEM_PULLREQUEST_SOURCECOMMITID": head},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+
+    assert run("refs/heads/branch-that-does-not-exist").returncode != 0
+    assert run("").returncode != 0
+
+
+@pytest.mark.parametrize("services,expected", [(["storage", "core"], {"pkg-storage"}), (["core"], set())])
+def test_service_filter_keeps_only_that_services_packages(tmp_path, services, expected):
+    for service in services:
+        (tmp_path / f"pkg-{service}.json").write_text(
+            json.dumps({"Name": f"pkg-{service}", "ServiceDirectory": service})
+        )
+
+    result = run_powershell(
+        "& $env:SCRIPT -ServiceDirectory storage -PackagePropertiesFolder $env:FOLDER",
+        SCRIPT=str(REPO_ROOT / "eng" / "scripts" / "Select-ServicePrPackages.ps1"),
+        FOLDER=str(tmp_path),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert {path.stem for path in tmp_path.glob("*.json")} == expected
+
+
+def test_readme_verification_accepts_a_wheel_only_build(tmp_path):
+    wheel = tmp_path / "example_native_package.whl"
+    wheel.touch()
+    steps = load_template("steps/build-package-artifacts.yml")["steps"]
+    verify = next(step["pwsh"] for step in steps if step.get("displayName") == "Verify Readme")
+    verify = verify.replace("$(Build.ArtifactStagingDirectory)", "$env:ARTIFACT_DIRECTORY")
+    result = run_powershell(
+        """
+        function which {}
+        function twine {
+            Write-Output ($args -join '|')
+            $global:LASTEXITCODE = 0
+        }
+        """ + verify,
+        ARTIFACT_DIRECTORY=str(tmp_path),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == f"check|{wheel}"
+
+
 @pytest.mark.parametrize("enabled", [False, True])
 def test_container_forwarding_preserves_non_rust_builds(enabled):
     build = load_template("steps/build-package-artifacts.yml")
