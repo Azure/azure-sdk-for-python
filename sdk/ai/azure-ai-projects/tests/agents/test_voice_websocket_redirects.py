@@ -87,7 +87,9 @@ def _tls_contexts(directory):
     # TLS 1.3 session tickets can race with the websockets threading client's handshake read and stall
     # it until the open timeout; the tests don't resume sessions, so don't send them.
     server_context.num_tickets = 0
-    return server_context, ssl.create_default_context(cafile=str(cert_path))
+    client_context = ssl.create_default_context()
+    client_context.load_verify_locations(cert_path)
+    return server_context, client_context
 
 
 class _Server:
