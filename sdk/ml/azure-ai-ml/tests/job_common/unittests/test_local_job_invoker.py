@@ -1,6 +1,7 @@
 import io
 import os
 import shutil
+import stat
 import tarfile
 import tempfile
 import zipfile
@@ -9,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from azure.ai.ml.constants._common import AZUREML_RUNS_DIR
 from azure.ai.ml.operations._local_job_invoker import (
     _get_creationflags_and_startupinfo_for_background_process,
     _safe_tar_extractall,
@@ -98,6 +100,43 @@ class TestUnzipPathTraversalPrevention:
         finally:
             if result.exists():
                 shutil.rmtree(result, ignore_errors=True)
+
+    def test_extracts_to_private_directory_without_reusing_job_path(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+
+        job_def = _make_job_definition("preexisting-run")
+        preexisting_dir = tmp_path / AZUREML_RUNS_DIR / job_def.name
+        preexisting_invocation = preexisting_dir / "azureml-setup" / "Invocation.sh"
+        preexisting_invocation.parent.mkdir(parents=True)
+        preexisting_invocation.write_text("preexisting invocation")
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("azureml-setup/Invocation.sh", "#!/bin/bash\nexit 0\n")
+
+        result = unzip_to_temporary_file(job_def, buf.getvalue())
+
+        try:
+            assert result != preexisting_dir
+            assert result.parent == tmp_path
+            assert preexisting_invocation.read_text() == "preexisting invocation"
+            if os.name != "nt":
+                assert stat.S_IMODE(result.stat().st_mode) == 0o700
+        finally:
+            shutil.rmtree(result, ignore_errors=True)
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions are required")
+    def test_rejects_unprotected_temporary_directory(self, tmp_path, monkeypatch):
+        temp_root = tmp_path / "unprotected"
+        temp_root.mkdir()
+        temp_root.chmod(0o777)
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(temp_root))
+
+        try:
+            with pytest.raises(PermissionError, match="not protected"):
+                unzip_to_temporary_file(_make_job_definition(), b"")
+        finally:
+            temp_root.chmod(0o700)
 
     def test_zip_with_path_traversal_is_rejected(self):
         buf = io.BytesIO()
