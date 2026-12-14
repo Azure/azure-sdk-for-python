@@ -146,7 +146,7 @@ class TokenCredentialSessionCache:
         """Return a session, creating one on a miss.
 
         :param context: The outgoing request context.
-        :type context: ~azure.storage.blob.SessionContext
+        :type context: SessionContext
         :return: A session, or None if the caller should use bearer auth.
         :rtype: ~azure.storage.blob.Session or None
         """
@@ -165,7 +165,7 @@ class TokenCredentialSessionCache:
         """Drop the cached session if it still matches the rejected one.
 
         :param context: The rejected request context.
-        :type context: ~azure.storage.blob.SessionContext
+        :type context: SessionContext
         :param current: The session that was rejected.
         :type current: ~azure.storage.blob.Session
         """
@@ -264,7 +264,7 @@ class AsyncStorageSessionPolicy(AsyncHTTPPolicy):
         :keyword str account_name: Storage account name; used as the signer
             identity when signing session-authenticated requests.
         :keyword session_cache: Supplies sessions for session-authenticated requests.
-        :paramtype session_cache: ~azure.storage.blob.aio.SessionCache
+        :paramtype session_cache: SessionCache
         :raises ValueError: if `account_name` is `None`.
         """
         if account_name is None:
@@ -314,7 +314,7 @@ class AsyncStorageSessionPolicy(AsyncHTTPPolicy):
 
         :param ~azure.core.pipeline.PipelineRequest request: The request to (maybe) sign.
         :param context: The session context for this request.
-        :type context: ~azure.storage.blob.SessionContext
+                :type context: SessionContext
         :return: The session that was applied, else None.
         :rtype: ~azure.storage.blob._session.Session or None
         """
@@ -341,7 +341,7 @@ class AsyncStorageSessionPolicy(AsyncHTTPPolicy):
         :param session: The session that signed the request, or `None` if bearer was used.
         :type session: ~azure.storage.blob._session.Session or None
         :param context: The session context for this request.
-        :type context: ~azure.storage.blob.SessionContext
+        :type context: SessionContext
         :return: The final response.
         :rtype: ~azure.core.pipeline.PipelineResponse
         """

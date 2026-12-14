@@ -34,8 +34,8 @@ from azure.storage.blob import (
     PublicAccess,
     ResourceTypes,
     StandardBlobTier,
+    TokenCredentialSessionCache,
 )
-from azure.storage.blob._session import TokenCredentialSessionCache
 
 # ------------------------------------------------------------------------------
 TEST_CONTAINER_PREFIX = "container"
