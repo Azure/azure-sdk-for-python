@@ -1,5 +1,15 @@
 # Release History
 
+## 1.8.14 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+### Other Changes
+
 ## 1.8.13 (2026-12-14)
 
 ### Bugs Fixed
