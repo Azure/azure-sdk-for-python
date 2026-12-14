@@ -30,7 +30,6 @@ from devtools_testutils import (
     is_live,
     remove_batch_sanitizers,
     add_remove_header_sanitizer,
-    add_uri_regex_sanitizer,
 )
 from devtools_testutils.config import PROXY_URL
 from devtools_testutils.fake_credentials import FakeTokenCredential
@@ -195,16 +194,29 @@ def add_sanitizers(
         add_general_regex_sanitizer(
             regex=r"/projects/([-\w\._\(\)]+)", value=mock_project_scope["project_name"], group_for_replace="1"
         )
-        if not is_live():
-            # Legacy recordings return "Sanitized" as the default datastore name.
-            add_uri_regex_sanitizer(
-                regex=r"^[^?#]*/datastores/(Sanitized)/listSecrets(?=\?|$)",
-                value="workspaceblobstore",
-                group_for_replace="1",
-            )
         add_general_regex_sanitizer(
             regex=r"image_understanding/([-\w\._\(\)/]+)", value=mock_project_scope["image_name"], group_for_replace="1"
         )
+
+    def default_datastore_name_sanitizer():
+        # LiteMLClient uses the name from this one-result list in its listSecrets URI.
+        default_datastore_list = (
+            r"https://[^/?#]+/subscriptions/[^/?#]+/resourcegroups/[^/?#]+/"
+            r"providers/Microsoft\.MachineLearningServices/workspaces/[^/?#]+/datastores\?"
+            r"(?=(?:[^&#]*&)*isDefault=true(?:&|$))(?=(?:[^&#]*&)*count=1(?:&|$))"
+        )
+        remove_batch_sanitizers(["AZSDK3493"])
+        add_body_key_sanitizer(
+            json_path="$..name",
+            value="Sanitized",
+            condition=json.dumps({"uriRegex": rf"(?i)^(?!{default_datastore_list})"}),
+        )
+        for json_path in ("$.name", "$.value[*].*..name", "$.error..name"):
+            add_body_key_sanitizer(
+                json_path=json_path,
+                value="Sanitized",
+                condition=json.dumps({"uriRegex": rf"(?i)^{default_datastore_list}"}),
+            )
 
     def openai_stainless_default_headers():
         """Sanitize the default headers added by the stainless SDK generator to every request.
@@ -326,6 +338,7 @@ def add_sanitizers(
         )
 
     azure_workspace_triad_sanitizer()
+    default_datastore_name_sanitizer()
     azureopenai_connection_sanitizer()
     openai_stainless_default_headers()
     azure_ai_generative_sanitizer()
