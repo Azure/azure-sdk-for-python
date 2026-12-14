@@ -106,6 +106,13 @@ class TestLiteMLClientDefaultDatastore:
 
         store = client.workspace_get_default_datastore("ws", include_credentials=True)
 
+        client._http_client.request.assert_called_once()
+        request = client._http_client.request.call_args.kwargs
+        assert request["method"] == "GET"
+        assert request["url"] == (
+            "https://management.azure.com/subscriptions/sub/resourceGroups/rg"
+            "/providers/Microsoft.MachineLearningServices/workspaces/ws/datastores"
+        )
         assert store.endpoint == "core.windows.net"
         assert store.credential is user_credential
 
