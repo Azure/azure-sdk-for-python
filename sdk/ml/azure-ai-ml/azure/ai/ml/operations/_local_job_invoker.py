@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -39,19 +40,33 @@ module_logger = logging.getLogger(__name__)
 
 
 def unzip_to_temporary_file(job_definition: JobBaseData, zip_content: Any) -> Path:
-    temp_dir = Path(tempfile.gettempdir(), AZUREML_RUNS_DIR, job_definition.name)
-    temp_dir.mkdir(parents=True, exist_ok=True)
+    temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
+    if os.name != "nt":
+        effective_uid = os.geteuid()
+        for directory in (temp_root, *temp_root.parents):
+            directory_stat = directory.stat()
+            mode = directory_stat.st_mode
+            if directory_stat.st_uid not in (0, effective_uid):
+                raise PermissionError("Temporary directory path is not protected from other users")
+            if mode & (stat.S_IWGRP | stat.S_IWOTH) and not (mode & stat.S_ISVTX):
+                raise PermissionError("Temporary directory path is not protected from other users")
+
+    temp_dir = Path(tempfile.mkdtemp(prefix=f"{AZUREML_RUNS_DIR}_", dir=str(temp_root)))
     resolved_temp_dir = temp_dir.resolve()
-    with zipfile.ZipFile(io.BytesIO(zip_content)) as zip_ref:
-        for member in zip_ref.namelist():
-            member_path = (resolved_temp_dir / member).resolve()
-            # Ensure the member extracts within temp_dir (allow temp_dir itself for directory entries)
-            if member_path != resolved_temp_dir and not str(member_path).startswith(str(resolved_temp_dir) + os.sep):
-                raise ValueError(
-                    f"Zip archive contains a path traversal entry and cannot be extracted safely: {member}"
-                )
-        zip_ref.extractall(temp_dir)
-    return temp_dir
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_content)) as zip_ref:
+            for member in zip_ref.namelist():
+                member_path = (resolved_temp_dir / member).resolve()
+                # Ensure the member extracts within temp_dir (allow temp_dir itself for directory entries)
+                if member_path != resolved_temp_dir and not str(member_path).startswith(str(resolved_temp_dir) + os.sep):
+                    raise ValueError(
+                        f"Zip archive contains a path traversal entry and cannot be extracted safely: {member}"
+                    )
+            zip_ref.extractall(temp_dir)
+        return temp_dir
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
 
 
 def _get_creationflags_and_startupinfo_for_background_process(
