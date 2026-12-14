@@ -9,6 +9,9 @@
 #### Breaking Changes
 
 #### Bugs Fixed
+* Fixed an intermittent `RuntimeError: OrderedDict mutated during iteration` in sync queries. The background endpoint
+  refresh added throttle headers to `last_response_headers` while a query on another thread was iterating them.
+  See [PR 49748](https://github.com/Azure/azure-sdk-for-python/pull/49748).
 
 * Fixed duplicate or missing query results during partition splits, including cascading splits and recovery after consumed pages, in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 * Fixed per-range queries retrying retired partition IDs after routing metadata refresh in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
