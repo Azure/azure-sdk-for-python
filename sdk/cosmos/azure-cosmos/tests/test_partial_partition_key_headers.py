@@ -66,11 +66,12 @@ async def test_partial_key_survives_split_and_resume(monkeypatch, async_client):
     assert first + second == [{"id": "1"}, {"id": "2"}]
     assert HttpHeaders.Continuation not in headers
     assert len(requests) == 2
-    for request, bounds in zip(requests, [(scope.min, split), (split, scope.max)]):
+    for request in requests:
         assert request[HttpHeaders.PartialPartitionKey] == '["a\\"b",0]'
         assert HttpHeaders.PartitionKey not in request
         assert request[HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
-        assert (request[HttpHeaders.StartEpkString], request[HttpHeaders.EndEpkString]) == bounds
+        assert request[HttpHeaders.StartEpkString] == scope.min
+        assert request[HttpHeaders.EndEpkString] == scope.max
 
 
 @pytest.mark.parametrize("prefix,plan", [([], False), ([NonePartitionKeyValue], False), (["tenant"], True)])

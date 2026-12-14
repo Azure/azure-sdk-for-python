@@ -139,6 +139,13 @@ class TestFeedRangeMultiPartitionAsync:
                             f"{MIN_DOCS_PER_PARTITION} docs")
             single = _crossing_feed_range(chosen_pp[0], chosen_pp[1])
             ground_truth = await _ids_via_per_partition_scan(container, [chosen_pp])
+            count = container.query_items(
+                query="SELECT VALUE COUNT(1) FROM c", feed_range=single, populate_query_metrics=True,
+            )
+            assert [item async for item in count] == [len(ground_truth)]
+            headers = count.get_response_headers()
+            assert "retrievedDocumentCount=0" in headers[http_constants.HttpHeaders.QueryMetrics].split(";")
+            assert float(headers[http_constants.HttpHeaders.RequestCharge]) < 20.0
 
             pager = container.query_items(
                 query="SELECT * FROM c",
@@ -1013,13 +1020,17 @@ class TestFeedRangeMultiPartitionAsync:
                     "Page 1 plus the resumed pages must equal the baseline "
                     "documents for this partition key prefix in the same order")
 
-                count_results = [
-                    item async for item in created_container.query_items(
-                        query="SELECT VALUE COUNT(1) FROM c",
-                        partition_key=['CA'],
-                    )
-                ]
-                assert count_results == [30]
+                count = created_container.query_items(
+                    query="SELECT VALUE COUNT(1) FROM c",
+                    partition_key=['CA'],
+                    populate_query_metrics=True,
+                )
+                assert [item async for item in count] == [30]
+                count_headers = count.get_response_headers()
+                assert float(count_headers[http_constants.HttpHeaders.RequestCharge]) < 20.0
+                # Older emulators can ignore the partial key and use the EPK fallback.
+                if not CONFIG.is_emulator:
+                    assert "retrievedDocumentCount=0" in count_headers[http_constants.HttpHeaders.QueryMetrics].split(";")
 
                 query_headers = []
 

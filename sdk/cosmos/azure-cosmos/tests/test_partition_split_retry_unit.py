@@ -1287,6 +1287,28 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
 
         client._routing_map_provider.get_overlapping_ranges.assert_not_called()
 
+    def test_queryfeed_sql_predicate_routes_by_partition_id_only(self):
+        client = self._create_minimal_connection()
+        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
+        client.UseMultipleWriteLocations = False
+        client.master_key = client.resource_tokens = client.client_id = None
+        client.connection_policy = MagicMock(ResponsePayloadOnWriteDisabled=False)
+        with patch("azure.cosmos._cosmos_client_connection.base.set_session_token_header"), patch.object(
+            client, "_CosmosClientConnection__Post", return_value=({"Documents": [2]}, {})
+        ) as post:
+            client.QueryFeed(
+                path="/dbs/db/colls/c1/docs",
+                collection_id="rid-c1",
+                query="SELECT VALUE COUNT(1) FROM c WHERE c.pk IN ('a', 'b')",
+                options={},
+                partition_key_range_id="7",
+            )
+        headers = post.call_args.args[3]
+        assert headers[HttpHeaders.PartitionKeyRangeID] == "7"
+        assert HttpHeaders.ReadFeedKeyType not in headers
+        assert HttpHeaders.StartEpkString not in headers
+        assert HttpHeaders.EndEpkString not in headers
+
     def test_queryfeed_hpk_prefix_count_keeps_split_safe_epk_routing(self):
         """A hierarchical-key prefix still spans logical partitions and uses EPK pagination."""
         client = self._create_minimal_connection()
@@ -1359,6 +1381,10 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
 
         def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
             seen_request_continuations.append(req_headers.get(HttpHeaders.Continuation))
+            assert req_headers[HttpHeaders.PartitionKeyRangeID] == "0"
+            assert HttpHeaders.ReadFeedKeyType not in req_headers
+            assert HttpHeaders.StartEpkString not in req_headers
+            assert HttpHeaders.EndEpkString not in req_headers
             return {"Documents": [{"id": "doc-1"}]}, {HttpHeaders.Continuation: "legacy-next-token"}
 
         with patch("azure.cosmos._cosmos_client_connection.base.GetHeaders", return_value={}):

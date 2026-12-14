@@ -3316,6 +3316,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                 # be applied to the twin in the same commit; prefer landing
                 # shared behavior in _routing/feed_range_continuation.py
                 # rather than inline.
+                partial_key = req_headers.get(http_constants.HttpHeaders.PartialPartitionKey)
+                prefix_filter = (feed_range_epk, partial_key) if partial_key is not None else None
                 while pagination_state.can_issue_request():
                     head_feedrange = pagination_state.head_range
                     if head_feedrange is None:
@@ -3379,6 +3381,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                             head_feedrange,
                             pagination_state.page_size_hint,
                             pagination_state.head_bc,
+                            prefix_filter=prefix_filter,
                         )
                         # Use the session token for this specific partition so we don't
                         # send a compound token covering all partitions.
