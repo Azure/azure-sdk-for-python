@@ -1,10 +1,6 @@
 # Release History
 
-## 1.8.13 (Unreleased)
-
-### Features Added
-
-### Breaking Changes
+## 1.8.13 (2026-12-14)
 
 ### Bugs Fixed
 
@@ -18,8 +14,6 @@
   Without a usable rate from a matching span, each log still counts as one, regardless of the configured trace
   sampling ratio. This fix does not change which logs are exported.
   ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
-
-### Other Changes
 
 ## 1.8.12 (2026-11-05)
 

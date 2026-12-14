@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Optional, Union
 from urllib.parse import urljoin
 
+from azure.ai.ml._utils._path_containment import validate_local_path_in_spec_dir
 from azure.ai.ml._utils.utils import is_mlflow_uri, is_url
 from azure.ai.ml.entities._assets.asset import Asset
 
@@ -97,6 +98,7 @@ class Artifact(Asset):
 
     @path.setter
     def path(self, value: Optional[Union[str, PathLike]]) -> None:
+        validate_local_path_in_spec_dir(value, self.base_path, "path")
         if not value or is_url(value) or Path(value).is_absolute() or is_mlflow_uri(value):
             self._path = value
         else:
