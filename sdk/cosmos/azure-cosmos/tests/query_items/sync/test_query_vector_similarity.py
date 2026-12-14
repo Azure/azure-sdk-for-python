@@ -104,7 +104,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+        with pytest.raises(ValueError, match="Executing a vector search query with more items than the max"):
             list(self.created_large_container.query_items(query=query, enable_cross_partition_query=True))
 
         # try to send a vector search query specifying the ordering as ASC or DESC

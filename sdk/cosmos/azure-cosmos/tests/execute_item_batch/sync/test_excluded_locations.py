@@ -5,6 +5,7 @@ import unittest
 import uuid
 import test_config
 from _item_routing import ItemRegions, account_regions, expected_write_region, needs_account_regions
+from create_item._routing import READ_LOCATION, THIRD_LOCATION, WRITE_LOCATION
 import pytest
 import time
 
@@ -28,9 +29,9 @@ TEST_ITEM = {'id': ITEM_ID}
 TEST_ITEM.update(PARTITION_KEY_ITEMS)
 
 L0 = "Default"
-L1 = test_config.TestConfig.WRITE_LOCATION
-L2 = test_config.TestConfig.READ_LOCATION
-L3 = "East US 2"
+L1 = WRITE_LOCATION
+L2 = READ_LOCATION
+L3 = THIRD_LOCATION
 
 CLIENT_ONLY_TEST_DATA = [
     # preferred_locations, client_excluded_locations, excluded_locations_request

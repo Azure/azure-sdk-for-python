@@ -81,6 +81,30 @@ def _stub_live_setup(setup, monkeypatch, client):
     return calls
 
 
+@pytest.mark.parametrize("writes,reads,expected", [
+    (["Central US", "East US 2"], ["East US 2", "Central US"], "East US 2"),
+    (["Central US"], ["West US 3", "centralus"], "West US 3"),
+])
+def test_routing_regions_are_ready_before_import(setup_module_under_test, monkeypatch, writes, reads, expected):
+    setup = setup_module_under_test
+    session = _session()
+    session.config.option.markexpr = "cosmosCircuitBreaker"
+    monkeypatch.setattr(setup, "TestSettings", SimpleNamespace())
+    monkeypatch.setattr(setup.resources, "account_regions", lambda: (writes, reads))
+    setup.pytest_collection(session)
+    assert (setup.TestSettings.WRITE_LOCATION, setup.TestSettings.READ_LOCATION) == ("Central US", expected)
+
+
+@pytest.mark.parametrize("marker,collect_only", [("cosmosMultiRegion", True), ("", False), ("cosmosQuery", False)])
+def test_collection_skips_unneeded_region_discovery(setup_module_under_test, monkeypatch, marker, collect_only):
+    session = _session(collect_only=collect_only)
+    session.config.option.markexpr = marker
+    discovery = Mock(side_effect=AssertionError("unexpected account request"))
+    monkeypatch.setattr(setup_module_under_test.resources, "account_regions", discovery)
+    setup_module_under_test.pytest_collection(session)
+    discovery.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "session",
     [

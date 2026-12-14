@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
-from azure.cosmos import CosmosClient, _rust, exceptions
+from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
@@ -104,9 +104,19 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
     configured = outage_rules(case, prefix, observer.id, write_endpoint, read_endpoint, inject)
     multi_write = case in ("mwr-down", "all-down")
     client_type = AsyncCosmosClient if asynchronous else CosmosClient
+    runtime = None
+    if multi_write and not inject:
+        # The control checks the preferred region. Give the emulator the full operation
+        # budget so a shorter HTTP timeout does not trigger an unrelated failover.
+        pool = ConnectionPoolOptions(data_http_request_timeout=TIMEOUT)
+        runtime = (
+            await CosmosRuntime.create_async(connection_pool=pool)
+            if asynchronous else CosmosRuntime.create(connection_pool=pool)
+        )
     client = client_type(
         write_endpoint,
         os.environ["ACCOUNT_KEY"],
+        runtime=runtime,
         read_consistency_strategy="Session",
         preferred_locations=[WRITE_REGION, READ_REGION] if multi_write else [READ_REGION, WRITE_REGION],
         timeout=TIMEOUT,

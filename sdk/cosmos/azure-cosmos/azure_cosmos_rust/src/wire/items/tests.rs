@@ -8,7 +8,7 @@ use azure_core::http::{
     Method, Request, Url,
 };
 use azure_data_cosmos_driver::{
-    driver::CosmosDriverRuntimeBuilder,
+    driver::{CosmosDriverRuntime, CosmosDriverRuntimeBuilder},
     in_memory_emulator::{
         ConsistencyLevel, ContainerConfig, InMemoryEmulatorHttpClient, RequestObserver,
         VirtualAccountConfig, VirtualRegion, WriteMode,
@@ -73,6 +73,17 @@ impl RequestObserver for Requests {
 }
 
 async fn seeded_driver() -> (Arc<CosmosDriver>, Arc<Requests>, CosmosResponse) {
+    let (driver, requests, created, ..) = seeded_driver_with_emulator().await;
+    (driver, requests, created)
+}
+
+async fn seeded_driver_with_emulator() -> (
+    Arc<CosmosDriver>,
+    Arc<Requests>,
+    CosmosResponse,
+    Arc<InMemoryEmulatorHttpClient>,
+    Arc<CosmosDriverRuntime>,
+) {
     pyo3::prepare_freethreaded_python();
     let url = Url::parse("https://read.emulator.local").unwrap();
     let requests = Arc::new(Requests::default());
@@ -88,11 +99,8 @@ async fn seeded_driver() -> (Arc<CosmosDriver>, Arc<Requests>, CosmosResponse) {
     emulator
         .store()
         .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
-    let driver = emulator
-        .runtime_builder()
-        .build()
-        .await
-        .unwrap()
+    let runtime = emulator.runtime_builder().build().await.unwrap();
+    let driver = runtime
         .create_driver(
             DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
                 .with_partition_failover_options(
@@ -126,7 +134,7 @@ async fn seeded_driver() -> (Arc<CosmosDriver>, Arc<Requests>, CosmosResponse) {
         )
         .await
         .unwrap();
-    (driver, requests, created)
+    (driver, requests, created, emulator, runtime)
 }
 
 async fn read(
@@ -281,6 +289,52 @@ async fn caller_headers_are_sent_but_the_read_keeps_its_own_partition_key() {
             .collect::<Vec<_>>(),
         [(Some("true"), Some("[\"pk-1\"]"))]
     );
+}
+
+#[tokio::test]
+async fn a_reader_does_not_send_the_old_session_after_another_driver_refreshes_the_container() {
+    let (reader, requests, _, emulator, runtime) = seeded_driver_with_emulator().await;
+    let read_item = || {
+        read(
+            &reader,
+            "item-1".into(),
+            RequestHeadersAndOptions::for_tests(),
+        )
+    };
+    read_item().await.unwrap();
+    let writer = runtime
+        .create_driver(account(Url::parse("https://read.emulator.local").unwrap()).build())
+        .await
+        .unwrap();
+    let old = writer
+        .resolve_container("db1", "coll1", Default::default())
+        .await
+        .unwrap();
+    emulator
+        .store()
+        .create_container("db1", "coll1", PartitionKeyDefinition::from("/newpk"));
+    let replacement = writer
+        .refresh_container_if_recreated(&old, Default::default())
+        .await
+        .unwrap()
+        .unwrap();
+    writer
+        .execute_singleton_operation(
+            CosmosOperation::create_item(ItemReference::from_name(
+                &replacement,
+                PartitionKey::from("pk-1"),
+                "item-1",
+            ))
+            .with_body(br#"{"id":"item-1","newpk":"pk-1"}"#.to_vec()),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    read_item().await.unwrap();
+    let reads = requests.0.lock().unwrap();
+    assert_eq!(reads.len(), 2);
+    assert!(reads[0].session_token.is_some());
+    assert!(reads[1].session_token.is_none());
 }
 
 #[tokio::test]
