@@ -223,6 +223,7 @@ def test_playback_uses_sdk_default_api_version_for_client(monkeypatch, caplog):
     monkeypatch.setattr("test_account_lifecycle.sanitize_polling_query", lambda: None)
     monkeypatch.setattr("test_account_lifecycle.add_body_key_sanitizer", lambda **_: None)
     monkeypatch.setattr("test_account_lifecycle.add_header_regex_sanitizer", lambda **_: None)
+    monkeypatch.setattr("test_account_lifecycle.add_general_regex_sanitizer", lambda **_: None)
     monkeypatch.setattr("test_account_lifecycle.set_custom_default_matcher", lambda **_: None)
     caplog.set_level(logging.INFO, logger=LOGGER.name)
 
