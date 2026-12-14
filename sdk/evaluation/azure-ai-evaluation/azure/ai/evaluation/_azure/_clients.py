@@ -2,7 +2,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
 
-import os
 import re
 from logging import Logger
 from typing import Any, Dict, Final, Optional, Set, Union, cast
@@ -16,7 +15,6 @@ from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarg
 from azure.ai.evaluation._http_utils import HttpPipeline, get_http_client
 from azure.ai.evaluation._azure._token_manager import AzureMLTokenManager
 from azure.ai.evaluation._constants import TokenScope
-from ._envs import _DEFAULT_AZURE_ENV_NAME, _ENV_DEFAULT_CLOUD_NAME, _KNOWN_AZURE_ENVIRONMENTS
 from ._models import BlobStoreInfo, Workspace
 
 
@@ -24,6 +22,8 @@ API_VERSION: Final[str] = "2024-07-01-preview"
 QUERY_KEY_API_VERSION: Final[str] = "api-version"
 PATH_ML_WORKSPACES = ("providers", "Microsoft.MachineLearningServices", "workspaces")
 
+_PUBLIC_AZURE_ARM_ENDPOINT: Final[str] = "https://management.azure.com"
+_PUBLIC_AZURE_STORAGE_SUFFIX: Final[str] = "core.windows.net"
 _STORAGE_ACCOUNT_NAME_PATTERN: Final[re.Pattern] = re.compile(r"[a-zA-Z0-9]{3,24}")
 
 
@@ -55,7 +55,7 @@ class LiteMLClient:
         resource_group = quote(resource_group, safe="")
 
         self._base_url: Final[str] = (
-            f"https://management.azure.com/subscriptions/{subscription_id}/resourceGroups/{resource_group}"
+            f"{_PUBLIC_AZURE_ARM_ENDPOINT}/subscriptions/{subscription_id}/resourceGroups/{resource_group}"
         )
         self._logger: Final[Logger] = logger
         self._api_version: Final[str] = kwargs.get("api_version", API_VERSION)
@@ -101,9 +101,7 @@ class LiteMLClient:
         container_name = props_json["containerName"]
         credential_type = props_json.get("credentials", {}).get("credentialsType")
 
-        storage_suffix_for_cloud = self._get_cloud_storage_suffix()
-        self._validate_datastore_host(name, account_name, endpoint, storage_suffix_for_cloud)
-        endpoint = storage_suffix_for_cloud
+        self._validate_datastore_host(name, account_name, endpoint)
 
         # 2. Get the SAS token to use for accessing the blob store
         # REST API documentation:
@@ -152,7 +150,7 @@ class LiteMLClient:
                     blame=ErrorBlame.SYSTEM_ERROR,
                 )
 
-        return BlobStoreInfo(name, account_name, endpoint, container_name, blob_store_credential)
+        return BlobStoreInfo(name, account_name, _PUBLIC_AZURE_STORAGE_SUFFIX, container_name, blob_store_credential)
 
     def workspace_get_info(self, workspace_name: str) -> Workspace:
         # https://learn.microsoft.com/rest/api/azureml/workspaces/get?view=rest-azureml-2024-10-01
@@ -180,29 +178,7 @@ class LiteMLClient:
         return self._token_manager
 
     @staticmethod
-    def _get_cloud_storage_suffix() -> str:
-        cloud_name = os.getenv(_ENV_DEFAULT_CLOUD_NAME) or _DEFAULT_AZURE_ENV_NAME
-        normalized_name = cloud_name.strip().lower()
-        cloud = next(
-            (v for k, v in _KNOWN_AZURE_ENVIRONMENTS.items() if k.strip().lower() == normalized_name),
-            None,
-        )
-        storage_suffix = cloud.get("storage_suffix") if cloud else None
-        if not isinstance(storage_suffix, str) or not storage_suffix:
-            raise EvaluationException(
-                message=(
-                    f"Unable to determine the storage endpoint suffix for the Azure cloud '{cloud_name}' "
-                    f"configured by the {_ENV_DEFAULT_CLOUD_NAME} environment variable."
-                ),
-                internal_message="The active Azure cloud has no known storage endpoint suffix.",
-                target=ErrorTarget.EVALUATE,
-                category=ErrorCategory.INVALID_VALUE,
-                blame=ErrorBlame.USER_ERROR,
-            )
-        return storage_suffix.lower()
-
-    @staticmethod
-    def _validate_datastore_host(name: Any, account_name: Any, endpoint: Any, storage_suffix_for_cloud: str) -> None:
+    def _validate_datastore_host(name: Any, account_name: Any, endpoint: Any) -> None:
         if not isinstance(account_name, str) or not _STORAGE_ACCOUNT_NAME_PATTERN.fullmatch(account_name):
             raise EvaluationException(
                 message=f"The default datastore '{name}' has an invalid storage account name.",
@@ -211,13 +187,13 @@ class LiteMLClient:
                 category=ErrorCategory.INVALID_VALUE,
                 blame=ErrorBlame.USER_ERROR,
             )
-        if not isinstance(endpoint, str) or endpoint.lower() != storage_suffix_for_cloud:
+        if not isinstance(endpoint, str) or endpoint.lower() != _PUBLIC_AZURE_STORAGE_SUFFIX:
             raise EvaluationException(
                 message=(
                     f"The default datastore '{name}' uses an unsupported storage endpoint. "
-                    f"Only '{storage_suffix_for_cloud}' is supported in the active Azure cloud."
+                    f"Only '{_PUBLIC_AZURE_STORAGE_SUFFIX}' is supported by this client."
                 ),
-                internal_message="The datastore storage endpoint does not match the active cloud storage suffix.",
+                internal_message="The datastore storage endpoint does not match the public Azure storage suffix.",
                 target=ErrorTarget.EVALUATE,
                 category=ErrorCategory.INVALID_VALUE,
                 blame=ErrorBlame.USER_ERROR,
