@@ -9,17 +9,23 @@ enclosing ``@pipeline``. The node sends one request to the session through a Pro
 project connection and does not run on compute. Every step returns a node whose
 ``outputs.session_id`` identifies the session, so later steps can take it as their ``session_id``.
 
-Import the module from the pipeline DSL::
+Use :func:`create_session` as a context manager to skip the plumbing: steps inside the ``with``
+block take ``session_id`` from the previous step and ``connection`` from the session, and the
+session is closed after the last step when the block ends::
 
     from azure.ai.projects.dsl import pipeline
     from azure.ai.projects.dsl import programmed_training as pt
 
     @pipeline(default_compute=compute_id, user_assigned_identity_id=identity_id)
-    def open_session():
-        session = pt.create_session(base_model="Qwen/Qwen3.8-27B", lora_rank=16, connection="loom")
-        return {"session_id": session.outputs.session_id}
+    def train_one_step():
+        with pt.create_session(base_model="Qwen/Qwen3.8-27B", lora_rank=16, connection="loom") as session:
+            pt.forward_backward(data=batch, loss_fn="cross_entropy")
+            pt.optim_step(learning_rate=1e-4)
+            pt.save_weights(path="step-1")
+        return {"session_id": session.session_id}
 """
 
+from contextvars import ContextVar, Token
 from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Union
 
@@ -40,6 +46,46 @@ _API_VERSION = "v1"
 _DEFAULT_TIMEOUT_SEC = 1800
 
 
+class _Session(_Node):
+    """The ``create_session`` node, usable as ``with pt.create_session(...) as session:``.
+
+    Inside the block, steps default ``session_id`` to the previous step's output and ``connection``
+    to the session's connection. Leaving the block adds ``close_session`` after the last step,
+    unless the block already closed the session.
+    """
+
+    def __init__(self, context: Any, name: str, outputs: SimpleNamespace, connection: Any) -> None:
+        super().__init__(context, name, outputs)
+        self._connection = connection
+        self._latest: _OutputRef = outputs.session_id
+        self._closed = False
+        self._token: Optional[Token] = None
+
+    @property
+    def session_id(self) -> _OutputRef:
+        """The ``session_id`` output of the latest step in the session, including ``close_session``."""
+        return self._latest
+
+    def __enter__(self) -> "_Session":
+        if self._token is not None:
+            raise RuntimeError("This session is already open in a with block.")
+        if _ACTIVE_PIPELINE.get() is not self._context:
+            raise RuntimeError("Use 'with pt.create_session(...)' inside the @pipeline function that created it.")
+        self._token = _ACTIVE_SESSION.set(self)
+        return self
+
+    def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+        token, self._token = self._token, None
+        if token is not None:
+            _ACTIVE_SESSION.reset(token)
+        if exc_type is None and not self._closed:
+            self._latest = close_session(session_id=self._latest, connection=self._connection).outputs.session_id
+            self._closed = True
+
+
+_ACTIVE_SESSION: ContextVar[Optional[_Session]] = ContextVar("programmed_training_session", default=None)
+
+
 def _binding(context: Any, value: Any, argument: str) -> str:
     if isinstance(value, _InputRef):
         if value.owner is not context or value.type != "string":
@@ -57,7 +103,7 @@ def _binding(context: Any, value: Any, argument: str) -> str:
 def _add_step(
     operation: str,
     *,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]],
     session_id: Optional[Any] = None,
     request: Optional[Dict[str, Any]] = None,
     display_name: Optional[str] = None,
@@ -68,6 +114,18 @@ def _add_step(
         raise RuntimeError(f"Programmed Training step '{operation}' must be called inside a @pipeline function.")
     if not isinstance(timeout_sec, int) or isinstance(timeout_sec, bool) or timeout_sec < 1:
         raise ValueError("timeout_sec must be a positive integer.")
+    session = _ACTIVE_SESSION.get()
+    if session is not None and session._context is not context:  # pylint: disable=protected-access
+        session = None
+    if operation != "create_session":
+        if session_id is None:
+            if session is None:
+                raise TypeError(f"'{operation}' needs session_id outside a 'with pt.create_session(...)' block.")
+            session_id = session.session_id
+        if connection is None:
+            if session is None:
+                raise TypeError(f"'{operation}' needs connection outside a 'with pt.create_session(...)' block.")
+            connection = session._connection  # pylint: disable=protected-access
 
     name = operation
     suffix = 2
@@ -101,7 +159,14 @@ def _add_step(
         component["display_name"] = display_name
         node["display_name"] = display_name
     context.jobs[name] = node
-    return _Node(context, name, SimpleNamespace(session_id=_OutputRef(context, name, "session_id", "string", None)))
+    outputs = SimpleNamespace(session_id=_OutputRef(context, name, "session_id", "string", None))
+    if operation == "create_session":
+        return _Session(context, name, outputs, connection)
+    if session is not None:
+        session._latest = outputs.session_id  # pylint: disable=protected-access
+        if operation == "close_session":
+            session._closed = True  # pylint: disable=protected-access
+    return _Node(context, name, outputs)
 
 
 def create_session(
@@ -133,7 +198,8 @@ def create_session(
     :paramtype display_name: str or None
     :keyword timeout_sec: How long the operation may take, in seconds.
     :paramtype timeout_sec: int
-    :return: The node; ``outputs.session_id`` is the new session.
+    :return: The node; ``outputs.session_id`` is the new session. Use it as a context manager to
+        chain the steps in its block and close the session when the block ends.
     :rtype: ~types.SimpleNamespace
     """
     request: Dict[str, Any] = {"type": "training", "base_model": base_model, "lora_config": {"rank": lora_rank}}
@@ -159,20 +225,22 @@ def _loss_request(
 
 def forward(
     *,
-    session_id: Any,
+    session_id: Optional[Any] = None,
     data: List[Mapping[str, Any]],
     loss_fn: str,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]] = None,
     loss_fn_config: Optional[Mapping[str, Any]] = None,
     display_name: Optional[str] = None,
     timeout_sec: int = _DEFAULT_TIMEOUT_SEC,
 ) -> SimpleNamespace:
     """Compute the loss on a batch without updating the weights.
 
-    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step.
+    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
+        the previous step inside a ``with pt.create_session(...)`` block.
     :keyword data: The batch of training examples.
     :keyword loss_fn: ``"cross_entropy"``, ``"importance_sampling"``, ``"ppo"``, ``"cispo"`` or ``"sapo"``.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+        Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
     :keyword loss_fn_config: Settings of the loss function.
     :keyword display_name: Display name of the node.
     :keyword timeout_sec: How long the operation may take, in seconds.
@@ -191,10 +259,10 @@ def forward(
 
 def forward_backward(
     *,
-    session_id: Any,
+    session_id: Optional[Any] = None,
     data: List[Mapping[str, Any]],
     loss_fn: str,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]] = None,
     loss_fn_config: Optional[Mapping[str, Any]] = None,
     display_name: Optional[str] = None,
     timeout_sec: int = _DEFAULT_TIMEOUT_SEC,
@@ -218,9 +286,9 @@ def forward_backward(
 
 def optim_step(
     *,
-    session_id: Any,
+    session_id: Optional[Any] = None,
     learning_rate: float,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]] = None,
     beta1: float = 0.9,
     beta2: float = 0.999,
     eps: float = 1e-8,
@@ -230,9 +298,11 @@ def optim_step(
 ) -> SimpleNamespace:
     """Apply the accumulated gradients with the Adam optimizer.
 
-    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step.
+    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
+        the previous step inside a ``with pt.create_session(...)`` block.
     :keyword learning_rate: Adam learning rate.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+        Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
     :keyword beta1: Adam beta1.
     :keyword beta2: Adam beta2.
     :keyword eps: Adam epsilon.
@@ -255,9 +325,9 @@ def optim_step(
 
 def save_weights(
     *,
-    session_id: Any,
+    session_id: Optional[Any] = None,
     path: str,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]] = None,
     step_number: Optional[int] = None,
     metrics: Optional[Mapping[str, Any]] = None,
     display_name: Optional[str] = None,
@@ -265,9 +335,11 @@ def save_weights(
 ) -> SimpleNamespace:
     """Save a training checkpoint.
 
-    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step.
+    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
+        the previous step inside a ``with pt.create_session(...)`` block.
     :keyword path: Checkpoint name: letters, digits, ``_`` and ``-``.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+        Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
     :keyword step_number: Training step recorded with the checkpoint.
     :keyword metrics: Metrics recorded with the checkpoint.
     :keyword display_name: Display name of the node.
@@ -292,9 +364,9 @@ def save_weights(
 
 def save_weights_for_sampler(
     *,
-    session_id: Any,
+    session_id: Optional[Any] = None,
     seq_id: int,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]] = None,
     path: Optional[str] = None,
     sampling_session_seq_id: Optional[int] = None,
     display_name: Optional[str] = None,
@@ -304,9 +376,11 @@ def save_weights_for_sampler(
 
     Pass exactly one of ``path``, to save a named sampler checkpoint, or ``sampling_session_seq_id``.
 
-    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step.
+    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
+        the previous step inside a ``with pt.create_session(...)`` block.
     :keyword seq_id: Sequence number of the request in the session.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+        Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
     :keyword path: Name of the sampler checkpoint.
     :keyword sampling_session_seq_id: Sequence number of the sampling session to update.
     :keyword display_name: Display name of the node.
@@ -334,7 +408,7 @@ def save_weights_for_sampler(
 
 def sample(  # pylint: disable=too-many-arguments
     *,
-    session_id: Any,
+    session_id: Optional[Any] = None,
     checkpoint_id: str,
     prompt: Mapping[str, Any],
     num_samples: int,
@@ -342,7 +416,7 @@ def sample(  # pylint: disable=too-many-arguments
     temperature: float,
     top_p: float,
     top_k: int,
-    connection: Union[str, Any],
+    connection: Optional[Union[str, Any]] = None,
     seed: Optional[int] = None,
     topk_prompt_logprobs: int = 0,
     display_name: Optional[str] = None,
@@ -350,7 +424,8 @@ def sample(  # pylint: disable=too-many-arguments
 ) -> SimpleNamespace:
     """Generate completions from a sampler checkpoint.
 
-    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step.
+    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
+        the previous step inside a ``with pt.create_session(...)`` block.
     :keyword checkpoint_id: The sampler checkpoint to load.
     :keyword prompt: The prompt, as model input.
     :keyword num_samples: Number of completions to generate.
@@ -359,6 +434,7 @@ def sample(  # pylint: disable=too-many-arguments
     :keyword top_p: Nucleus sampling probability.
     :keyword top_k: Top-k sampling cutoff.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+        Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
     :keyword seed: Random seed.
     :keyword topk_prompt_logprobs: Number of top prompt log probabilities to return, from 0 to 20.
     :keyword display_name: Display name of the node.
@@ -393,15 +469,17 @@ def sample(  # pylint: disable=too-many-arguments
 
 def close_session(
     *,
-    session_id: Any,
-    connection: Union[str, Any],
+    session_id: Optional[Any] = None,
+    connection: Optional[Union[str, Any]] = None,
     display_name: Optional[str] = None,
     timeout_sec: int = _DEFAULT_TIMEOUT_SEC,
 ) -> SimpleNamespace:
     """Close the session and release its capacity.
 
-    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step.
+    :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
+        the previous step inside a ``with pt.create_session(...)`` block.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+        Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
     :keyword display_name: Display name of the node.
     :keyword timeout_sec: How long the operation may take, in seconds.
     :return: The node; ``outputs.session_id`` is the closed session.
