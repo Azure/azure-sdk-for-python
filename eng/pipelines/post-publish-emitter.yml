@@ -1,11 +1,22 @@
 # Updates the Python emitter package dependencies through the authenticated CFS feed,
 # resolves upstream pnpm catalog references, regenerates the lock file, and opens
 # a draft pull request when files change.
+# Scheduled runs only update when the CFS feed has a stable @typespec/http-client-python
+# release newer than the pin in eng/emitter-package.json and no PR was already proposed for it.
 trigger: none
 pr: none
 
+schedules:
+  - cron: "0 17 * * 1-5"
+    displayName: Weekday http-client-python release check
+    branches:
+      include:
+        - main
+    always: true
+
 variables:
   NodeVersion: '24.x'
+  EmitterFeedUrl: 'https://pkgs.dev.azure.com/azure-sdk/public/_packaging/azure-sdk-for-js/npm/registry/'
 
 extends:
   template: /eng/pipelines/templates/stages/1es-redirect.yml
@@ -14,8 +25,133 @@ extends:
       - stage: UpdateEmitterPackage
         displayName: Update emitter package
         jobs:
+          - job: CheckEmitterRelease
+            displayName: Check for new http-client-python release
+            timeoutInMinutes: 10
+            pool:
+              name: azsdk-pool
+              image: ubuntu-24.04
+              os: linux
+            steps:
+              - checkout: self
+
+              - task: NodeTool@0
+                displayName: Install Node.js $(NodeVersion)
+                condition: and(succeeded(), eq(variables['Build.Reason'], 'Schedule'))
+                inputs:
+                  versionSpec: $(NodeVersion)
+
+              - template: /eng/common/pipelines/templates/steps/create-authenticated-npmrc.yml
+                parameters:
+                  registryUrl: $(EmitterFeedUrl)
+                  CustomCondition: and(succeeded(), eq(variables['Build.Reason'], 'Schedule'))
+
+              - task: PowerShell@2
+                name: gate
+                displayName: Decide whether to update
+                inputs:
+                  pwsh: true
+                  targetType: inline
+                  script: |
+                    $ErrorActionPreference = 'Stop'
+
+                    function Set-GateOutput([bool]$skipUpdate, [string]$branchName) {
+                      Write-Host "##vso[task.setvariable variable=SkipUpdate;isOutput=true]$($skipUpdate.ToString().ToLower())"
+                      Write-Host "##vso[task.setvariable variable=PRBranchName;isOutput=true]$branchName"
+                    }
+
+                    # Manual runs keep their existing behavior: always update with a per-build branch.
+                    if ('$(Build.Reason)' -ne 'Schedule') {
+                      Write-Host "Build reason is '$(Build.Reason)'; skipping the release gate."
+                      Set-GateOutput $false 'automated/update-emitter-package-$(Build.BuildId)'
+                      return
+                    }
+
+                    $packageName = '@typespec/http-client-python'
+                    $stableVersionPattern = '^\d+\.\d+\.\d+$'
+
+                    $packageJsonPath = Join-Path '$(Build.SourcesDirectory)' 'eng' 'emitter-package.json'
+                    $packageJson = Get-Content $packageJsonPath -Raw | ConvertFrom-Json -AsHashtable
+                    $pinnedVersion = $packageJson['devDependencies'][$packageName]
+                    if (-not $pinnedVersion) {
+                      $pinnedVersion = $packageJson['dependencies'][$packageName]
+                    }
+                    if ($pinnedVersion -isnot [string] -or $pinnedVersion -notmatch $stableVersionPattern) {
+                      throw "Expected an exact stable version pin for '$packageName' in $packageJsonPath but found '$pinnedVersion'."
+                    }
+
+                    # Query only the authenticated CFS feed; 'latest' is npm's stable release tag.
+                    $distTagsJson = npm view $packageName dist-tags --json --registry '$(EmitterFeedUrl)'
+                    if ($LASTEXITCODE) {
+                      throw "Failed to query '$packageName' from the CFS feed (npm exit code $LASTEXITCODE)."
+                    }
+                    $latestVersion = ($distTagsJson | Out-String | ConvertFrom-Json).latest
+                    if ($latestVersion -isnot [string] -or $latestVersion -notmatch $stableVersionPattern) {
+                      throw "The CFS feed returned an unusable 'latest' version for '$packageName': '$latestVersion'."
+                    }
+
+                    Write-Host "Pinned $packageName version: $pinnedVersion; latest stable in CFS: $latestVersion"
+                    if ([version]$latestVersion -le [version]$pinnedVersion) {
+                      Write-Host "No newer stable $packageName release. Nothing to update."
+                      Set-GateOutput $true ''
+                      return
+                    }
+
+                    # A deterministic branch name per version lets reruns detect an existing proposal.
+                    $branchName = "automated/update-emitter-package-http-client-python-$latestVersion"
+                    $repo = 'Azure/azure-sdk-for-python'
+
+                    $remoteBranch = git ls-remote --heads "https://github.com/$repo.git" "refs/heads/$branchName"
+                    if ($LASTEXITCODE) {
+                      throw "Failed to check for existing branch '$branchName' (git exit code $LASTEXITCODE)."
+                    }
+
+                    if ($remoteBranch) {
+                      Write-Host "Branch '$branchName' already exists, so $packageName $latestVersion was already proposed. Skipping."
+                      Set-GateOutput $true ''
+                      return
+                    }
+
+                    # Manual runs use per-build branch names, so also check the version proposed by every
+                    # emitter update PR (any state); 'head:' in GitHub search matches a branch-name prefix.
+                    $searchQuery = [Uri]::EscapeDataString("repo:$repo is:pr head:automated/update-emitter-package-")
+                    $pullRequests = @()
+                    for ($page = 1; ; $page++) {
+                      $searchResult = Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=$searchQuery&per_page=100&page=$page"
+                      if ($searchResult.incomplete_results) {
+                        throw "GitHub returned incomplete search results for existing emitter update PRs."
+                      }
+                      $pageItems = @($searchResult.items | ForEach-Object { $_ })
+                      $pullRequests += $pageItems
+                      if ($pageItems.Count -lt 100 -or $pullRequests.Count -ge $searchResult.total_count) {
+                        break
+                      }
+                    }
+
+                    foreach ($pullRequest in $pullRequests) {
+                      $prPackageJsonUrl = "https://raw.githubusercontent.com/$repo/refs/pull/$($pullRequest.number)/head/eng/emitter-package.json"
+                      $prPackageJson = (Invoke-WebRequest -Uri $prPackageJsonUrl).Content | ConvertFrom-Json -AsHashtable
+                      $proposedVersion = $prPackageJson['devDependencies'][$packageName]
+                      if (-not $proposedVersion) {
+                        $proposedVersion = $prPackageJson['dependencies'][$packageName]
+                      }
+                      if ($proposedVersion -is [string] -and $proposedVersion -match '^[\^~=]?(\d+\.\d+\.\d+)$' -and
+                          [version]$Matches[1] -ge [version]$latestVersion) {
+                        Write-Host "$packageName $latestVersion was already proposed in $($pullRequest.html_url) ($($pullRequest.state), pins '$proposedVersion'). Skipping."
+                        Set-GateOutput $true ''
+                        return
+                      }
+                    }
+
+                    Write-Host "Updating for new $packageName release $latestVersion on branch '$branchName'."
+                    Set-GateOutput $false $branchName
+
           - job: UpdateEmitterPackage
             displayName: Update emitter package
+            dependsOn: CheckEmitterRelease
+            condition: and(succeeded(), eq(dependencies.CheckEmitterRelease.outputs['gate.SkipUpdate'], 'false'))
+            variables:
+              EmitterPRBranchName: $[ dependencies.CheckEmitterRelease.outputs['gate.PRBranchName'] ]
             timeoutInMinutes: 30
             pool:
               name: azsdk-pool
@@ -160,7 +296,7 @@ extends:
               - template: /eng/common/pipelines/templates/steps/create-pull-request.yml
                 parameters:
                   BaseBranchName: refs/heads/main
-                  PRBranchName: automated/update-emitter-package-$(Build.BuildId)
+                  PRBranchName: $(EmitterPRBranchName)
                   PROwner: Azure
                   CommitMsg: '[Automation] Update emitter package dependencies'
                   PRTitle: '[Automation] Update emitter package dependencies'
