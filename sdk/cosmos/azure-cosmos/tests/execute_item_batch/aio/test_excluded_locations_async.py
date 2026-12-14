@@ -7,9 +7,10 @@ import uuid
 import test_config
 import asyncio
 from _item_routing import ItemRegions, account_regions, expected_write_region, needs_account_regions
-from create_item._routing import READ_LOCATION, THIRD_LOCATION, WRITE_LOCATION
 import pytest
 import pytest_asyncio
+
+from create_item._routing import READ_LOCATION, THIRD_LOCATION, WRITE_LOCATION
 
 L0 = "Default"
 L1 = WRITE_LOCATION

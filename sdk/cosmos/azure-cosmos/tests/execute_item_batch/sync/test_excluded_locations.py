@@ -5,9 +5,10 @@ import unittest
 import uuid
 import test_config
 from _item_routing import ItemRegions, account_regions, expected_write_region, needs_account_regions
-from create_item._routing import READ_LOCATION, THIRD_LOCATION, WRITE_LOCATION
 import pytest
 import time
+
+from create_item._routing import READ_LOCATION, THIRD_LOCATION, WRITE_LOCATION
 
 
 # Test configurations
