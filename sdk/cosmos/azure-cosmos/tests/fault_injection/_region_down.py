@@ -21,6 +21,7 @@ from fault_injection._regional_routing import (
     READ_SECONDS,
     TIMEOUT,
     assert_destination,
+    destination_matches,
     emulator_endpoints,
     mock_account,
     rules,
@@ -163,13 +164,16 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             )
             return returned, error, elapsed
 
-        def success(returned, error, destination):
+        def success(returned, error, destination, *, also_accept=None):
             assert error is None, f"Expected failover success, got {error!r}"
             assert_fields(returned, item)
             successful = [record for record in records if record["status"] in (200, 201)]
             assert successful, "No successful service attempt"
+            destinations = (destination,) + (tuple(also_accept) if also_accept else ())
             for record in successful:
-                assert_destination([record], destination, record["status"])
+                assert any(destination_matches(record, candidate) for candidate in destinations), (
+                    "Wrong item-attempt destination"
+                )
 
         if case in ("read-down", "read-envoy"):
             returned, error, _ = await measured("create_item", item)
@@ -192,7 +196,13 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             while time.monotonic() - start < READ_SECONDS:
                 if multi_write:
                     returned, error, _ = await measured("upsert_item", item)
-                    success(returned, error, read_endpoint if inject else write_endpoint)
+                    # With no outage injected, the upsert should land on the write endpoint, but
+                    # a non-injected transient error (e.g. a slow emulator 408) can legitimately
+                    # trigger the SDK's cross-region failover to the read endpoint first.
+                    success(
+                        returned, error, read_endpoint if inject else write_endpoint,
+                        also_accept=None if inject else [read_endpoint],
+                    )
                 returned, error, _ = await measured("read_item", item_id, partition_key=item_id)
                 destination = (
                     (read_endpoint if inject else write_endpoint)

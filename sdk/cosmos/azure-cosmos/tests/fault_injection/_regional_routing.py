@@ -121,13 +121,17 @@ def rules(rule_id, container_id, account, inject=True):
     ]
 
 
+def destination_matches(record, endpoint):
+    """Return whether an item-attempt record's endpoint matches ``endpoint``."""
+    actual = urlsplit(record["endpoint"])
+    expected = urlsplit(endpoint)
+    return (actual.scheme, actual.hostname, actual.port) == (expected.scheme, expected.hostname, expected.port)
+
+
 def assert_destination(records, endpoint, status):
     assert records, "No item-attempt destination evidence"
     for record in records:
-        actual = urlsplit(record["endpoint"])
-        expected = urlsplit(endpoint)
-        assert (actual.scheme, actual.hostname, actual.port) == (
-            expected.scheme, expected.hostname, expected.port), "Wrong item-attempt destination"
+        assert destination_matches(record, endpoint), "Wrong item-attempt destination"
         assert record["status"] == status, "Unexpected item-attempt status"
 
 
