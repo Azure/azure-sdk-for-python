@@ -634,7 +634,9 @@ class _BaseWebSocketConnection(Generic[_ServerEventT, _ClientEventT]):
             aiohttp.WSMsgType.CLOSED,
         ):
             code = self._connection.close_code
-            if code not in (1000, 1001):
+            # aiohttp reports an empty CLOSE as data=0, even if autoclose replaces close_code.
+            empty_close = msg.type == aiohttp.WSMsgType.CLOSE and msg.data == 0
+            if code not in (1000, 1001) and not empty_close:
                 raise ConnectionResetError(
                     f"The {self._protocol_name} connection was closed abnormally (code {code!r})."
                 ) from _AbnormalWebSocketClosure(code)

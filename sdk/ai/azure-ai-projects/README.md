@@ -247,6 +247,9 @@ Use `transport`, not `extra_query`, to select a transport. `VoiceAgentTransport.
 WebRTC signaling over the WebSocket, but your app must handle the peer connection, audio/video,
 and SDP offer/answer exchange (`rtc.call.sdp.create` and `rtc.call.sdp.created`).
 
+In both Realtime and GPT-Live, a normal WebSocket close ends event iteration, even if the
+server sends no close status. An abnormal close raises `ConnectionResetError`.
+
 Start with the [text conversation sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_realtime_text_conversation_async.py)
 or [microphone sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_realtime_audio_conversation_async.py).
 The [async interruption sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_realtime_interruption_async.py)

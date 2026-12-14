@@ -1265,19 +1265,20 @@ async def test_sync_close_error_propagates_and_does_not_repeat_transport_cleanup
 
 
 @pytest.mark.parametrize("protocol", ["live", "realtime"])
-@pytest.mark.parametrize("code", [1000, 1001])
+@pytest.mark.parametrize("code", [1000, 1001, pytest.param(None, id="no-status")])
 async def test_graceful_websocket_closure_ends_iteration_for_both_protocols(live, protocol, code):
     if live.is_async:
         live.transport.socket.closed = True
-        live.transport.socket.close_code = code
+        # aiohttp reports an empty close frame with data=0, even if autoclose changes close_code.
+        live.transport.socket.close_code = code if code is not None else 1006
         live.transport.socket.receive.side_effect = [
             _message(aiohttp.WSMsgType.TEXT, json.dumps(_STARTED if protocol == "live" else {"type": "future.event"})),
-            _message(aiohttp.WSMsgType.CLOSE),
+            _message(aiohttp.WSMsgType.CLOSE, code if code is not None else 0),
         ]
     else:
         live.transport.socket.recv.side_effect = [
             json.dumps(_STARTED if protocol == "live" else {"type": "future.event"}),
-            ConnectionClosedOK(Close(code, "finished"), None),
+            ConnectionClosedOK(Close(1005, "") if code is None else Close(code, "finished"), None),
         ]
     async with live.open(protocol=protocol) as connection:
         events = await live.collect(connection)
