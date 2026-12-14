@@ -100,36 +100,19 @@ class TestLiteMLClientDefaultDatastore:
         assert store.endpoint == "core.windows.net"
         assert store.credential is user_credential
 
-    @pytest.mark.parametrize(
-        "cloud_name, endpoint",
-        [
-            ("AzureUSGovernment", "core.usgovcloudapi.net"),
-            ("azurechinacloud", "core.chinacloudapi.cn"),
-            ("AzureCloud", "CORE.windows.net"),
-        ],
-    )
-    def test_active_cloud_storage_suffix_is_accepted(self, monkeypatch, user_credential, cloud_name, endpoint):
-        monkeypatch.setenv("AZUREML_CURRENT_CLOUD", cloud_name)
-        client = _client(user_credential, _response(200, _datastore(endpoint=endpoint)))
+    def test_public_datastore_works_with_sovereign_cloud_setting(self, monkeypatch, user_credential):
+        monkeypatch.setenv("AZUREML_CURRENT_CLOUD", "AzureUSGovernment")
+        client = _client(user_credential, _response(200, _datastore()))
 
         store = client.workspace_get_default_datastore("ws", include_credentials=True)
 
-        assert store.endpoint == endpoint.lower()
+        assert store.endpoint == "core.windows.net"
         assert store.credential is user_credential
 
-    @pytest.mark.parametrize(
-        "cloud_name, endpoint",
-        [
-            ("AzureUSGovernment", "core.windows.net"),
-            ("AzureCloud", "core.usgovcloudapi.net"),
-            ("UnknownCloud", "core.windows.net"),
-        ],
-    )
-    def test_suffix_outside_active_cloud_raises(
-        self, monkeypatch, user_credential, cloud_name, endpoint
-    ):
-        monkeypatch.setenv("AZUREML_CURRENT_CLOUD", cloud_name)
-        client = _client(user_credential, _response(200, _datastore(endpoint=endpoint, credentials_type="AccountKey")))
+    def test_public_arm_rejects_sovereign_datastore(self, monkeypatch, user_credential):
+        monkeypatch.setenv("AZUREML_CURRENT_CLOUD", "AzureUSGovernment")
+        datastore = _datastore(endpoint="core.usgovcloudapi.net", credentials_type="AccountKey")
+        client = _client(user_credential, _response(200, datastore))
 
         with pytest.raises(EvaluationException):
             client.workspace_get_default_datastore("ws", include_credentials=True)

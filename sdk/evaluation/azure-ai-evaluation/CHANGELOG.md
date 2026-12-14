@@ -4,7 +4,7 @@
 
 ### Bugs Fixed
 
-- Fixed default datastore resolution for hub-based projects: the blob storage URL now uses the active Azure cloud's storage suffix (`AZUREML_CURRENT_CLOUD`), the datastore storage account name and endpoint are validated, and secrets are listed for the default datastore instead of always `workspaceblobstore`.
+- Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes
 
