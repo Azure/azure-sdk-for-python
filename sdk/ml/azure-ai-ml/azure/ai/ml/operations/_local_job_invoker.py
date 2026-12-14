@@ -123,7 +123,7 @@ def _create_posix_local_run_directory(candidates: Tuple[Path, ...]) -> Path:
                 mode = status.st_mode
                 if not stat.S_ISDIR(mode) or status.st_uid not in (0, effective_uid):
                     break
-                if mode & (stat.S_IWGRP | stat.S_IWOTH) and not (mode & stat.S_ISVTX):
+                if mode & (stat.S_IWGRP | stat.S_IWOTH) and mode & stat.S_ISVTX == 0:
                     break
             else:
                 return Path(tempfile.mkdtemp(prefix=f"{AZUREML_RUNS_DIR}_", dir=str(root)))

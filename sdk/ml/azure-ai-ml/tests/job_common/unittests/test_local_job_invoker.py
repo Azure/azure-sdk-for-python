@@ -203,6 +203,27 @@ class TestUnzipPathTraversalPrevention:
         finally:
             temp_root.chmod(0o700)
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX directory ownership is required")
+    @pytest.mark.parametrize("foreign_owned", ("root", "ancestor"))
+    def test_rejects_foreign_owned_directory(self, tmp_path, monkeypatch, foreign_owned):
+        candidate = tmp_path / "parent" / "private"
+        candidate.mkdir(parents=True)
+        candidate = candidate.resolve()
+        untrusted = candidate if foreign_owned == "root" else candidate.parent
+        effective_uid = os.geteuid()
+
+        def directory_status(path):
+            owner = effective_uid + 1 if path == untrusted else effective_uid
+            return os.stat_result((stat.S_IFDIR | 0o700, 0, 0, 1, owner, 0, 0, 0, 0, 0))
+
+        create_directory = MagicMock(side_effect=AssertionError("Untrusted directory must not be used"))
+        with monkeypatch.context() as context:
+            context.setattr(Path, "lstat", directory_status)
+            context.setattr(tempfile, "mkdtemp", create_directory)
+            with pytest.raises(PermissionError, match="protected from other users"):
+                _create_posix_local_run_directory((candidate,))
+        create_directory.assert_not_called()
+
     def test_zip_with_path_traversal_is_rejected(self, tmp_path, monkeypatch):
         project_dir = tmp_path / "bundle"
         project_dir.mkdir()
