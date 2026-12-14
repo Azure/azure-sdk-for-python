@@ -51,7 +51,8 @@ def test_original_subject_and_snapshot_core_dependency_floor() -> None:
     if package_version.pre and package_version.pre[0] == "a":
         assert core.specifier.contains(Version(version("azure-ai-agentserver-core")), prereleases=True)
     else:
-        assert "2.4.0b1" in core.specifier
+        assert "2.4.0b2" in core.specifier
+        assert "2.4.0b1" not in core.specifier
         assert "2.3.0" not in core.specifier
     assert "2.3.0b3" not in core.specifier
     assert "2.3.0b2" not in core.specifier

@@ -1,5 +1,11 @@
 # Release History
 
+## 19.1.0 (2026-12-08)
+
+### Features Added
+
+  - Upgraded to Microsoft.NetApp API version `2026-10-01`.
+
 ## 19.1.0b1 (2026-11-26)
 
 ### Features Added

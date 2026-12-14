@@ -1,6 +1,7 @@
 # ---------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
+import contextlib
 import os
 from os import PathLike
 from pathlib import Path
@@ -13,6 +14,7 @@ from azure.ai.ml._restclient.arm_ml_service.models import (
 from azure.ai.ml._schema import CodeAssetSchema
 from azure.ai.ml._utils._arm_id_utils import AMLVersionedArmId
 from azure.ai.ml._utils._asset_utils import IgnoreFile, get_content_hash, get_content_hash_version, get_ignore_file
+from azure.ai.ml._utils._path_containment import upload_spec_root
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, PARAMS_OVERRIDE_KEY, ArmConstants
 from azure.ai.ml.entities._assets import Artifact
 from azure.ai.ml.entities._system_data import SystemData
@@ -68,7 +70,11 @@ class Code(Artifact):
         if self.path and os.path.isabs(self.path):
             # Only calculate hash for local files
             self._ignore_file = get_ignore_file(self.path) if ignore_file is None else ignore_file
-            self._hash_sha256 = get_content_hash(self.path, self._ignore_file)
+            # When loaded from a spec file, symlinks may resolve inside the captured spec root. Otherwise keep any outer
+            # upload_spec_root context set by the caller instead of resetting it.
+            spec_root = getattr(self, "_spec_root", None)
+            with upload_spec_root(spec_root) if spec_root is not None else contextlib.nullcontext():
+                self._hash_sha256 = get_content_hash(self.path, self._ignore_file)
 
     @classmethod
     def _load(
