@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, Optional, Union
 
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
 from azure.ai.ml._utils._logger_utils import initialize_logger_info
+from azure.ai.ml._utils._path_containment import propagate_spec_root, upload_spec_root
 from azure.ai.ml.constants._common import ARM_ID_PREFIX, AzureMLResourceType, DefaultOpenEncoding, LROConfigurations
 from azure.ai.ml.entities import BatchDeployment
 from azure.ai.ml.entities._assets._artifacts.code import Code
@@ -225,8 +226,12 @@ def upload_dependencies(
                 azureml_type=AzureMLResourceType.CODE,
             )
         else:
+            spec_root = getattr(deployment, "_spec_root", None)
+            # the code is hashed on construction, so symbolic links in it may resolve inside the deployment's spec root
+            with upload_spec_root(spec_root):
+                code = Code(base_path=deployment._base_path, path=deployment.code_configuration.code)
             deployment.code_configuration.code = orchestrators.get_asset_arm_id(
-                Code(base_path=deployment._base_path, path=deployment.code_configuration.code),
+                propagate_spec_root(code, spec_root),
                 azureml_type=AzureMLResourceType.CODE,
             )
 

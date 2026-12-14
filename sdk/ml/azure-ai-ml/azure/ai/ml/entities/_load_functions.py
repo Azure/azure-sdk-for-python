@@ -14,6 +14,7 @@ from marshmallow import ValidationError
 from pydash import objects
 
 from azure.ai.ml._utils._experimental import experimental
+from azure.ai.ml._utils._path_containment import spec_file_root
 from azure.ai.ml._utils.utils import load_yaml
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY
 from azure.ai.ml.entities._assets._artifacts._package.model_package import ModelPackage
@@ -104,7 +105,9 @@ def load_common(
     cls, type_str = cls._resolve_cls_and_type(data=yaml_dict, params_override=params_override)
 
     try:
-        return _load_common_raising_marshmallow_error(cls, yaml_dict, relative_origin, params_override, **kwargs)
+        # local paths in the spec (including --set overrides) must stay within the spec file directory
+        with spec_file_root(Path(relative_origin).parent):
+            return _load_common_raising_marshmallow_error(cls, yaml_dict, relative_origin, params_override, **kwargs)
     except ValidationError as e:
         if issubclass(cls, PathAwareSchemaValidatableMixin):
             validation_result = ValidationResultBuilder.from_validation_error(e, source_path=relative_origin)

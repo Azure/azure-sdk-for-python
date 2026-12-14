@@ -24,6 +24,7 @@ from azure.ai.ml.constants._component import ComponentParameterTypes, NodeType
 from ..._restclient.arm_ml_service.models import ComponentVersion
 from ..._schema import PathAwareSchema
 from ..._schema.component.flow import FlowComponentSchema, FlowSchema, RunSchema
+from ..._utils._path_containment import validate_additional_include_in_spec_dir
 from ...exceptions import ErrorCategory, ErrorTarget, ValidationException
 from .. import Environment
 from .._inputs_outputs import GroupInput, Input, Output
@@ -267,6 +268,10 @@ class FlowComponent(Component, AdditionalIncludesMixin):
             with open(Path(self.base_path, self._flow), "r", encoding="utf-8") as f:
                 flow_content = yaml.safe_load(f.read())
             additional_includes = flow_content.get("additional_includes", None)
+            # flow.dag.yaml isn't loaded through FlowSchema here (e.g. when loading a run.yaml), so check local
+            # additional includes against the spec root while the spec file is being loaded
+            for additional_include in additional_includes or []:
+                validate_additional_include_in_spec_dir(additional_include, self.base_path)
             # environment variables in run.yaml have higher priority than those in flow.dag.yaml
             self._environment_variables = flow_content.get("environment_variables", {})
             self._environment_variables.update(environment_variables or {})
