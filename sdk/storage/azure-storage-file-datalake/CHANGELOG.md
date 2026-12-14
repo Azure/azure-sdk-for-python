@@ -4,10 +4,11 @@
 
 ### Breaking Changes
 - Session-based authentication (introduced in 12.27.0b1):
-  - Renamed the `session_provider` keyword argument to `session_cache`.
-  - Renamed `SessionProvider` to `SessionCache` and `ContainerSessionProvider` to `TokenCredentialSessionCache`.
+  - Removed the `session_provider` keyword argument.
+  - Removed `SessionProvider` and `ContainerSessionProvider`.
 
 ### Features Added
+- Added the `session_cache` keyword argument and `TokenCredentialSessionCache` for session-based authentication. A `TokenCredentialSessionCache` can be shared across clients via `session_cache` to reuse its sessions.
 - Added `disable_etag_lock` keyword to `download_file` to allow downloading a file that is being modified during the download, such as a file that is actively being written to. Set `disable_etag_lock=True` to enable this behavior (defaults to `False`).
 - Added `streaming_retry_total` and `streaming_retry_backoff` keywords to `download_file` to configure how many times, and how many seconds apart, a failed read of the download response body is retried (defaults to 2 retries, 1 second apart).
 

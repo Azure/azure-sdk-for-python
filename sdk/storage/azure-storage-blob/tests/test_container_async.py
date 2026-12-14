@@ -38,8 +38,8 @@ from azure.storage.blob.aio import (
     BlobClient,
     BlobServiceClient,
     ContainerClient,
+    TokenCredentialSessionCache,
 )
-from azure.storage.blob.aio._session_async import TokenCredentialSessionCache
 
 # ------------------------------------------------------------------------------
 TEST_CONTAINER_PREFIX = "acontainer"

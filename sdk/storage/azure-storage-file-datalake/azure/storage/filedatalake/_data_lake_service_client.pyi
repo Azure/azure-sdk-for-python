@@ -19,7 +19,7 @@ from azure.core import MatchConditions
 from azure.core.credentials import AzureNamedKeyCredential, AzureSasCredential, TokenCredential
 from azure.core.paging import ItemPaged
 from azure.core.tracing.decorator import distributed_trace
-from azure.storage.filedatalake._session import SessionCache
+from azure.storage.filedatalake._session import TokenCredentialSessionCache
 from ._data_lake_lease import DataLakeLeaseClient
 from ._data_lake_directory_client import DataLakeDirectoryClient
 from ._data_lake_file_client import DataLakeFileClient
@@ -53,7 +53,7 @@ class DataLakeServiceClient(StorageAccountHostsMixin):
         api_version: Optional[str] = None,
         audience: Optional[str] = None,
         use_session: bool = False,
-        session_cache: Optional[SessionCache] = None,
+        session_cache: Optional[TokenCredentialSessionCache] = None,
         session_account_name: Optional[str] = None,
         **kwargs: Any
     ) -> None: ...

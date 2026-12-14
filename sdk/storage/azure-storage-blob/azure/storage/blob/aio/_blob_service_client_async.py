@@ -102,7 +102,7 @@ class BlobServiceClient(  # type: ignore [misc]
         session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_cache: ~azure.storage.blob.aio.SessionCache
+    :paramtype session_cache: ~azure.storage.blob.aio.TokenCredentialSessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.

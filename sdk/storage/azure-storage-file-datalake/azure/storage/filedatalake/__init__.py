@@ -56,7 +56,7 @@ from ._shared_access_signature import (
 
 from ._shared.policies import ExponentialRetry, LinearRetry
 from ._shared.models import StorageErrorCode, Services
-from ._session import Session, SessionCache, SessionContext, TokenCredentialSessionCache
+from ._session import Session, TokenCredentialSessionCache
 from ._version import VERSION
 
 __version__ = VERSION
@@ -112,7 +112,5 @@ __all__ = [
     "VERSION",
     "Services",
     "Session",
-    "SessionCache",
-    "SessionContext",
     "TokenCredentialSessionCache",
 ]
