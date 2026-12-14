@@ -8,6 +8,8 @@ Each function adds one Fine-Tuning Session operation as a ``programmed_training`
 enclosing ``@pipeline``. The node sends one request to the session through a Programmed Training
 project connection and does not run on compute. Every step returns a node whose
 ``outputs.session_id`` identifies the session, so later steps can take it as their ``session_id``.
+``outputs.result`` is a ``uri_file`` holding the operation's JSON response; it is declared on the
+node only when referenced.
 
 Use :func:`create_session` as a context manager to skip the plumbing: steps inside the ``with``
 block take ``session_id`` from the previous step and ``connection`` from the session, and the
@@ -23,13 +25,37 @@ session is closed after the last step when the block ends::
             pt.optim_step(learning_rate=1e-4)
             pt.save_weights(path="step-1")
         return {"session_id": session.session_id}
+
+For multi-round training, put one round in its own ``@pipeline`` function that attaches to the
+session with :func:`resume_session`, and loop it with ``session.repeat``. Each round returns
+``session_id`` for the next round and may return a boolean ``is_control`` output that stops the
+loop when false; other outputs named like inputs, such as ``step`` below, also feed the next round.
+``data`` of :func:`forward` and :func:`forward_backward` also takes a ``uri_file`` step output or
+pipeline input holding a JSON array of datums::
+
+    @pipeline(default_compute=compute_id, user_assigned_identity_id=identity_id)
+    def train_round(session_id: str, step: int):
+        batch = make_batch(step=step)
+        with pt.resume_session(session_id, connection="loom") as round_session:
+            pt.forward_backward(data=batch.outputs.batch, loss_fn="cross_entropy")
+            pt.optim_step(learning_rate=1e-4)
+        nxt = next_step(step=step, session_id=round_session.session_id)
+        return {"session_id": nxt.outputs.session_id, "step": nxt.outputs.step, "keep_going": nxt.outputs.keep_going}
+
+    @pipeline(default_compute=compute_id, user_assigned_identity_id=identity_id)
+    def training():
+        with pt.create_session(base_model="Qwen/Qwen3.8-27B", lora_rank=16, connection="loom") as session:
+            session.repeat(train_round, step=0, condition="keep_going", max_iteration_count=100)
+            pt.save_weights(path="final")
 """
 
+import inspect
 from contextvars import ContextVar, Token
 from types import SimpleNamespace
-from typing import Any, Dict, List, Mapping, Optional, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Union
 
-from .dsl import _ACTIVE_PIPELINE, _InputRef, _Node, _OutputRef
+from .dsl import _ACTIVE_PIPELINE, _InputRef, _Node, _OutputRef, do_while
+from .models import AssetTypes, InputOutputModes
 
 __all__ = [
     "close_session",
@@ -37,6 +63,7 @@ __all__ = [
     "forward",
     "forward_backward",
     "optim_step",
+    "resume_session",
     "sample",
     "save_weights",
     "save_weights_for_sampler",
@@ -46,31 +73,30 @@ _API_VERSION = "v1"
 _DEFAULT_TIMEOUT_SEC = 1800
 
 
-class _Session(_Node):
-    """The ``create_session`` node, usable as ``with pt.create_session(...) as session:``.
+class _SessionScope:
+    """Chains the steps of a ``with`` block on one session.
 
     Inside the block, steps default ``session_id`` to the previous step's output and ``connection``
-    to the session's connection. Leaving the block adds ``close_session`` after the last step,
-    unless the block already closed the session.
+    to the session's connection.
     """
 
-    def __init__(self, context: Any, name: str, outputs: SimpleNamespace, connection: Any) -> None:
-        super().__init__(context, name, outputs)
-        self._connection = connection
-        self._latest: _OutputRef = outputs.session_id
-        self._closed = False
-        self._token: Optional[Token] = None
+    _auto_close = True
+    _context: Any
+    _connection: Any
+    _latest: Any
+    _closed: bool
+    _token: Optional[Token]
 
     @property
-    def session_id(self) -> _OutputRef:
+    def session_id(self) -> Any:
         """The ``session_id`` output of the latest step in the session, including ``close_session``."""
         return self._latest
 
-    def __enter__(self) -> "_Session":
+    def __enter__(self) -> Any:
         if self._token is not None:
             raise RuntimeError("This session is already open in a with block.")
         if _ACTIVE_PIPELINE.get() is not self._context:
-            raise RuntimeError("Use 'with pt.create_session(...)' inside the @pipeline function that created it.")
+            raise RuntimeError("Use the session in a with block inside the @pipeline function that created it.")
         self._token = _ACTIVE_SESSION.set(self)
         return self
 
@@ -78,12 +104,123 @@ class _Session(_Node):
         token, self._token = self._token, None
         if token is not None:
             _ACTIVE_SESSION.reset(token)
-        if exc_type is None and not self._closed:
+        if exc_type is None and self._auto_close and not self._closed:
             self._latest = close_session(session_id=self._latest, connection=self._connection).outputs.session_id
             self._closed = True
 
+    def repeat(
+        self,
+        body: Callable[..., Any],
+        *,
+        condition: Optional[str] = None,
+        max_iteration_count: int,
+        **inputs: Any,
+    ) -> _Node:
+        """Repeat a ``@pipeline`` function on this session with ``do_while``.
 
-_ACTIVE_SESSION: ContextVar[Optional[_Session]] = ContextVar("programmed_training_session", default=None)
+        The body is called with ``session_id`` set to the latest step of the session and the given
+        ``inputs``. Every body output whose name matches a body input, at least ``session_id``,
+        feeds that input in the next iteration. Steps after the loop continue from the session
+        returned by its last iteration.
+
+        :param body: A ``@pipeline`` function with a string input and output named ``session_id``,
+            usually attaching to the session with :func:`resume_session`.
+        :type body: callable
+        :keyword condition: Name of a boolean ``is_control`` output of the body; a false value stops
+            the loop. Omit to run until the iteration limit.
+        :paramtype condition: str or None
+        :keyword max_iteration_count: Maximum number of iterations, from 1 to 1000.
+        :paramtype max_iteration_count: int
+        :return: The body node; ``outputs`` holds the results of the last iteration.
+        :rtype: ~types.SimpleNamespace
+        :raises RuntimeError: If called outside this session's ``with`` block.
+        :raises ValueError: If the body, its inputs and outputs, or the condition are invalid.
+        """
+        if self._token is None or _ACTIVE_PIPELINE.get() is not self._context:
+            raise RuntimeError("Call repeat inside the session's with block.")
+        if self._closed:
+            raise RuntimeError("Cannot repeat steps on a closed session.")
+        if "session_id" in inputs:
+            raise ValueError("repeat passes session_id to the body; do not pass it as an input.")
+        if "session_id" not in inspect.signature(body).parameters:
+            raise ValueError("The repeat body needs a 'session_id' input.")
+        node = body(session_id=self._latest, **inputs)
+        if not isinstance(node, _Node) or node._graph_node["type"] != "pipeline":  # pylint: disable=protected-access
+            raise ValueError("The repeat body must be a @pipeline function.")
+        outputs = vars(node.outputs)
+        if not isinstance(outputs.get("session_id"), _OutputRef):
+            raise ValueError("The repeat body must return a 'session_id' output.")
+        condition_ref = None
+        if condition is not None:
+            condition_ref = outputs.get(condition)
+            if condition_ref is None:
+                raise ValueError(f"The repeat body has no output named '{condition}'.")
+        body_inputs = vars(node.inputs)
+        do_while(
+            body=node,
+            condition=condition_ref,
+            mapping={name: body_inputs[name] for name in outputs if name in body_inputs},
+            max_iteration_count=max_iteration_count,
+        )
+        self._latest = outputs["session_id"]
+        return node
+
+
+class _Session(_Node, _SessionScope):
+    """The ``create_session`` node, usable as ``with pt.create_session(...) as session:``.
+
+    Leaving the block adds ``close_session`` after the last step, unless the block already closed
+    the session.
+    """
+
+    def __init__(self, context: Any, name: str, outputs: Any, connection: Any) -> None:
+        super().__init__(context, name, outputs)
+        self._connection = connection
+        self._latest = outputs.session_id
+        self._closed = False
+        self._token = None
+
+
+class _ResumedSession(_SessionScope):
+    """An existing session, usable as ``with pt.resume_session(session_id, connection=...) as session:``.
+
+    It adds no node, and leaving the block does not close the session.
+    """
+
+    _auto_close = False
+
+    def __init__(self, context: Any, session_id: Any, connection: Any) -> None:
+        self._context = context
+        self._connection = connection
+        self._latest = session_id
+        self._closed = False
+        self._token = None
+
+
+_ACTIVE_SESSION: ContextVar[Optional[_SessionScope]] = ContextVar("programmed_training_session", default=None)
+
+
+class _StepOutputs:
+    """Outputs of a step; ``result`` is declared on the node the first time it is referenced."""
+
+    def __init__(self, context: Any, node: str) -> None:
+        self._context = context
+        self._node = node
+        self.session_id = _OutputRef(context, node, "session_id", "string", None)
+
+    def __getattr__(self, name: str) -> _OutputRef:
+        if name != "result":
+            raise AttributeError(name)
+        graph_node = self._context.jobs[self._node]
+        graph_node["component"]["outputs"]["result"] = {"type": AssetTypes.URI_FILE}
+        graph_node["outputs"]["result"] = {
+            "job_output_type": AssetTypes.URI_FILE,
+            "mode": InputOutputModes.READ_WRITE_MOUNT,
+        }
+        self.result = _OutputRef(
+            self._context, self._node, "result", AssetTypes.URI_FILE, InputOutputModes.READ_WRITE_MOUNT
+        )
+        return self.result
 
 
 def _binding(context: Any, value: Any, argument: str) -> str:
@@ -100,12 +237,28 @@ def _binding(context: Any, value: Any, argument: str) -> str:
     raise TypeError(f"'{argument}' needs a non-empty string, a pipeline input, or a step output.")
 
 
+def _data_binding(context: Any, value: Any) -> str:
+    if isinstance(value, _InputRef):
+        if value.owner is not context or value.type != AssetTypes.URI_FILE:
+            raise ValueError("'data' needs a uri_file input of this pipeline.")
+        return f"${{{{parent.inputs.{value.name}}}}}"
+    if value.owner is not context or value.type not in (None, AssetTypes.URI_FILE):
+        raise ValueError("'data' needs a uri_file output of a step in this pipeline.")
+    if value.type is None:
+        # A loaded component's output takes its type from the input it feeds.
+        context.jobs[value.node]["outputs"].setdefault(
+            value.name, {"job_output_type": AssetTypes.URI_FILE, "mode": InputOutputModes.READ_WRITE_MOUNT}
+        )
+    return f"${{{{parent.jobs.{value.node}.outputs.{value.name}}}}}"
+
+
 def _add_step(
     operation: str,
     *,
     connection: Optional[Union[str, Any]],
     session_id: Optional[Any] = None,
     request: Optional[Dict[str, Any]] = None,
+    data: Optional[Union[_InputRef, _OutputRef]] = None,
     display_name: Optional[str] = None,
     timeout_sec: int = _DEFAULT_TIMEOUT_SEC,
 ) -> SimpleNamespace:
@@ -153,13 +306,16 @@ def _add_step(
         node["inputs"] = {
             "session_id": {"job_input_type": "literal", "value": _binding(context, session_id, "session_id")}
         }
+    if data is not None:
+        component.setdefault("inputs", {})["data"] = {"type": AssetTypes.URI_FILE}
+        node.setdefault("inputs", {})["data"] = {"job_input_type": "literal", "value": _data_binding(context, data)}
     if request is not None:
         component["request"] = request
     if display_name is not None:
         component["display_name"] = display_name
         node["display_name"] = display_name
     context.jobs[name] = node
-    outputs = SimpleNamespace(session_id=_OutputRef(context, name, "session_id", "string", None))
+    outputs = _StepOutputs(context, name)
     if operation == "create_session":
         return _Session(context, name, outputs, connection)
     if session is not None:
@@ -214,19 +370,49 @@ def create_session(
     )
 
 
+def resume_session(session_id: Any, *, connection: Union[str, Any]) -> _ResumedSession:
+    """Attach to an existing session, for ``with pt.resume_session(session_id, connection=...) as session:``.
+
+    Steps inside the block chain on the session like in :func:`create_session`, but no node is added
+    for the session itself and the session stays open when the block ends. Use it in a ``@pipeline``
+    function that :meth:`repeat <_SessionScope.repeat>` runs as a loop body.
+
+    :param session_id: The session: a string, a pipeline input, or a step output.
+    :type session_id: str
+    :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
+    :paramtype connection: str
+    :return: The session; ``session_id`` is the latest step in the session.
+    :rtype: ~types.SimpleNamespace
+    :raises RuntimeError: If called outside a ``@pipeline`` function.
+    """
+    context = _ACTIVE_PIPELINE.get()
+    if context is None:
+        raise RuntimeError("pt.resume_session must be called inside a @pipeline function.")
+    _binding(context, session_id, "session_id")
+    _binding(context, connection, "connection")
+    return _ResumedSession(context, session_id, connection)
+
+
 def _loss_request(
-    key: str, data: List[Mapping[str, Any]], loss_fn: str, loss_fn_config: Optional[Mapping[str, Any]]
+    key: str, data: Any, loss_fn: str, loss_fn_config: Optional[Mapping[str, Any]]
 ) -> Dict[str, Any]:
-    body: Dict[str, Any] = {"data": [dict(item) for item in data], "loss_fn": loss_fn}
+    body: Dict[str, Any] = {}
+    if not isinstance(data, (_InputRef, _OutputRef)):
+        body["data"] = [dict(item) for item in data]
+    body["loss_fn"] = loss_fn
     if loss_fn_config is not None:
         body["loss_fn_config"] = dict(loss_fn_config)
     return {key: body}
 
 
+def _data_input(data: Any) -> Optional[Union[_InputRef, _OutputRef]]:
+    return data if isinstance(data, (_InputRef, _OutputRef)) else None
+
+
 def forward(
     *,
     session_id: Optional[Any] = None,
-    data: List[Mapping[str, Any]],
+    data: Union[List[Mapping[str, Any]], Any],
     loss_fn: str,
     connection: Optional[Union[str, Any]] = None,
     loss_fn_config: Optional[Mapping[str, Any]] = None,
@@ -237,7 +423,9 @@ def forward(
 
     :keyword session_id: The session, usually ``outputs.session_id`` of an earlier step. Defaults to
         the previous step inside a ``with pt.create_session(...)`` block.
-    :keyword data: The batch of training examples.
+    :keyword data: The batch of training examples: a list of datums sent in the request, or a
+        ``uri_file`` pipeline input or step output holding a JSON array of datums, bound as the
+        node's ``data`` input.
     :keyword loss_fn: ``"cross_entropy"``, ``"importance_sampling"``, ``"ppo"``, ``"cispo"`` or ``"sapo"``.
     :keyword connection: Name of the Programmed Training project connection, or a pipeline input.
         Defaults to the session's connection inside a ``with pt.create_session(...)`` block.
@@ -252,6 +440,7 @@ def forward(
         connection=connection,
         session_id=session_id,
         request=_loss_request("forward_input", data, loss_fn, loss_fn_config),
+        data=_data_input(data),
         display_name=display_name,
         timeout_sec=timeout_sec,
     )
@@ -260,7 +449,7 @@ def forward(
 def forward_backward(
     *,
     session_id: Optional[Any] = None,
-    data: List[Mapping[str, Any]],
+    data: Union[List[Mapping[str, Any]], Any],
     loss_fn: str,
     connection: Optional[Union[str, Any]] = None,
     loss_fn_config: Optional[Mapping[str, Any]] = None,
@@ -279,6 +468,7 @@ def forward_backward(
         connection=connection,
         session_id=session_id,
         request=_loss_request("forward_backward_input", data, loss_fn, loss_fn_config),
+        data=_data_input(data),
         display_name=display_name,
         timeout_sec=timeout_sec,
     )
