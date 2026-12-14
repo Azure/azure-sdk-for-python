@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.parse
@@ -44,6 +45,9 @@ module_logger = logging.getLogger(__name__)
 
 
 def _create_windows_local_run_directory() -> Path:
+    if sys.platform != "win32":
+        raise OSError("Windows local job staging requires Windows")
+
     class SecurityAttributes(ctypes.Structure):
         _fields_ = [
             ("length", wintypes.DWORD),
@@ -106,6 +110,9 @@ def _create_windows_local_run_directory() -> Path:
 
 
 def _create_posix_local_run_directory(candidates: Tuple[Path, ...]) -> Path:
+    if sys.platform == "win32":
+        raise OSError("POSIX local job staging is not supported on Windows")
+
     effective_uid = os.geteuid()
     for candidate in candidates:
         try:
