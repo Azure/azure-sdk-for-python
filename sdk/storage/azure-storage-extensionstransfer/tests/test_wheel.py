@@ -14,6 +14,7 @@ from azure.storage.extensions import transfer
 from azure.storage.extensions.transfer import _native
 
 
+# CI experiment: compare the native wheel build for upstream and fork PRs.
 class TestExtensionWheel(unittest.TestCase):
     def test_wheel_abi_tags(self):
         wheel_metadata = distribution("azure-storage-extensionstransfer").read_text(
