@@ -11,9 +11,10 @@
 #### Bugs Fixed
 
 * Fixed streaming cross-partition queries widening logical ranges during partition merges, and prematurely exhausting split recovery while routing metadata is stale, in sync and async clients. See [PR 50379](https://github.com/Azure/azure-sdk-for-python/pull/50379).
+* Fixed intermittent `RuntimeError: OrderedDict mutated during iteration` in synchronous queries when another application request or background endpoint health check updates response headers on the same client.
+  See [PR 50372](https://github.com/Azure/azure-sdk-for-python/pull/50372).
 * Fixed duplicate or missing query results during partition splits, including cascading splits and recovery after consumed pages, in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 * Fixed per-range queries retrying retired partition IDs after routing metadata refresh in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
-
 * Fixed hybrid-search reciprocal rank fusion (RRF) results being ranked incorrectly when component scores are tied.
   Each result now receives a unique ordinal rank, with deterministic tie-breaking based on the decoded document ID
   portion of `_rid`. See [PR 49623](https://github.com/Azure/azure-sdk-for-python/pull/49623).
