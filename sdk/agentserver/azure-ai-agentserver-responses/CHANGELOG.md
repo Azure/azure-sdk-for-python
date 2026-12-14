@@ -1,17 +1,20 @@
 # Release History
 
-## 2.5.0 (2026-12-07)
+## 2.5.0 (2026-12-14)
 
 ### Bugs Fixed
 
+- Report the platform's public session name in foreground, streaming,
+  background, and recovered response telemetry without changing
+  handler-visible session IDs, response headers, or task IDs.
 - Remove the caller-scoped runtime record when deferred resilient task
   activation fails before execution starts.
 
 ### Other Changes
 
-- Stable release of the 2.5.0 preview series with no implementation changes
-  since 2.5.0b1. During opt-in memory snapshot deferral, enabled but
-  uninitialized tasks report an error rather than running without persistence.
+- Stable release of the 2.5.0 preview series. During opt-in memory snapshot
+  deferral, enabled but uninitialized tasks report an error rather than running
+  without persistence.
 - Require stable `azure-ai-agentserver-core>=2.4.0`. Publish Core before
   Responses.
 

@@ -1,10 +1,30 @@
 # Release History
 
-## 2.12.0 (Unreleased)
+## 2.12.0 (2026-12-11)
+
+### Features Added
+
+* Skills are generally available through `.skills`.
+* Added preview `.agents.get_authorization()`, `.agents.grant_authorization()`, and `.agents.revoke_authorization()` for managing the calling user's authorization of an OAuth2 project connection that an agent uses, with `ConnectionAuthorization` and `ConnectionAuthorizationStatus`. These methods send the required `Foundry-Features: ConnectionAuthorizations=V1Preview` header, and the service accepts only a user token issued for the agent's Blueprint.
+* Added `.agents.unpublish_from_microsoft365()` for unpublishing an agent from Microsoft 365 and Microsoft Teams.
+* Added preview egress credential rules for hosted agents through optional `HostedAgentDefinition.egress_policy` and `EgressPolicy`, with `EntraCredentialRule`, `EntraWildcardCredentialRule`, and `ConnectionCredentialRule`, and the supporting `CredentialDestination`, `CredentialHeader`, `CredentialMatch`, `CredentialHeaderType`, `CredentialRuleIdentity`, `CredentialRuleMode`, and `CredentialRuleType` models.
+* Added the `AccessBoundaryAuthorizationScheme` agent endpoint authorization scheme and `AgentEndpointAuthorizationSchemeType.ACCESS_BOUNDARY`, with `ReadAccessPolicy` and `ReadAccessResponder`, for authorizing inbound Activity Protocol messages to an Autopilot.
+* Added optional `ImageGenTool.complexity`, `ImageGenTool.frame_count`, `ImageGenTool.frame_duration_ms`, and `ImageGenTool.svg` properties for image planning effort and GIF and SVG output, with `ReasoningEffortEnum`, `SvgParam`, and `SvgReasoningParam`.
+* Added optional `simulator_type` on `UserConversationSimulationConfiguration` and `UserConversationSimulationDefaultConfiguration`, with `UserConversationSimulationSimulatorType`, for selecting the default or adversarial user simulator.
+* Added optional `ResponseUsageInputTokensDetails.cache_write_tokens_details` and `CacheWriteTokensDetails`, which report the input tokens written to the cache by retention period.
+* Added optional `safety_identifier` on `LiveSessionCreateParams` and `VoiceAgentLiveSessionResource`.
+* Added the `RealtimeServerEventOutputAudioBufferStarted` and `RealtimeServerEventOutputAudioBufferStopped` realtime server events, which are emitted only for WebRTC and SIP connections.
+
+### Breaking Changes
+
+Breaking changes in beta methods:
+
+* Moved `.beta.skills` to `.skills`, and renamed `BetaSkillsOperations` to `SkillsOperations`.
 
 ### Sample updates
 
 * Fixed Realtime Voice Agent samples to defer tool execution until responses succeed, surface microphone send failures, clean up audio devices after startup failures, and report unsuccessful responses or failed conversation persistence.
+* Updated the Skills samples, and the toolbox samples that create skills, to use `.skills`.
 
 ## 2.11.0 (2026-11-13)
 

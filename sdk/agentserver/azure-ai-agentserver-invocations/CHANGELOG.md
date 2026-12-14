@@ -1,17 +1,20 @@
 # Release History
 
-## 1.4.0 (2026-12-07)
+## 1.4.0 (2026-12-14)
 
 ### Bugs Fixed
 
+- Report the platform's public session name in HTTP, streaming, WebSocket,
+  Voice, and durable-task telemetry without changing handler-visible session
+  IDs, response headers, or task IDs.
 - Omit exception details from streaming and HTTP invocation telemetry when
   sensitive-data capture is disabled.
 
 ### Other Changes
 
-- Stable release of the 1.4.0 preview series with no implementation changes
-  since 1.4.0b1. Enabled resilient tasks defer activation during opt-in memory
-  snapshot capture and can be submitted from `after_restore_handler`.
+- Stable release of the 1.4.0 preview series. Enabled resilient tasks defer
+  activation during opt-in memory snapshot capture and can be submitted from
+  `after_restore_handler`.
 - Require stable `azure-ai-agentserver-core>=2.4.0`. Publish Core before
   Invocations.
 

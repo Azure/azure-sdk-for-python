@@ -6,6 +6,7 @@ param(
     [string]$PackageRoot,
     [ValidateSet("main", "feature/azure-ai-projects/vnext")]
     [string]$BaseBranch,
+    [string]$AssetsJsonPath,
     [string]$AssetsRepositoryPath,
     [switch]$SkipFetch
 )
@@ -74,12 +75,20 @@ if ($sourceAncestor.ExitCode -ne 0) {
     throw "Recording is blocked: HEAD does not contain the latest '$baseRef'. Rebase the target branch, then retry."
 }
 
-$relativePackagePath = [System.IO.Path]::GetRelativePath($repositoryRoot, $packageRoot).Replace("\", "/")
-$assetsRelativePath = "$relativePackagePath/assets.json"
-$localAssetsPath = Join-Path $packageRoot "assets.json"
+if ($AssetsJsonPath) {
+    $localAssetsPath = if ([System.IO.Path]::IsPathRooted($AssetsJsonPath)) {
+        $AssetsJsonPath
+    } else {
+        Join-Path $packageRoot $AssetsJsonPath
+    }
+} else {
+    $localAssetsPath = Join-Path $packageRoot "assets.json"
+}
 if (-not (Test-Path -LiteralPath $localAssetsPath -PathType Leaf)) {
     throw "Recording is blocked: local assets.json was not found at '$localAssetsPath'."
 }
+$localAssetsPath = (Get-Item -LiteralPath $localAssetsPath).FullName
+$assetsRelativePath = [System.IO.Path]::GetRelativePath($repositoryRoot, $localAssetsPath).Replace("\", "/")
 
 try {
     $localAssets = Get-Content -LiteralPath $localAssetsPath -Raw | ConvertFrom-Json
@@ -141,6 +150,7 @@ if ($localTag -ne $baseTag) {
     CurrentBranch = $currentBranch
     BaseBranch = $BaseBranch
     BaseRef = $baseRef
+    AssetsJson = $assetsRelativePath
     LocalTag = $localTag
     BaseTag = $baseTag
     AssetRelationship = $assetRelationship

@@ -262,6 +262,73 @@ def _get_aml_api_domain(cloud_name: Optional[str] = None) -> str:
     return ".".join(labels[1:]) if len(labels) > 3 and labels[1] == "api" else host
 
 
+# Azure Machine Learning resource provider domains for each known Azure Machine Learning API domain. Registry discovery
+# returns a registry's resource provider URL on one of these domains, for example
+# ``https://cert-eastus.experiments.azureml.net/``. Registries in the Azure Machine Learning test environments use
+# ``experiments.azureml-test.net``, also when they are discovered through the public cloud.
+_AML_RESOURCE_PROVIDER_DOMAINS = {
+    "api.azureml.ms": ["experiments.azureml.net", "experiments.azureml-test.net"],
+    "api.azureml-test.ms": ["experiments.azureml-test.net"],
+    "api.ml.azure.cn": ["experiments.ml.azure.cn"],
+    "api.ml.azure.us": ["experiments.ml.azure.us"],
+}
+
+
+def _get_aml_resource_provider_domains(cloud_name: Optional[str] = None) -> List[str]:
+    """Retrieve the Azure Machine Learning domains that a registry's resource provider URL can use in a cloud.
+
+    These are the cloud's Azure Machine Learning API domain and, if it's a known Azure Machine Learning API domain, its
+    resource provider (``experiments``) domains. A cloud with another API domain, such as a custom cloud, only uses its
+    API domain.
+
+    :param cloud_name: cloud name
+    :type cloud_name: Optional[str]
+    :return: The domains, or an empty list if the cloud has no registry discovery endpoint
+    :rtype: List[str]
+    """
+    api_domain = _get_aml_api_domain(cloud_name)
+    if not api_domain:
+        return []
+    return [api_domain, *_AML_RESOURCE_PROVIDER_DOMAINS.get(api_domain, [])]
+
+
+def _get_https_url_host(url: object) -> Optional[str]:
+    """Get the host of an HTTPS URL that uses the default port and has no user info.
+
+    :param url: The URL
+    :type url: object
+    :return: The host in lowercase, or None if the URL isn't such an HTTPS URL
+    :rtype: Optional[str]
+    """
+    if not isinstance(url, str) or "\\" in url or any(ord(char) <= 32 or ord(char) == 127 for char in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port not in (None, 443)
+        ):
+            return None
+    except ValueError:
+        return None
+    return parsed.hostname or None
+
+
+def _is_host_in_domains(host: str, domains: List[str]) -> bool:
+    """Check whether a host is one of the domains or a subdomain of one.
+
+    :param host: The host
+    :type host: str
+    :param domains: The domains. Empty domains are ignored.
+    :type domains: List[str]
+    :return: True if the host is one of the domains or a subdomain of one. Otherwise False.
+    :rtype: bool
+    """
+    return any(domain and (host == domain or host.endswith("." + domain)) for domain in domains)
+
+
 def _is_trusted_aml_api_url(url: object, cloud_name: Optional[str] = None) -> bool:
     """Check whether a URL is an HTTPS URL on the cloud's Azure Machine Learning API domain.
 
@@ -273,22 +340,23 @@ def _is_trusted_aml_api_url(url: object, cloud_name: Optional[str] = None) -> bo
         Machine Learning API domain or a subdomain of it. Otherwise False.
     :rtype: bool
     """
-    if not isinstance(url, str) or "\\" in url or any(ord(char) <= 32 or ord(char) == 127 for char in url):
-        return False
-    try:
-        parsed = urlsplit(url)
-        host = parsed.hostname or ""
-        if (
-            parsed.scheme != "https"
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.port not in (None, 443)
-        ):
-            return False
-    except ValueError:
-        return False
-    domain = _get_aml_api_domain(cloud_name)
-    return bool(domain) and (host == domain or host.endswith("." + domain))
+    host = _get_https_url_host(url)
+    return host is not None and _is_host_in_domains(host, [_get_aml_api_domain(cloud_name)])
+
+
+def _is_trusted_aml_resource_provider_url(url: object, cloud_name: Optional[str] = None) -> bool:
+    """Check whether a URL is an HTTPS URL on one of the cloud's Azure Machine Learning resource provider domains.
+
+    :param url: The URL to check
+    :type url: object
+    :param cloud_name: cloud name
+    :type cloud_name: Optional[str]
+    :return: True if the URL uses HTTPS on the default port without user info, and its host is one of the domains from
+        ``_get_aml_resource_provider_domains`` or a subdomain of one. Otherwise False.
+    :rtype: bool
+    """
+    host = _get_https_url_host(url)
+    return host is not None and _is_host_in_domains(host, _get_aml_resource_provider_domains(cloud_name))
 
 
 def _resource_to_scopes(resource: str) -> List[str]:

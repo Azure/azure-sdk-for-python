@@ -948,16 +948,23 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_read_timeout_async(self):
         connection_policy = documents.ConnectionPolicy()
-        # making timeout 0 ms to make sure it will throw
+        # Account-read retries increase the read timeout and allow initialization to recover.
         connection_policy.DBAReadTimeout = 0.000000000001
-        # this will make a get database account call
         async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
             print('Async initialization')
 
+        connection_policy = documents.ConnectionPolicy()
         connection_policy.DBAConnectionTimeout = 0.000000000001
-        with self.assertRaises(ServiceRequestError):
-            async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
-                print('Async initialization')
+        client = CosmosClient(self.host, self.masterKey, connection_policy=connection_policy)
+        # Transport versions can classify connection deadlines in either timeout phase.
+        try:
+            with self.assertRaises((ServiceRequestError, ServiceResponseError)) as context:
+                async with client:
+                    print('Async initialization')
+        finally:
+            # __aexit__ is not called when initialization fails in __aenter__.
+            await client.close()
+        self.assertIsInstance(context.exception.inner_exception, asyncio.TimeoutError)
 
     async def test_client_request_timeout_when_connection_retry_configuration_specified_async(self):
         connection_policy = documents.ConnectionPolicy()

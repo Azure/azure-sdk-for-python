@@ -1,4 +1,4 @@
 directory: specification/netapp/resource-manager/Microsoft.NetApp/NetApp
-commit: a4cb6169f575877aabf70fd232d610d118b938e9
+commit: 6d8bc83baf3cd2582a34b67de3dbb83c57a749e8
 repo: Azure/azure-rest-api-specs
 additionalDirectories: 
