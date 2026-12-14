@@ -116,7 +116,6 @@ from ._enums import (
     VoiceAgentTurnDetectionType,
     VoiceAudioRole,
     VoiceConversationEngineType,
-    VoiceModelType,
 )
 
 if TYPE_CHECKING:
@@ -21225,15 +21224,60 @@ class LiveMCPToolChoiceParam(_Model):  # pylint: disable=docstring-keyword-shoul
         self.type: Literal["mcp"] = "mcp"
 
 
-class LiveMCPToolInputParam(_Model):  # pylint: disable=docstring-missing-param
+class LiveMCPToolInputParam(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """LiveMCPToolInputParam.
 
     :ivar type: Required. Default value is "mcp".
     :vartype type: str
+    :ivar server_label: A unique label identifying the MCP server in tool calls and approval
+     requests. Required.
+    :vartype server_label: str
+    :ivar server_description: Optional description of the MCP server, used to provide more context.
+    :vartype server_description: str
+    :ivar allowed_tools: Is either a [str] type or a MCPToolFilter type.
+    :vartype allowed_tools: list[str] or ~azure.ai.projects.models.MCPToolFilter
+    :ivar require_approval: Is one of the following types: MCPToolRequireApproval,
+     Literal["always"], Literal["never"]
+    :vartype require_approval: ~azure.ai.projects.models.MCPToolRequireApproval or str or str
+    :ivar server_url: Public HTTPS endpoint of the MCP server. Do not include credentials.
+     Required.
+    :vartype server_url: str
     """
 
     type: Literal["mcp"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Required. Default value is \"mcp\"."""
+    server_label: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A unique label identifying the MCP server in tool calls and approval requests. Required."""
+    server_description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional description of the MCP server, used to provide more context."""
+    allowed_tools: Optional[Union[list[str], "_models.MCPToolFilter"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Is either a [str] type or a MCPToolFilter type."""
+    require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = (
+        rest_field(visibility=["read", "create", "update", "delete", "query"])
+    )
+    """Is one of the following types: MCPToolRequireApproval, Literal[\"always\"], Literal[\"never\"]"""
+    server_url: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Public HTTPS endpoint of the MCP server. Do not include credentials. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        server_label: str,
+        server_url: str,
+        server_description: Optional[str] = None,
+        allowed_tools: Optional[Union[list[str], "_models.MCPToolFilter"]] = None,
+        require_approval: Optional[Union["_models.MCPToolRequireApproval", Literal["always"], Literal["never"]]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -44411,31 +44455,36 @@ class VoiceAgentLiveDefinition(
     :vartype store: bool
     :ivar sub_protocol: Selects the Live protocol. Required. LIVE.
     :vartype sub_protocol: str or ~azure.ai.projects.models.VoiceAgentSubProtocol
-    :ivar model_type: Uses a Foundry model deployment. Required. The service uses the customer's
-     own Foundry deployment named by ``model``.
+    :ivar model_type: How the GPT Live model is served. ``managed`` uses a GPT Live model that the
+     voice service hosts. ``self_deployed`` uses the project's own GPT Live deployment. Required.
+     Known values are: "managed" and "self_deployed".
     :vartype model_type: str or ~azure.ai.projects.models.VoiceModelType
-    :ivar model: The GPT Live deployment name. Required.
+    :ivar model: The managed GPT Live model name for ``managed``, or the GPT Live deployment name
+     for ``self_deployed``. Required.
     :vartype model: str
     :ivar greeting: Template-only startup greeting, rendered with session structured inputs.
      Foundry-only; not sent in native Live settings.
     :vartype greeting: ~azure.ai.projects.models.VoiceAgentTemplateGreetingConfig
     :ivar audio: Startup audio formats and output voice.
     :vartype audio: ~azure.ai.projects.models.LiveInitialSessionAudioParam
-    :ivar delegation: Delegation settings. Omit for client mode. responses.model is a backend
-     deployment name in the Live resource, not a model catalog ID.
+    :ivar delegation: Delegation settings. Omit for client mode. For ``self_deployed``,
+     responses.model is a backend deployment name in the Live resource, not a model catalog ID. For
+     ``managed``, responses.model is one of the managed model's Responses delegation models.
     :vartype delegation: ~azure.ai.projects.models.VoiceAgentLiveDelegation
     """
 
     __mapping__: dict[str, _Model] = {}
     sub_protocol: Literal[VoiceAgentSubProtocol.LIVE] = rest_discriminator(name="sub_protocol", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
     """Selects the Live protocol. Required. LIVE."""
-    model_type: Literal[VoiceModelType.SELF_DEPLOYED] = rest_field(
+    model_type: Union[str, "_models.VoiceModelType"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Uses a Foundry model deployment. Required. The service uses the customer's own Foundry
-     deployment named by ``model``."""
+    """How the GPT Live model is served. ``managed`` uses a GPT Live model that the voice service
+     hosts. ``self_deployed`` uses the project's own GPT Live deployment. Required. Known values
+     are: \"managed\" and \"self_deployed\"."""
     model: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The GPT Live deployment name. Required."""
+    """The managed GPT Live model name for ``managed``, or the GPT Live deployment name for
+     ``self_deployed``. Required."""
     greeting: Optional["_models.VoiceAgentTemplateGreetingConfig"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -44448,14 +44497,15 @@ class VoiceAgentLiveDefinition(
     delegation: Optional["_models.VoiceAgentLiveDelegation"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Delegation settings. Omit for client mode. responses.model is a backend deployment name in the
-     Live resource, not a model catalog ID."""
+    """Delegation settings. Omit for client mode. For ``self_deployed``, responses.model is a backend
+     deployment name in the Live resource, not a model catalog ID. For ``managed``, responses.model
+     is one of the managed model's Responses delegation models."""
 
     @overload
     def __init__(
         self,
         *,
-        model_type: Literal[VoiceModelType.SELF_DEPLOYED],
+        model_type: Union[str, "_models.VoiceModelType"],
         model: str,
         rai_config: Optional["_models.RaiConfig"] = None,
         instructions: Optional[str] = None,

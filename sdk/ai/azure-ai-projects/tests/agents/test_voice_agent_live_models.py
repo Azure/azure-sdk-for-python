@@ -145,3 +145,52 @@ def test_live_managed_agent_delegation_keeps_optional_version(agent_version):
     assert isinstance(restored.delegation, models.VoiceAgentLiveManagedAgentDelegation)
     assert restored.delegation.type == "foundry_managed_agent"
     assert restored.delegation.agent_version == agent_version
+
+
+@pytest.mark.parametrize("source", ["self_deployed", "managed"])
+def test_live_responses_mcp_round_trip_preserves_tool_discriminators(source):
+    mcp = models.LiveMCPToolInputParam(
+        server_label="docs",
+        server_url="https://docs.example.com/mcp",
+        server_description="Reference docs",
+        allowed_tools=["search"],
+        require_approval={"never": {"tool_names": ["search"]}},
+    )
+    settings = models.LiveResponsesDelegationSettingsInputParam(
+        model="backend", tools=[models.LiveFunctionToolInputParam(name="clock"), mcp]
+    )
+    definition = models.VoiceAgentLiveDefinition(
+        model_type=source, model="live", delegation=models.VoiceAgentLiveResponsesDelegation(responses=settings)
+    )
+    wire = definition.as_dict(exclude_readonly=True)
+    assert wire["delegation"]["responses"]["tools"][1] == {
+        "type": "mcp",
+        "server_label": "docs",
+        "server_url": "https://docs.example.com/mcp",
+        "server_description": "Reference docs",
+        "allowed_tools": ["search"],
+        "require_approval": {"never": {"tool_names": ["search"]}},
+    }
+    restored = models.AgentVersionDetails({"definition": json.loads(json.dumps(wire))}).definition
+    function, remote = restored.delegation.responses.tools
+    assert isinstance(function, models.LiveFunctionToolInputParam)
+    assert isinstance(remote, models.LiveMCPToolInputParam)
+    assert remote.server_label == "docs"
+    assert restored.as_dict(exclude_readonly=True) == wire
+
+
+def test_live_responses_update_preserves_mcp_and_unrecognized_tool_types():
+    tools = [
+        {
+            "type": "mcp",
+            "server_label": "docs",
+            "server_url": "https://docs.example.com/mcp",
+            "require_approval": "always",
+        },
+        {"type": "web_search"},
+        {"type": "future_tool", "value": True},
+    ]
+    update = models.LiveResponsesDelegationSettingsUpdateInputParam({"tools": tools})
+    assert isinstance(update.tools[0], models.LiveMCPToolInputParam)
+    assert isinstance(update.tools[1], models.LiveWebSearchToolInputParam)
+    assert update.as_dict() == {"tools": tools}

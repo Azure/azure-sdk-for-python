@@ -284,7 +284,7 @@ pip install "azure-ai-projects[voice]" azure-identity python-dotenv
 ```
 
 2. Set `FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_VOICE_AGENT_MODEL` in your environment or `.env`.
-   The model value must be your GPT-Live **deployment name**, not a model catalog ID.
+   For the self-deployed examples, use the GPT-Live **deployment name**, not a model catalog ID.
 3. Choose an example below and follow its `USAGE` instructions. Samples authenticate with
    `DefaultAzureCredential` and opt in to preview features.
 
@@ -298,6 +298,33 @@ pip install "azure-ai-projects[voice]" azure-identity python-dotenv
 | Ask a same-project prompt agent a spoken question | [Async managed agent](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_live_managed_agent_async.py) | `FOUNDRY_MODEL_NAME` for the prompt agent |
 | Send a WAV file or use a microphone | [Async audio](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_live_audio_conversation_async.py) | None; a spoken question is included |
 | Read a stored conversation and download audio | [Sync REST readback](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_live_read_conversation.py) | Optional existing conversation and agent IDs |
+
+**Remote MCP on the Responses backend**
+
+Set `model_type="self_deployed"` and supply deployment names, or `model_type="managed"` and choose
+Voice Live model and backend names supported in the region. Both use the same `delegation` setting:
+
+```python
+from azure.ai.projects import models
+
+delegation = models.VoiceAgentLiveResponsesDelegation(
+    responses=models.LiveResponsesDelegationSettingsInputParam(
+        model="gpt-6.1-sol",  # Managed backend, or replace with your deployment name.
+        tools=[models.LiveMCPToolInputParam(
+            server_label="docs",
+            server_url="https://learn.microsoft.com/api/mcp",
+            allowed_tools=["microsoft_docs_search"],
+            require_approval="always",
+        )],
+    )
+)
+```
+
+The backend runs the remote tools. Do not put credentials in the saved definition. Review
+`mcp_approval_request` items from `response.output_item.done` inside `response.event`. For each,
+send `connection.response.item.create(item={"type": "mcp_approval_response", "approval_request_id": request_id, "approve": approved})`
+using the request item's ID and your decision. After all approvals and local function outputs for the
+completed response, call `connection.response.create()` once. Await both calls with the async client.
 
 **Inputs and cleanup**
 

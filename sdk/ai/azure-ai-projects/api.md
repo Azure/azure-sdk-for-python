@@ -12211,13 +12211,26 @@ namespace azure.ai.projects.models
 
 
     class azure.ai.projects.models.LiveMCPToolInputParam(_Model):
+        allowed_tools: Optional[Union[list[str], MCPToolFilter]]
+        require_approval: Optional[Union[MCPToolRequireApproval, Literal["always"], Literal["never"]]]
+        server_description: Optional[str]
+        server_label: str
+        server_url: str
         type: Literal["mcp"]
 
+        @overload
         def __init__(
                 self, 
-                *args: Any, 
-                **kwargs: Any
+                *, 
+                allowed_tools: Optional[Union[list[str], MCPToolFilter]] = ..., 
+                require_approval: Optional[Union[MCPToolRequireApproval, Literal[always], Literal[never]]] = ..., 
+                server_description: Optional[str] = ..., 
+                server_label: str, 
+                server_url: str
             ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.ai.projects.models.LiveNamespaceToolInputParam(_Model):
@@ -22106,7 +22119,7 @@ namespace azure.ai.projects.models
         instructions: str
         kind: Union[str, AgentKind]
         model: str
-        model_type: Literal[VoiceModelType.SELF_DEPLOYED]
+        model_type: Union[str, VoiceModelType]
         rai_config: RaiConfig
         store: bool
         structured_inputs: dict[str, StructuredInputDefinition]
@@ -22121,7 +22134,7 @@ namespace azure.ai.projects.models
                 greeting: Optional[VoiceAgentTemplateGreetingConfig] = ..., 
                 instructions: Optional[str] = ..., 
                 model: str, 
-                model_type: Literal[VoiceModelType.SELF_DEPLOYED], 
+                model_type: Union[str, VoiceModelType], 
                 rai_config: Optional[RaiConfig] = ..., 
                 store: Optional[bool] = ..., 
                 structured_inputs: Optional[dict[str, StructuredInputDefinition]] = ...

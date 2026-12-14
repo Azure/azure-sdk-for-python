@@ -801,8 +801,9 @@ async def test_session_update_uses_native_client_delegation_model(live):
             "call_id": "call-test",
             "output": '{"available":false,"count":0}',
         },
+        {"type": "mcp_approval_response", "approval_request_id": "request-test", "approve": False},
     ],
-    ids=["message", "function-result"],
+    ids=["message", "function-result", "mcp-decision"],
 )
 async def test_response_item_create_preserves_responses_item_mapping(live, item):
     expected = json.loads(json.dumps(item))

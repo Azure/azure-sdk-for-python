@@ -16,6 +16,7 @@ from azure.core.polling.base_polling import (
     _raise_if_bad_http_status_and_method,
 )
 from azure.core.utils import case_insensitive_dict
+from .._utils.model_base import rest_field
 from .._utils.polling import AIProjectsLROBasePolling, AsyncAIProjectsLROBasePolling
 from ._patch_evaluation_typeddicts import (
     AzureAIAgentTargetParam,
@@ -33,6 +34,7 @@ from ._patch_evaluation_typeddicts import (
     ToolDescriptionParam,
     TracesPreviewEvalRunDataSource,
 )
+from . import _models
 from ._models import CustomCredential as CustomCredentialGenerated
 from ..models import (
     AgentInsightRunResult,
@@ -131,6 +133,43 @@ def _has_header_case_insensitive(headers: Any, header_name: str) -> bool:
         return any(str(key).lower() == header_name_lower for key in headers)
     except Exception:  # pylint: disable=broad-except
         return False
+
+
+# TypeSpec's Live tools are an anonymous union, not a model hierarchy. Even after adding the MCP
+# properties, typespec-python 0.63.13 tries the first member on read and its constructor rewrites
+# every discriminator to "function". Keep the generated API and dispatch just these two lists.
+# Remove once the emitter preserves tool types in test_voice_agent_live_models.py without this patch.
+_LIVE_TOOL_MODELS = {
+    "function": _models.LiveFunctionToolInputParam,
+    "web_search": _models.LiveWebSearchToolInputParam,
+    "file_search": _models.LiveFileSearchToolInputParam,
+    "code_interpreter": _models.LiveCodeInterpreterToolInputParam,
+    "shell": _models.LiveHostedShellToolInputParam,
+    "image_generation": _models.LiveImageGenerationToolInputParam,
+    "mcp": _models.LiveMCPToolInputParam,
+    "custom": _models.LiveCustomToolInputParam,
+    "namespace": _models.LiveNamespaceToolInputParam,
+    "tool_search": _models.LiveToolSearchToolInputParam,
+    "programmatic_tool_calling": _models.LiveProgrammaticToolInputParam,
+    "computer": _models.LiveComputerToolInputParam,
+    "apply_patch": _models.LiveApplyPatchToolInputParam,
+}
+
+
+def _live_tools(items: list[Any]) -> list[Any]:
+    """Restore known tools by their wire type, leaving future types and constructed models intact.
+
+    :param items: Live Responses tool declarations from a definition or session update.
+    :type items: list[Any]
+    :return: The same declarations with recognized mappings converted to their concrete models.
+    :rtype: list[Any]
+    """
+    result = []
+    for item in items:
+        kind = item.get("type") if isinstance(item, Mapping) else None
+        model = _LIVE_TOOL_MODELS.get(kind) if isinstance(kind, str) else None
+        result.append(model(item) if model and not isinstance(item, model) else item)
+    return result
 
 
 class CustomCredential(CustomCredentialGenerated, discriminator="CustomKeys"):
@@ -815,3 +854,12 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
+    # Replacing the two field descriptors (rather than shadowing the settings models with
+    # subclasses) preserves the generated public types, annotations and overloaded constructors.
+    # The explicit field type prevents eager first-union-member coercion during construction;
+    # the deserializer handles both reads and assignment through the normal mutable list cache.
+    for settings in (
+        _models.LiveResponsesDelegationSettingsInputParam,
+        _models.LiveResponsesDelegationSettingsUpdateInputParam,
+    ):
+        settings.tools = rest_field(type=_live_tools, deserializer=_live_tools)
