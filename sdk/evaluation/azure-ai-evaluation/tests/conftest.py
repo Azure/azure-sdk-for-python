@@ -18,12 +18,15 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Final, Generator, Mapping, Literal, Optional
 from unittest.mock import patch
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, build_opener
+from uuid import uuid4
 from zipfile import ZipFile
 import nltk
 import requests
 
 import pytest
 from devtools_testutils import (
+    Sanitizer,
+    add_batch_sanitizers,
     add_body_key_sanitizer,
     add_general_regex_sanitizer,
     add_header_regex_sanitizer,
@@ -199,24 +202,35 @@ def add_sanitizers(
         )
 
     def default_datastore_name_sanitizer():
-        # LiteMLClient uses the name from this one-result list in its listSecrets URI.
+        # Protect the one name LiteMLClient uses in its listSecrets URI while scrubbing every other name.
         default_datastore_list = (
-            r"https://[^/?#]+/subscriptions/[^/?#]+/resourcegroups/[^/?#]+/"
+            r"https://(?:management|sanitized)\.azure\.com/subscriptions/[^/?#]+/resourcegroups/[^/?#]+/"
             r"providers/Microsoft\.MachineLearningServices/workspaces/[^/?#]+/datastores\?"
-            r"(?=(?:[^&#]*&)*isDefault=true(?:&|$))(?=(?:[^&#]*&)*count=1(?:&|$))"
+            r"(?=(?:[^&#]+&)*api-version=[^&#]+(?:&|$))"
+            r"(?=(?:[^&#]+&)*isDefault=true(?:&|$))(?=(?:[^&#]+&)*count=1(?:&|$))"
+            r"(?=(?:[^&#]+&)*orderByAsc=false(?:&|$))(?:[^&#]+&){3}[^&#]+$"
+        )
+        matching_list = {"uriRegex": rf"(?i)^{default_datastore_list}"}
+        other_requests = {"uriRegex": rf"(?i)^(?!{default_datastore_list})"}
+        datastore_name = "$.value[0].name"
+        marker = f"__preserved_datastore_{uuid4().hex}__"
+        add_batch_sanitizers(
+            {
+                Sanitizer.BODY_KEY: [
+                    {"json_path": datastore_name, "regex": "^", "value": marker, "condition": matching_list},
+                    {
+                        "json_path": "$..name",
+                        "regex": rf"\A(?!{marker})(?s:.+)",
+                        "value": "Sanitized",
+                        "condition": matching_list,
+                    },
+                    {"json_path": datastore_name, "regex": rf"^{marker}", "value": "", "condition": matching_list},
+                    {"json_path": "$..name", "value": "Sanitized", "condition": other_requests},
+                ]
+            },
+            check_status=True,
         )
         remove_batch_sanitizers(["AZSDK3493"])
-        add_body_key_sanitizer(
-            json_path="$..name",
-            value="Sanitized",
-            condition=json.dumps({"uriRegex": rf"(?i)^(?!{default_datastore_list})"}),
-        )
-        for json_path in ("$.name", "$.value[*].*..name", "$.error..name"):
-            add_body_key_sanitizer(
-                json_path=json_path,
-                value="Sanitized",
-                condition=json.dumps({"uriRegex": rf"(?i)^{default_datastore_list}"}),
-            )
 
     def openai_stainless_default_headers():
         """Sanitize the default headers added by the stainless SDK generator to every request.
