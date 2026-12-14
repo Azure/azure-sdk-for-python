@@ -2,6 +2,7 @@ import io
 import os
 import shutil
 import stat
+import subprocess
 import tarfile
 import tempfile
 import zipfile
@@ -11,10 +12,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from azure.ai.ml.constants._common import AZUREML_RUNS_DIR
+from azure.ai.ml.exceptions import MlException
+from azure.ai.ml.operations import _local_job_invoker
 from azure.ai.ml.operations._local_job_invoker import (
+    _create_posix_local_run_directory,
     _get_creationflags_and_startupinfo_for_background_process,
     _safe_tar_extractall,
+    invoke_command,
     patch_invocation_script_serialization,
+    start_run_if_local,
     unzip_to_temporary_file,
 )
 
@@ -71,11 +77,40 @@ class TestLocalJobInvoker:
 
         assert flags == {"stderr": -2, "stdin": -3, "stdout": -3}
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX invocation")
+    def test_invoke_command_with_spaces_in_path(self, tmp_path, monkeypatch):
+        project_dir = tmp_path / "local run"
+        script = project_dir / "azureml-setup" / "Invocation.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+        popen = subprocess.Popen
+        processes = []
 
-def _make_job_definition(name="test-run"):
-    job_def = MagicMock()
-    job_def.name = name
-    return job_def
+        def capture_process(*args, **kwargs):
+            process = popen(*args, **kwargs)
+            if kwargs.get("cwd") == project_dir:
+                processes.append(process)
+            return process
+
+        monkeypatch.setattr(subprocess, "Popen", capture_process)
+        invoke_command(project_dir)
+        assert len(processes) == 1
+        try:
+            assert processes[0].wait(timeout=10) == 0
+        finally:
+            if processes[0].poll() is None:
+                processes[0].kill()
+                processes[0].wait()
+
+    def test_failed_launch_removes_extracted_bundle(self, tmp_path, monkeypatch):
+        project_dir = tmp_path / "bundle"
+        project_dir.mkdir()
+        monkeypatch.setattr(_local_job_invoker, "get_execution_service_response", lambda *args: (b"", "snapshot"))
+        monkeypatch.setattr(_local_job_invoker, "unzip_to_temporary_file", lambda content: project_dir)
+        monkeypatch.setattr(_local_job_invoker, "invoke_command", MagicMock(side_effect=OSError("launch failed")))
+        with pytest.raises(MlException, match="launch failed"):
+            start_run_if_local(MagicMock(), MagicMock(), "https://example.com", MagicMock())
+        assert not project_dir.exists()
 
 
 @pytest.mark.unittest
@@ -90,8 +125,7 @@ class TestUnzipPathTraversalPrevention:
             zf.writestr("azureml-setup/config.json", '{"key": "value"}')
         zip_bytes = buf.getvalue()
 
-        job_def = _make_job_definition("safe-run")
-        result = unzip_to_temporary_file(job_def, zip_bytes)
+        result = unzip_to_temporary_file(zip_bytes)
 
         try:
             assert result.exists()
@@ -104,8 +138,7 @@ class TestUnzipPathTraversalPrevention:
     def test_extracts_to_private_directory_without_reusing_job_path(self, tmp_path, monkeypatch):
         monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
 
-        job_def = _make_job_definition("preexisting-run")
-        preexisting_dir = tmp_path / AZUREML_RUNS_DIR / job_def.name
+        preexisting_dir = tmp_path / AZUREML_RUNS_DIR / "preexisting-run"
         preexisting_invocation = preexisting_dir / "azureml-setup" / "Invocation.sh"
         preexisting_invocation.parent.mkdir(parents=True)
         preexisting_invocation.write_text("preexisting invocation")
@@ -114,40 +147,76 @@ class TestUnzipPathTraversalPrevention:
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr("azureml-setup/Invocation.sh", "#!/bin/bash\nexit 0\n")
 
-        result = unzip_to_temporary_file(job_def, buf.getvalue())
-
+        results = []
         try:
-            assert result != preexisting_dir
-            assert result.parent == tmp_path
+            for _ in range(2):
+                result = unzip_to_temporary_file(buf.getvalue())
+                results.append(result)
+                assert result != preexisting_dir
+                assert (result / "azureml-setup" / "Invocation.sh").is_file()
+                if os.name != "nt":
+                    assert stat.S_IMODE(result.stat().st_mode) == 0o700
+                else:
+                    assert tmp_path not in result.parents
+            assert results[0] != results[1]
             assert preexisting_invocation.read_text() == "preexisting invocation"
-            if os.name != "nt":
-                assert stat.S_IMODE(result.stat().st_mode) == 0o700
         finally:
-            shutil.rmtree(result, ignore_errors=True)
+            for result in results:
+                shutil.rmtree(result, ignore_errors=True)
+
+    @pytest.mark.skipif(os.name != "nt", reason="Windows access controls are required")
+    def test_windows_run_directory_acl(self, monkeypatch):
+        result = _local_job_invoker._create_windows_local_run_directory()
+        try:
+            monkeypatch.setenv("AZUREML_TEST_LOCAL_RUN_DIRECTORY", str(result))
+            acl = subprocess.check_output(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-Command",
+                    "[IO.Directory]::GetAccessControl($env:AZUREML_TEST_LOCAL_RUN_DIRECTORY)"
+                    ".GetSecurityDescriptorSddlForm('Access')",
+                ],
+                text=True,
+            ).strip()
+            assert acl.startswith("D:P")
+            assert acl.count("(") == 2 and ";;;OW)" in acl and ";;;SY)" in acl
+        finally:
+            shutil.rmtree(result)
 
     @pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions are required")
-    def test_rejects_unprotected_temporary_directory(self, tmp_path, monkeypatch):
+    def test_rejects_unprotected_ancestor_and_uses_fallback(self, tmp_path):
         temp_root = tmp_path / "unprotected"
         temp_root.mkdir()
         temp_root.chmod(0o777)
-        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(temp_root))
+        child = temp_root / "private"
+        child.mkdir(mode=0o700)
 
         try:
-            with pytest.raises(PermissionError, match="not protected"):
-                unzip_to_temporary_file(_make_job_definition(), b"")
+            with pytest.raises(PermissionError, match="protected from other users"):
+                _create_posix_local_run_directory((child,))
+            result = _create_posix_local_run_directory((child, Path("/tmp")))
+            try:
+                assert result.parent == Path("/tmp").resolve()
+            finally:
+                shutil.rmtree(result)
         finally:
             temp_root.chmod(0o700)
 
-    def test_zip_with_path_traversal_is_rejected(self):
+    def test_zip_with_path_traversal_is_rejected(self, tmp_path, monkeypatch):
+        project_dir = tmp_path / "bundle"
+        project_dir.mkdir()
+        monkeypatch.setattr(_local_job_invoker, "_create_windows_local_run_directory", lambda: project_dir)
+        monkeypatch.setattr(_local_job_invoker, "_create_posix_local_run_directory", lambda candidates: project_dir)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr("azureml-setup/invocation.sh", "#!/bin/bash\necho hello\n")
             zf.writestr("../../etc/evil.sh", "#!/bin/bash\necho pwned\n")
         zip_bytes = buf.getvalue()
 
-        job_def = _make_job_definition("traversal-run")
         with pytest.raises(ValueError, match="path traversal"):
-            unzip_to_temporary_file(job_def, zip_bytes)
+            unzip_to_temporary_file(zip_bytes)
+        assert not project_dir.exists()
 
     def test_zip_with_absolute_path_is_rejected(self):
         buf = io.BytesIO()
@@ -158,9 +227,8 @@ class TestUnzipPathTraversalPrevention:
                 zf.writestr("/tmp/evil.sh", "#!/bin/bash\necho pwned\n")
         zip_bytes = buf.getvalue()
 
-        job_def = _make_job_definition("absolute-path-run")
         with pytest.raises(ValueError, match="path traversal"):
-            unzip_to_temporary_file(job_def, zip_bytes)
+            unzip_to_temporary_file(zip_bytes)
 
 
 @pytest.mark.unittest

@@ -3,6 +3,7 @@
 # ---------------------------------------------------------
 
 import base64
+import ctypes
 import io
 import json
 import logging
@@ -14,7 +15,9 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.parse
+import uuid
 import zipfile
+from ctypes import wintypes
 from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, Optional, Tuple
@@ -39,26 +42,98 @@ docker = DockerProxy()
 module_logger = logging.getLogger(__name__)
 
 
-def unzip_to_temporary_file(job_definition: JobBaseData, zip_content: Any) -> Path:
-    temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
-    if os.name != "nt":
-        effective_uid = os.geteuid()
-        for directory in (temp_root, *temp_root.parents):
-            directory_stat = directory.stat()
-            mode = directory_stat.st_mode
-            if directory_stat.st_uid not in (0, effective_uid):
-                raise PermissionError("Temporary directory path is not protected from other users")
-            if mode & (stat.S_IWGRP | stat.S_IWOTH) and not (mode & stat.S_ISVTX):
-                raise PermissionError("Temporary directory path is not protected from other users")
+def _create_windows_local_run_directory() -> Path:
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [
+            ("length", wintypes.DWORD),
+            ("descriptor", ctypes.c_void_p),
+            ("inherit_handle", wintypes.BOOL),
+        ]
 
-    temp_dir = Path(tempfile.mkdtemp(prefix=f"{AZUREML_RUNS_DIR}_", dir=str(temp_root)))
-    resolved_temp_dir = temp_dir.resolve()
+    shell32 = ctypes.WinDLL("shell32")
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    # Use the system's default profile location, not TEMP or a redirected folder.
+    get_folder_path = shell32.SHGetFolderPathW
+    get_folder_path.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR]
+    profile_dir = ctypes.create_unicode_buffer(260)
+    if get_folder_path(None, 0x001C, None, 1, profile_dir) != 0:  # CSIDL_LOCAL_APPDATA, SHGFP_TYPE_DEFAULT
+        raise OSError("Could not locate the default Local AppData directory")
+    root = Path(profile_dir.value)
+    if not root.is_absolute() or root.resolve(strict=True) != root:
+        raise PermissionError("Local AppData must be an unredirected profile directory")
+
+    get_volume_information = kernel32.GetVolumeInformationW
+    flags_pointer = ctypes.POINTER(wintypes.DWORD)
+    get_volume_information.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        flags_pointer,
+        flags_pointer,
+        flags_pointer,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+    ]
+    flags = wintypes.DWORD()
+    if not get_volume_information(root.anchor, None, 0, None, None, ctypes.byref(flags), None, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not flags.value & 0x00000008:  # FILE_PERSISTENT_ACLS
+        raise PermissionError("The Local AppData volume does not support persistent access controls")
+
+    convert_descriptor = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert_descriptor.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    free_descriptor = kernel32.LocalFree
+    free_descriptor.argtypes = [ctypes.c_void_p]
+    free_descriptor.restype = ctypes.c_void_p
+    create_directory = kernel32.CreateDirectoryW
+    create_directory.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(SecurityAttributes)]
+
+    # Protect the ACL from parent inheritance and propagate owner/SYSTEM access to extracted files.
+    descriptor = ctypes.c_void_p()
+    if not convert_descriptor("D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)", 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        path = root / f"{AZUREML_RUNS_DIR}_{uuid.uuid4().hex}"
+        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
+        if not create_directory(str(path), ctypes.byref(attributes)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return path
+    finally:
+        free_descriptor(descriptor)
+
+
+def _create_posix_local_run_directory(candidates: Tuple[Path, ...]) -> Path:
+    effective_uid = os.geteuid()
+    for candidate in candidates:
+        try:
+            root = candidate.resolve(strict=True)
+            # Validate from the root down so each entry is checked under an already trusted parent.
+            for directory in (*reversed(root.parents), root):
+                status = directory.lstat()
+                mode = status.st_mode
+                if not stat.S_ISDIR(mode) or status.st_uid not in (0, effective_uid):
+                    break
+                if mode & (stat.S_IWGRP | stat.S_IWOTH) and not (mode & stat.S_ISVTX):
+                    break
+            else:
+                return Path(tempfile.mkdtemp(prefix=f"{AZUREML_RUNS_DIR}_", dir=str(root)))
+        except (OSError, RuntimeError):
+            continue
+    raise PermissionError("No temporary directory path is protected from other users and writable")
+
+
+def unzip_to_temporary_file(zip_content: Any) -> Path:
+    if os.name == "nt":
+        temp_dir = _create_windows_local_run_directory()
+    else:
+        temp_dir = _create_posix_local_run_directory((Path(tempfile.gettempdir()), Path("/tmp")))
     try:
         with zipfile.ZipFile(io.BytesIO(zip_content)) as zip_ref:
             for member in zip_ref.namelist():
-                member_path = (resolved_temp_dir / member).resolve()
-                # Ensure the member extracts within temp_dir (allow temp_dir itself for directory entries)
-                if member_path != resolved_temp_dir and not str(member_path).startswith(str(resolved_temp_dir) + os.sep):
+                member_path = (temp_dir / member).resolve()
+                if not member_path.is_relative_to(temp_dir):
                     raise ValueError(
                         f"Zip archive contains a path traversal entry and cannot be extracted safely: {member}"
                     )
@@ -131,7 +206,7 @@ def invoke_command(project_temp_dir: Path) -> None:
     else:
         invocation_script = project_temp_dir / AZUREML_RUN_SETUP_DIR / INVOCATION_BASH_FILE
         subprocess.check_output(["chmod", "+x", invocation_script])
-        invoked_command = ["/bin/bash", "-c", "{0}".format(invocation_script)]
+        invoked_command = ["/bin/bash", "-c", 'exec "$0"', str(invocation_script)]
 
     env = os.environ.copy()
     env.pop("AZUREML_TARGET_TYPE", None)
@@ -481,10 +556,13 @@ def start_run_if_local(
     token = credential.get_token(ws_base_url + "/.default").token
     zip_content, snapshot_id = get_execution_service_response(job_definition, token, requests_pipeline)
 
+    temp_dir: Optional[Path] = None
     try:
-        temp_dir = unzip_to_temporary_file(job_definition, zip_content)
+        temp_dir = unzip_to_temporary_file(zip_content)
         invoke_command(temp_dir)
     except Exception as e:
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
         msg = LOCAL_JOB_FAILURE_MSG.format(e)
         raise MlException(message=msg, no_personal_data_message=msg) from e
 
