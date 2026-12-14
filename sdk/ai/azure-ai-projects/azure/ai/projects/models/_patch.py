@@ -21,6 +21,7 @@ from ._patch_jobs import (
     CommandJob,
     CommandJobLimits,
     Diagnostic,
+    PipelineJob,
     ServiceInstance,
     ValidationResult,
     load_job,
@@ -78,6 +79,7 @@ _BETA_OPERATION_FEATURE_HEADERS: Final[dict] = {
     "skills": _FoundryFeaturesOptInKeys.SKILLS_V1_PREVIEW.value,
     "datasets": _FoundryFeaturesOptInKeys.DATA_GENERATION_JOBS_V1_PREVIEW.value,
     "jobs": _FoundryFeaturesOptInKeys.JOBS_V1_PREVIEW.value,
+    "components": _FoundryFeaturesOptInKeys.JOBS_V1_PREVIEW.value,
     "agents": _AGENT_OPERATION_FEATURE_HEADERS,
 }
 """Foundry-Features header values keyed by beta sub-client property name."""
@@ -428,6 +430,7 @@ __all__: List[str] = [
     "EvalCsvFileIdSource",
     "EvalCsvRunDataSource",
     "ModelSamplingConfigParam",
+    "PipelineJob",
     "RedTeamEvalRunDataSource",
     "ResponseRetrievalItemGenerationParams",
     "ServiceInstance",
