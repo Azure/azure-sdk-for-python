@@ -51,9 +51,9 @@ def _create_windows_local_run_directory() -> Path:
             ("inherit_handle", wintypes.BOOL),
         ]
 
-    shell32 = ctypes.WinDLL("shell32")
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    shell32 = ctypes.WinDLL("shell32")  # type: ignore[attr-defined]
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 
     # Use the system's default profile location, not TEMP or a redirected folder.
     get_folder_path = shell32.SHGetFolderPathW
@@ -79,7 +79,7 @@ def _create_windows_local_run_directory() -> Path:
     ]
     flags = wintypes.DWORD()
     if not get_volume_information(root.anchor, None, 0, None, None, ctypes.byref(flags), None, 0):
-        raise ctypes.WinError(ctypes.get_last_error())
+        raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
     if not flags.value & 0x00000008:  # FILE_PERSISTENT_ACLS
         raise PermissionError("The Local AppData volume does not support persistent access controls")
 
@@ -94,12 +94,12 @@ def _create_windows_local_run_directory() -> Path:
     # Protect the ACL from parent inheritance and propagate owner/SYSTEM access to extracted files.
     descriptor = ctypes.c_void_p()
     if not convert_descriptor("D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)", 1, ctypes.byref(descriptor), None):
-        raise ctypes.WinError(ctypes.get_last_error())
+        raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
     try:
         path = root / f"{AZUREML_RUNS_DIR}_{uuid.uuid4().hex}"
         attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
         if not create_directory(str(path), ctypes.byref(attributes)):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
         return path
     finally:
         free_descriptor(descriptor)
@@ -116,7 +116,7 @@ def _create_posix_local_run_directory(candidates: Tuple[Path, ...]) -> Path:
                 mode = status.st_mode
                 if not stat.S_ISDIR(mode) or status.st_uid not in (0, effective_uid):
                     break
-                if mode & (stat.S_IWGRP | stat.S_IWOTH) and not (mode & stat.S_ISVTX):
+                if mode & (stat.S_IWGRP | stat.S_IWOTH) and not mode & stat.S_ISVTX:
                     break
             else:
                 return Path(tempfile.mkdtemp(prefix=f"{AZUREML_RUNS_DIR}_", dir=str(root)))
