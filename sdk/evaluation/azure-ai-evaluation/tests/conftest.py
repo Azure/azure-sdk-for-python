@@ -30,6 +30,7 @@ from devtools_testutils import (
     is_live,
     remove_batch_sanitizers,
     add_remove_header_sanitizer,
+    add_uri_regex_sanitizer,
 )
 from devtools_testutils.config import PROXY_URL
 from devtools_testutils.fake_credentials import FakeTokenCredential
@@ -194,9 +195,13 @@ def add_sanitizers(
         add_general_regex_sanitizer(
             regex=r"/projects/([-\w\._\(\)]+)", value=mock_project_scope["project_name"], group_for_replace="1"
         )
-        add_general_regex_sanitizer(
-            regex=r"/datastores/([^/?&#]+)/listSecrets", value="workspaceblobstore", group_for_replace="1"
-        )
+        if not is_live():
+            # Legacy recordings return "Sanitized" as the default datastore name.
+            add_uri_regex_sanitizer(
+                regex=r"^[^?#]*/datastores/(Sanitized)/listSecrets(?=\?|$)",
+                value="workspaceblobstore",
+                group_for_replace="1",
+            )
         add_general_regex_sanitizer(
             regex=r"image_understanding/([-\w\._\(\)/]+)", value=mock_project_scope["image_name"], group_for_replace="1"
         )
