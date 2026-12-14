@@ -28,6 +28,7 @@ from typing import Any, Deque, Optional
 from azure.cosmos._change_feed.composite_continuation_token import CompositeContinuationToken
 from azure.cosmos._change_feed.feed_range_internal import (FeedRangeInternal, FeedRangeInternalEpk,
                                                            FeedRangeInternalPartitionKey)
+from azure.cosmos._routing.feed_range_continuation import _derive_initial_feedranges
 from azure.cosmos._routing.routing_map_provider import SmartRoutingMapProvider
 from azure.cosmos._routing.aio.routing_map_provider import SmartRoutingMapProvider as AsyncSmartRoutingMapProvider
 from azure.cosmos._routing.routing_range import Range
@@ -106,20 +107,7 @@ class FeedRangeCompositeContinuation:
         overlapping_ranges = routing_provider.get_overlapping_ranges(collection_link,
                                                                      [self._current_token.feed_range], feed_options)
 
-        if len(overlapping_ranges) == 1:
-            # merge,reusing the existing the feedRange and continuationToken
-            pass
-        else:
-            # split, remove the parent range and then add new child ranges.
-            # For each new child range, using the continuation token from the parent
-            self._continuation.popleft()
-            for child_range in overlapping_ranges:
-                self._continuation.append(
-                    CompositeContinuationToken(
-                        Range.PartitionKeyRangeToRange(child_range),
-                        self._current_token.token))
-
-            self._current_token = self._continuation[0]
+        self._replace_split_parent(overlapping_ranges)
 
     async def handle_feed_range_gone_async(
             self,
@@ -132,20 +120,20 @@ class FeedRangeCompositeContinuation:
                 [self._current_token.feed_range],
                 feed_options)
 
-        if len(overlapping_ranges) == 1:
-            # merge,reusing the existing the feedRange and continuationToken
-            pass
-        else:
-            # split, remove the parent range and then add new child ranges.
-            # For each new child range, using the continuation token from the parent
-            self._continuation.popleft()
-            for child_range in overlapping_ranges:
-                self._continuation.append(
-                    CompositeContinuationToken(
-                        Range.PartitionKeyRangeToRange(child_range),
-                        self._current_token.token))
+        self._replace_split_parent(overlapping_ranges)
 
-            self._current_token = self._continuation[0]
+    def _replace_split_parent(self, overlapping_ranges: list[dict[str, Any]]) -> None:
+        if len(overlapping_ranges) == 1:
+            return  # A merge leaves the current scope and checkpoint intact.
+
+        parent = self._current_token
+        children = _derive_initial_feedranges(parent.feed_range, overlapping_ranges)
+        if not children:
+            raise ValueError("No physical partition overlaps the current change feed range")
+
+        self._continuation.popleft()
+        self._continuation.extend(CompositeContinuationToken(child, parent.token) for child in children)
+        self._current_token = self._continuation[0]
 
     def should_retry_on_not_modified_response(self) -> bool:
         # when getting 304(Not Modified) response from one sub feed range,
