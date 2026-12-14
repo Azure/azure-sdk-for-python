@@ -125,9 +125,7 @@ class TestLiteMLClientDefaultDatastore:
             ("UnknownCloud", "core.windows.net"),
         ],
     )
-    def test_suffix_outside_active_cloud_raises(
-        self, monkeypatch, user_credential, cloud_name, endpoint
-    ):
+    def test_suffix_outside_active_cloud_raises(self, monkeypatch, user_credential, cloud_name, endpoint):
         monkeypatch.setenv("AZUREML_CURRENT_CLOUD", cloud_name)
         client = _client(user_credential, _response(200, _datastore(endpoint=endpoint, credentials_type="AccountKey")))
 
