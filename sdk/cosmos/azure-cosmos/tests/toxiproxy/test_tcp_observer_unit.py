@@ -2,10 +2,12 @@
 # Licensed under the MIT License.
 import copy
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import socket
 import threading
 import time
 from types import SimpleNamespace
+from unittest.mock import DEFAULT, Mock
 
 import pytest
 
@@ -433,31 +435,71 @@ def test_forwarding_progress_rejects_reordered_response_events():
         forwarding_progress({"1": connection()}, {"1": connection(events)}, "1", 2, 3)
 
 
-def test_late_response_is_ignored_only_after_an_expected_timeout():
+def test_late_response_and_one_cancel_are_ignored_only_after_an_expected_timeout():
     events = traffic() + [{"direction": "downstream", "bytes": 1600, "at": at} for at in (2.11, 2.21, 3.4)]
-    with pytest.raises(AssertionError, match=r"outside the measured read \(after it\): downstream 1600B"):
+    events.append({"direction": "upstream", "bytes": 35, "at": 3.0005})
+    events.sort(key=lambda event: event["at"])
+    with pytest.raises(AssertionError, match=r"outside the measured read \(after it\): upstream 35B"):
         forwarding_progress({"1": connection()}, {"1": connection(events)}, "1", 2, 3)
     progress = forwarding_progress(
         {"1": connection()}, {"1": connection(events)}, "1", 2, 3, allow_late_response=True
     )
     assert progress["response_events"] == 3
     assert progress["response_bytes"] == 3400
+    assert progress["request_bytes"] == 100
+    assert progress["late_request_bytes"] == 35
     assert progress["last_response_after_start"] == pytest.approx(0.21)
 
 
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        ({"direction": "upstream", "bytes": 35, "at": 3.4}, "Request traffic after the timed-out read"),
-        ({"direction": "downstream", "bytes": 10, "at": 1.9}, r"\(before it\)"),
+        ([{"direction": "upstream", "bytes": 100, "at": 3.001}], "Request traffic after the timed-out read"),
+        ([{"direction": "upstream", "bytes": 35, "at": 3.4}], "Request traffic after the timed-out read"),
+        (
+            [{"direction": "upstream", "bytes": 35, "at": 3.001}, {"direction": "upstream", "bytes": 35, "at": 3.002}],
+            "Request traffic after the timed-out read",
+        ),
+        ([{"direction": "downstream", "bytes": 10, "at": 1.9}], r"\(before it\)"),
     ],
+    ids=["resent-request", "cancel-too-late", "two-cancels", "early-response"],
 )
 def test_late_request_or_early_traffic_is_rejected_even_after_a_timeout(extra, message):
-    events = sorted(traffic() + [extra], key=lambda event: event["at"])
+    events = sorted(traffic() + extra, key=lambda event: event["at"])
     with pytest.raises(AssertionError, match=message):
         assert_response_exchange(
             {"1": connection()}, {"1": connection(events)}, "1", 2, 3, allow_late_response=True
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("request_bytes, delivered", [(278, True), (276, True), (278, False)])
+async def test_bandwidth_timeout_waits_for_source_to_record_cancel(request_bytes, delivered):
+    from azure.cosmos.exceptions import CosmosClientTimeoutError
+    from toxiproxy.test_toxiproxy_read import exercise_bandwidth
+
+    async def read(*args, **kwargs):
+        return CosmosClientTimeoutError("timeout"), 3, 2, 5
+
+    request = {"direction": "upstream", "bytes": request_bytes, "at": 2.001}
+    source_events = [request, {"direction": "downstream", "bytes": 70000, "at": 2.01}]
+    sdk_events = [request] + [
+        {"direction": "downstream", "bytes": 1600, "at": 2.05 + i * 0.1} for i in range(30)
+    ]
+    sdk_events.append({"direction": "upstream", "bytes": 35, "at": 4.9999})
+    before = {"1": connection()}
+    source = TcpObserver(0)
+    source.snapshot = Mock(wraps=source.snapshot, side_effect=[before, {"1": connection(source_events)}, DEFAULT])
+    source.connections = {"1": connection(source_events.copy())}
+    if delivered:
+        source.connections["1"]["events"].append({"direction": "upstream", "bytes": 35, "at": 5.0004})
+    sdk = SimpleNamespace(snapshot=Mock(side_effect=[before, {"1": connection(sdk_events)}]))
+    proxy = SimpleNamespace(
+        observer=source, sdk_observer=sdk, response_bandwidth=lambda rate: nullcontext(),
+        assert_enabled=Mock(), name="test",
+    )
+    with nullcontext() if delivered else pytest.raises(AssertionError, match="Request byte counts differ"):
+        await exercise_bandwidth(read, proxy, "1", "1", 70000, 16, True, [])
 
 
 def test_two_observers_forward_through_both_legs_without_retaining_payloads():

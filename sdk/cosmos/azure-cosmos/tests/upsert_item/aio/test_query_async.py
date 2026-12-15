@@ -113,7 +113,10 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
         # Also query without a partition key, so a swallowed 429 cannot become an empty result.
         for scope in ({"partition_key": "pk"}, {}):
             with self.subTest(scope=scope):
-                async with create_data_client_async(retry_throttle_total=1, _fault_injection_rules=[rule]) as client:
+                # Count throttle retries without parallel requests to other regions.
+                async with create_data_client_async(
+                    retry_throttle_total=1, availability_strategy=False, _fault_injection_rules=[rule]
+                ) as client:
                     container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
                         self.TEST_CONTAINER_ID)
                     pages = container.query_items("SELECT * FROM c", **scope).by_page()

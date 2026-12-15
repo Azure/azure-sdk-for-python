@@ -9,6 +9,9 @@ import socket
 import threading
 import time
 
+CANCEL_MAX_BYTES = 64
+CANCEL_GRACE_SECONDS = 0.05
+
 
 class TcpObserver:
     def __init__(self, upstream_port):
@@ -157,6 +160,18 @@ class TcpObserver:
                 self.connections[identity]["end_direction"] = direction
                 self.connections[identity]["end_operation"] = operation
 
+    def wait_for_request_bytes(self, before, identity, expected):
+        offset = len(before[identity]["events"])
+
+        def caught_up():
+            events = self.connections[identity]["events"][offset:]
+            return sum(event["bytes"] for event in events if event["direction"] == "upstream") >= expected
+
+        with self.changed:
+            assert self.changed.wait_for(caught_up, timeout=CANCEL_GRACE_SECONDS), (
+                f"Request byte counts differ: source did not record {expected} bytes on connection {identity}"
+            )
+
     def snapshot(self):
         with self.changed:
             # A receiver can finish before sendall returns and its event is published.
@@ -214,18 +229,32 @@ def _describe(events, started, finished):
     )
 
 
+def _is_cancel(late_requests, finished):
+    # When the SDK gives up on a read it cancels the request on the open connection.
+    # Over HTTP/2 that is one small frame: 13 bytes, 35 bytes once TLS wraps it, sent
+    # as the read ends. A resent request is far larger (about 280 bytes in these tests).
+    if len(late_requests) != 1:
+        return False
+    (event,) = late_requests
+    return event["bytes"] <= CANCEL_MAX_BYTES and event["at"] - finished <= CANCEL_GRACE_SECONDS
+
+
 def assert_response_exchange(before, after, identity, started, finished, allow_late_response=False):
     events = exchange_events(before, after, identity)
     early = [event for event in events if event["at"] < started]
     assert not early, "Traffic was outside the measured read (before it): " + _describe(early, started, finished)
     late = [event for event in events if event["at"] > finished]
+    late_request_bytes = 0
     if allow_late_response:
-        # After an expected timeout the proxy can still deliver the held-back response.
-        # Late response bytes are not part of the read, but a late request is still an error.
+        # After an expected timeout the proxy can still deliver the held-back response,
+        # and the SDK sends one small cancel. Any other late request traffic is an error.
         late_requests = [event for event in late if event["direction"] != "downstream"]
-        assert not late_requests, "Request traffic after the timed-out read: " + _describe(
-            late_requests, started, finished
-        )
+        if _is_cancel(late_requests, finished):
+            late_request_bytes = late_requests[0]["bytes"]
+        else:
+            assert not late_requests, "Request traffic after the timed-out read: " + _describe(
+                late_requests, started, finished
+            )
         events = [event for event in events if event["at"] <= finished]
     else:
         assert not late, "Traffic was outside the measured read (after it): " + _describe(late, started, finished)
@@ -242,6 +271,7 @@ def assert_response_exchange(before, after, identity, started, finished, allow_l
     return {
         "connection": identity,
         "request_bytes": sum(event["bytes"] for event in upstream),
+        "late_request_bytes": late_request_bytes,
         "response_bytes": sum(event["bytes"] for event in downstream),
         "first_request_after_start": upstream[0]["at"] - started,
         "first_response_after_start": downstream[0]["at"] - started,

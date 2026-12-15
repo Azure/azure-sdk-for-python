@@ -69,6 +69,16 @@ pub(super) fn remember_used_container(
     container_name: &str,
     container: &ContainerReference,
 ) {
+    record_container(driver, database, container_name, container, true);
+}
+
+pub(super) fn record_container(
+    driver: &Arc<CosmosDriver>,
+    database: &str,
+    container_name: &str,
+    container: &ContainerReference,
+    replace: bool,
+) -> Option<ContainerReference> {
     let mut used = used_containers();
     let record = used
         .entry(driver_key(driver))
@@ -77,17 +87,20 @@ pub(super) fn remember_used_container(
         // A closed driver had this address; its containers don't apply.
         *record = DriverContainers::new(driver);
     }
-    if record
-        .get(database, container_name)
-        .is_some_and(|known| known.rid() == container.rid())
-    {
-        return;
+    if let Some(known) = record.get(database, container_name) {
+        if known.rid() == container.rid() {
+            return None;
+        }
+        if !replace {
+            return Some(known.clone());
+        }
     }
     record
         .containers
         .entry(database.to_owned())
         .or_default()
         .insert(container_name.to_owned(), container.clone());
+    None
 }
 
 fn used_container(

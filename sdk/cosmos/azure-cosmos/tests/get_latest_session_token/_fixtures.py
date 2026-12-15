@@ -102,9 +102,10 @@ def create_items_logical_pk(container, target_pk_range, previous_session_token, 
     return target_session_token, previous_session_token
 
 
-def create_items_physical_pk(container, pk_feed_range, previous_session_token, feed_ranges_and_session_tokens, hpk=False):
+def create_items_physical_pk(container, pk_feed_range, previous_session_token, feed_ranges_and_session_tokens,
+                             hpk=False, *, force_refresh=False):
     target_session_token = ""
-    container_feed_ranges = list(container.read_feed_ranges())
+    container_feed_ranges = list(container.read_feed_ranges(force_refresh=force_refresh))
     target_feed_range = None
     for feed_range in container_feed_ranges:
         if container.is_feed_range_subset(feed_range, pk_feed_range):
@@ -147,9 +148,10 @@ async def create_items_logical_pk_async(container, target_pk_range, previous_ses
     return target_session_token, previous_session_token
 
 
-async def create_items_physical_pk_async(container, pk_feed_range, previous_session_token, feed_ranges_and_session_tokens, hpk=False):
+async def create_items_physical_pk_async(container, pk_feed_range, previous_session_token, feed_ranges_and_session_tokens,
+                                        hpk=False, *, force_refresh=False):
     target_session_token = ""
-    container_feed_ranges = [feed_range async for feed_range in container.read_feed_ranges()]
+    container_feed_ranges = [feed_range async for feed_range in container.read_feed_ranges(force_refresh=force_refresh)]
     target_feed_range = None
     for feed_range in container_feed_ranges:
         if await container.is_feed_range_subset(feed_range, pk_feed_range):

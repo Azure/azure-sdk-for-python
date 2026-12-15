@@ -9,6 +9,7 @@ import pytest
 
 import test_config
 from config import resources
+from config.settings import TestSettings
 from azure.cosmos import CosmosClient as CosmosSyncClient
 
 # Tests may pass _fault_injection_rules only when this is set and the package was built with test probes.
@@ -34,6 +35,27 @@ def pytest_sessionstart(session):  # pylint: disable=unused-argument
 
         if not all(callable(getattr(_rust, name, None)) for name in _PROBE_FUNCTIONS):
             raise pytest.UsageError("This test lane requires a package built with --features test-probes.")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection(session):
+    # Routing tests build their parameter lists when pytest imports the test modules.
+    options = session.config.option
+    if options.collectonly or options.markexpr not in (
+        "cosmosCircuitBreaker", "cosmosAADCircuitBreaker", "cosmosMultiRegion", "cosmosAADMultiRegion"
+    ):
+        return
+    writes, reads = resources.account_regions()
+    if not writes or not writes[0].strip():
+        raise pytest.UsageError("Routing tests require a writable region.")
+    primary = writes[0]
+    candidates = writes if len(writes) > 1 else reads
+    secondary = next((name for name in candidates if name.strip()
+                      and name.replace(" ", "").lower() != primary.replace(" ", "").lower()), None)
+    if not secondary:
+        raise pytest.UsageError("Routing tests require two distinct account regions.")
+    TestSettings.WRITE_LOCATION = primary
+    TestSettings.READ_LOCATION = secondary
 
 
 @pytest.fixture

@@ -7,11 +7,14 @@ import os
 from urllib.parse import urlsplit
 
 from _fault_evidence import data_plane_attempts
+from config.settings import TestSettings
 
 from azure.cosmos import _rust
 
-WRITE_LOCATION = os.environ.get("COSMOS_TEST_WRITE_LOCATION") or os.environ.get("WRITE_LOCATION") or "West US"
-READ_LOCATION = os.environ.get("COSMOS_TEST_READ_LOCATION") or os.environ.get("READ_LOCATION") or "East US"
+WRITE_LOCATION = os.environ.get("COSMOS_TEST_WRITE_LOCATION") or TestSettings.WRITE_LOCATION or "West US"
+READ_LOCATION = os.environ.get("COSMOS_TEST_READ_LOCATION") or (
+    TestSettings.READ_LOCATION if TestSettings.WRITE_LOCATION else "East US"
+)
 DEFAULT_LOCATION = "Default"
 PREFERRED_LOCATIONS = [WRITE_LOCATION, READ_LOCATION]
 

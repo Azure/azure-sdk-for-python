@@ -150,6 +150,19 @@ def test_split_control_uses_one_throughput_attempt_and_bounded_polling(monkeypat
     assert container.get_throughput.call_count == (1 if timeout else 2)
 
 
+@pytest.mark.parametrize("latest", ["7:1#55", "0:1#51,7:1#55", "7:1#56,1:1#42"])
+def test_split_progress_uses_the_target_write_range(latest):
+    diagnostics = {}
+    support.assert_physical_session_progress("0:1#51", "7:1#55", latest, diagnostics)
+    assert diagnostics == {"expected_range_present": True, "lsn_not_regressed": True}
+
+
+@pytest.mark.parametrize("latest", ["12:1#99", "2:1#54,1:1#99", "2:1#55,2:1#56"])
+def test_other_ranges_cannot_hide_missing_stale_or_duplicate_child_progress(latest):
+    with pytest.raises(AssertionError):
+        support.assert_physical_session_progress("0:1#51", "2:1#55", latest, {})
+
+
 def test_post_split_failures_accumulate_without_losing_customer_assertions():
     failures = []
     for stage in ("read_items_after", "change_feed_after", "logical_session_token_after", "physical_session_token_after"):

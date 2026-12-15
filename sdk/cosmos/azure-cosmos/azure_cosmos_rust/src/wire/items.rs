@@ -19,7 +19,7 @@ use azure_data_cosmos_driver::{
     models::{ContainerReference, CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
 };
 
-use super::container_metadata::{metadata_error, remember_used_container};
+use super::container_metadata::{metadata_error, record_container, remember_used_container};
 use super::deadline::{check_before_send, deadline_error, driver_time_limit, with_deadline};
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync, ResponseTupleConverter,
@@ -249,7 +249,7 @@ fn execute_item_on_driver(
             None,
             Default::default(),
         );
-        let container = match &item_target {
+        let mut container = match &item_target {
             ItemTarget::Name(_) => {
                 driver
                     .resolve_container(&database_name, &container_name, resolution_options.clone())
@@ -286,7 +286,18 @@ fn execute_item_on_driver(
             ItemTarget::SelfLink { by_rid: true, .. } => None,
         };
         if let Some((database, name)) = &used_names {
-            remember_used_container(&driver, database, name, &container);
+            // Another client can refresh the shared metadata while this driver still
+            // has session tokens for the old container. Remap them before sending.
+            if let Some(previous) = record_container(&driver, database, name, &container, false) {
+                resolution_options.end_to_end_latency_policy =
+                    driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
+                container = driver
+                    .refresh_container_if_recreated(&previous, resolution_options.clone())
+                    .await
+                    .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?
+                    .unwrap_or(previous);
+                remember_used_container(&driver, database, name, &container);
+            }
         }
         if let ItemTarget::SelfLink {
             database,

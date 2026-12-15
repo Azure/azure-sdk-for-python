@@ -31,6 +31,7 @@ from toxiproxy._toxiproxy import (
     large_receipt,
 )
 from toxiproxy._tcp_observer import (
+    CANCEL_MAX_BYTES,
     assert_cutoff_connection,
     assert_persistent_cutoffs,
     assert_reset_connection,
@@ -331,9 +332,16 @@ async def exercise_bandwidth(
         progress = forwarding_progress(
             sdk_before, sdk_after, sdk_identity, started, finished, allow_late_response=timed_out
         )
+        # The SDK observer can record the cancellation before the proxy forwards it to the source.
+        sdk_bytes = progress["request_bytes"] + progress["late_request_bytes"]
+        missing = sdk_bytes - source["request_bytes"] - source["late_request_bytes"]
+        if timed_out and 0 < missing <= CANCEL_MAX_BYTES:
+            proxy.observer.wait_for_request_bytes(before, identity, sdk_bytes)
+            after = proxy.observer.snapshot()
+            source = assert_response_exchange(before, after, identity, started, finished, allow_late_response=True)
         assert source["first_response_after_start"] < 0.5
         assert source["first_response_after_start"] <= progress["first_response_after_start"]
-        assert source["request_bytes"] == progress["request_bytes"]
+        assert source["request_bytes"] + source["late_request_bytes"] == sdk_bytes
         assert source["response_bytes"] >= progress["response_bytes"]
         observed_rate = assert_bandwidth_outcome(error, elapsed, progress, baseline_bytes, rate_kbps, records)
         if rate_kbps != 16:

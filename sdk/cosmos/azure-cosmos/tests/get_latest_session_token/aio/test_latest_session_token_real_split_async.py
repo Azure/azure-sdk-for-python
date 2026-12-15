@@ -17,11 +17,11 @@ import pytest
 
 from azure.cosmos import CosmosRuntime, PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
-from azure.cosmos._session_token_helpers import parse_session_token
 from get_latest_session_token._fixtures import create_items_logical_pk_async, create_items_physical_pk_async
 from get_latest_session_token._split_support import (
     SPLIT_TIMEOUT,
     assert_no_stage_failures,
+    assert_physical_session_progress,
     require_real_split,
     real_split_enabled,
     split_stage,
@@ -125,7 +125,6 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
             phys_session_token = await container.get_latest_session_token(
                 phys_feed_ranges_and_session_tokens, phys_target_feed_range)
             assert phys_session_token == phys_target_session_token
-            _, pre_split_session_token = parse_session_token(phys_session_token)
             feed_ranges_and_session_tokens.append((target_feed_range, session_token))
 
         with split_stage("change_feed_checkpoint"):
@@ -166,17 +165,13 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
             assert session_token == target_session_token
 
         with split_stage("physical_session_token_after", failures) as diagnostics:
-            _, phys_target_feed_range, phys_previous_session_token = await self.create_items_physical_pk_async(
-                container, pk_feed_range, phys_session_token, phys_feed_ranges_and_session_tokens)
-            phys_session_token = await container.get_latest_session_token(
+            # The client that confirmed the split uses a separate range cache.
+            target_write, phys_target_feed_range, _ = await self.create_items_physical_pk_async(
+                container, pk_feed_range, phys_session_token, phys_feed_ranges_and_session_tokens, force_refresh=True)
+            assert phys_target_feed_range != initial_ranges[0], "Expected a child range after the split"
+            latest = await container.get_latest_session_token(
                 phys_feed_ranges_and_session_tokens, phys_target_feed_range)
-            pk_range_id, session_token = parse_session_token(phys_session_token)
-            diagnostics.update(
-                lsn_not_regressed=session_token.global_lsn >= pre_split_session_token.global_lsn,
-                expected_range_present='2' in pk_range_id,
-            )
-            assert session_token.global_lsn >= pre_split_session_token.global_lsn
-            assert '2' in pk_range_id
+            assert_physical_session_progress(phys_session_token, target_write, latest, diagnostics)
 
         assert_no_stage_failures(failures)
 
