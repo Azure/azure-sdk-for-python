@@ -6,6 +6,7 @@
 # pylint: disable=too-many-locals,docstring-missing-param,docstring-missing-return,docstring-missing-rtype
 # pylint: disable=no-else-return,too-many-statements
 
+import re
 from typing import Any, Dict, Iterable, Optional, cast
 
 # cspell:disable-next-line
@@ -23,6 +24,9 @@ from azure.core.tracing.decorator import distributed_trace
 
 ops_logger = OpsLogger(__name__)
 module_logger = ops_logger.module_logger
+
+# A region name must be a single DNS label, so that the registry endpoint stays under ``api.azureml.ms``.
+_REGION_NAME_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.IGNORECASE | re.ASCII)
 
 
 class DeploymentTemplateOperations(_ScopeDependentOperations):
@@ -76,7 +80,8 @@ class DeploymentTemplateOperations(_ScopeDependentOperations):
 
         Uses the registry discovery API (which does not require ARM access to the
         registry's subscription) to resolve the primary region, then constructs the
-        appropriate dataplane endpoint.
+        appropriate dataplane endpoint. If the region can't be determined or isn't a
+        valid region name, the default endpoint is used.
 
         :return: The API endpoint URL for the registry
         :rtype: str
@@ -100,8 +105,14 @@ class DeploymentTemplateOperations(_ScopeDependentOperations):
                     self._operation_scope.registry_name
                 )
 
-                if response.primary_region:
-                    return f"https://{response.primary_region}.api.azureml.ms"
+                region = response.primary_region
+                if isinstance(region, str) and _REGION_NAME_PATTERN.fullmatch(region):
+                    return f"https://{region}.api.azureml.ms"
+                if region:
+                    module_logger.warning(
+                        "Registry discovery returned an invalid region for registry '%s'. Using the default endpoint.",
+                        self._operation_scope.registry_name,
+                    )
 
         except Exception as e:
             module_logger.debug("Could not determine registry region dynamically: %s. Using default.", e)

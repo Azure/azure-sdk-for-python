@@ -56,6 +56,7 @@ from azure.monitor.opentelemetry.exporter._constants import (
 )
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import ContextTagKeys
 from azure.monitor.opentelemetry.exporter._storage import StorageExportResult
+from azure.monitor.opentelemetry.exporter._storage_directory import _open_storage_directory
 from azure.monitor.opentelemetry.exporter._utils import azure_monitor_context
 
 
@@ -1942,7 +1943,6 @@ class TestMultiEndpointRouting(unittest.TestCase):
         second_reservation = threading.Event()
         first_path = None
         results = []
-        makedirs = os.makedirs
         self.transport.send.side_effect = lambda request, **kwargs: _Response(request, 429)
 
         def create(path, *args, **kwargs):
@@ -1954,7 +1954,7 @@ class TestMultiEndpointRouting(unittest.TestCase):
                     release.wait(5)
                 elif Path(path) != first_path:
                     second_reservation.set()
-            return makedirs(path, *args, **kwargs)
+            return _open_storage_directory(path, *args, **kwargs)
 
         def export(index):
             if index == 1:
@@ -1962,7 +1962,9 @@ class TestMultiEndpointRouting(unittest.TestCase):
             results.append(exporters[index].export([self._record(endpoint=f"https://route-{index}.example/")]))
 
         threads = [threading.Thread(target=export, args=(index,), daemon=True) for index in range(2)]
-        with mock.patch("azure.monitor.opentelemetry.exporter.export._base.os.makedirs", side_effect=create):
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter.export._base._open_storage_directory", side_effect=create
+        ):
             try:
                 threads[0].start()
                 self.assertTrue(reserving.wait(2))
@@ -2035,14 +2037,13 @@ class TestMultiEndpointRouting(unittest.TestCase):
                 directory = Path(self.directory.name) / failure
                 root = Path(str(directory) + "-routes")
                 exporter = self._exporter(disable_offline_storage=False, storage_directory=str(directory))
-                makedirs = os.makedirs
 
                 def create(path, *args, **kwargs):
                     if (failure == "root" and Path(path) == root) or (
                         failure == "partition" and Path(path).parent == root
                     ):
                         raise PermissionError("private-path")
-                    return makedirs(path, *args, **kwargs)
+                    return _open_storage_directory(path, *args, **kwargs)
 
                 if failure == "scan":
                     patch = mock.patch(
@@ -2051,7 +2052,8 @@ class TestMultiEndpointRouting(unittest.TestCase):
                     )
                 else:
                     patch = mock.patch(
-                        "azure.monitor.opentelemetry.exporter.export._base.os.makedirs", side_effect=create
+                        "azure.monitor.opentelemetry.exporter.export._base._open_storage_directory",
+                        side_effect=create,
                     )
                 with patch, self.assertLogs("azure.monitor.opentelemetry.exporter.export._base", level="ERROR") as logs:
                     self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
@@ -2071,6 +2073,22 @@ class TestMultiEndpointRouting(unittest.TestCase):
                     self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
                 reserve.assert_not_called()
                 self.assertFalse((Path(self.directory.name) / "host-routes").exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows access lists")
+    def test_unknown_storage_access_rule_does_not_interrupt_export(self):
+        from azure.monitor.opentelemetry.exporter._storage_windows import _check_access_list
+
+        exporter = self._exporter(disable_offline_storage=False)
+        acl = mock.Mock()
+        acl.GetAceCount.return_value = 1
+        acl.GetAce.side_effect = NotImplementedError
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._storage_windows._check_access_list",
+            side_effect=lambda *args, **kwargs: _check_access_list(acl, set(), leaf=True),
+        ):
+            self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+        self.transport.send.assert_called_once()
+        self.assertEqual(exporter._route_exporters, {})
 
     def test_shutdown_waits_for_short_lived_route_using_shared_transport(self):
         exporter = self._exporter()

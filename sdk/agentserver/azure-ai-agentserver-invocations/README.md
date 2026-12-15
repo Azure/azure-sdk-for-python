@@ -78,7 +78,7 @@ When tracing is enabled on the `AgentServerHost`, invocation spans are automatic
 - **Span name**: `invoke_agent {FOUNDRY_AGENT_NAME}:{FOUNDRY_AGENT_VERSION}`
 - **Span attributes**: `gen_ai.system`, `gen_ai.operation.name`, `gen_ai.response.id`, `gen_ai.agent.id`, `gen_ai.agent.name`, `gen_ai.agent.version`, `microsoft.session.id`
 - **Error tags**: `azure.ai.agentserver.invocations.error.code`, `.error.message`
-- **Baggage keys**: `azure.ai.agentserver.invocation_id`, `.session_id`
+- **Baggage keys**: `azure.ai.agentserver.invocation_id`, `.session_id` (telemetry prefers the platform `x-agent-session-id` header, then incoming session baggage, before falling back to query/env/UUID)
 
 ## Examples
 
@@ -297,7 +297,7 @@ app.run()
 - Calls `await websocket.accept()` before invoking your handler.
 - Runs WebSocket Ping/Pong keep-alive in the background — disabled by default; enable by setting the `WS_KEEPALIVE_INTERVAL` environment variable (auto-injected by AgentService into hosted-agent containers). Set the value to `0` to disable. Frames are sent at the WebSocket protocol layer (RFC 6455 opcode `0x9`/`0xA`) by the underlying Hypercorn server, which keeps the connection alive across upstream proxy / load-balancer idle timeouts without any extra application traffic.
 - Closes the connection cleanly on handler return (close code `1000`) or maps an uncaught handler exception to close code `1011`.
-- Emits a structured close-event log line carrying `azure.ai.agentserver.invocations_ws.session_id`, `azure.ai.agentserver.invocations_ws.close_code`, and `azure.ai.agentserver.invocations_ws.duration_ms`.
+- Emits a structured close-event log line carrying `azure.ai.agentserver.invocations_ws.session_id` (preferring the platform `x-agent-session-id` header, then incoming session baggage, before `FOUNDRY_AGENT_SESSION_ID` or a generated UUID), `azure.ai.agentserver.invocations_ws.close_code`, and `azure.ai.agentserver.invocations_ws.duration_ms`.
 - Inherits `/readiness`, OpenTelemetry export, graceful shutdown, and the `x-platform-server` identity header from `azure-ai-agentserver-core`.
 
 ### Handler signature

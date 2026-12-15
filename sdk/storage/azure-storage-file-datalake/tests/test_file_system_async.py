@@ -39,7 +39,7 @@ from azure.storage.filedatalake.aio import (
     FileSystemClient,
 )
 from test_helpers import CaptureAuthHeader, _find_session_policy
-from azure.storage.filedatalake.aio import ContainerSessionProvider
+from azure.storage.filedatalake.aio import TokenCredentialSessionCache
 
 # ------------------------------------------------------------------------------
 TEST_FILE_SYSTEM_PREFIX = "filesystem"
@@ -1461,7 +1461,7 @@ class TestFileSystemAsync(AsyncStorageRecordedTestCase):
             use_session=True,
         ) as service:
             policy = _find_session_policy(service._pipeline, "AsyncStorageSessionPolicy")
-            cache = policy._session_provider._cache._entry
+            cache = policy._session_cache._entries
 
             fs1_name = self.get_resource_name("utfs1")
             fs1 = service.get_file_system_client(fs1_name)
@@ -1561,30 +1561,24 @@ class TestFileSystemAsync(AsyncStorageRecordedTestCase):
         blob_url = self.account_url(datalake_storage_account_name, "blob")
 
         async with (
-            ContainerSessionProvider(blob_url, credential) as session_provider,
+            TokenCredentialSessionCache(blob_url, credential) as session_cache,
             DataLakeServiceClient(
                 dfs_url,
                 credential=credential,
                 use_session=True,
-                session_provider=session_provider,
+                session_cache=session_cache,
             ) as service1,
             DataLakeServiceClient(
                 dfs_url,
                 credential=credential,
                 use_session=True,
-                session_provider=session_provider,
+                session_cache=session_cache,
             ) as service2,
         ):
-            cache = session_provider._cache._entry
+            cache = session_cache._entries
 
-            assert (
-                _find_session_policy(service1._pipeline, "AsyncStorageSessionPolicy")._session_provider
-                is session_provider
-            )
-            assert (
-                _find_session_policy(service2._pipeline, "AsyncStorageSessionPolicy")._session_provider
-                is session_provider
-            )
+            assert _find_session_policy(service1._pipeline, "AsyncStorageSessionPolicy")._session_cache is session_cache
+            assert _find_session_policy(service2._pipeline, "AsyncStorageSessionPolicy")._session_cache is session_cache
 
             fs_name = self.get_resource_name("utfs")
             fs1 = service1.get_file_system_client(fs_name)
@@ -1620,10 +1614,10 @@ class TestFileSystemAsync(AsyncStorageRecordedTestCase):
     @pytest.mark.asyncio
     async def test_session_provider_disables_body_logging(self):
         credential = self.get_credential(DataLakeServiceClient, is_async=True)
-        async with ContainerSessionProvider(
+        async with TokenCredentialSessionCache(
             "https://account.blob.core.windows.net", credential, logging_enable=True, logging_body=True
-        ) as provider:
-            assert provider._client._config.logging_policy.logging_body is False
+        ) as session_cache:
+            assert session_cache._client._config.logging_policy.logging_body is False
 
 
 # ------------------------------------------------------------------------------

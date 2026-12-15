@@ -21,6 +21,7 @@ from .._utils.serialization import Deserializer, Serializer
 from ._configuration import AzureStackHCIClientConfiguration
 from .operations import (
     ArcSettingsOperations,
+    CapacitySettingsOperations,
     ClusterJobsOperations,
     ClustersOperations,
     DeploymentSettingsOperations,
@@ -30,6 +31,8 @@ from .operations import (
     EdgeMachineDiskJobsOperations,
     EdgeMachineDiskPrivilegedJobsOperations,
     EdgeMachineDisksOperations,
+    EdgeMachineGpuJobsOperations,
+    EdgeMachineGpusOperations,
     EdgeMachineJobsOperations,
     EdgeMachineNetworkAdapterJobsOperations,
     EdgeMachineNetworkAdaptersOperations,
@@ -105,6 +108,13 @@ class AzureStackHCIClient:  # pylint: disable=too-many-instance-attributes,docst
      azure.mgmt.azurestackhci.aio.operations.OwnershipVouchersOperations
     :ivar cluster_jobs: ClusterJobsOperations operations
     :vartype cluster_jobs: azure.mgmt.azurestackhci.aio.operations.ClusterJobsOperations
+    :ivar capacity_settings: CapacitySettingsOperations operations
+    :vartype capacity_settings: azure.mgmt.azurestackhci.aio.operations.CapacitySettingsOperations
+    :ivar edge_machine_gpus: EdgeMachineGpusOperations operations
+    :vartype edge_machine_gpus: azure.mgmt.azurestackhci.aio.operations.EdgeMachineGpusOperations
+    :ivar edge_machine_gpu_jobs: EdgeMachineGpuJobsOperations operations
+    :vartype edge_machine_gpu_jobs:
+     azure.mgmt.azurestackhci.aio.operations.EdgeMachineGpuJobsOperations
     :ivar edge_machine_network_adapters: EdgeMachineNetworkAdaptersOperations operations
     :vartype edge_machine_network_adapters:
      azure.mgmt.azurestackhci.aio.operations.EdgeMachineNetworkAdaptersOperations
@@ -140,7 +150,7 @@ class AzureStackHCIClient:  # pylint: disable=too-many-instance-attributes,docst
     :keyword cloud_setting: The cloud setting for which to get the ARM endpoint. Default value is
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
-    :keyword api_version: The API version to use for this operation. Known values are "2026-10-01"
+    :keyword api_version: The API version to use for this operation. Known values are "2027-01-01"
      and None. Default value is None. If not set, the operation's default API version will be used.
      Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
@@ -228,6 +238,15 @@ class AzureStackHCIClient:  # pylint: disable=too-many-instance-attributes,docst
             self._client, self._config, self._serialize, self._deserialize
         )
         self.cluster_jobs = ClusterJobsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.capacity_settings = CapacitySettingsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.edge_machine_gpus = EdgeMachineGpusOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.edge_machine_gpu_jobs = EdgeMachineGpuJobsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.edge_machine_network_adapters = EdgeMachineNetworkAdaptersOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
