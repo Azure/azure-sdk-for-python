@@ -155,6 +155,13 @@ class CaseInsensitiveSet(set):
         self._lower_to_original: Dict[str, str] = {}
         self.update(data or [])
 
+    def copy(self) -> "CaseInsensitiveSet":
+        """Return a shallow copy with its own membership cache."""
+        return type(self)(self)
+
+    def __copy__(self) -> "CaseInsensitiveSet":
+        return self.copy()
+
     def __contains__(self, item):
         return item.lower() in self._lower_to_original
 
