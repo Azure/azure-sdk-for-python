@@ -423,6 +423,19 @@ class TestMachineLearningClient:
         assert ml_client._kwargs["cloud"] == cloud_name
         assert base_url in str(ml_client._kwargs["credential_scopes"])
 
+    def test_online_endpoint_operations_get_the_cloud_of_the_client(self, mock_credential):
+        # MLClient also makes its cloud the default cloud, so check the keyword rather than the operations' cloud.
+        with mock.patch.dict(os.environ), patch("azure.ai.ml._ml_client.OnlineEndpointOperations") as online_endpoints:
+            MLClient(
+                credential=mock_credential,
+                subscription_id=Test_Subscription,
+                resource_group_name=Test_Resource_Group,
+                workspace_name="test-ws1",
+                cloud=AzureEnvironments.ENV_CHINA,
+            )
+
+        assert online_endpoints.call_args.kwargs["cloud"] == AzureEnvironments.ENV_CHINA
+
     def test_ml_client_for_govt__cloud(self, mock_credential):
         cloud_name = AzureEnvironments.ENV_US_GOVERNMENT
         base_url = "https://management.usgovcloudapi.net"
