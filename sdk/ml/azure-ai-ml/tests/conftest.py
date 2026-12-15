@@ -1036,6 +1036,9 @@ def pytest_configure(config):
     # This is also needed at collection time, as some tests load specs in parametrize. Tests for the path
     # containment validation remove this opt-in explicitly.
     os.environ["AZUREML_ALLOW_EXTERNAL_ARTIFACT_PATHS"] = "true"
+    # Some recordings, such as test_command_job_local, were made in the Azure Machine Learning test environments, whose
+    # Execution Service URLs are only trusted for local runs with this opt-in. Tests of that check remove it explicitly.
+    os.environ["AZUREML_ALLOW_TEST_ENVIRONMENT_URLS"] = "true"
     # register customized pytest markers
     for marker, description in [
         ("e2etest", "marks tests as end to end tests, which involve requests to the server"),

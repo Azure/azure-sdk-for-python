@@ -14,6 +14,7 @@ from .models._enums import (
     DeviceKind,
     DiskJobType,
     EdgeDeviceKind,
+    EdgeMachineGpuJobType,
     EdgeMachineJobType,
     HciEdgeDeviceJobType,
     HciJobType,
@@ -29,10 +30,15 @@ if TYPE_CHECKING:
         Architecture,
         AuthenticationType,
         AvailabilityType,
+        CapacityMachineConnectivityStatus,
+        CapacityMachineState,
+        ClusterNodeState,
         ClusterNodeType,
         ClusterPattern,
         ComplianceAssignmentType,
         ComplianceStatus,
+        ConfidentialVmIntent,
+        ConfidentialVmStatus,
         ConnectivityStatus,
         CreatedByType,
         DeploymentMode,
@@ -52,9 +58,11 @@ if TYPE_CHECKING:
         EdgeMachineState,
         ExtensionAggregateState,
         ExtensionManagedBy,
+        GpuMode,
         HardwareClass,
         HealthState,
         IdentityProvider,
+        IgvmStatus,
         ImdsAttestation,
         InterfaceState,
         IpAssignmentType,
@@ -127,6 +135,37 @@ class AddServerJobServerDetails(TypedDict, total=False):
     """Local availability zone name of server to be added to rack aware cluster."""
     serverResourceId: Required[str]
     """Azure resource id of machine part of cluster for which job will be triggered. Required."""
+
+
+class AppliedCapacityPolicy(TypedDict, total=False):
+    """Cluster-wide placement policy used by capacity calculations. Day Zero values are hydrated from
+    Deployment Settings; missing values are filled in with service defaults. Day N updates use
+    PATCH on the Capacity Settings singleton.
+
+    :ivar cpuOvercommitRatio: Cluster-wide CPU overcommit ratio used to calculate effective vCPU
+     capacity. Default: 1.0.
+    :vartype cpuOvercommitRatio: float
+    :ivar systemReservationRatio: Cluster-wide system reservation ratio that holds back a fraction
+     of effective capacity for platform and system overhead. Default: 0.05.
+    :vartype systemReservationRatio: float
+    :ivar failureDomainReservationCount: Number of failure domains to reserve for n+1/n+2 style
+     placement planning. Default: 0.
+    :vartype failureDomainReservationCount: int
+    :ivar reservedNodes: Explicit node names or machine references held back from placement for
+     upgrade or maintenance. Empty by default.
+    :vartype reservedNodes: list[str]
+    """
+
+    cpuOvercommitRatio: float
+    """Cluster-wide CPU overcommit ratio used to calculate effective vCPU capacity. Default: 1.0."""
+    systemReservationRatio: float
+    """Cluster-wide system reservation ratio that holds back a fraction of effective capacity for
+     platform and system overhead. Default: 0.05."""
+    failureDomainReservationCount: int
+    """Number of failure domains to reserve for n+1/n+2 style placement planning. Default: 0."""
+    reservedNodes: list[str]
+    """Explicit node names or machine references held back from placement for upgrade or maintenance.
+     Empty by default."""
 
 
 class ApplyConfigurationNetworkAdapterJobProperties(TypedDict, total=False):  # pylint: disable=name-too-long
@@ -400,6 +439,500 @@ class AssemblyInfoPayload(TypedDict, total=False):
     """Url of assembly package for Validated Solution Recipe for AzureStackHCI Cluster."""
 
 
+class CapacityCpuSnapshot(TypedDict, total=False):
+    """Cluster-wide CPU capacity summary. Useful for fleet reporting and coarse filtering; not a
+    single-workload fit signal. Final placement must evaluate machines[] with workload-specific
+    constraints.
+
+    :ivar physicalCoreCount: Physical CPU core count (P-core count) aggregated across cluster
+     machines.
+    :vartype physicalCoreCount: int
+    :ivar logicalCoreCount: Logical CPU core count (L-core count) aggregated across cluster
+     machines.
+    :vartype logicalCoreCount: int
+    :ivar processorCount: Processor package count aggregated across cluster machines.
+    :vartype processorCount: int
+    :ivar socketCount: CPU socket count aggregated across cluster machines.
+    :vartype socketCount: int
+    :ivar cpuOvercommitRatio: Effective cluster policy value mirrored from
+     appliedPolicy.cpuOvercommitRatio.
+    :vartype cpuOvercommitRatio: float
+    :ivar totalEffectiveVirtualCpuCapacity: Total cluster vCPU supply after applying
+     cpuOvercommitRatio, before allocation and reservation. For v1 this is calculated from
+     logicalCoreCount * cpuOvercommitRatio.
+    :vartype totalEffectiveVirtualCpuCapacity: int
+    :ivar workloadAllocatedVirtualCpu: vCPU already allocated to workloads. This is not runtime CPU
+     utilization.
+    :vartype workloadAllocatedVirtualCpu: int
+    :ivar policyReservedVirtualCpu: vCPU withheld by reserved nodes, failure-domain reservation
+     policy, upgrade, or maintenance policy.
+    :vartype policyReservedVirtualCpu: int
+    :ivar systemReservedVirtualCpu: vCPU reserved at the machine level for the host OS and Azure
+     Local platform services before workload allocation and policy reservation.
+    :vartype systemReservedVirtualCpu: int
+    :ivar aggregateAvailableVirtualCpu: Total remaining vCPU across nodes, derived from node-level
+     availability after machine-level system reserve, workload allocation, and policy reservation.
+     This is a summed value and must not be treated as the largest VM that can fit.
+    :vartype aggregateAvailableVirtualCpu: int
+    :ivar lastUpdated: Last CPU inventory or consumption update.
+    :vartype lastUpdated: str
+    """
+
+    physicalCoreCount: int
+    """Physical CPU core count (P-core count) aggregated across cluster machines."""
+    logicalCoreCount: int
+    """Logical CPU core count (L-core count) aggregated across cluster machines."""
+    processorCount: int
+    """Processor package count aggregated across cluster machines."""
+    socketCount: int
+    """CPU socket count aggregated across cluster machines."""
+    cpuOvercommitRatio: float
+    """Effective cluster policy value mirrored from appliedPolicy.cpuOvercommitRatio."""
+    totalEffectiveVirtualCpuCapacity: int
+    """Total cluster vCPU supply after applying cpuOvercommitRatio, before allocation and reservation.
+     For v1 this is calculated from logicalCoreCount * cpuOvercommitRatio."""
+    workloadAllocatedVirtualCpu: int
+    """vCPU already allocated to workloads. This is not runtime CPU utilization."""
+    policyReservedVirtualCpu: int
+    """vCPU withheld by reserved nodes, failure-domain reservation policy, upgrade, or maintenance
+     policy."""
+    systemReservedVirtualCpu: int
+    """vCPU reserved at the machine level for the host OS and Azure Local platform services before
+     workload allocation and policy reservation."""
+    aggregateAvailableVirtualCpu: int
+    """Total remaining vCPU across nodes, derived from node-level availability after machine-level
+     system reserve, workload allocation, and policy reservation. This is a summed value and must
+     not be treated as the largest VM that can fit."""
+    lastUpdated: str
+    """Last CPU inventory or consumption update."""
+
+
+class CapacityGpuGroup(TypedDict, total=False):
+    """GPU capacity for devices grouped by type, mode, and partition size.
+
+    :ivar type: GPU type represented by the group.
+    :vartype type: str
+    :ivar mode: GPU assignment mode represented by the group.
+    :vartype mode: str
+    :ivar partitionSizeInMB: Partition size in megabytes, represented as a decimal string.
+    :vartype partitionSizeInMB: str
+    :ivar totalAssignableGpuCount: Total number of assignable GPUs, represented as a decimal
+     string.
+    :vartype totalAssignableGpuCount: str
+    :ivar reservedAssignableGpuCount: Number of assignable GPUs reserved by policy, represented as
+     a decimal string.
+    :vartype reservedAssignableGpuCount: str
+    :ivar consumedAssignableGpuCount: Number of assignable GPUs consumed by workloads, represented
+     as a decimal string.
+    :vartype consumedAssignableGpuCount: str
+    :ivar totalPartitionableGpuCount: Total number of partitionable GPUs, represented as a decimal
+     string.
+    :vartype totalPartitionableGpuCount: str
+    :ivar reservedPartitionableGpuCount: Number of partitionable GPUs reserved by policy,
+     represented as a decimal string.
+    :vartype reservedPartitionableGpuCount: str
+    :ivar consumedPartitionableGpuCount: Number of partitionable GPUs consumed by workloads,
+     represented as a decimal string.
+    :vartype consumedPartitionableGpuCount: str
+    """
+
+    type: str
+    """GPU type represented by the group."""
+    mode: str
+    """GPU assignment mode represented by the group."""
+    partitionSizeInMB: str
+    """Partition size in megabytes, represented as a decimal string."""
+    totalAssignableGpuCount: str
+    """Total number of assignable GPUs, represented as a decimal string."""
+    reservedAssignableGpuCount: str
+    """Number of assignable GPUs reserved by policy, represented as a decimal string."""
+    consumedAssignableGpuCount: str
+    """Number of assignable GPUs consumed by workloads, represented as a decimal string."""
+    totalPartitionableGpuCount: str
+    """Total number of partitionable GPUs, represented as a decimal string."""
+    reservedPartitionableGpuCount: str
+    """Number of partitionable GPUs reserved by policy, represented as a decimal string."""
+    consumedPartitionableGpuCount: str
+    """Number of partitionable GPUs consumed by workloads, represented as a decimal string."""
+
+
+class CapacityGpuSnapshot(TypedDict, total=False):
+    """Cluster-wide GPU capacity summary. Per-GPU details remain available through the EdgeMachineGpu
+    resource tree.
+
+    :ivar totalGpuCount: Total GPU resources discovered across edge machines.
+    :vartype totalGpuCount: int
+    :ivar assignableGpuCount: Count of GPUs where properties.assignable is true.
+    :vartype assignableGpuCount: int
+    :ivar consumedGpuCount: Count of GPUs assigned in DDA mode or otherwise consumed by workloads.
+    :vartype consumedGpuCount: int
+    :ivar totalPartitionCount: Sum of GPU-P partitionDetails.totalPartitions across GPUs in
+     partitioned mode.
+    :vartype totalPartitionCount: int
+    :ivar consumedPartitionCount: Sum of GPU-P partitionDetails.assignedPartitions across GPUs in
+     partitioned mode.
+    :vartype consumedPartitionCount: int
+    :ivar effectiveAvailablePartitionCount: GPU-P partitions available for placement after
+     assignments and reservation policy.
+    :vartype effectiveAvailablePartitionCount: int
+    :ivar groups: GPU capacity grouped by type, mode, and partition size.
+    :vartype groups: list["CapacityGpuGroup"]
+    :ivar lastUpdated: Last GPU inventory update time.
+    :vartype lastUpdated: str
+    """
+
+    totalGpuCount: int
+    """Total GPU resources discovered across edge machines."""
+    assignableGpuCount: int
+    """Count of GPUs where properties.assignable is true."""
+    consumedGpuCount: int
+    """Count of GPUs assigned in DDA mode or otherwise consumed by workloads."""
+    totalPartitionCount: int
+    """Sum of GPU-P partitionDetails.totalPartitions across GPUs in partitioned mode."""
+    consumedPartitionCount: int
+    """Sum of GPU-P partitionDetails.assignedPartitions across GPUs in partitioned mode."""
+    effectiveAvailablePartitionCount: int
+    """GPU-P partitions available for placement after assignments and reservation policy."""
+    groups: list["CapacityGpuGroup"]
+    """GPU capacity grouped by type, mode, and partition size."""
+    lastUpdated: str
+    """Last GPU inventory update time."""
+
+
+class CapacityMachineSnapshot(TypedDict, total=False):
+    """Per-machine capacity breakdown. Includes identifiers, node state, connectivity, and the CPU,
+    memory, and GPU facts upper-layer placement systems need for fit-aware decisions.
+
+    :ivar machineName: Cluster node name as reported by Arc (properties.displayName).
+    :vartype machineName: str
+    :ivar edgeMachineResourceId: ARM resource ID of the corresponding EdgeMachine resource when
+     available.
+    :vartype edgeMachineResourceId: str
+    :ivar arcMachineResourceId: ARM resource ID of the corresponding Arc for Server machine
+     resource when available.
+    :vartype arcMachineResourceId: str
+    :ivar machineState: Cluster-perspective state of the machine, such as whether it is active,
+     reserved, draining, or excluded from placement. Known values are: "Active", "Reserved",
+     "Draining", "Maintenance", "Excluded", and "Unknown".
+    :vartype machineState: Union[str, "CapacityMachineState"]
+    :ivar connectivityStatus: Connectivity status reported by Arc for the underlying machine. Known
+     values are: "Connected", "Disconnected", "Expired", and "Unknown".
+    :vartype connectivityStatus: Union[str, "CapacityMachineConnectivityStatus"]
+    :ivar cpu: Node-local CPU capacity breakdown.
+    :vartype cpu: "MachineCpuCapacity"
+    :ivar memory: Node-local memory capacity breakdown.
+    :vartype memory: "MachineMemoryCapacity"
+    :ivar gpu: Node-local GPU capacity breakdown.
+    :vartype gpu: "MachineGpuCapacity"
+    """
+
+    machineName: str
+    """Cluster node name as reported by Arc (properties.displayName)."""
+    edgeMachineResourceId: str
+    """ARM resource ID of the corresponding EdgeMachine resource when available."""
+    arcMachineResourceId: str
+    """ARM resource ID of the corresponding Arc for Server machine resource when available."""
+    machineState: Union[str, "CapacityMachineState"]
+    """Cluster-perspective state of the machine, such as whether it is active, reserved, draining, or
+     excluded from placement. Known values are: \"Active\", \"Reserved\", \"Draining\",
+     \"Maintenance\", \"Excluded\", and \"Unknown\"."""
+    connectivityStatus: Union[str, "CapacityMachineConnectivityStatus"]
+    """Connectivity status reported by Arc for the underlying machine. Known values are:
+     \"Connected\", \"Disconnected\", \"Expired\", and \"Unknown\"."""
+    cpu: "MachineCpuCapacity"
+    """Node-local CPU capacity breakdown."""
+    memory: "MachineMemoryCapacity"
+    """Node-local memory capacity breakdown."""
+    gpu: "MachineGpuCapacity"
+    """Node-local GPU capacity breakdown."""
+
+
+class CapacityMemorySnapshot(TypedDict, total=False):
+    """Cluster-wide memory capacity summary. Useful for reporting and coarse filtering; not a
+    single-workload fit guarantee.
+
+    :ivar totalBytes: Total memory across cluster machines, in bytes.
+    :vartype totalBytes: int
+    :ivar workloadAllocatedBytes: Memory allocated to workloads across the cluster. This is not
+     runtime memory pressure.
+    :vartype workloadAllocatedBytes: int
+    :ivar policyReservedBytes: Memory withheld for host OS, Azure Local platform services, reserved
+     nodes, failure-domain reservation policy, upgrade, or maintenance policy.
+    :vartype policyReservedBytes: int
+    :ivar systemReservedBytes: Memory reserved at the machine level for the host OS and Azure Local
+     platform services before workload allocation as well as policy reservation, in bytes.
+    :vartype systemReservedBytes: int
+    :ivar aggregateAvailableBytes: Total remaining memory across nodes after workload allocation
+     and policy/platform reservation. Summed value; not a per-node fit guarantee.
+    :vartype aggregateAvailableBytes: int
+    :ivar lastUpdated: Last memory update time.
+    :vartype lastUpdated: str
+    """
+
+    totalBytes: int
+    """Total memory across cluster machines, in bytes."""
+    workloadAllocatedBytes: int
+    """Memory allocated to workloads across the cluster. This is not runtime memory pressure."""
+    policyReservedBytes: int
+    """Memory withheld for host OS, Azure Local platform services, reserved nodes, failure-domain
+     reservation policy, upgrade, or maintenance policy."""
+    systemReservedBytes: int
+    """Memory reserved at the machine level for the host OS and Azure Local platform services before
+     workload allocation as well as policy reservation, in bytes."""
+    aggregateAvailableBytes: int
+    """Total remaining memory across nodes after workload allocation and policy/platform reservation.
+     Summed value; not a per-node fit guarantee."""
+    lastUpdated: str
+    """Last memory update time."""
+
+
+class CapacityNetworkingSnapshot(TypedDict, total=False):
+    """Cluster-wide workload networking capacity summary. Represents workload logical networks and the
+    static IP address pools VMs can attach to. Infrastructure logical networks are excluded.
+
+    :ivar totalLogicalNetworkCount: Count of workload logical networks known to the cluster.
+     Infrastructure logical networks are excluded.
+    :vartype totalLogicalNetworkCount: int
+    :ivar availableLogicalNetworkCount: Count of workload logical networks that can accept new VM
+     network interfaces. For static IP networks, this requires at least one available static IP
+     address.
+    :vartype availableLogicalNetworkCount: int
+    :ivar staticLogicalNetworkCount: Count of workload logical networks using static IP address
+     pools.
+    :vartype staticLogicalNetworkCount: int
+    :ivar dhcpLogicalNetworkCount: Count of workload logical networks using DHCP address
+     assignment. DHCP IP pool capacity is not calculated in v1.
+    :vartype dhcpLogicalNetworkCount: int
+    :ivar totalStaticIpAddressCount: Total allocatable static IP addresses across workload logical
+     network IP pools.
+    :vartype totalStaticIpAddressCount: int
+    :ivar allocatedStaticIpAddressCount: Static IP addresses already assigned or reserved for VM
+     network interfaces across workload logical networks.
+    :vartype allocatedStaticIpAddressCount: int
+    :ivar effectiveAvailableStaticIpAddressCount: Remaining allocatable static IP addresses across
+     workload logical networks after assignments and reservations.
+    :vartype effectiveAvailableStaticIpAddressCount: int
+    :ivar lastUpdated: Last logical network or IP pool capacity update time.
+    :vartype lastUpdated: str
+    """
+
+    totalLogicalNetworkCount: int
+    """Count of workload logical networks known to the cluster. Infrastructure logical networks are
+     excluded."""
+    availableLogicalNetworkCount: int
+    """Count of workload logical networks that can accept new VM network interfaces. For static IP
+     networks, this requires at least one available static IP address."""
+    staticLogicalNetworkCount: int
+    """Count of workload logical networks using static IP address pools."""
+    dhcpLogicalNetworkCount: int
+    """Count of workload logical networks using DHCP address assignment. DHCP IP pool capacity is not
+     calculated in v1."""
+    totalStaticIpAddressCount: int
+    """Total allocatable static IP addresses across workload logical network IP pools."""
+    allocatedStaticIpAddressCount: int
+    """Static IP addresses already assigned or reserved for VM network interfaces across workload
+     logical networks."""
+    effectiveAvailableStaticIpAddressCount: int
+    """Remaining allocatable static IP addresses across workload logical networks after assignments
+     and reservations."""
+    lastUpdated: str
+    """Last logical network or IP pool capacity update time."""
+
+
+class CapacitySetting(ProxyResource):
+    """Capacity Settings singleton child resource of a cluster. Exposes placement-oriented
+    capacity information for Azure Local clusters, including the applied capacity policy
+    and the latest reported capacity snapshot collated by the service.
+
+    The resource is hydrated by the service during cluster deployment with the
+    conventional singleton name ``default``. The v1 API supports GET (single), LIST,
+    PUT (createOrUpdate), PATCH (for Day N policy edits), and DELETE.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: "CapacitySettingProperties"
+    """
+
+    properties: "CapacitySettingProperties"
+    """The resource-specific properties for this resource."""
+
+
+class CapacitySettingPatch(TypedDict, total=False):
+    """Patch shape for Day N edits to Capacity Settings. Only appliedPolicy fields are updatable;
+    reportedCapacity, provisioningState, and lastUpdated remain service-owned.
+
+    :ivar properties: The patchable properties of the Capacity Settings resource.
+    :vartype properties: "CapacitySettingPatchProperties"
+    """
+
+    properties: "CapacitySettingPatchProperties"
+    """The patchable properties of the Capacity Settings resource."""
+
+
+class CapacitySettingPatchProperties(TypedDict, total=False):
+    """Patchable properties of the Capacity Settings resource for Day N edits.
+
+    :ivar appliedPolicy: Updated placement policy to apply to capacity calculations.
+    :vartype appliedPolicy: "AppliedCapacityPolicy"
+    """
+
+    appliedPolicy: "AppliedCapacityPolicy"
+    """Updated placement policy to apply to capacity calculations."""
+
+
+class CapacitySettingProperties(TypedDict, total=False):
+    """Properties of the Capacity Settings singleton child resource. Capacity Settings is hydrated by
+    the service during cluster deployment and surfaces the applied capacity policy plus the latest
+    reported capacity snapshot collated from cluster services and edge machines.
+
+    :ivar appliedPolicy: Placement settings currently applied to capacity calculations.
+     Service-hydrated during cluster deployment and updatable through PATCH for Day N edits.
+    :vartype appliedPolicy: "AppliedCapacityPolicy"
+    :ivar reportedCapacity: The latest aggregate capacity snapshot reported by the cluster, with
+     effective availability already adjusted by the applied policy. Read-only.
+    :vartype reportedCapacity: "ReportedCapacitySnapshot"
+    :ivar provisioningState: Provisioning state of the Capacity Settings resource. Known values
+     are: "NotSpecified", "Error", "Succeeded", "Failed", "Canceled", "Connected", "Disconnected",
+     "Deleted", "Creating", "Updating", "Deleting", "Moving", "PartiallySucceeded",
+     "PartiallyConnected", "InProgress", "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar lastUpdated: Last time the top-level Capacity Settings projection was refreshed by the
+     service.
+    :vartype lastUpdated: str
+    """
+
+    appliedPolicy: "AppliedCapacityPolicy"
+    """Placement settings currently applied to capacity calculations. Service-hydrated during cluster
+     deployment and updatable through PATCH for Day N edits."""
+    reportedCapacity: "ReportedCapacitySnapshot"
+    """The latest aggregate capacity snapshot reported by the cluster, with effective availability
+     already adjusted by the applied policy. Read-only."""
+    provisioningState: Union[str, "ProvisioningState"]
+    """Provisioning state of the Capacity Settings resource. Known values are: \"NotSpecified\",
+     \"Error\", \"Succeeded\", \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\",
+     \"Deleted\", \"Creating\", \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\",
+     \"PartiallyConnected\", \"InProgress\", \"Accepted\", \"Provisioning\", and
+     \"DisableInProgress\"."""
+    lastUpdated: str
+    """Last time the top-level Capacity Settings projection was refreshed by the service."""
+
+
+class CapacityStorageSnapshot(TypedDict, total=False):
+    """Cluster-wide storage capacity aggregate derived from eligible user volumes projected by the
+    Cluster Volume resource.
+
+    :ivar totalBytes: Sum of reportedProperties.sizeInBytes across user volumes.
+    :vartype totalBytes: int
+    :ivar consumedBytes: Sum of sizeInBytes minus sizeRemainingInBytes across user volumes.
+    :vartype consumedBytes: int
+    :ivar effectiveAvailableBytes: Sum of reportedProperties.sizeRemainingInBytes across user
+     volumes.
+    :vartype effectiveAvailableBytes: int
+    :ivar volumes: Capacity details for volumes reported by the cluster.
+    :vartype volumes: list["CapacityVolumeSnapshot"]
+    :ivar lastUpdated: Last storage update time.
+    :vartype lastUpdated: str
+    """
+
+    totalBytes: int
+    """Sum of reportedProperties.sizeInBytes across user volumes."""
+    consumedBytes: int
+    """Sum of sizeInBytes minus sizeRemainingInBytes across user volumes."""
+    effectiveAvailableBytes: int
+    """Sum of reportedProperties.sizeRemainingInBytes across user volumes."""
+    volumes: list["CapacityVolumeSnapshot"]
+    """Capacity details for volumes reported by the cluster."""
+    lastUpdated: str
+    """Last storage update time."""
+
+
+class CapacityVolumeSnapshot(TypedDict, total=False):
+    """Capacity details for a volume reported by the cluster.
+
+    :ivar id: Unique identifier of the volume.
+    :vartype id: str
+    :ivar path: Path of the volume.
+    :vartype path: str
+    :ivar sizeInBytes: Total size of the volume in bytes, represented as a decimal string.
+    :vartype sizeInBytes: str
+    :ivar sizeRemainingInBytes: Remaining size of the volume in bytes, represented as a decimal
+     string.
+    :vartype sizeRemainingInBytes: str
+    :ivar sizeConsumedInBytes: Consumed size of the volume in bytes, represented as a decimal
+     string.
+    :vartype sizeConsumedInBytes: str
+    """
+
+    id: str
+    """Unique identifier of the volume."""
+    path: str
+    """Path of the volume."""
+    sizeInBytes: str
+    """Total size of the volume in bytes, represented as a decimal string."""
+    sizeRemainingInBytes: str
+    """Remaining size of the volume in bytes, represented as a decimal string."""
+    sizeConsumedInBytes: str
+    """Consumed size of the volume in bytes, represented as a decimal string."""
+
+
+class CapacityWorkloadConsumption(TypedDict, total=False):
+    """Placement-relevant workload allocation record, collated from EdgeMachine workload inventory
+    reported by the device management extension. For v1 this is intentionally VM-shaped and does
+    not distinguish between standalone Hyper-V VMs, Azure-created VMs, or VMs that back AKS nodes.
+
+    :ivar workloadId: Stable device-reported workload identifier, such as the Hyper-V VM ID when
+     available.
+    :vartype workloadId: str
+    :ivar workloadName: Hyper-V VM name reported by the node.
+    :vartype workloadName: str
+    :ivar resourceId: Optional ARM resource ID when the service can map the local VM to an ARM
+     resource.
+    :vartype resourceId: str
+    :ivar workloadType: Workload type. For v1 this should be VirtualMachine.
+    :vartype workloadType: str
+    :ivar machineName: Cluster node name that currently hosts the workload.
+    :vartype machineName: str
+    :ivar workloadState: Hyper-V VM state reported by the node.
+    :vartype workloadState: str
+    :ivar virtualCpu: Configured virtual processor count from Hyper-V used for vCPU allocation
+     accounting.
+    :vartype virtualCpu: int
+    :ivar memoryBytes: Maximum memory the VM can consume, in bytes, used for memory allocation
+     accounting. For a dynamic memory VM this is the Hyper-V maximum memory value; for a fixed
+     memory VM this is the configured startup memory.
+    :vartype memoryBytes: int
+    """
+
+    workloadId: str
+    """Stable device-reported workload identifier, such as the Hyper-V VM ID when available."""
+    workloadName: str
+    """Hyper-V VM name reported by the node."""
+    resourceId: str
+    """Optional ARM resource ID when the service can map the local VM to an ARM resource."""
+    workloadType: str
+    """Workload type. For v1 this should be VirtualMachine."""
+    machineName: str
+    """Cluster node name that currently hosts the workload."""
+    workloadState: str
+    """Hyper-V VM state reported by the node."""
+    virtualCpu: int
+    """Configured virtual processor count from Hyper-V used for vCPU allocation accounting."""
+    memoryBytes: int
+    """Maximum memory the VM can consume, in bytes, used for memory allocation accounting. For a
+     dynamic memory VM this is the Hyper-V maximum memory value; for a fixed memory VM this is the
+     configured startup memory."""
+
+
 class CheckUpdatesRequest(TypedDict, total=False):
     """Request body for the check updates action on update summaries.
 
@@ -560,6 +1093,11 @@ class ClusterNode(TypedDict, total=False):
     :ivar oemActivation: OEM activation status of the node. Known values are: "Disabled" and
      "Enabled".
     :vartype oemActivation: Union[str, "OemActivation"]
+    :ivar nodeState: Failover cluster membership state of the node, as most recently reported by
+     the cluster agent. This reflects the last reported state and is not a live health probe. The
+     value is ``Unknown`` when the cluster agent does not report a state or reports an unrecognized
+     state. Known values are: "Unknown", "NodeUp", "NodeDown", "NodePaused", and "NodeJoining".
+    :vartype nodeState: Union[str, "ClusterNodeState"]
     """
 
     name: str
@@ -592,6 +1130,11 @@ class ClusterNode(TypedDict, total=False):
     """Most recent licensing timestamp."""
     oemActivation: Union[str, "OemActivation"]
     """OEM activation status of the node. Known values are: \"Disabled\" and \"Enabled\"."""
+    nodeState: Union[str, "ClusterNodeState"]
+    """Failover cluster membership state of the node, as most recently reported by the cluster agent.
+     This reflects the last reported state and is not a live health probe. The value is ``Unknown``
+     when the cluster agent does not report a state or reports an unrecognized state. Known values
+     are: \"Unknown\", \"NodeUp\", \"NodeDown\", \"NodePaused\", and \"NodeJoining\"."""
 
 
 class ClusterPatch(TypedDict, total=False):
@@ -706,6 +1249,9 @@ class ClusterProperties(TypedDict, total=False):
     :ivar clusterPattern: Supported Storage Type for HCI Cluster. Known values are: "Standard" and
      "RackAware".
     :vartype clusterPattern: Union[str, "ClusterPattern"]
+    :ivar confidentialVmProperties: Represents the Confidential Virtual Machine (CVM) support
+     intent and current status for the cluster resource.
+    :vartype confidentialVmProperties: "ConfidentialVmProperties"
     :ivar sdnProperties: Software Defined Networking Properties of the cluster.
     :vartype sdnProperties: "ClusterSdnProperties"
     :ivar localAvailabilityZones: Local Availability Zone information for HCI cluster.
@@ -716,6 +1262,9 @@ class ClusterProperties(TypedDict, total=False):
     :ivar storageType: Storage type of the cluster. Indicates whether the cluster uses S2D, SAN, or
      a combination. Known values are: "S2D", "SAN", and "SANS2D".
     :vartype storageType: Union[str, "StorageType"]
+    :ivar useManagedIdentityForWitness: Indicates this cluster uses a managed identity (MSI /
+     passwordless) cloud witness rather than a storage account access key.
+    :vartype useManagedIdentityForWitness: bool
     """
 
     provisioningState: Union[str, "ProvisioningState"]
@@ -783,6 +1332,9 @@ class ClusterProperties(TypedDict, total=False):
     """List of secret locations."""
     clusterPattern: Union[str, "ClusterPattern"]
     """Supported Storage Type for HCI Cluster. Known values are: \"Standard\" and \"RackAware\"."""
+    confidentialVmProperties: "ConfidentialVmProperties"
+    """Represents the Confidential Virtual Machine (CVM) support intent and current status for the
+     cluster resource."""
     sdnProperties: "ClusterSdnProperties"
     """Software Defined Networking Properties of the cluster."""
     localAvailabilityZones: list["LocalAvailabilityZones"]
@@ -792,6 +1344,9 @@ class ClusterProperties(TypedDict, total=False):
     storageType: Union[str, "StorageType"]
     """Storage type of the cluster. Indicates whether the cluster uses S2D, SAN, or a combination.
      Known values are: \"S2D\", \"SAN\", and \"SANS2D\"."""
+    useManagedIdentityForWitness: bool
+    """Indicates this cluster uses a managed identity (MSI / passwordless) cloud witness rather than a
+     storage account access key."""
 
 
 class ClusterReportedProperties(TypedDict, total=False):
@@ -830,6 +1385,8 @@ class ClusterReportedProperties(TypedDict, total=False):
     :ivar hardwareClass: Hardware class of the cluster. Known values are: "Small", "Medium", and
      "Large".
     :vartype hardwareClass: Union[str, "HardwareClass"]
+    :ivar localAvailabilityZoneCount: Number of local availability zones configured in the cluster.
+    :vartype localAvailabilityZoneCount: int
     """
 
     clusterName: str
@@ -862,6 +1419,8 @@ class ClusterReportedProperties(TypedDict, total=False):
     """OEM activation status of the cluster. Known values are: \"Disabled\" and \"Enabled\"."""
     hardwareClass: Union[str, "HardwareClass"]
     """Hardware class of the cluster. Known values are: \"Small\", \"Medium\", and \"Large\"."""
+    localAvailabilityZoneCount: int
+    """Number of local availability zones configured in the cluster."""
 
 
 class ClusterSdnProperties(TypedDict, total=False):
@@ -897,6 +1456,121 @@ class ClusterSdnProperties(TypedDict, total=False):
     sdnIntegrationIntent: Union[str, "SdnIntegrationIntent"]
     """Indicates whether Software Defined Networking (SDN) integration should be enabled or disabled
      for this deployment. Known values are: \"Enable\" and \"Disable\"."""
+
+
+class ConfidentialVmProfile(TypedDict, total=False):
+    """Represents the Confidential Virtual Machine (CVM) configuration status for an edge device. It
+    includes the current IGVM support state and detailed component-level status information.
+
+    :ivar igvmStatus: Indicates whether Independent Guest Virtual Machine (IGVM) support is
+     available on the device. This will be 'Enabled' if the device supports CVMs, 'Disabled' if not,
+     and 'Unknown' if the status cannot be determined. Known values are: "Unknown", "Enabled", and
+     "Disabled".
+    :vartype igvmStatus: Union[str, "IgvmStatus"]
+    :ivar statusDetails: Provides detailed status entries for IGVM-related components, including
+     deployment status, compatibility checks, and error diagnostics.
+    :vartype statusDetails: list["IgvmStatusDetail"]
+    """
+
+    igvmStatus: Union[str, "IgvmStatus"]
+    """Indicates whether Independent Guest Virtual Machine (IGVM) support is available on the device.
+     This will be 'Enabled' if the device supports CVMs, 'Disabled' if not, and 'Unknown' if the
+     status cannot be determined. Known values are: \"Unknown\", \"Enabled\", and \"Disabled\"."""
+    statusDetails: list["IgvmStatusDetail"]
+    """Provides detailed status entries for IGVM-related components, including deployment status,
+     compatibility checks, and error diagnostics."""
+
+
+class ConfidentialVmProperties(TypedDict, total=False):
+    """Represents the Confidential Virtual Machine (CVM) support intent and current status for the
+    cluster resource.
+
+    :ivar confidentialVmIntent: Captures the customer's intent to enable or disable CVM support on
+     the cluster, either during initial deployment (Day-0) or at a later stage (Day-N). Known values
+     are: "Enable" and "Disable".
+    :vartype confidentialVmIntent: Union[str, "ConfidentialVmIntent"]
+    :ivar confidentialVmStatus: Captures the current status of CVM support on the cluster. Known
+     values are: "Enabled", "PartiallyEnabled", and "Disabled".
+    :vartype confidentialVmStatus: Union[str, "ConfidentialVmStatus"]
+    :ivar confidentialVmStatusSummary: Additional context about CVM support on the cluster, such as
+     reasons for partial enablement or hardware constraints.
+    :vartype confidentialVmStatusSummary: str
+    """
+
+    confidentialVmIntent: Union[str, "ConfidentialVmIntent"]
+    """Captures the customer's intent to enable or disable CVM support on the cluster, either during
+     initial deployment (Day-0) or at a later stage (Day-N). Known values are: \"Enable\" and
+     \"Disable\"."""
+    confidentialVmStatus: Union[str, "ConfidentialVmStatus"]
+    """Captures the current status of CVM support on the cluster. Known values are: \"Enabled\",
+     \"PartiallyEnabled\", and \"Disabled\"."""
+    confidentialVmStatusSummary: str
+    """Additional context about CVM support on the cluster, such as reasons for partial enablement or
+     hardware constraints."""
+
+
+class CreatePartitionGpuJobProperties(TypedDict, total=False):
+    """Properties for creating GPU partitions for virtualization and workload isolation.
+
+    :ivar gpuId: The ID of the GPU on which the job is to be performed.
+    :vartype gpuId: str
+    :ivar deploymentMode: Deployment mode for the GPU job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deploymentMode: Union[str, "DeploymentMode"]
+    :ivar provisioningState: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar jobId: Unique, immutable job id.
+    :vartype jobId: str
+    :ivar startTimeUtc: The UTC date and time at which the job started.
+    :vartype startTimeUtc: str
+    :ivar endTimeUtc: The UTC date and time at which the job completed.
+    :vartype endTimeUtc: str
+    :ivar status: Status of GPU job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: Union[str, "JobStatus"]
+    :ivar error: Error details.
+    :vartype error: "ErrorDetail"
+    :ivar reportedProperties: Reported properties specific to the GPU job.
+    :vartype reportedProperties: "JobReportedProperties"
+    :ivar jobType: Type of GPU job to be performed. Required. Create GPU partitions for
+     virtualization and workload isolation.
+    :vartype jobType: Literal[EdgeMachineGpuJobType.CREATE_PARTITION]
+    :ivar partitionCount: Number of partitions to be created on the GPU. Required.
+    :vartype partitionCount: int
+    """
+
+    gpuId: str
+    """The ID of the GPU on which the job is to be performed."""
+    deploymentMode: Union[str, "DeploymentMode"]
+    """Deployment mode for the GPU job. Known values are: \"Validate\" and \"Deploy\"."""
+    provisioningState: Union[str, "ProvisioningState"]
+    """Job provisioning state. Known values are: \"NotSpecified\", \"Error\", \"Succeeded\",
+     \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\", \"Creating\",
+     \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\", \"PartiallyConnected\",
+     \"InProgress\", \"Accepted\", \"Provisioning\", and \"DisableInProgress\"."""
+    jobId: str
+    """Unique, immutable job id."""
+    startTimeUtc: str
+    """The UTC date and time at which the job started."""
+    endTimeUtc: str
+    """The UTC date and time at which the job completed."""
+    status: Union[str, "JobStatus"]
+    """Status of GPU job. Known values are: \"NotSpecified\", \"ValidationInProgress\",
+     \"ValidationSuccess\", \"ValidationFailed\", \"DeploymentInProgress\", \"DeploymentFailed\",
+     \"DeploymentSuccess\", \"Succeeded\", \"Failed\", \"Canceled\", \"Paused\", and \"Scheduled\"."""
+    error: "ErrorDetail"
+    """Error details."""
+    reportedProperties: "JobReportedProperties"
+    """Reported properties specific to the GPU job."""
+    jobType: Required[Literal[EdgeMachineGpuJobType.CREATE_PARTITION]]
+    """Type of GPU job to be performed. Required. Create GPU partitions for virtualization and
+     workload isolation."""
+    partitionCount: Required[int]
+    """Number of partitions to be created on the GPU. Required."""
 
 
 class CreateVolumeJobProperties(TypedDict, total=False):
@@ -969,6 +1643,21 @@ class CreateVolumeJobProperties(TypedDict, total=False):
      \"ReFS\", \"vfat\", \"fat32\", and \"fat\"."""
     createdVolumeId: str
     """ARM resource ID of the created volume."""
+
+
+class DdaDetails(TypedDict, total=False):
+    """Represents the details of the GPU specifically in DDA mode.
+
+    :ivar ddaPool: It is a resource pool on each server containing the clustered GPU resources.
+    :vartype ddaPool: str
+    :ivar workloadDetail: The workload to which this GPU is assigned.
+    :vartype workloadDetail: "WorkloadDetails"
+    """
+
+    ddaPool: str
+    """It is a resource pool on each server containing the clustered GPU resources."""
+    workloadDetail: "WorkloadDetails"
+    """The workload to which this GPU is assigned."""
 
 
 class DefaultExtensionDetails(TypedDict, total=False):
@@ -1048,6 +1737,35 @@ class DeleteVolumeJobProperties(TypedDict, total=False):
     """Confirmation flag that must be set to true to proceed with deletion."""
 
 
+class DeploymentCapacityPolicy(TypedDict, total=False):
+    """Day Zero capacity placement policy supplied via Deployment Settings. Mirrors the patchable
+    shape of AppliedCapacityPolicy so the values can be plumbed into the Capacity Settings
+    singleton at cluster creation time.
+
+    :ivar cpuOvercommitRatio: Cluster-wide CPU overcommit ratio used to calculate effective vCPU
+     capacity.
+    :vartype cpuOvercommitRatio: float
+    :ivar systemReservationRatio: Cluster-wide system reservation ratio that holds back a fraction
+     of effective capacity for platform and system overhead. Default: 0.05.
+    :vartype systemReservationRatio: float
+    :ivar failureDomainReservationCount: Number of failure domains to reserve for n+1/n+2 style
+     placement planning.
+    :vartype failureDomainReservationCount: int
+    :ivar reservedNodes: Explicit node names held back from placement for upgrade or maintenance.
+    :vartype reservedNodes: list[str]
+    """
+
+    cpuOvercommitRatio: float
+    """Cluster-wide CPU overcommit ratio used to calculate effective vCPU capacity."""
+    systemReservationRatio: float
+    """Cluster-wide system reservation ratio that holds back a fraction of effective capacity for
+     platform and system overhead. Default: 0.05."""
+    failureDomainReservationCount: int
+    """Number of failure domains to reserve for n+1/n+2 style placement planning."""
+    reservedNodes: list[str]
+    """Explicit node names held back from placement for upgrade or maintenance."""
+
+
 class DeploymentCluster(TypedDict, total=False):
     """AzureStackHCI Cluster deployment properties.
 
@@ -1073,6 +1791,14 @@ class DeploymentCluster(TypedDict, total=False):
     :vartype hardwareClass: Union[str, "HardwareClass"]
     :ivar clusterPattern: Cluster Pattern supported. Known values are: "Standard" and "RackAware".
     :vartype clusterPattern: Union[str, "ClusterPattern"]
+    :ivar witnessLunId: Witness volume LUN ID (e.g. PURE1234567890ABCDEF). Required when
+     witnessType is ClusterWitnessDisk. Minimum LUN size is 1 GB.
+    :vartype witnessLunId: str
+    :ivar useManagedIdentityForWitness: Indicates the cluster's cloud witness authenticates using
+     each node's managed identity (MSI) instead of a storage account access key. Set by the resource
+     provider from the Validated Solution Recipe; read by the device to configure the witness in
+     identity (passwordless) mode.
+    :vartype useManagedIdentityForWitness: bool
     """
 
     name: str
@@ -1093,6 +1819,13 @@ class DeploymentCluster(TypedDict, total=False):
     """Hardware class of the cluster. Known values are: \"Small\", \"Medium\", and \"Large\"."""
     clusterPattern: Union[str, "ClusterPattern"]
     """Cluster Pattern supported. Known values are: \"Standard\" and \"RackAware\"."""
+    witnessLunId: str
+    """Witness volume LUN ID (e.g. PURE1234567890ABCDEF). Required when witnessType is
+     ClusterWitnessDisk. Minimum LUN size is 1 GB."""
+    useManagedIdentityForWitness: bool
+    """Indicates the cluster's cloud witness authenticates using each node's managed identity (MSI)
+     instead of a storage account access key. Set by the resource provider from the Validated
+     Solution Recipe; read by the device to configure the witness in identity (passwordless) mode."""
 
 
 class DeploymentConfiguration(TypedDict, total=False):
@@ -2364,6 +3097,134 @@ class EdgeMachineDiskProperties(TypedDict, total=False):
      \"DisableInProgress\"."""
 
 
+class EdgeMachineGpu(ProxyResource):
+    """Details of a particular GPU in an EdgeMachine.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: "EdgeMachineGpuProperties"
+    """
+
+    properties: "EdgeMachineGpuProperties"
+    """The resource-specific properties for this resource."""
+
+
+class EdgeMachineGpuJob(ProxyResource):
+    """Details of a GPU Job on an Edge Machine GPU.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: "EdgeMachineGpuJobProperties"
+    """
+
+    properties: "EdgeMachineGpuJobProperties"
+    """The resource-specific properties for this resource."""
+
+
+class EdgeMachineGpuProperties(TypedDict, total=False):
+    """GPU resource properties.
+
+    :ivar provisioningState: The provisioning state of the GPU. Known values are: "NotSpecified",
+     "Error", "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar gpuId: Represents the instance Id of the GPU.
+    :vartype gpuId: str
+    :ivar manufacturer: The vendor of the GPU.
+    :vartype manufacturer: str
+    :ivar model: The model of the GPU.
+    :vartype model: str
+    :ivar status: The status of the GPU.
+    :vartype status: str
+    :ivar pciLocation: The PCI location of the GPU.
+    :vartype pciLocation: str
+    :ivar assignable: Indicates whether the GPU is assignable.
+    :vartype assignable: bool
+    :ivar partitionable: Indicates whether the GPU is partitionable.
+    :vartype partitionable: bool
+    :ivar hostDriverVersion: This is the host driver for the host on which GPU is assigned, only
+     for DDA.
+    :vartype hostDriverVersion: str
+    :ivar assignmentStatus: This is the assignment status of the GPU.
+    :vartype assignmentStatus: str
+    :ivar gpuMode: Specified by admin whether this GPU can be used as DDA, GPU-P with LM. Can only
+     be updated when the GPU is not attached to any VM. Known values are: "Unknown", "GPUP", and
+     "DDA".
+    :vartype gpuMode: Union[str, "GpuMode"]
+    :ivar ddaDetails: Details of the workload using DDA mode.
+    :vartype ddaDetails: "DdaDetails"
+    :ivar partitionDetails: Details of the GPU specifically in GPU-P mode.
+    :vartype partitionDetails: "GpuPartitionDetails"
+    :ivar acceleratorType: The type of the accelerator.
+    :vartype acceleratorType: str
+    :ivar memoryModel: The memory model of the GPU. Possible values are 'Dedicated VRAM', 'Unified
+     (Shared System Memory)', and 'Unified (SoC LPDDR)'.
+    :vartype memoryModel: str
+    :ivar totalMemoryInBytes: The total memory of the GPU in bytes.
+    :vartype totalMemoryInBytes: str
+    """
+
+    provisioningState: Union[str, "ProvisioningState"]
+    """The provisioning state of the GPU. Known values are: \"NotSpecified\", \"Error\",
+     \"Succeeded\", \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\",
+     \"Creating\", \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\",
+     \"PartiallyConnected\", \"InProgress\", \"Accepted\", \"Provisioning\", and
+     \"DisableInProgress\"."""
+    gpuId: str
+    """Represents the instance Id of the GPU."""
+    manufacturer: str
+    """The vendor of the GPU."""
+    model: str
+    """The model of the GPU."""
+    status: str
+    """The status of the GPU."""
+    pciLocation: str
+    """The PCI location of the GPU."""
+    assignable: bool
+    """Indicates whether the GPU is assignable."""
+    partitionable: bool
+    """Indicates whether the GPU is partitionable."""
+    hostDriverVersion: str
+    """This is the host driver for the host on which GPU is assigned, only for DDA."""
+    assignmentStatus: str
+    """This is the assignment status of the GPU."""
+    gpuMode: Union[str, "GpuMode"]
+    """Specified by admin whether this GPU can be used as DDA, GPU-P with LM. Can only be updated when
+     the GPU is not attached to any VM. Known values are: \"Unknown\", \"GPUP\", and \"DDA\"."""
+    ddaDetails: "DdaDetails"
+    """Details of the workload using DDA mode."""
+    partitionDetails: "GpuPartitionDetails"
+    """Details of the GPU specifically in GPU-P mode."""
+    acceleratorType: str
+    """The type of the accelerator."""
+    memoryModel: str
+    """The memory model of the GPU. Possible values are 'Dedicated VRAM', 'Unified (Shared System
+     Memory)', and 'Unified (SoC LPDDR)'."""
+    totalMemoryInBytes: str
+    """The total memory of the GPU in bytes."""
+
+
 class EdgeMachineHostNetwork(TypedDict, total=False):
     """HostNetwork configuration reported for the edge machine.
 
@@ -2866,6 +3727,8 @@ class EdgeMachineReportedProperties(TypedDict, total=False):
     :vartype sbeDeploymentPackageInfo: "SbeDeploymentPackageInfo"
     :ivar extensionProfile: Extension details for edge machine.
     :vartype extensionProfile: "ExtensionProfile"
+    :ivar confidentialVmProfile: CVM (Confidential VM) support details for the edge machine.
+    :vartype confidentialVmProfile: "ConfidentialVmProfile"
     :ivar workloadInventory: Read-only Hyper-V VM inventory reported by the device management
      extension for VMs visible on this node.
     :vartype workloadInventory: list["EdgeMachineWorkloadInventoryItem"]
@@ -2891,6 +3754,8 @@ class EdgeMachineReportedProperties(TypedDict, total=False):
     """Solution builder extension (SBE) deployment package information."""
     extensionProfile: "ExtensionProfile"
     """Extension details for edge machine."""
+    confidentialVmProfile: "ConfidentialVmProfile"
+    """CVM (Confidential VM) support details for the edge machine."""
     workloadInventory: list["EdgeMachineWorkloadInventoryItem"]
     """Read-only Hyper-V VM inventory reported by the device management extension for VMs visible on
      this node."""
@@ -3504,6 +4369,116 @@ class ForcePushNetworkAdapterJobProperties(TypedDict, total=False):
     """Job type. Required. Force push configuration to the network adapter."""
 
 
+class GpuCreatePartitionJobProperties(TypedDict, total=False):
+    """Properties for creating GPU partitions for virtualization and workload isolation.
+
+    :ivar deploymentMode: Deployment mode to trigger job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deploymentMode: Union[str, "DeploymentMode"]
+    :ivar provisioningState: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar jobId: Unique, immutable job id.
+    :vartype jobId: str
+    :ivar startTimeUtc: The UTC date and time at which the job started.
+    :vartype startTimeUtc: str
+    :ivar endTimeUtc: The UTC date and time at which the job completed.
+    :vartype endTimeUtc: str
+    :ivar status: Status of Cluster job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: Union[str, "JobStatus"]
+    :ivar reportedProperties: Reported properties for job.
+    :vartype reportedProperties: "JobReportedProperties"
+    :ivar jobType: ClusterJob Type to support polymorphic resource. Required. Job to create GPU
+     partitions for the cluster.
+    :vartype jobType: Literal[HciJobType.GPU_CREATE_PARTITION]
+    :ivar partitionCount: Number of partitions to be created on the GPU. Required.
+    :vartype partitionCount: int
+    """
+
+    deploymentMode: Union[str, "DeploymentMode"]
+    """Deployment mode to trigger job. Known values are: \"Validate\" and \"Deploy\"."""
+    provisioningState: Union[str, "ProvisioningState"]
+    """Job provisioning state. Known values are: \"NotSpecified\", \"Error\", \"Succeeded\",
+     \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\", \"Creating\",
+     \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\", \"PartiallyConnected\",
+     \"InProgress\", \"Accepted\", \"Provisioning\", and \"DisableInProgress\"."""
+    jobId: str
+    """Unique, immutable job id."""
+    startTimeUtc: str
+    """The UTC date and time at which the job started."""
+    endTimeUtc: str
+    """The UTC date and time at which the job completed."""
+    status: Union[str, "JobStatus"]
+    """Status of Cluster job. Known values are: \"NotSpecified\", \"ValidationInProgress\",
+     \"ValidationSuccess\", \"ValidationFailed\", \"DeploymentInProgress\", \"DeploymentFailed\",
+     \"DeploymentSuccess\", \"Succeeded\", \"Failed\", \"Canceled\", \"Paused\", and \"Scheduled\"."""
+    reportedProperties: "JobReportedProperties"
+    """Reported properties for job."""
+    jobType: Required[Literal[HciJobType.GPU_CREATE_PARTITION]]
+    """ClusterJob Type to support polymorphic resource. Required. Job to create GPU partitions for the
+     cluster."""
+    partitionCount: Required[int]
+    """Number of partitions to be created on the GPU. Required."""
+
+
+class GpuPartitionDetails(TypedDict, total=False):
+    """Represents the details of the GPU specifically in GPU-P mode.
+
+    :ivar partitionableGpuName: The name used by Hyper-V commandlets for GPU partitioning.
+    :vartype partitionableGpuName: str
+    :ivar partitionSizeMb: Reported partition size in MB (default: 0 for DDA) For e.g. 2, 4, etc.
+    :vartype partitionSizeMb: str
+    :ivar totalPartitions: This is the count of total partitions.
+    :vartype totalPartitions: int
+    :ivar availablePartitions: The number of available partitions.
+    :vartype availablePartitions: int
+    :ivar assignedPartitions: This is the count of assigned partitions.
+    :vartype assignedPartitions: int
+    :ivar availableEncode: It is the available processing power to encode video.
+    :vartype availableEncode: str
+    :ivar availableDecode: It is the available processing power to decode video.
+    :vartype availableDecode: str
+    :ivar availableVram: It is a high-speed memory which drivers allow the GPU to borrow from
+     system memory.
+    :vartype availableVram: str
+    :ivar totalVram: VRAM (Video Random-Access Memory) is the total RAM that is plugged into your
+     GPU and acts as temporary storage for data related to graphics rendering.
+    :vartype totalVram: str
+    :ivar validPartitionCount: IA set of valid partition counts that's predefined to configure.
+    :vartype validPartitionCount: list[str]
+    :ivar partitions: partition details to which GPU is assigned.
+    :vartype partitions: list["PartitionDetails"]
+    """
+
+    partitionableGpuName: str
+    """The name used by Hyper-V commandlets for GPU partitioning."""
+    partitionSizeMb: str
+    """Reported partition size in MB (default: 0 for DDA) For e.g. 2, 4, etc."""
+    totalPartitions: int
+    """This is the count of total partitions."""
+    availablePartitions: int
+    """The number of available partitions."""
+    assignedPartitions: int
+    """This is the count of assigned partitions."""
+    availableEncode: str
+    """It is the available processing power to encode video."""
+    availableDecode: str
+    """It is the available processing power to decode video."""
+    availableVram: str
+    """It is a high-speed memory which drivers allow the GPU to borrow from system memory."""
+    totalVram: str
+    """VRAM (Video Random-Access Memory) is the total RAM that is plugged into your GPU and acts as
+     temporary storage for data related to graphics rendering."""
+    validPartitionCount: list[str]
+    """IA set of valid partition counts that's predefined to configure."""
+    partitions: list["PartitionDetails"]
+    """partition details to which GPU is assigned."""
+
+
 class HardwareProfile(TypedDict, total=False):
     """Hardware profile for the machine.
 
@@ -3524,6 +4499,9 @@ class HardwareProfile(TypedDict, total=False):
     :ivar architecture: CPU architecture of the machine, for example amd64 or arm64. Known values
      are: "amd64" and "arm64".
     :vartype architecture: Union[str, "Architecture"]
+    :ivar logicalCoreCount: Number of logical (SMT/hyper-threaded) cores in the machine,
+     synchronized from Arc Machine DetectedProperties.
+    :vartype logicalCoreCount: int
     """
 
     cpuCores: int
@@ -3543,6 +4521,9 @@ class HardwareProfile(TypedDict, total=False):
     architecture: Union[str, "Architecture"]
     """CPU architecture of the machine, for example amd64 or arm64. Known values are: \"amd64\" and
      \"arm64\"."""
+    logicalCoreCount: int
+    """Number of logical (SMT/hyper-threaded) cores in the machine, synchronized from Arc Machine
+     DetectedProperties."""
 
 
 class HciAddServerJobProperties(TypedDict, total=False):
@@ -3666,6 +4647,121 @@ class HciCollectLogJobProperties(TypedDict, total=False):
     """log collection job reported properties."""
     jobType: Required[Literal[HciEdgeDeviceJobType.COLLECT_LOG]]
     """Job Type to support polymorphic resource. Required. Job to collect logs from the device."""
+
+
+class HciConfigureCvmJobProperties(TypedDict, total=False):
+    """Defines the customer's intent for updating confidential VM properties.
+
+    :ivar deploymentMode: Deployment mode to trigger job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deploymentMode: Union[str, "DeploymentMode"]
+    :ivar provisioningState: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar jobId: Unique, immutable job id.
+    :vartype jobId: str
+    :ivar startTimeUtc: The UTC date and time at which the job started.
+    :vartype startTimeUtc: str
+    :ivar endTimeUtc: The UTC date and time at which the job completed.
+    :vartype endTimeUtc: str
+    :ivar status: Status of Cluster job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: Union[str, "JobStatus"]
+    :ivar reportedProperties: Reported properties for job.
+    :vartype reportedProperties: "JobReportedProperties"
+    :ivar jobType: ClusterJob Type to support polymorphic resource. Required. Job to CVM  intent
+     for the cluster.
+    :vartype jobType: Literal[HciJobType.CONFIGURE_CVM]
+    :ivar confidentialVmIntent: Defines the customer's intent for updating confidential VM
+     properties. Required. Known values are: "Enable" and "Disable".
+    :vartype confidentialVmIntent: Union[str, "ConfidentialVmIntent"]
+    """
+
+    deploymentMode: Union[str, "DeploymentMode"]
+    """Deployment mode to trigger job. Known values are: \"Validate\" and \"Deploy\"."""
+    provisioningState: Union[str, "ProvisioningState"]
+    """Job provisioning state. Known values are: \"NotSpecified\", \"Error\", \"Succeeded\",
+     \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\", \"Creating\",
+     \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\", \"PartiallyConnected\",
+     \"InProgress\", \"Accepted\", \"Provisioning\", and \"DisableInProgress\"."""
+    jobId: str
+    """Unique, immutable job id."""
+    startTimeUtc: str
+    """The UTC date and time at which the job started."""
+    endTimeUtc: str
+    """The UTC date and time at which the job completed."""
+    status: Union[str, "JobStatus"]
+    """Status of Cluster job. Known values are: \"NotSpecified\", \"ValidationInProgress\",
+     \"ValidationSuccess\", \"ValidationFailed\", \"DeploymentInProgress\", \"DeploymentFailed\",
+     \"DeploymentSuccess\", \"Succeeded\", \"Failed\", \"Canceled\", \"Paused\", and \"Scheduled\"."""
+    reportedProperties: "JobReportedProperties"
+    """Reported properties for job."""
+    jobType: Required[Literal[HciJobType.CONFIGURE_CVM]]
+    """ClusterJob Type to support polymorphic resource. Required. Job to CVM  intent for the cluster."""
+    confidentialVmIntent: Required[Union[str, "ConfidentialVmIntent"]]
+    """Defines the customer's intent for updating confidential VM properties. Required. Known values
+     are: \"Enable\" and \"Disable\"."""
+
+
+class HciConfigureLocalAvailabilityZoneJobProperties(TypedDict, total=False):  # pylint: disable=name-too-long
+    """Properties for configuring local availability zones in the cluster.
+
+    :ivar deploymentMode: Deployment mode to trigger job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deploymentMode: Union[str, "DeploymentMode"]
+    :ivar provisioningState: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar jobId: Unique, immutable job id.
+    :vartype jobId: str
+    :ivar startTimeUtc: The UTC date and time at which the job started.
+    :vartype startTimeUtc: str
+    :ivar endTimeUtc: The UTC date and time at which the job completed.
+    :vartype endTimeUtc: str
+    :ivar status: Status of Cluster job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: Union[str, "JobStatus"]
+    :ivar reportedProperties: Reported properties for job.
+    :vartype reportedProperties: "JobReportedProperties"
+    :ivar jobType: ClusterJob Type to support polymorphic resource. Required. Job to configure
+     local availability zones for the cluster.
+    :vartype jobType: Literal[HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE]
+    :ivar localAvailabilityZoneConfiguration: Configuration for local availability zones including
+     naming prefix and zone-to-node mappings. Required.
+    :vartype localAvailabilityZoneConfiguration: "LocalAvailabilityZoneConfiguration"
+    """
+
+    deploymentMode: Union[str, "DeploymentMode"]
+    """Deployment mode to trigger job. Known values are: \"Validate\" and \"Deploy\"."""
+    provisioningState: Union[str, "ProvisioningState"]
+    """Job provisioning state. Known values are: \"NotSpecified\", \"Error\", \"Succeeded\",
+     \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\", \"Creating\",
+     \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\", \"PartiallyConnected\",
+     \"InProgress\", \"Accepted\", \"Provisioning\", and \"DisableInProgress\"."""
+    jobId: str
+    """Unique, immutable job id."""
+    startTimeUtc: str
+    """The UTC date and time at which the job started."""
+    endTimeUtc: str
+    """The UTC date and time at which the job completed."""
+    status: Union[str, "JobStatus"]
+    """Status of Cluster job. Known values are: \"NotSpecified\", \"ValidationInProgress\",
+     \"ValidationSuccess\", \"ValidationFailed\", \"DeploymentInProgress\", \"DeploymentFailed\",
+     \"DeploymentSuccess\", \"Succeeded\", \"Failed\", \"Canceled\", \"Paused\", and \"Scheduled\"."""
+    reportedProperties: "JobReportedProperties"
+    """Reported properties for job."""
+    jobType: Required[Literal[HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE]]
+    """ClusterJob Type to support polymorphic resource. Required. Job to configure local availability
+     zones for the cluster."""
+    localAvailabilityZoneConfiguration: Required["LocalAvailabilityZoneConfiguration"]
+    """Configuration for local availability zones including naming prefix and zone-to-node mappings.
+     Required."""
 
 
 class HciConfigureSdnIntegrationJobProperties(TypedDict, total=False):
@@ -4328,6 +5424,8 @@ class ReportedProperties(TypedDict, total=False):
     :vartype extensionProfile: "ExtensionProfile"
     :ivar lastSyncTimestamp: Most recent edge device sync timestamp in UTC.
     :vartype lastSyncTimestamp: str
+    :ivar confidentialVmProfile: CVM support details for edge device.
+    :vartype confidentialVmProfile: "ConfidentialVmProfile"
     """
 
     deviceState: Union[str, "DeviceState"]
@@ -4337,6 +5435,8 @@ class ReportedProperties(TypedDict, total=False):
     """Extensions details for edge device."""
     lastSyncTimestamp: str
     """Most recent edge device sync timestamp in UTC."""
+    confidentialVmProfile: "ConfidentialVmProfile"
+    """CVM support details for edge device."""
 
 
 class HciReportedProperties(ReportedProperties):
@@ -4349,6 +5449,8 @@ class HciReportedProperties(ReportedProperties):
     :vartype extensionProfile: "ExtensionProfile"
     :ivar lastSyncTimestamp: Most recent edge device sync timestamp in UTC.
     :vartype lastSyncTimestamp: str
+    :ivar confidentialVmProfile: CVM support details for edge device.
+    :vartype confidentialVmProfile: "ConfidentialVmProfile"
     :ivar networkProfile: HCI device network information.
     :vartype networkProfile: "HciNetworkProfile"
     :ivar osProfile: HCI device OS specific information.
@@ -4398,6 +5500,24 @@ class HciValidationFailureDetail(TypedDict, total=False):
 
     exception: str
     """Exception details while installing extension."""
+
+
+class IgvmStatusDetail(TypedDict, total=False):
+    """Provides component-level status information related to IGVM enablement on the device.
+
+    :ivar code: A machine-readable status code indicating the result or condition of a specific
+     IGVM-related check or operation.
+    :vartype code: str
+    :ivar message: A human-readable message providing context or explanation for the associated
+     status code.
+    :vartype message: str
+    """
+
+    code: str
+    """A machine-readable status code indicating the result or condition of a specific IGVM-related
+     check or operation."""
+    message: str
+    """A human-readable message providing context or explanation for the associated status code."""
 
 
 class InfrastructureNetwork(TypedDict, total=False):
@@ -4646,7 +5766,7 @@ class LifecycleStage(TypedDict, total=False):
     :ivar description: Description of the stage. Required.
     :vartype description: str
     :ivar status: Status of the stage. Required. Known values are: "NotStarted", "InProgress",
-     "Completed", and "Failed".
+     "Completed", "Skipped", and "Failed".
     :vartype status: Union[str, "LifecycleOperationStatus"]
     :ivar startTimeUtc: Start time of the stage.
     :vartype startTimeUtc: str
@@ -4666,7 +5786,7 @@ class LifecycleStage(TypedDict, total=False):
     """Description of the stage. Required."""
     status: Required[Union[str, "LifecycleOperationStatus"]]
     """Status of the stage. Required. Known values are: \"NotStarted\", \"InProgress\", \"Completed\",
-     and \"Failed\"."""
+     \"Skipped\", and \"Failed\"."""
     startTimeUtc: str
     """Start time of the stage."""
     endTimeUtc: str
@@ -4709,6 +5829,40 @@ class LifecycleStatus(TypedDict, total=False):
     """Message to provide more details on lifecycle status, especially in case of failures."""
     recommendedSteps: list[str]
     """Recommended steps to resolve failures."""
+
+
+class LocalAvailabilityZoneConfiguration(TypedDict, total=False):
+    """Configuration for local availability zones, including the naming prefix and zone-to-node
+    mappings.
+
+    :ivar prefix: Naming prefix used to generate local availability zone names (Prefix1..PrefixN).
+     Required.
+    :vartype prefix: str
+    :ivar zones: Array of zone-to-node mappings. Each entry specifies the nodes belonging to one
+     local availability zone. Maximum 8 zones allowed. Each zone must contain at least one node.
+     Every cluster node must be assigned to exactly one zone. Required.
+    :vartype zones: list["LocalAvailabilityZoneEntry"]
+    """
+
+    prefix: Required[str]
+    """Naming prefix used to generate local availability zone names (Prefix1..PrefixN). Required."""
+    zones: Required[list["LocalAvailabilityZoneEntry"]]
+    """Array of zone-to-node mappings. Each entry specifies the nodes belonging to one local
+     availability zone. Maximum 8 zones allowed. Each zone must contain at least one node. Every
+     cluster node must be assigned to exactly one zone. Required."""
+
+
+class LocalAvailabilityZoneEntry(TypedDict, total=False):
+    """A single local availability zone entry containing the list of nodes belonging to it.
+
+    :ivar nodes: List of node names assigned to this local availability zone. All cluster nodes
+     must appear exactly once across all zone entries. Required.
+    :vartype nodes: list[str]
+    """
+
+    nodes: Required[list[str]]
+    """List of node names assigned to this local availability zone. All cluster nodes must appear
+     exactly once across all zone entries. Required."""
 
 
 class LocalAvailabilityZones(TypedDict, total=False):
@@ -4894,6 +6048,136 @@ class LogCollectionSession(TypedDict, total=False):
     """End Time of the logs when it was collected."""
     logCollectionError: "LogCollectionError"
     """Log Collection Error details of the cluster."""
+
+
+class MachineCpuCapacity(TypedDict, total=False):
+    """Node-local CPU capacity values used for fit-aware placement. CPU overcommit remains a
+    cluster-level policy and is not exposed per machine; effective vCPU values here already reflect
+    that policy.
+
+    :ivar physicalCoreCount: Physical CPU core count on the machine.
+    :vartype physicalCoreCount: int
+    :ivar logicalCoreCount: Logical CPU core count on the machine.
+    :vartype logicalCoreCount: int
+    :ivar processorCount: Processor package count on the machine.
+    :vartype processorCount: int
+    :ivar socketCount: CPU socket count on the machine.
+    :vartype socketCount: int
+    :ivar effectiveVirtualCpuCapacity: Node-local vCPU supply after applying the cluster-level CPU
+     overcommit policy.
+    :vartype effectiveVirtualCpuCapacity: int
+    :ivar systemReservedVirtualCpu: Service-computed vCPU-equivalent host and platform reserve on
+     this machine. The initial implementation may compute this as a percentage of the machine's
+     effective vCPU capacity; later implementations can replace the rule with CPU model-aware
+     calculation while preserving this field.
+    :vartype systemReservedVirtualCpu: int
+    :ivar workloadAllocatedVirtualCpu: vCPU already allocated to workloads on this machine.
+    :vartype workloadAllocatedVirtualCpu: int
+    :ivar policyReservedVirtualCpu: vCPU withheld from this machine because the node or its failure
+     domain is reserved.
+    :vartype policyReservedVirtualCpu: int
+    :ivar availableVirtualCpu: Node-local vCPU available for placement after system reserve,
+     workload allocation, and policy reservation. Upper-layer systems should use this value with
+     memory and other constraints to evaluate VM fit.
+    :vartype availableVirtualCpu: int
+    """
+
+    physicalCoreCount: int
+    """Physical CPU core count on the machine."""
+    logicalCoreCount: int
+    """Logical CPU core count on the machine."""
+    processorCount: int
+    """Processor package count on the machine."""
+    socketCount: int
+    """CPU socket count on the machine."""
+    effectiveVirtualCpuCapacity: int
+    """Node-local vCPU supply after applying the cluster-level CPU overcommit policy."""
+    systemReservedVirtualCpu: int
+    """Service-computed vCPU-equivalent host and platform reserve on this machine. The initial
+     implementation may compute this as a percentage of the machine's effective vCPU capacity; later
+     implementations can replace the rule with CPU model-aware calculation while preserving this
+     field."""
+    workloadAllocatedVirtualCpu: int
+    """vCPU already allocated to workloads on this machine."""
+    policyReservedVirtualCpu: int
+    """vCPU withheld from this machine because the node or its failure domain is reserved."""
+    availableVirtualCpu: int
+    """Node-local vCPU available for placement after system reserve, workload allocation, and policy
+     reservation. Upper-layer systems should use this value with memory and other constraints to
+     evaluate VM fit."""
+
+
+class MachineGpuCapacity(TypedDict, total=False):
+    """Node-local GPU capacity values used for placement. Per-GPU details remain available through the
+    EdgeMachineGpu resource tree under each machine.
+
+    :ivar totalGpuCount: Total GPUs on this machine.
+    :vartype totalGpuCount: int
+    :ivar assignableGpuCount: Count of GPUs on this machine where properties.assignable is true.
+    :vartype assignableGpuCount: int
+    :ivar consumedGpuCount: Count of GPUs on this machine assigned in DDA mode or otherwise
+     consumed by workloads.
+    :vartype consumedGpuCount: int
+    :ivar totalPartitionCount: Sum of GPU-P partitionDetails.totalPartitions across GPUs on this
+     machine in partitioned mode.
+    :vartype totalPartitionCount: int
+    :ivar consumedPartitionCount: Sum of GPU-P partitionDetails.assignedPartitions across GPUs on
+     this machine in partitioned mode.
+    :vartype consumedPartitionCount: int
+    :ivar effectiveAvailablePartitionCount: GPU-P partitions available for placement on this
+     machine after assignments and reservation policy.
+    :vartype effectiveAvailablePartitionCount: int
+    :ivar groups: GPU capacity on this machine grouped by type, mode, and partition size.
+    :vartype groups: list["CapacityGpuGroup"]
+    """
+
+    totalGpuCount: int
+    """Total GPUs on this machine."""
+    assignableGpuCount: int
+    """Count of GPUs on this machine where properties.assignable is true."""
+    consumedGpuCount: int
+    """Count of GPUs on this machine assigned in DDA mode or otherwise consumed by workloads."""
+    totalPartitionCount: int
+    """Sum of GPU-P partitionDetails.totalPartitions across GPUs on this machine in partitioned mode."""
+    consumedPartitionCount: int
+    """Sum of GPU-P partitionDetails.assignedPartitions across GPUs on this machine in partitioned
+     mode."""
+    effectiveAvailablePartitionCount: int
+    """GPU-P partitions available for placement on this machine after assignments and reservation
+     policy."""
+    groups: list["CapacityGpuGroup"]
+    """GPU capacity on this machine grouped by type, mode, and partition size."""
+
+
+class MachineMemoryCapacity(TypedDict, total=False):
+    """Node-local memory capacity values used for fit-aware placement.
+
+    :ivar totalBytes: Total memory on the machine, in bytes.
+    :vartype totalBytes: int
+    :ivar systemReservedBytes: Memory withheld for host OS and Azure Local platform services on
+     this machine.
+    :vartype systemReservedBytes: int
+    :ivar workloadAllocatedBytes: Memory allocated to workloads on this machine.
+    :vartype workloadAllocatedBytes: int
+    :ivar policyReservedBytes: Memory withheld from this machine because the node or its failure
+     domain is reserved.
+    :vartype policyReservedBytes: int
+    :ivar availableBytes: Node-local memory available for placement after system reserve, workload
+     allocation, and policy reservation.
+    :vartype availableBytes: int
+    """
+
+    totalBytes: int
+    """Total memory on the machine, in bytes."""
+    systemReservedBytes: int
+    """Memory withheld for host OS and Azure Local platform services on this machine."""
+    workloadAllocatedBytes: int
+    """Memory allocated to workloads on this machine."""
+    policyReservedBytes: int
+    """Memory withheld from this machine because the node or its failure domain is reserved."""
+    availableBytes: int
+    """Node-local memory available for placement after system reserve, workload allocation, and policy
+     reservation."""
 
 
 class ManagedServiceIdentity(TypedDict, total=False):
@@ -5287,10 +6571,22 @@ class OptionalServices(TypedDict, total=False):
 
     :ivar customLocation: The name of custom location.
     :vartype customLocation: str
+    :ivar capacityPolicy: Optional Day Zero capacity policy used to seed the cluster's Capacity
+     Settings singleton during deployment. When omitted, the service uses its own defaults.
+    :vartype capacityPolicy: "DeploymentCapacityPolicy"
+    :ivar confidentialVmIntent: Captures the customer's intent to enable or disable Confidential VM
+     (CVM) support on the AzureStackHCI Cluster. Known values are: "Enable" and "Disable".
+    :vartype confidentialVmIntent: Union[str, "ConfidentialVmIntent"]
     """
 
     customLocation: str
     """The name of custom location."""
+    capacityPolicy: "DeploymentCapacityPolicy"
+    """Optional Day Zero capacity policy used to seed the cluster's Capacity Settings singleton during
+     deployment. When omitted, the service uses its own defaults."""
+    confidentialVmIntent: Union[str, "ConfidentialVmIntent"]
+    """Captures the customer's intent to enable or disable Confidential VM (CVM) support on the
+     AzureStackHCI Cluster. Known values are: \"Enable\" and \"Disable\"."""
 
 
 class OsProfile(TypedDict, total=False):
@@ -5456,6 +6752,37 @@ class PackageVersionInfo(TypedDict, total=False):
     """Package version."""
     lastUpdated: str
     """Last time this component was updated."""
+
+
+class PartitionDetails(TypedDict, total=False):
+    """Represents the GPU partition details.
+
+    :ivar uniqueId: Unique identifier for the partition.
+    :vartype uniqueId: str
+    :ivar partitionId: The partition number that is being used by the workload.
+    :vartype partitionId: int
+    :ivar currentVram: The current vRAM that is used by the partition.
+    :vartype currentVram: str
+    :ivar currentEncode: The current encode that is used by the partition.
+    :vartype currentEncode: str
+    :ivar currentDecode: The current decode that is used by the partition.
+    :vartype currentDecode: str
+    :ivar workloadDetail: The workload to which this partition is assigned.
+    :vartype workloadDetail: "WorkloadDetails"
+    """
+
+    uniqueId: str
+    """Unique identifier for the partition."""
+    partitionId: int
+    """The partition number that is being used by the workload."""
+    currentVram: str
+    """The current vRAM that is used by the partition."""
+    currentEncode: str
+    """The current encode that is used by the partition."""
+    currentDecode: str
+    """The current decode that is used by the partition."""
+    workloadDetail: "WorkloadDetails"
+    """The workload to which this partition is assigned."""
 
 
 class PerNodeExtensionState(TypedDict, total=False):
@@ -5963,7 +7290,7 @@ class RemoteSupportProperties(TypedDict, total=False):
     :ivar remoteSupportSessionDetails:
     :vartype remoteSupportSessionDetails: list["PerNodeRemoteSupportSession"]
     :ivar remoteSupportProvisioningState: Remote Support Provisioning State. Known values are:
-     "None", "GrantInProgress", "RevokeInProgress", "Succeeded", and "Failed".
+     "None", "GrantInProgress", "RevokeInProgress", "Succeeded", "PartiallySucceeded", and "Failed".
     :vartype remoteSupportProvisioningState: Union[str, "RemoteSupportProvisioningState"]
     """
 
@@ -5977,7 +7304,7 @@ class RemoteSupportProperties(TypedDict, total=False):
     remoteSupportSessionDetails: list["PerNodeRemoteSupportSession"]
     remoteSupportProvisioningState: Union[str, "RemoteSupportProvisioningState"]
     """Remote Support Provisioning State. Known values are: \"None\", \"GrantInProgress\",
-     \"RevokeInProgress\", \"Succeeded\", and \"Failed\"."""
+     \"RevokeInProgress\", \"Succeeded\", \"PartiallySucceeded\", and \"Failed\"."""
 
 
 class RemoteSupportRequest(TypedDict, total=False):
@@ -6055,6 +7382,55 @@ class RepairServerJobServerDetails(TypedDict, total=False):
     """Name of server to be repaired in cluster. Required."""
     serverResourceId: Required[str]
     """Azure resource id of Arc machine part of cluster for which job will be triggered. Required."""
+
+
+class ReportedCapacitySnapshot(TypedDict, total=False):
+    """Aggregate, placement-oriented capacity snapshot reported by the cluster. All properties are
+    read-only and reflect the latest service-collated view.
+
+    :ivar lastUpdated: Last time the aggregate snapshot was updated.
+    :vartype lastUpdated: str
+    :ivar storage: Storage capacity aggregated from eligible user Cluster Volume resources.
+     Infrastructure volumes are excluded.
+    :vartype storage: "CapacityStorageSnapshot"
+    :ivar cpu: CPU capacity summary including P-core, L-core, policy-adjusted vCPU, and
+     consumption.
+    :vartype cpu: "CapacityCpuSnapshot"
+    :ivar memory: Memory capacity summary including supply, allocation, and policy reservation.
+    :vartype memory: "CapacityMemorySnapshot"
+    :ivar gpu: GPU capacity summary including device, mode, partition, and assignment data.
+    :vartype gpu: "CapacityGpuSnapshot"
+    :ivar networking: Workload networking capacity summary covering workload logical networks and
+     static IP address pools. Infrastructure logical networks are excluded.
+    :vartype networking: "CapacityNetworkingSnapshot"
+    :ivar machines: Per-machine capacity breakdown for cluster nodes. Upper-layer placement systems
+     should use this list, with workload-specific constraints, to evaluate VM fit.
+    :vartype machines: list["CapacityMachineSnapshot"]
+    :ivar workloads: Placement-relevant workload allocation records collated from EdgeMachine
+     workload inventory across the cluster.
+    :vartype workloads: list["CapacityWorkloadConsumption"]
+    """
+
+    lastUpdated: str
+    """Last time the aggregate snapshot was updated."""
+    storage: "CapacityStorageSnapshot"
+    """Storage capacity aggregated from eligible user Cluster Volume resources. Infrastructure volumes
+     are excluded."""
+    cpu: "CapacityCpuSnapshot"
+    """CPU capacity summary including P-core, L-core, policy-adjusted vCPU, and consumption."""
+    memory: "CapacityMemorySnapshot"
+    """Memory capacity summary including supply, allocation, and policy reservation."""
+    gpu: "CapacityGpuSnapshot"
+    """GPU capacity summary including device, mode, partition, and assignment data."""
+    networking: "CapacityNetworkingSnapshot"
+    """Workload networking capacity summary covering workload logical networks and static IP address
+     pools. Infrastructure logical networks are excluded."""
+    machines: list["CapacityMachineSnapshot"]
+    """Per-machine capacity breakdown for cluster nodes. Upper-layer placement systems should use this
+     list, with workload-specific constraints, to evaluate VM fit."""
+    workloads: list["CapacityWorkloadConsumption"]
+    """Placement-relevant workload allocation records collated from EdgeMachine workload inventory
+     across the cluster."""
 
 
 class SanAdapterIPConfig(TypedDict, total=False):
@@ -6625,10 +8001,16 @@ class StorageProfile(TypedDict, total=False):
 
     :ivar poolableDisksCount: Number of storage disks in the device with $CanPool as true.
     :vartype poolableDisksCount: int
+    :ivar localAvailabilityZoneName: Local availability zone name assigned to this edge machine
+     after a ConfigureLocalAvailabilityZone job succeeds.
+    :vartype localAvailabilityZoneName: str
     """
 
     poolableDisksCount: int
     """Number of storage disks in the device with $CanPool as true."""
+    localAvailabilityZoneName: str
+    """Local availability zone name assigned to this edge machine after a
+     ConfigureLocalAvailabilityZone job succeeds."""
 
 
 class StorageS2dConfig(TypedDict, total=False):
@@ -7485,14 +8867,48 @@ class WifiSecret(TypedDict, total=False):
      \"WiFiCACertificate\"."""
 
 
+class WorkloadDetails(TypedDict, total=False):
+    """Represents the details of a workload.
+
+    :ivar workloadId: workload Id to which GPU is assigned.
+    :vartype workloadId: str
+    :ivar workloadName: This gives information about workload name (VM/AKS) specifically the VM
+     Name or AKS Name.
+    :vartype workloadName: str
+    :ivar workloadStatus: This gives information about workload status, running or down.
+    :vartype workloadStatus: str
+    :ivar workloadType: This tells if workload is VM, AKS, etc.
+    :vartype workloadType: str
+    :ivar slotLocation: This is the unique instance path for a workload using GPU-P.
+    :vartype slotLocation: str
+    """
+
+    workloadId: str
+    """workload Id to which GPU is assigned."""
+    workloadName: str
+    """This gives information about workload name (VM/AKS) specifically the VM Name or AKS Name."""
+    workloadStatus: str
+    """This gives information about workload status, running or down."""
+    workloadType: str
+    """This tells if workload is VM, AKS, etc."""
+    slotLocation: str
+    """This is the unique instance path for a workload using GPU-P."""
+
+
 EdgeMachineNetworkAdapterJobProperties = Union[
     ApplyConfigurationNetworkAdapterJobProperties,
     ForcePushNetworkAdapterJobProperties,
     SyncConfigurationNetworkAdapterJobProperties,
 ]
 ClusterJobProperties = Union[
-    HciAddServerJobProperties, HciConfigureSdnIntegrationJobProperties, HciRepairServerJobProperties
+    HciAddServerJobProperties,
+    HciConfigureCvmJobProperties,
+    HciConfigureLocalAvailabilityZoneJobProperties,
+    HciConfigureSdnIntegrationJobProperties,
+    GpuCreatePartitionJobProperties,
+    HciRepairServerJobProperties,
 ]
+EdgeMachineGpuJobProperties = Union[CreatePartitionGpuJobProperties]
 EdgeMachineDiskJobProperties = Union[CreateVolumeJobProperties, SyncConfigurationJobProperties]
 EdgeMachineDiskPrivilegedJobProperties = Union[DeleteVolumeJobProperties]
 EdgeMachineJobProperties = Union[
