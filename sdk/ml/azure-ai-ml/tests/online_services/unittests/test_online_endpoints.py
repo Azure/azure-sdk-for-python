@@ -5,7 +5,7 @@ import pytest
 from pytest_mock import MockFixture
 
 from azure.ai.ml import load_online_deployment, load_online_endpoint
-from azure.ai.ml._azure_environments import _resource_to_scopes
+from azure.ai.ml._azure_environments import AzureEnvironments, _resource_to_scopes
 from azure.ai.ml._restclient.arm_ml_service.models import EndpointAuthKeys
 from azure.ai.ml._restclient.arm_ml_service.models import KubernetesOnlineDeployment as RestKubernetesOnlineDeployment
 from azure.ai.ml._restclient.arm_ml_service.models import OnlineDeployment as OnlineDeploymentData
@@ -22,6 +22,7 @@ from azure.ai.ml.constants._common import (
 from azure.ai.ml.constants._endpoint import EndpointInvokeFields
 from azure.ai.ml.entities._endpoint.online_endpoint import EndpointAuthKeys as OnlineEndpointAuthKeys
 from azure.ai.ml.entities._util import load_from_dict
+from azure.ai.ml.exceptions import ValidationException
 from azure.ai.ml.operations import (
     DatastoreOperations,
     EnvironmentOperations,
@@ -31,6 +32,7 @@ from azure.ai.ml.operations import (
 )
 from azure.ai.ml.operations._code_operations import CodeOperations
 from azure.ai.ml.operations._online_endpoint_operations import _strip_zeroes_from_traffic
+from azure.core.credentials import AccessToken
 from azure.core.exceptions import HttpResponseError
 from azure.core.polling import LROPoller
 from azure.identity import DefaultAzureCredential
@@ -480,6 +482,91 @@ class TestOnlineEndpointsOperations:
             },
         }
         assert EndpointInvokeFields.DEFAULT_HEADER == {"Content-Type": "application/json"}
+
+    @pytest.mark.parametrize(
+        "scoring_uri",
+        [
+            "https://untrusted.invalid/score",
+            "http://random-name.eastus.inference.ml.azure.com/score",
+            "https://random-name.eastus.inference.ml.azure.com.untrusted.invalid/score",
+        ],
+    )
+    def test_online_invoke_with_aad_token_rejects_untrusted_scoring_uri(
+        self,
+        mock_online_endpoint_operations: OnlineEndpointOperations,
+        request_file: str,
+        mocker: MockFixture,
+        scoring_uri: str,
+    ) -> None:
+        operations = mock_online_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        operations._online_operation.get.return_value = OnlineEndpointData(
+            name="random-name",
+            location="eastus",
+            properties=RestOnlineEndpoint(auth_mode="AADToken", scoring_uri=scoring_uri),
+        )
+        operations._credentials = Mock()
+        post = mocker.patch.object(operations._requests_pipeline, "post")
+
+        with pytest.raises(ValidationException, match="scoring URI of endpoint 'random-name' is not trusted"):
+            operations.invoke(endpoint_name="random-name", request_file=request_file)
+
+        post.assert_not_called()
+        operations._credentials.get_token.assert_not_called()
+
+    def test_online_invoke_with_aad_token_sends_token_to_trusted_scoring_uri(
+        self,
+        mock_online_endpoint_operations: OnlineEndpointOperations,
+        request_file: str,
+        mocker: MockFixture,
+    ) -> None:
+        operations = mock_online_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        scoring_uri = "https://random-name.eastus.inference.ml.azure.com/score"
+        operations._online_operation.get.return_value = OnlineEndpointData(
+            name="random-name",
+            location="eastus",
+            properties=RestOnlineEndpoint(auth_mode="AADToken", scoring_uri=scoring_uri),
+        )
+        operations._credentials = Mock()
+        operations._credentials.get_token.return_value = AccessToken("entra-token", 0)
+        post = mocker.patch.object(
+            operations._requests_pipeline, "post", return_value=Mock(status_code=200, text=lambda: "{}")
+        )
+
+        operations.invoke(endpoint_name="random-name", request_file=request_file)
+
+        post.assert_called_once()
+        assert post.call_args.args[0] == scoring_uri
+        assert post.call_args.kwargs["headers"][EndpointInvokeFields.AUTHORIZATION] == "Bearer entra-token"
+
+    def test_online_invoke_with_key_allows_scoring_uri_outside_azure_machine_learning(
+        self,
+        mock_online_endpoint_operations: OnlineEndpointOperations,
+        request_file: str,
+        mocker: MockFixture,
+    ) -> None:
+        # Kubernetes online endpoints have scoring URIs on the customer's cluster and only use keys or Azure Machine
+        # Learning tokens, which are limited to the endpoint.
+        operations = mock_online_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        scoring_uri = "http://10.0.0.4/api/v1/endpoint/random-name/score"
+        operations._online_operation.get.return_value = OnlineEndpointData(
+            name="random-name",
+            location="eastus",
+            properties=RestOnlineEndpoint(auth_mode="Key", scoring_uri=scoring_uri),
+        )
+        operations._online_operation.list_keys.return_value = OnlineEndpointAuthKeys(
+            primary_key="key", secondary_key="unused"
+        )
+        post = mocker.patch.object(
+            operations._requests_pipeline, "post", return_value=Mock(status_code=200, text=lambda: "{}")
+        )
+
+        operations.invoke(endpoint_name="random-name", request_file=request_file)
+
+        assert post.call_args.args[0] == scoring_uri
+        assert post.call_args.kwargs["headers"][EndpointInvokeFields.AUTHORIZATION] == "Bearer key"
 
     def test_create_no_file_throw_exception(self, mock_online_endpoint_operations: OnlineEndpointOperations) -> None:
         with pytest.raises(Exception):

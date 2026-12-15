@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional, Union
 
 from marshmallow.exceptions import ValidationError as SchemaValidationError
 
-from azure.ai.ml._azure_environments import _resource_to_scopes
+from azure.ai.ml._azure_environments import _get_default_cloud_name, _resource_to_scopes
 from azure.ai.ml._exception_helper import log_and_raise_error
 from azure.ai.ml._restclient.arm_ml_service import MachineLearningServicesMgmtClient as ServiceClient022022Preview
 from azure.ai.ml._restclient.arm_ml_service.models import KeyType, RegenerateEndpointKeysRequest
@@ -21,7 +21,7 @@ from azure.ai.ml._scope_dependent_operations import (
 )
 from azure.ai.ml._telemetry import ActivityType, monitor_with_activity
 from azure.ai.ml._utils._azureml_polling import AzureMLPolling
-from azure.ai.ml._utils._endpoint_utils import validate_response
+from azure.ai.ml._utils._endpoint_utils import validate_endpoint_scoring_uri, validate_response
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml.constants._common import (
@@ -81,6 +81,8 @@ class OnlineEndpointOperations(_ScopeDependentOperations):
         self._init_kwargs = kwargs
 
         self._requests_pipeline: HttpPipeline = kwargs.pop("requests_pipeline")
+        cloud = kwargs.pop("cloud", "")
+        self._cloud: str = cloud if isinstance(cloud, str) and cloud else _get_default_cloud_name()
 
     @distributed_trace
     @monitor_with_activity(ops_logger, "OnlineEndpoint.List", ActivityType.PUBLICAPI)
@@ -349,7 +351,14 @@ class OnlineEndpointOperations(_ScopeDependentOperations):
             endpoint_name=endpoint_name,
             **self._init_kwargs,
         )
-        keys = self._get_online_credentials(name=endpoint_name, auth_mode=endpoint.properties.auth_mode)
+        auth_mode = endpoint.properties.auth_mode
+        if auth_mode is not None and auth_mode.lower() == AAD_TOKEN:
+            # Unlike keys and Azure Machine Learning tokens, a Microsoft Entra token isn't limited to this endpoint.
+            # Kubernetes online endpoints, whose scoring URIs are on the customer's cluster, don't support it.
+            validate_endpoint_scoring_uri(
+                endpoint.properties.scoring_uri, endpoint_name, self._cloud, ErrorTarget.ONLINE_ENDPOINT
+            )
+        keys = self._get_online_credentials(name=endpoint_name, auth_mode=auth_mode)
         if isinstance(keys, EndpointAuthKeys):
             key = keys.primary_key
         elif isinstance(keys, (EndpointAuthToken, EndpointAadToken)):

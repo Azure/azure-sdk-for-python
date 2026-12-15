@@ -359,6 +359,81 @@ def _is_trusted_aml_resource_provider_url(url: object, cloud_name: Optional[str]
     return host is not None and _is_host_in_domains(host, _get_aml_resource_provider_domains(cloud_name))
 
 
+# Local runs in the Azure Machine Learning test environments get Execution Service URLs on ``api.azureml-test.ms``, for
+# example ``https://master.api.azureml-test.ms/execution/...``, also when the workspace is used through the public
+# cloud.
+_AML_TEST_API_DOMAINS = {"api.azureml.ms": ["api.azureml-test.ms"]}
+
+
+def _get_aml_execution_service_domains(cloud_name: Optional[str] = None) -> List[str]:
+    """Retrieve the Azure Machine Learning domains that the Execution Service URL of a local run can use in a cloud.
+
+    These are the domains from ``_get_aml_resource_provider_domains`` and, for the public cloud, the API domain of the
+    Azure Machine Learning test environments.
+
+    :param cloud_name: cloud name
+    :type cloud_name: Optional[str]
+    :return: The domains, or an empty list if the cloud has no registry discovery endpoint
+    :rtype: List[str]
+    """
+    return [
+        *_get_aml_resource_provider_domains(cloud_name),
+        *_AML_TEST_API_DOMAINS.get(_get_aml_api_domain(cloud_name), []),
+    ]
+
+
+def _is_trusted_aml_execution_service_url(url: object, cloud_name: Optional[str] = None) -> bool:
+    """Check whether a URL is an HTTPS URL on one of the domains that the Execution Service URL of a local run can use.
+
+    :param url: The URL to check
+    :type url: object
+    :param cloud_name: cloud name
+    :type cloud_name: Optional[str]
+    :return: True if the URL uses HTTPS on the default port without user info, and its host is one of the domains from
+        ``_get_aml_execution_service_domains`` or a subdomain of one. Otherwise False.
+    :rtype: bool
+    """
+    host = _get_https_url_host(url)
+    return host is not None and _is_host_in_domains(host, _get_aml_execution_service_domains(cloud_name))
+
+
+def _get_aml_inference_domain(cloud_name: Optional[str] = None) -> str:
+    """Retrieve the domain of the cloud's Azure Machine Learning endpoint scoring URLs, for example
+    ``inference.ml.azure.com``.
+
+    Managed online and batch endpoints have scoring URLs such as
+    ``https://<endpoint>.<region>.inference.ml.azure.com``. The domain is ``inference.`` followed by the host of the
+    cloud's Azure Machine Learning resource ID, so custom clouds use their own metadata.
+
+    :param cloud_name: cloud name
+    :type cloud_name: Optional[str]
+    :return: The inference domain, or an empty string if the cloud has no Azure Machine Learning resource ID
+    :rtype: str
+    """
+    host = urlsplit(_get_aml_resource_id_from_metadata(cloud_name)).hostname or ""
+    return f"inference.{host}" if host else ""
+
+
+def _is_trusted_aml_scoring_url(url: object, cloud_name: Optional[str] = None) -> bool:
+    """Check whether a URL is an HTTPS URL on the cloud's Azure Machine Learning inference or API domain.
+
+    Managed online and batch endpoints have scoring URLs on the inference domain. Older batch endpoints have scoring
+    URLs on the API domain.
+
+    :param url: The URL to check
+    :type url: object
+    :param cloud_name: cloud name
+    :type cloud_name: Optional[str]
+    :return: True if the URL uses HTTPS on the default port without user info, and its host is the cloud's Azure Machine
+        Learning inference or API domain or a subdomain of one. Otherwise False.
+    :rtype: bool
+    """
+    host = _get_https_url_host(url)
+    return host is not None and _is_host_in_domains(
+        host, [_get_aml_inference_domain(cloud_name), _get_aml_api_domain(cloud_name)]
+    )
+
+
 def _resource_to_scopes(resource: str) -> List[str]:
     """Convert the resource ID to scopes by appending the /.default suffix and return a list. For example:
     'https://management.core.windows.net/' ->
