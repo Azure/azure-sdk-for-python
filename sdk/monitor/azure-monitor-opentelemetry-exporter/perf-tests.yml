@@ -1,0 +1,54 @@
+Service: monitor-opentelemetry-exporter
+
+Project: sdk/monitor/azure-monitor-opentelemetry-exporter
+
+PrimaryPackage: azure-monitor-opentelemetry-exporter
+
+PackageVersions:
+- azure-core: source
+  azure-monitor-opentelemetry-exporter: source
+
+Tests:
+- Test: multi-endpoint-routing-warm
+  Class: MultiEndpointRoutingPerfTest
+  Arguments:
+  - --parallel 1 --routing-mode disabled --endpoint-count 1
+  - --parallel 1 --routing-mode disabled-with-attributes --endpoint-count 1
+  - --parallel 1 --routing-mode disabled-with-attributes --endpoint-count 3
+  - --parallel 1 --routing-mode disabled-with-attributes --endpoint-count 25
+  - --parallel 1 --routing-mode enabled --endpoint-count 1
+  - --parallel 1 --routing-mode enabled --endpoint-count 3
+  - --parallel 1 --routing-mode enabled --endpoint-count 25
+
+- Test: multi-endpoint-routing-cold
+  Class: MultiEndpointRoutingPerfTest
+  Arguments:
+  - --parallel 1 --routing-mode disabled --endpoint-count 1 --cold-start
+  - --parallel 1 --routing-mode disabled-with-attributes --endpoint-count 1 --cold-start
+  - --parallel 1 --routing-mode disabled-with-attributes --endpoint-count 3 --cold-start
+  - --parallel 1 --routing-mode disabled-with-attributes --endpoint-count 25 --cold-start
+  - --parallel 1 --routing-mode enabled --endpoint-count 1 --cold-start
+  - --parallel 1 --routing-mode enabled --endpoint-count 3 --cold-start
+  - --parallel 1 --routing-mode enabled --endpoint-count 25 --cold-start
+
+- Test: multi-endpoint-routing-memory-warm
+  Class: MultiEndpointRoutingMemoryPerfTest
+  Arguments:
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled --endpoint-count 1
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled-with-attributes --endpoint-count 1
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled-with-attributes --endpoint-count 3
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled-with-attributes --endpoint-count 25
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 1
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 3
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 25
+
+- Test: multi-endpoint-routing-memory-cold
+  Class: MultiEndpointRoutingMemoryPerfTest
+  Arguments:
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled --endpoint-count 1 --cold-start
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled-with-attributes --endpoint-count 1 --cold-start
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled-with-attributes --endpoint-count 3 --cold-start
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode disabled-with-attributes --endpoint-count 25 --cold-start
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 1 --cold-start
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 3 --cold-start
+  - --parallel 1 --warmup 0 --duration 10 --routing-mode enabled --endpoint-count 25 --cold-start

@@ -15,6 +15,19 @@ class CapabilityKind(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
     AGENT_SANDBOX = "AgentSandbox"
     """Enables isolated agent sandbox execution."""
+    POD_SNAPSHOT_RESTORE = "PodSnapshotRestore"
+    """Enables workload pod snapshot and restore."""
+
+
+class CapabilityState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The readiness of a capability."""
+
+    PENDING = "Pending"
+    """Capability configuration is pending."""
+    READY = "Ready"
+    """The provider capability profile is enabled; workload runtime readiness is not verified."""
+    FAILED = "Failed"
+    """The capability failed."""
 
 
 class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -30,9 +43,26 @@ class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The entity was created by a key."""
 
 
+class DependencyState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The state of a dependency involved in composing a workload space."""
+
+    NOT_REQUESTED = "NotRequested"
+    """The dependency was not requested."""
+    PENDING = "Pending"
+    """The dependency is pending."""
+    IN_PROGRESS = "InProgress"
+    """Work on the dependency is in progress."""
+    SUCCEEDED = "Succeeded"
+    """The dependency is ready."""
+    FAILED = "Failed"
+    """The dependency failed."""
+
+
 class EgressMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The egress ownership mode for a managed runtime."""
 
+    SERVICE_MANAGED = "ServiceManaged"
+    """Workload Manager supplies and manages the egress configuration."""
     CUSTOMER_MANAGED = "CustomerManaged"
     """The customer supplies and manages the egress configuration."""
 
@@ -90,8 +120,52 @@ class RuntimeBindingProvisioningMode(str, Enum, metaclass=CaseInsensitiveEnumMet
     """Workload Manager attaches an existing customer-owned resource."""
 
 
+class RuntimeOwnership(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The ownership of the provider resource associated with a runtime binding."""
+
+    CREATED = "Created"
+    """Workload Manager created the provider resource."""
+    REFERENCED = "Referenced"
+    """The provider resource is customer-owned."""
+
+
+class RuntimeState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The readiness of a runtime binding or link, separate from provisioning state."""
+
+    PENDING = "Pending"
+    """Runtime configuration is pending."""
+    PROVISIONING = "Provisioning"
+    """The runtime is being provisioned."""
+    READY = "Ready"
+    """Resource registration or readiness checks succeeded; this is not a live provider health signal."""
+    FAILED = "Failed"
+    """The runtime failed."""
+
+
+class SystemAssignedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Type of managed service identity (either system assigned, or none)."""
+
+    NONE = "None"
+    """No managed system identity."""
+    SYSTEM_ASSIGNED = "SystemAssigned"
+    """System assigned managed system identity."""
+
+
 class VersionPolicy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The version selection policy for a capability."""
 
     SERVICE_MANAGED = "ServiceManaged"
     """Workload Manager selects and upgrades the capability version."""
+
+
+class WorkloadSpaceState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The customer-visible readiness of a workload space."""
+
+    PENDING_CONFIGURATION = "PendingConfiguration"
+    """The space needs runtime configuration."""
+    READY = "Ready"
+    """The composed runtime environment is ready."""
+    FAILED = "Failed"
+    """The space or one of its dependencies failed."""
+    DELETING = "Deleting"
+    """The space is being deleted."""

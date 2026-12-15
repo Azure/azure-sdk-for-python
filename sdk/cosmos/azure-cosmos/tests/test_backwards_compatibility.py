@@ -37,10 +37,12 @@ class TestBackwardsCompatibility(unittest.TestCase):
                 "tests.")
         # Key-auth client is used for control-plane operations in this test.
         cls.client = CosmosClient(cls.host, cls.masterKey)
+        cls.addClassCleanup(cls.client.__exit__, None, None, None)
         cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.containerForTest = cls.databaseForTest.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         # AAD (or key) client for data-plane operations
         cls.data_client = test_config.TestConfig.create_data_client()
+        cls.addClassCleanup(cls.data_client.__exit__, None, None, None)
         cls.data_database = cls.data_client.get_database_client(cls.configs.TEST_DATABASE_ID)
 
     def test_offer_methods(self):
@@ -87,6 +89,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
 
         # Container
         container = self.databaseForTest.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
+        self.addCleanup(test_config.retry_control_plane, self.databaseForTest.delete_container, container)
         assert container is not None
         container2 = self.databaseForTest.create_container_if_not_exists(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
         assert container2 is not None
@@ -129,6 +132,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
         # Container
         container = self.databaseForTest.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"),
                                               etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
+        self.addCleanup(test_config.retry_control_plane, self.databaseForTest.delete_container, container)
         assert container is not None
         container2 = self.databaseForTest.create_container_if_not_exists(str(uuid.uuid4()), PartitionKey(path="/pk"),
                                                              etag=str(uuid.uuid4()), match_condition=MatchConditions.IfNotModified)

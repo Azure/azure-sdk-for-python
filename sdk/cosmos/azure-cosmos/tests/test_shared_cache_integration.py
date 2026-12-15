@@ -10,16 +10,13 @@ and that PKRange namedtuples are compatible with all CRUD and query operations.
 
 import unittest
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
 import test_config
 from azure.cosmos import CosmosClient
-from azure.cosmos._routing.routing_map_provider import (
-    PartitionKeyRangeCache,
-    _shared_routing_map_cache,
-    _shared_cache_lock,
-)
+from azure.cosmos._routing.routing_map_provider import PartitionKeyRangeCache
 
 
 @pytest.mark.cosmosEmulator
@@ -34,6 +31,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client1 = CosmosClient(cls.host, cls.master_key)
+        cls.addClassCleanup(cls.client1.__exit__, None, None, None)
         cls.db = cls.client1.get_database_client(cls.TEST_DATABASE_ID)
         cls.container = cls.db.get_container_client(test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Seed data
@@ -48,24 +46,6 @@ class TestSharedCacheIntegration(unittest.TestCase):
                 cls.container.delete_item(f"shared-cache-item-{i}", partition_key=f"pk-{i % 5}")
             except Exception:
                 pass
-        # Release the class-scoped client and clear the module-level shared routing-map
-        # cache so subsequent test modules in the same process start from a clean slate.
-        try:
-            cls.client1.__exit__(None, None, None)
-        except Exception:
-            pass
-        # Wipe ALL four shared-cache globals so subsequent test modules
-        # observe a clean process state — not just the routing-map dict.
-        from azure.cosmos._routing.routing_map_provider import (
-            _shared_collection_locks,
-            _shared_locks_locks,
-            _shared_cache_refcounts,
-        )
-        with _shared_cache_lock:
-            _shared_routing_map_cache.clear()
-            _shared_collection_locks.clear()
-            _shared_locks_locks.clear()
-            _shared_cache_refcounts.clear()
 
     def _get_routing_provider(self, client):
         return client.client_connection._routing_map_provider
@@ -171,6 +151,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             url_connection = "https://other-account.documents.azure.com:443/"
 
         dummy_cache = PartitionKeyRangeCache(DummyClient())
+        self.addCleanup(dummy_cache.release)
         dummy_cache._collection_routing_map_by_item["dummy-coll"] = "dummy-data"
 
         # Populate emulator cache
@@ -239,6 +220,26 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
         # Clean up
         self.container.delete_item(cf_id, partition_key="cf-pk")
+
+
+@pytest.mark.cosmosEmulator
+def test_teardown_preserves_other_client_cache(monkeypatch):
+    class DummyClient:
+        url_connection = TestSharedCacheIntegration.host
+
+    provider = PartitionKeyRangeCache(DummyClient())
+    try:
+        cache = provider._collection_routing_map_by_item
+        cache["surviving-client"] = "routing-map"
+        monkeypatch.setattr(TestSharedCacheIntegration, "container", MagicMock(), raising=False)
+        monkeypatch.setattr(TestSharedCacheIntegration, "client1", MagicMock(), raising=False)
+
+        TestSharedCacheIntegration.tearDownClass()
+        provider.clear_cache()
+
+        assert not cache, "Fixture teardown must preserve other clients' shared-cache registration"
+    finally:
+        provider.release()
 
 
 if __name__ == "__main__":

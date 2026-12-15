@@ -10,16 +10,13 @@ transparently, and that PKRange namedtuples are compatible with all async operat
 
 import unittest
 import uuid
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 import test_config
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos._routing.aio.routing_map_provider import (
-    PartitionKeyRangeCache,
-    _shared_routing_map_cache,
-    _shared_cache_lock,
-)
+from azure.cosmos._routing.aio.routing_map_provider import PartitionKeyRangeCache
 
 
 @pytest.mark.cosmosEmulator
@@ -34,6 +31,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.client1 = CosmosClient(self.host, self.master_key)
+        self.addAsyncCleanup(self.client1.close)
         self.db = self.client1.get_database_client(self.TEST_DATABASE_ID)
         self.container = self.db.get_container_client(self.TEST_CONTAINER_ID)
         for i in range(20):
@@ -47,21 +45,6 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
                 await self.container.delete_item(f"async-cache-item-{i}", partition_key=f"pk-{i % 5}")
             except Exception:
                 pass
-        await self.client1.close()
-        # Release module-level shared routing-map state between async tests so
-        # the test order cannot affect cache contents observed by a later test.
-        # Clear ALL four shared-cache globals (not just the routing-map dict)
-        # to keep refcount/lock state consistent.
-        from azure.cosmos._routing.aio.routing_map_provider import (
-            _shared_collection_locks,
-            _shared_locks_locks,
-            _shared_cache_refcounts,
-        )
-        with _shared_cache_lock:
-            _shared_routing_map_cache.pop(self.host, None)
-            _shared_collection_locks.pop(self.host, None)
-            _shared_locks_locks.pop(self.host, None)
-            _shared_cache_refcounts.pop(self.host, None)
 
     def _get_routing_provider(self, client):
         return client.client_connection._routing_map_provider
@@ -145,6 +128,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
             url_connection = "https://other-async-account.documents.azure.com:443/"
 
         dummy_cache = PartitionKeyRangeCache(DummyClient())
+        self.addCleanup(dummy_cache.release)
         dummy_cache._collection_routing_map_by_item["dummy-coll"] = "dummy-data"
 
         await self.container.read_item("async-cache-item-0", partition_key="pk-0")
@@ -209,6 +193,28 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(len(all_results) > 0, "Cross-partition change feed should return results")
 
         await self.container.delete_item(cf_id, partition_key="cf-pk")
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+async def test_teardown_preserves_other_client_cache_async():
+    class DummyClient:
+        url_connection = TestSharedCacheIntegrationAsync.host
+
+    provider = PartitionKeyRangeCache(DummyClient())
+    try:
+        cache = provider._collection_routing_map_by_item
+        cache["surviving-client"] = "routing-map"
+        case = TestSharedCacheIntegrationAsync("test_clear_cache_triggers_repopulation_async")
+        case.container = MagicMock(delete_item=AsyncMock())
+        case.client1 = MagicMock(close=AsyncMock())
+
+        await case.asyncTearDown()
+        provider.clear_cache()
+
+        assert not cache, "Fixture teardown must preserve other clients' shared-cache registration"
+    finally:
+        provider.release()
 
 
 if __name__ == "__main__":
