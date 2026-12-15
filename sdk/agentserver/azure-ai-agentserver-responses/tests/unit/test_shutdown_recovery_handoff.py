@@ -6,17 +6,26 @@ from __future__ import annotations
 
 import asyncio
 import json
+from enum import Enum
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Literal
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from azure.ai.agentserver.core.tasks._context import TaskContext, _ExitForRecovery
 from azure.ai.agentserver.core.tasks._local_provider import LocalFileTaskProvider
 from azure.ai.agentserver.core.tasks._models import TaskPatchRequest
-from azure.ai.agentserver.responses import PlatformContext, ResponsesAgentServerHost, ResponsesServerOptions
+from azure.ai.agentserver.responses import (
+    PlatformContext,
+    ResponseContext,
+    ResponsesAgentServerHost,
+    ResponsesServerOptions,
+)
 from azure.ai.agentserver.responses.hosting import _resilient_orchestrator as resilience
 from azure.ai.agentserver.responses.hosting._task_id import derive_lifecycle_id
+from azure.ai.agentserver.responses.models.runtime import ResponseModeFlags
 from azure.ai.agentserver.responses.store._file import FileResponseStore
 from azure.ai.agentserver.responses.streaming import ResponseEventStream
 from tests.unit.test_response_delete_recovery import _durable_task, _params, _snapshot, task_store
@@ -263,3 +272,59 @@ async def test_reinvoke_recovery_of_non_terminal_response_reinvokes_handler(regi
     assert seen == [(True, status)]
     stored = await host._endpoint._provider.get_response(RESPONSE_ID, context=PlatformContext(user_id_key="owner"))
     assert stored["status"] == "completed"
+
+
+class _Status(Enum):
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class _AsDictResponse:
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self._payload = payload
+
+    def as_dict(self) -> dict[str, Any]:
+        return dict(self._payload)
+
+
+@pytest.mark.parametrize(
+    ("persisted", "event_type", "status"),
+    [
+        ({"id": RESPONSE_ID, "status": "cancelled"}, "response.failed", "cancelled"),
+        ({"id": RESPONSE_ID, "status": _Status.CANCELLED}, "response.failed", "cancelled"),
+        (SimpleNamespace(id=RESPONSE_ID, status="incomplete"), "response.incomplete", "incomplete"),
+        (SimpleNamespace(id=RESPONSE_ID, status=_Status.CANCELLED), "response.failed", "cancelled"),
+        (_AsDictResponse({"id": RESPONSE_ID, "status": _Status.COMPLETED}), "response.completed", "completed"),
+    ],
+)
+async def test_terminal_recovery_drop_settles_open_replay_stream(registry, persisted, event_type, status):
+    subject = await registry.get_or_create(derive_lifecycle_id(RESPONSE_ID, "owner"))
+    await subject.emit({"type": "response.created", "sequence_number": 0})
+    provider = MagicMock()
+    provider.get_response = AsyncMock(return_value=persisted)
+    orchestrator = resilience.ResilientResponseOrchestrator(
+        create_fn=AsyncMock(), provider=provider, options=MagicMock(steerable_conversations=False)
+    )
+    context = ResponseContext(
+        response_id=RESPONSE_ID,
+        mode_flags=ResponseModeFlags(stream=True, store=True, background=True),
+        request=None,
+        platform_context=PlatformContext(user_id_key="owner"),
+    )
+    ctx = TaskContext(task_id="terminal-drop", session_id="local", input=_params(), entry_mode="recovered")
+
+    assert await orchestrator._flatten_recovery_context(ctx, context, True)
+
+    async def _drain() -> list[Any]:
+        return [event async for event in subject.subscribe()]
+
+    # Draining only finishes once the settle closed the stream.
+    events = await asyncio.wait_for(_drain(), 2)
+    assert [event["type"] for event in events] == ["response.created", event_type]
+    terminal = events[-1]
+    assert terminal["sequence_number"] == 1
+    assert terminal["response"]["status"] == status
+    assert type(terminal["response"]["status"]) is str
+    assert terminal["response"]["id"] == RESPONSE_ID
+    provider.update_response.assert_not_called()
+    provider.create_response.assert_not_called()

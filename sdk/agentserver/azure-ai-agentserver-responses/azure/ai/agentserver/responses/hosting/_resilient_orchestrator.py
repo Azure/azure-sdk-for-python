@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio  # pylint: disable=do-not-import-asyncio
 import logging
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Callable, cast
 from uuid import uuid4
@@ -175,13 +176,34 @@ def _model_from_params(params: dict[str, Any]) -> str | None:
     return None
 
 
+def _response_mapping(response: Any) -> "Mapping[str, Any] | None":
+    """Return a mapping view of a persisted response snapshot, if one exists.
+
+    :param response: The persisted response snapshot.
+    :type response: Any
+    :returns: The snapshot itself when it is a mapping, the result of a
+        callable ``as_dict()`` / ``model_dump()``, or ``None``.
+    :rtype: Mapping[str, Any] | None
+    """
+    if isinstance(response, Mapping):
+        return response
+    for converter in ("as_dict", "model_dump"):
+        convert = getattr(response, converter, None)
+        if callable(convert):
+            converted = convert()
+            if isinstance(converted, Mapping):
+                return converted
+    return None
+
+
 def _persisted_status(response: Any) -> str | None:
     """Return the status of a persisted response snapshot.
 
     Store providers return ``ResponseObject`` wire payloads, which are plain
     dicts at runtime (``getattr(response, "status")`` is always ``None``), so
-    the ``"status"`` key is read first; an attribute (and enum ``.value``) is
-    accepted for custom providers returning model objects.
+    the ``"status"`` key is read first; ``as_dict()`` / ``model_dump()`` models,
+    a ``status`` attribute, and enum ``.value`` are accepted for custom
+    providers returning model objects.
 
     :param response: The persisted response snapshot, or ``None``.
     :type response: Any
@@ -190,11 +212,39 @@ def _persisted_status(response: Any) -> str | None:
     """
     if response is None:
         return None
-    status = response.get("status") if isinstance(response, dict) else None
+    mapping = _response_mapping(response)
+    status = mapping.get("status") if mapping is not None else None
     if status is None:
         status = getattr(response, "status", None)
     status = getattr(status, "value", status)
     return status if isinstance(status, str) else None
+
+
+def _snapshot_to_wire_dict(response: Any) -> dict[str, Any]:
+    """Convert a persisted response snapshot into a plain wire dict.
+
+    Accepts mappings (the built-in providers' ``ResponseObject`` payloads),
+    model objects exposing ``as_dict()`` / ``model_dump()``, and plain objects
+    (``vars()``). ``"status"`` is normalized to its string value so an enum
+    status never leaks into the emitted event.
+
+    :param response: The persisted response snapshot.
+    :type response: Any
+    :returns: A shallow ``dict`` copy of the snapshot with a string status.
+    :rtype: dict[str, Any]
+    :raises TypeError: If the snapshot cannot be converted to a dict.
+    """
+    mapping = _response_mapping(response)
+    if mapping is not None:
+        snapshot = dict(mapping)
+    elif hasattr(response, "__dict__"):
+        snapshot = dict(vars(response))
+    else:
+        raise TypeError(f"Cannot convert response snapshot of type {type(response).__name__} to a dict")
+    status = _persisted_status(response)
+    if status is not None:
+        snapshot["status"] = status
+    return snapshot
 
 
 def _overlay_failed_terminal(
@@ -784,7 +834,7 @@ class ResilientResponseOrchestrator:
                 await self._settle_recovered_stream(
                     context.response_id,
                     context.platform_context.user_id_key,
-                    cast("_generated_models.ResponseObject", context.persisted_response),
+                    context.persisted_response,
                 )
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.debug(
@@ -1608,16 +1658,21 @@ class ResilientResponseOrchestrator:
         self,
         response_id: str,
         user_id_key: str | None,
-        response: _generated_models.ResponseObject,
+        response: Any,
     ) -> None:
         """Finish existing replay after a non-resumable recovery settles storage.
+
+        A ``cancelled`` terminal is emitted as ``response.failed`` (preserving
+        ``response.status == "cancelled"``), matching the streaming state
+        machine's terminal-event contract.
 
         :param response_id: The recovered response identifier.
         :type response_id: str
         :param user_id_key: The durable input's user partition.
         :type user_id_key: str | None
-        :param response: The successfully persisted terminal snapshot.
-        :type response: ~azure.ai.agentserver.responses.models.ResponseObject
+        :param response: The successfully persisted terminal snapshot (a
+            ``ResponseObject`` mapping, or a model object from a custom provider).
+        :type response: Any
         :rtype: None
         """
         try:
@@ -1625,11 +1680,12 @@ class ResilientResponseOrchestrator:
         except EventStreamNotFoundError:
             return
         cursor = await subject.last_cursor()
-        snapshot = dict(response)
+        snapshot = _snapshot_to_wire_dict(response)
+        status = snapshot["status"]
         try:
             await subject.emit(
                 {
-                    "type": f"response.{snapshot['status']}",
+                    "type": "response.failed" if status == "cancelled" else f"response.{status}",
                     "response": materialize_wire_payload(snapshot),
                     "sequence_number": cursor + 1 if cursor is not None else 0,
                 },
