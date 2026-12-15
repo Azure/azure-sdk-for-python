@@ -278,7 +278,11 @@ def test_download_rejects_invalid_organization_before_running_cli(artifact_cache
 
 
 @pytest.mark.usefixtures("cache_temp_directory")
-def test_download_enters_fallback_only_for_missing_artifacttool(artifact_cache, download, mocker):
+def test_windows_retry_uses_artifact_tool_override(artifact_cache, download, tmp_path, monkeypatch, mocker):
+    python = tmp_path / "python.exe"
+    python.touch()
+    mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
+    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(tmp_path / "bin" / "az.cmd"))
     write_package = download.side_effect
     fallback = mocker.patch.object(artifact_cache, "_redirect_artifacts_tool_path")
     download.side_effect = [
@@ -287,6 +291,7 @@ def test_download_enters_fallback_only_for_missing_artifacttool(artifact_cache, 
     ]
 
     def write_after_fallback(*_args):
+        monkeypatch.setenv(_OVERRIDE, "test-tool")
         command = download.call_args.args[0]
         write_package(command)
 
@@ -294,6 +299,11 @@ def test_download_enters_fallback_only_for_missing_artifacttool(artifact_cache, 
     assert artifact_cache.set(**_PARAMETERS).is_dir()
     fallback.assert_called_once_with(_PARAMETERS["organization"])
     assert download.call_count == 2
+    first, retry = download.call_args_list
+    assert retry.args[0][:3] == [str(python), "-IBm", "azure.cli"]
+    assert retry.args[0][-1] == "--debug"
+    assert _OVERRIDE not in first.kwargs["env"]
+    assert retry.kwargs["env"][_OVERRIDE] == "test-tool"
 
 
 @pytest.mark.usefixtures("cache_temp_directory")

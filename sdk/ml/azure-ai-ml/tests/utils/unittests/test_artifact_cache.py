@@ -225,26 +225,76 @@ def test_download_rejects_unsupported_scope(artifact_cache, download):
     download.assert_not_called()
 
 
-@pytest.mark.parametrize("launcher_dir, installer", [("wbin", "MSI"), ("bin", "ZIP")])
-def test_windows_download_uses_bundled_python(artifact_cache, download, tmp_path, mocker, launcher_dir, installer):
-    python = tmp_path / "python.exe"
+@pytest.mark.parametrize(
+    "directory, launcher, python_path, installer, flag",
+    [
+        ("wbin", "az.CMD", "python.exe", "MSI", "-IBm"),
+        ("bin", "az.cmd", "python.exe", "ZIP", "-IBm"),
+        ("shims", "az.cmd", "python.exe", "ZIP", "-IBm"),
+        ("Scripts", "az.BAT", "Scripts/python.exe", "PIP", "-Im"),
+        ("Scripts", "az.bat", "python.exe", "PIP", "-Im"),
+    ],
+)
+def test_windows_download_uses_cli_python(
+    artifact_cache, download, tmp_path, monkeypatch, mocker, directory, launcher, python_path, installer, flag
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH", "test-tool")
+    launcher_path = tmp_path / directory / launcher
+    launcher_path.parent.mkdir()
+    launcher_path.touch()
+    if directory == "shims":
+        zip_bin = tmp_path / "bin"
+        zip_bin.mkdir()
+        (zip_bin / "az.cmd").touch()
+        monkeypatch.setenv("AZURE_CLI_PATH", str(zip_bin))
+    python = tmp_path / python_path
     python.touch()
-    mocker.patch(f"{_MODULE}.os", wraps=os).name = "nt"
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(tmp_path / launcher_dir / "az.cmd"))
+    mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
+    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(launcher_path.relative_to(tmp_path)))
+    mocker.stop(artifact_cache.check_artifact_extension)
+    write_package = download.side_effect
+    download.side_effect = lambda command, **kwargs: (
+        write_package(command, **kwargs) if "--path" in command else mocker.Mock(returncode=0)
+    )
 
     artifact_cache.set(**_PARAMETERS)
 
+    probe = download.call_args_list[0]
+    assert probe.args[0] == [str(python), flag, "azure.cli", "artifacts", "--help", "--yes"]
     command = download.call_args.args[0]
-    assert command[:4] == [str(python), "-IBm", "azure.cli", "artifacts"]
+    assert command[:4] == [str(python), flag, "azure.cli", "artifacts"]
     assert command[command.index("--project") + 1] == _PARAMETERS["project"]
     assert download.call_args.kwargs["env"]["AZ_INSTALLER"] == installer
+    assert download.call_args.kwargs["env"]["AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH"] == "test-tool"
 
 
-def test_windows_download_rejects_batch_launcher_without_bundled_python(artifact_cache, download, tmp_path, mocker):
-    mocker.patch(f"{_MODULE}.os", wraps=os).name = "nt"
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(tmp_path / "wbin" / "az.cmd"))
+@pytest.mark.parametrize("directory, launcher", [("wbin", "az.cmd"), ("Scripts", "az.bat"), ("shims", "az.cmd")])
+def test_windows_download_rejects_unusable_batch_launcher(
+    artifact_cache, download, tmp_path, monkeypatch, mocker, directory, launcher
+):
+    monkeypatch.delenv("AZURE_CLI_PATH", raising=False)
+    mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
+    launcher_path = tmp_path / directory / launcher
+    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(launcher_path))
 
-    with pytest.raises(RuntimeError, match="Install Azure CLI"):
+    with pytest.raises(RuntimeError, match="ahead of it on PATH") as exc:
+        artifact_cache.set(**_PARAMETERS)
+    assert str(launcher_path) in str(exc.value)
+    download.assert_not_called()
+
+
+def test_windows_download_does_not_infer_installer_from_working_directory(
+    artifact_cache, download, tmp_path, monkeypatch, mocker
+):
+    directory = tmp_path / "bin"
+    directory.mkdir()
+    monkeypatch.chdir(directory)
+    (tmp_path / "python.exe").touch()
+    mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
+    mocker.patch(f"{_MODULE}.shutil.which", return_value=os.path.join(".", "az.cmd"))
+
+    with pytest.raises(RuntimeError, match="Unsupported Windows Azure CLI launcher"):
         artifact_cache.set(**_PARAMETERS)
     download.assert_not_called()
 
@@ -303,20 +353,17 @@ def test_download_reports_missing_azure_cli(artifact_cache, download, mocker):
     assert not list(artifact_cache.cache_directory.iterdir())
 
 
-def test_constructor_reports_missing_azure_cli(tmp_path, monkeypatch, mocker):
-    cache_directory = tmp_path / "cache"
+def test_new_cache_instance_can_read_cached_artifact_without_cli(artifact_cache, download, monkeypatch, mocker):
+    path = artifact_cache.set(**_PARAMETERS)
     monkeypatch.setattr(ArtifactCache, "_instance", None)
-    monkeypatch.setattr(ArtifactCache, "DEFAULT_DISK_CACHE_DIRECTORY", cache_directory)
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=None)
-    run = mocker.patch(f"{_MODULE}.subprocess.run", side_effect=AssertionError("Unexpected process"))
+    check = mocker.patch.object(ArtifactCache, "check_artifact_extension")
+    which = mocker.patch(f"{_MODULE}.shutil.which", return_value=None)
+    download.reset_mock()
 
-    for _ in range(2):
-        with pytest.raises(RuntimeError, match="Azure CLI is required"):
-            ArtifactCache()
-        assert ArtifactCache._instance is None
-
-    run.assert_not_called()
-    assert not cache_directory.exists()
+    assert ArtifactCache().get(**_PARAMETERS) == path
+    check.assert_not_called()
+    which.assert_not_called()
+    download.assert_not_called()
 
 
 def test_constructor_rejects_cache_root_other_users_can_access(tmp_path, monkeypatch, mocker):
@@ -367,22 +414,19 @@ def test_constructor_rejects_cache_directory_redirected_outside_cache_root(tmp_p
     assert not list(shared_directory.iterdir())
 
 
-def test_constructor_retries_extension_check_after_failure(tmp_path, monkeypatch, mocker):
-    monkeypatch.setattr(ArtifactCache, "_instance", None)
-    monkeypatch.setattr(ArtifactCache, "DEFAULT_DISK_CACHE_DIRECTORY", tmp_path / "cache")
-    mocker.patch(f"{_MODULE}.shutil.which", return_value="az.exe")
+def test_extension_check_retries_failure_and_remembers_success(artifact_cache, tmp_path, mocker):
+    mocker.stop(artifact_cache.check_artifact_extension)
+    launcher = str(tmp_path / "az.exe")
     run = mocker.patch(f"{_MODULE}.subprocess.run", side_effect=[mocker.Mock(returncode=1), mocker.Mock(returncode=0)])
 
     with pytest.raises(RuntimeError, match="Auto-installation failed"):
-        ArtifactCache()
-    assert ArtifactCache._instance is None
+        artifact_cache.check_artifact_extension(launcher)
 
-    cache = ArtifactCache()
-    assert ArtifactCache._instance is cache
-    assert cache.cache_directory.is_dir()
+    artifact_cache.check_artifact_extension(launcher)
+    artifact_cache.check_artifact_extension(launcher)
     assert run.call_count == 2
     run.assert_called_with(
-        ["az.exe", "artifacts", "--help", "--yes"], capture_output=True, encoding=None, check=False, env=None
+        [launcher, "artifacts", "--help", "--yes"], capture_output=True, encoding=None, check=False, env=None
     )
 
 

@@ -41,16 +41,45 @@ def _is_reserved_windows_name(name: str) -> bool:
 
 def _run_azure_cli(command: Sequence[str], *, encoding: Optional[str] = None) -> subprocess.CompletedProcess:
     env = None
-    launcher = Path(command[0])
-    if os.name == "nt" and launcher.suffix.lower() != ".exe":
-        installer = {"wbin": "MSI", "bin": "ZIP"}.get(launcher.parent.name.lower())  # cspell:ignore wbin
-        python = launcher.parent.parent / "python.exe"
-        if launcher.name.lower() != "az.cmd" or installer is None or not python.is_file():
-            raise RuntimeError("Unsupported Windows Azure CLI launcher. Install Azure CLI using the MSI or ZIP.")
-        # Invoke the same entry point as az.cmd without passing arguments through cmd.exe.
-        command = [str(python), "-IBm", "azure.cli", *command[1:]]
-        env = {**os.environ, "AZ_INSTALLER": installer}
+    if os.name == "nt":
+        launcher = Path(command[0])
+        if launcher.suffix.lower() == ".exe":
+            command = [str(launcher.absolute()), *command[1:]]
+        else:
+            prefix, installer = _windows_azure_cli_python(launcher)
+            command = [*prefix, *command[1:]]
+            env = {**os.environ, "AZ_INSTALLER": installer}
     return subprocess.run(command, capture_output=True, encoding=encoding, check=False, env=env)
+
+
+def _windows_azure_cli_python(launcher: Path) -> tuple[list[str], str]:
+    name = launcher.name.lower()
+    directory = launcher.parent
+    if name == "az.cmd" and directory.name.lower() == "shims":
+        # Scoop sets this to the installed ZIP's bin directory.
+        cli_path = os.environ.get("AZURE_CLI_PATH")
+        if cli_path:
+            candidate = Path(cli_path)
+            if candidate.is_absolute() and candidate.name.lower() == "bin" and (candidate / "az.cmd").is_file():
+                directory = candidate
+
+    layout = directory.name.lower()
+    python = (directory.parent / "python.exe").absolute()
+    installer = {"wbin": "MSI", "bin": "ZIP"}.get(layout)  # cspell:ignore wbin
+    # Match the MSI and ZIP entry points in Azure/azure-cli's build_scripts/windows/scripts.
+    if name == "az.cmd" and installer and python.is_file():
+        return [str(python), "-IBm", "azure.cli"], installer
+    if name == "az.bat" and layout == "scripts":
+        # Virtual environments put Python beside az.bat; conda puts it at the environment root.
+        adjacent_python = (directory / "python.exe").absolute()
+        if adjacent_python.is_file():
+            python = adjacent_python
+        if python.is_file():
+            return [str(python), "-Im", "azure.cli"], "PIP"
+    raise RuntimeError(
+        f"Unsupported Windows Azure CLI launcher: {launcher.absolute()}. "
+        "Put the Azure CLI MSI wbin or ZIP bin directory ahead of it on PATH."  # cspell:ignore wbin
+    )
 
 
 class ArtifactCache:
@@ -73,29 +102,27 @@ class ArtifactCache:
     _CACHE_PUBLISH_RETRY_DELAY = 0.1
     _instance_lock = Lock()
     _instance = None
+    _checked_az_executable: Optional[str] = None
 
     def __new__(cls):
         """Singleton creation disk cache."""
         if cls._instance is None:
             with cls._instance_lock:
                 if cls._instance is None:
-                    cls.check_artifact_extension()
                     cls._instance = object.__new__(cls)
         return cls._instance
 
-    @staticmethod
-    def check_artifact_extension():
-        # check az extension azure-devops installed. Install it if not installed.
-        az_executable = shutil.which("az")
-        if az_executable is None:
-            raise RuntimeError("Azure CLI is required to download Azure DevOps artifacts.")
-        result = _run_azure_cli([az_executable, "artifacts", "--help", "--yes"])
-
-        if result.returncode != 0:
-            raise RuntimeError(
-                "Auto-installation failed. Please install azure-devops "
-                "extension by 'az extension add --name azure-devops'."
-            )
+    def check_artifact_extension(self, az_executable: str) -> None:
+        with self._instance_lock:
+            if self._checked_az_executable == az_executable:
+                return
+            result = _run_azure_cli([az_executable, "artifacts", "--help", "--yes"])
+            if result.returncode != 0:
+                raise RuntimeError(
+                    "Auto-installation failed. Please install azure-devops "
+                    "extension by 'az extension add --name azure-devops'."
+                )
+            self._checked_az_executable = az_executable
 
     def __init__(self, cache_directory=None):
         self._cache_directory = Path(cache_directory or self.DEFAULT_DISK_CACHE_DIRECTORY)
@@ -547,6 +574,7 @@ class ArtifactCache:
         az_executable = shutil.which("az")
         if az_executable is None:
             raise RuntimeError("Azure CLI is required to download Azure DevOps artifacts.")
+        self.check_artifact_extension(az_executable)
         with tempfile.TemporaryDirectory(dir=self.cache_directory) as tempdir:
             download_path = Path(tempdir) / "package"
             download_path.mkdir()
