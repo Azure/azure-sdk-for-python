@@ -52,3 +52,4 @@ with tracer.start_as_current_span(name="KeyVaultCertificate"):
     create_certificate_poller = certificate_client.begin_create_certificate(
         certificate_name="cert-name", policy=CertificatePolicy.get_default()
     )
+    create_certificate_poller.result()
