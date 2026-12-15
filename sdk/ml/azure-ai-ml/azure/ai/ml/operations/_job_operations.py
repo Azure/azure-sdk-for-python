@@ -870,6 +870,7 @@ class JobOperations(_ScopeDependentOperations):
                 self._credential,
                 ws_base_url,
                 self._requests_pipeline,
+                self._cloud,
             )
             # in case of local run, the first create/update call to MFE returns the
             # request for submitting to ES. Once we request to ES and start the run, we

@@ -7,17 +7,21 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
+from urllib.parse import quote_plus
 
 import pytest
 
+from azure.ai.ml._azure_environments import AzureEnvironments
 from azure.ai.ml.constants._common import AZUREML_RUNS_DIR
-from azure.ai.ml.exceptions import MlException
+from azure.ai.ml.exceptions import JobException, MlException
 from azure.ai.ml.operations import _local_job_invoker
 from azure.ai.ml.operations._local_job_invoker import (
     _create_posix_local_run_directory,
     _get_creationflags_and_startupinfo_for_background_process,
     _safe_tar_extractall,
+    get_execution_service_response,
     invoke_command,
     patch_invocation_script_serialization,
     start_run_if_local,
@@ -28,6 +32,69 @@ from azure.ai.ml.operations._local_job_invoker import (
 @pytest.mark.unittest
 @pytest.mark.training_experiences_test
 class TestLocalJobInvoker:
+    @staticmethod
+    def _local_job(url, body='{"SnapshotId": "snapshot"}'):
+        local = SimpleNamespace(endpoint=f"{url}&fake={quote_plus(body)}")
+        return SimpleNamespace(properties=SimpleNamespace(services={"Local": local}))
+
+    @pytest.mark.parametrize(
+        "cloud_name, host",
+        [
+            (AzureEnvironments.ENV_DEFAULT, "eastus.api.azureml.ms"),
+            (AzureEnvironments.ENV_CHINA, "chinaeast2.api.ml.azure.cn"),
+            (AzureEnvironments.ENV_US_GOVERNMENT, "usgovarizona.api.ml.azure.us:443"),
+        ],
+    )
+    def test_execution_service_uses_the_clients_cloud(self, cloud_name, host):
+        url = f"https://{host}/execution/v1.0"
+        pipeline = MagicMock()
+        pipeline.post.return_value.status_code = 200
+        pipeline.post.return_value.content = b"bundle"
+
+        assert get_execution_service_response(self._local_job(url), "test-token", pipeline, cloud_name) == (
+            b"bundle",
+            "snapshot",
+        )
+        pipeline.post.assert_called_once_with(
+            url, json={"SnapshotId": "snapshot"}, headers={"Authorization": "Bearer test-token"}, permit_redirects=False
+        )
+
+    @pytest.mark.parametrize(
+        "cloud_name, url",
+        [
+            (AzureEnvironments.ENV_DEFAULT, "http://eastus.api.azureml.ms"),
+            (AzureEnvironments.ENV_DEFAULT, "https://eastus.api.azureml.ms:8443"),
+            (AzureEnvironments.ENV_DEFAULT, "https://example.invalid"),
+            (AzureEnvironments.ENV_DEFAULT, "https://chinaeast2.api.ml.azure.cn"),
+            (AzureEnvironments.ENV_US_GOVERNMENT, "https://eastus.api.azureml.ms"),
+        ],
+    )
+    def test_execution_service_rejects_untrusted_endpoint(self, cloud_name, url):
+        pipeline = MagicMock()
+
+        with pytest.raises(JobException, match="endpoint is not trusted"):
+            get_execution_service_response(self._local_job(url), "test-token", pipeline, cloud_name)
+
+        pipeline.post.assert_not_called()
+
+    @pytest.mark.parametrize("body", ["[]", "{", '{"SnapshotId": 123}'])
+    def test_execution_service_rejects_invalid_payload(self, body):
+        pipeline = MagicMock()
+        job = self._local_job("https://eastus.api.azureml.ms/execution/v1.0", body)
+
+        with pytest.raises(JobException):
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        pipeline.post.assert_not_called()
+
+    def test_execution_service_rejects_redirect_response(self):
+        pipeline = MagicMock()
+        pipeline.post.return_value.status_code = 307
+        job = self._local_job("https://eastus.api.azureml.ms/execution/v1.0")
+
+        with pytest.raises(JobException, match="did not return a successful response"):
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
     def test_serialize_patch(self):
         in_text = """unread strings
         everythng before are ignored
@@ -109,7 +176,9 @@ class TestLocalJobInvoker:
         monkeypatch.setattr(_local_job_invoker, "unzip_to_temporary_file", lambda content: project_dir)
         monkeypatch.setattr(_local_job_invoker, "invoke_command", MagicMock(side_effect=OSError("launch failed")))
         with pytest.raises(MlException, match="launch failed"):
-            start_run_if_local(MagicMock(), MagicMock(), "https://example.com", MagicMock())
+            start_run_if_local(
+                MagicMock(), MagicMock(), "https://example.com", MagicMock(), AzureEnvironments.ENV_DEFAULT
+            )
         assert not project_dir.exists()
 
 
