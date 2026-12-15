@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "azure-poc-rce-env"
+version = "1.0.0"
+description = "Minimal test package"
+requires-python = ">=3.8"
+dependencies = [
+    "azure-core>=1.31.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["azure_poc_rce_env*"]
+
+[tool.azure-sdk-build]
+apistub = true
+mypy = false
+black = false
+pyright = false
+pylint = false
+verifytypes = false
+type_check_samples = false
