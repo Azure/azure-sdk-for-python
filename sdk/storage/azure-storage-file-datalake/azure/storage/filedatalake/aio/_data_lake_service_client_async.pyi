@@ -17,7 +17,7 @@ from typing_extensions import Self
 
 from azure.core import MatchConditions
 from azure.core.async_paging import AsyncItemPaged
-from azure.storage.filedatalake.aio._session_async import SessionProvider
+from azure.storage.filedatalake.aio._session_async import SessionCache
 from azure.core.credentials import AzureNamedKeyCredential, AzureSasCredential
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.tracing.decorator import distributed_trace
@@ -56,7 +56,7 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
         api_version: Optional[str] = None,
         audience: Optional[str] = None,
         use_session: bool = False,
-        session_provider: Optional[SessionProvider] = None,
+        session_cache: Optional[SessionCache] = None,
         session_account_name: Optional[str] = None,
         **kwargs: Any
     ) -> None: ...
