@@ -156,7 +156,7 @@ def test_cache_rejects_checksum_link_outside_root(artifact_cache, tmp_path, mock
     run.assert_not_called()
 
 
-@pytest.mark.parametrize("scope", ["project", "organization"])
+@pytest.mark.parametrize("scope", ["project", "organization", "Project"])
 def test_cache_download_checksum_and_hit(artifact_cache, download, scope):
     parameters = dict(_PARAMETERS, scope=scope)
     path = artifact_cache.get(**parameters)
@@ -166,7 +166,7 @@ def test_cache_download_checksum_and_hit(artifact_cache, download, scope):
     assert artifact_cache.get(**parameters) == path
     assert download.call_count == 1
     command = download.call_args.args[0]
-    assert command[command.index("--scope") + 1] == scope
+    assert command[command.index("--scope") + 1] == scope.lower()
 
 
 def test_cache_resolve_false_does_not_download(artifact_cache, download):
@@ -210,6 +210,43 @@ def test_cache_defaults_are_resolved_before_download(artifact_cache, download):
     command = download.call_args.args[0]
     assert command[command.index("--org") + 1] == _PARAMETERS["organization"]
     assert command[command.index("--project") + 1] == _PARAMETERS["project"]
+
+
+def test_download_preserves_valid_legacy_organization(artifact_cache, download):
+    parameters = dict(_PARAMETERS, organization="https://TEST-ORG.VISUALSTUDIO.COM:443/")
+    assert artifact_cache.set(**parameters) == _cache_path(artifact_cache, parameters).resolve()
+    command = download.call_args.args[0]
+    assert command[command.index("--org") + 1] == parameters["organization"]
+
+
+def test_download_rejects_unsupported_scope(artifact_cache, download):
+    with pytest.raises(ValueError, match="Artifact scope"):
+        artifact_cache.set(**dict(_PARAMETERS, scope="workspace"))
+    download.assert_not_called()
+
+
+@pytest.mark.parametrize("launcher_dir, installer", [("wbin", "MSI"), ("bin", "ZIP")])
+def test_windows_download_uses_bundled_python(artifact_cache, download, tmp_path, mocker, launcher_dir, installer):
+    python = tmp_path / "python.exe"
+    python.touch()
+    mocker.patch(f"{_MODULE}.os", wraps=os).name = "nt"
+    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(tmp_path / launcher_dir / "az.cmd"))
+
+    artifact_cache.set(**_PARAMETERS)
+
+    command = download.call_args.args[0]
+    assert command[:4] == [str(python), "-IBm", "azure.cli", "artifacts"]
+    assert command[command.index("--project") + 1] == _PARAMETERS["project"]
+    assert download.call_args.kwargs["env"]["AZ_INSTALLER"] == installer
+
+
+def test_windows_download_rejects_batch_launcher_without_bundled_python(artifact_cache, download, tmp_path, mocker):
+    mocker.patch(f"{_MODULE}.os", wraps=os).name = "nt"
+    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(tmp_path / "wbin" / "az.cmd"))
+
+    with pytest.raises(RuntimeError, match="Install Azure CLI"):
+        artifact_cache.set(**_PARAMETERS)
+    download.assert_not_called()
 
 
 def test_invalid_cache_is_replaced(artifact_cache, download):
@@ -333,7 +370,7 @@ def test_constructor_rejects_cache_directory_redirected_outside_cache_root(tmp_p
 def test_constructor_retries_extension_check_after_failure(tmp_path, monkeypatch, mocker):
     monkeypatch.setattr(ArtifactCache, "_instance", None)
     monkeypatch.setattr(ArtifactCache, "DEFAULT_DISK_CACHE_DIRECTORY", tmp_path / "cache")
-    mocker.patch(f"{_MODULE}.shutil.which", return_value="az")
+    mocker.patch(f"{_MODULE}.shutil.which", return_value="az.exe")
     run = mocker.patch(f"{_MODULE}.subprocess.run", side_effect=[mocker.Mock(returncode=1), mocker.Mock(returncode=0)])
 
     with pytest.raises(RuntimeError, match="Auto-installation failed"):
@@ -344,7 +381,9 @@ def test_constructor_retries_extension_check_after_failure(tmp_path, monkeypatch
     assert ArtifactCache._instance is cache
     assert cache.cache_directory.is_dir()
     assert run.call_count == 2
-    run.assert_called_with(["az", "artifacts", "--help", "--yes"], capture_output=True, check=False)
+    run.assert_called_with(
+        ["az.exe", "artifacts", "--help", "--yes"], capture_output=True, encoding=None, check=False, env=None
+    )
 
 
 def test_direct_set_preserves_an_existing_valid_cache(artifact_cache, download):

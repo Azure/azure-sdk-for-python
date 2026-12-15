@@ -266,16 +266,12 @@ def test_fallback_does_not_swallow_validation_errors(artifact_cache, tool_reques
     credential.assert_not_called()
 
 
-@pytest.mark.usefixtures("cache_temp_directory")
-def test_missing_tool_fallback_rejects_invalid_organization(artifact_cache, tool_request, mocker):
+def test_download_rejects_invalid_organization_before_running_cli(artifact_cache, tool_request, mocker):
     credential, pipeline = tool_request
-    run = mocker.patch(
-        f"{_MODULE}.subprocess.run",
-        return_value=SimpleNamespace(returncode=1, stderr="No such file or directory: artifacttool", stdout=""),
-    )
+    run = mocker.patch(f"{_MODULE}.subprocess.run")
     with pytest.raises(ValueError, match="organization"):
-        artifact_cache.set(**dict(_PARAMETERS, organization="https://example.test?.visualstudio.com"))
-    assert run.call_count == 1
+        artifact_cache.set(**dict(_PARAMETERS, organization="https://example.test"))
+    run.assert_not_called()
     credential.assert_not_called()
     pipeline.get.assert_not_called()
     assert _OVERRIDE not in os.environ

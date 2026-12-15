@@ -39,6 +39,20 @@ def _is_reserved_windows_name(name: str) -> bool:
     return PureWindowsPath(name).is_reserved()  # pylint: disable=deprecated-method
 
 
+def _run_azure_cli(command: Sequence[str], *, encoding: Optional[str] = None) -> subprocess.CompletedProcess:
+    env = None
+    launcher = Path(command[0])
+    if os.name == "nt" and launcher.suffix.lower() != ".exe":
+        installer = {"wbin": "MSI", "bin": "ZIP"}.get(launcher.parent.name.lower())
+        python = launcher.parent.parent / "python.exe"
+        if launcher.name.lower() != "az.cmd" or installer is None or not python.is_file():
+            raise RuntimeError("Unsupported Windows Azure CLI launcher. Install Azure CLI using the MSI or ZIP.")
+        # Invoke the same entry point as az.cmd without passing arguments through cmd.exe.
+        command = [str(python), "-IBm", "azure.cli", *command[1:]]
+        env = {**os.environ, "AZ_INSTALLER": installer}
+    return subprocess.run(command, capture_output=True, encoding=encoding, check=False, env=env)
+
+
 class ArtifactCache:
     """Disk cache of azure artifact packages.
 
@@ -75,11 +89,7 @@ class ArtifactCache:
         az_executable = shutil.which("az")
         if az_executable is None:
             raise RuntimeError("Azure CLI is required to download Azure DevOps artifacts.")
-        result = subprocess.run(
-            [az_executable, "artifacts", "--help", "--yes"],
-            capture_output=True,
-            check=False,
-        )
+        result = _run_azure_cli([az_executable, "artifacts", "--help", "--yes"])
 
         if result.returncode != 0:
             raise RuntimeError(
@@ -376,12 +386,7 @@ class ArtifactCache:
                 _logger.debug("Details: %s", e)
 
             retries += 1
-            result = subprocess.run(
-                download_cmd,
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
-            )
+            result = _run_azure_cli(download_cmd, encoding="utf-8")
 
             if result.returncode != 0:
                 error_msg = (
@@ -534,6 +539,10 @@ class ArtifactCache:
             org_val, project_val = self.get_organization_project_by_git()
             organization = org_val if organization is None else organization
             project = project_val if project is None else project
+        # Keep the validated URL spelling because the CLI looks up credentials by organization URL.
+        self._get_organization_name(organization)
+        if not isinstance(scope, str) or scope.lower() not in ("project", "organization"):
+            raise ValueError("Artifact scope must be 'project' or 'organization'.")
         artifact_package_path = self._get_cache_path(organization, project, feed, name, version)
         az_executable = shutil.which("az")
         if az_executable is None:
@@ -553,7 +562,7 @@ class ArtifactCache:
                 "--version",
                 version,
                 "--scope",
-                scope,
+                scope.lower(),
                 "--path",
                 str(download_path),
                 "--org",
@@ -562,12 +571,7 @@ class ArtifactCache:
                 project,
             ]
             _logger.info("Start downloading artifacts %s:%s from %s.", name, version, feed)
-            result = subprocess.run(
-                download_cmd,
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
-            )
+            result = _run_azure_cli(download_cmd, encoding="utf-8")
 
             if result.returncode != 0:
                 artifacts_tool_not_find_error_pattern = "No such file or directory: .*artifacttool"
