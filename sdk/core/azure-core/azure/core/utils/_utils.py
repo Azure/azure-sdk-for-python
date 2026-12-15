@@ -156,7 +156,11 @@ class CaseInsensitiveSet(set):
         self.update(data or [])
 
     def __copy__(self) -> "CaseInsensitiveSet":
-        """Rebuild the membership cache instead of sharing it with the original."""
+        """Rebuild the membership cache instead of sharing it with the original.
+
+        :return: A shallow copy with an independent membership cache.
+        :rtype: ~azure.core.utils._utils.CaseInsensitiveSet
+        """
         return type(self)(self)
 
     def __contains__(self, item):
