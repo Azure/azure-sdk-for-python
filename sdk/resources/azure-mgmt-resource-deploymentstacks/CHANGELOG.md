@@ -1,12 +1,10 @@
 # Release History
 
-## 1.1.0 (2026-12-15)
+## 1.0.1 (2026-12-15)
 
-tool can't generate changelog for this release, please update manually.
+### Bugs Fixed
 
-### Features Added
-
-  - Package API versions: Microsoft.Resources.DeploymentStacks: `2025-07-01`.
+  - Fixed `SyntaxWarning` caused by an invalid escape sequence (`\/`) in the `DenySettings.excluded_actions` docstring.
 
 ## 1.0.0 (2026-02-10)
 
