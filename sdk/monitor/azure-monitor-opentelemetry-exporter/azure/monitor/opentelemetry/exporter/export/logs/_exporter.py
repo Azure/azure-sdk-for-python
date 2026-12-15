@@ -4,9 +4,9 @@ import json
 import logging
 from typing import Dict, Optional, Sequence, Any
 
-from opentelemetry._logs.severity import SeverityNumber
-from opentelemetry.sdk._logs import ReadableLogRecord
-from opentelemetry.sdk._logs.export import LogRecordExporter, LogRecordExportResult
+from opentelemetry.logs import SeverityNumber
+from opentelemetry.sdk.logs import ReadableLogRecord
+from opentelemetry.sdk.logs.export import LogRecordExporter, LogRecordExportResult
 from opentelemetry.semconv.attributes.exception_attributes import (
     EXCEPTION_ESCAPED,
     EXCEPTION_MESSAGE,
@@ -106,9 +106,9 @@ class AzureMonitorLogExporter(BaseExporter, LogRecordExporter):
         """Export log data.
 
         :param batch: OpenTelemetry ReadableLogRecord(s) to export.
-        :type batch: ~typing.Sequence[~opentelemetry._logs.ReadableLogRecord]
+        :type batch: ~typing.Sequence[~opentelemetry.logs.ReadableLogRecord]
         :return: The result of the export.
-        :rtype: ~opentelemetry.sdk._logs.export.LogRecordExportResult
+        :rtype: ~opentelemetry.sdk.logs.export.LogRecordExportResult
         """
         if self._enable_multi_endpoint_routing:
             return self._export_routed_logs(batch)

@@ -8,6 +8,8 @@
 
 ### Bugs Fixed
 
+- Preserve trace-based log sampling rates with OpenTelemetry 1.46's slotted log records.
+
 ### Other Changes
 
 ## 1.0.0b61 (2026-12-10)
