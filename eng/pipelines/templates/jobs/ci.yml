@@ -458,3 +458,5 @@ jobs:
           BuildTargetingString: ${{ parameters.BuildTargetingString }}
           ServiceDirectory: ${{ parameters.ServiceDirectory }}
           TestTimeoutInMinutes: 90
+          ${{ if parameters.UseServicePrDiff }}:
+            PackagePropertiesFolder: $(Build.ArtifactStagingDirectory)/PackageInfo

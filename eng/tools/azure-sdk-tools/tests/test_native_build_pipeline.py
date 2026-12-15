@@ -554,6 +554,57 @@ def test_service_filter_keeps_only_that_services_packages(tmp_path, services, ex
 
     assert result.returncode == 0, result.stderr
     assert {path.stem for path in tmp_path.glob("*.json")} == expected
+    assert (tmp_path / "selection.txt").is_file()
+
+    if not expected:
+        resolved = run_powershell(
+            "& $env:SCRIPT -ParameterTargetingStringSetting 'azure-*' -PackagePropertiesFolder $env:FOLDER",
+            SCRIPT=str(REPO_ROOT / "eng" / "scripts" / "resolve-package-info.ps1"),
+            FOLDER=str(tmp_path),
+        )
+        assert resolved.returncode == 0, resolved.stderr
+        assert "variable=TargetingString;]null" in resolved.stdout
+
+
+def test_indirect_blob_selection_adds_its_native_build_dependency(tmp_path):
+    select = tmp_path / "scripts" / "Select-ServicePrPackages.ps1"
+    select.parent.mkdir()
+    shutil.copyfile(REPO_ROOT / "eng" / "scripts" / select.name, select)
+    save = tmp_path / "common" / "scripts" / "Save-Package-Properties.ps1"
+    save.parent.mkdir(parents=True)
+    save.write_text("""
+        param($ServiceDirectory, $OutDirectory, [array] $ArtifactList)
+        if ($ServiceDirectory -ne 'storage' -or ($ArtifactList -join ',') -ne 'azure-storage-extensions') { exit 1 }
+        Set-Content (Join-Path $OutDirectory 'azure-storage-extensions.json') '{}'
+        """)
+    info = tmp_path / "PackageInfo"
+    info.mkdir()
+    (info / "azure-storage-blob.json").write_text(
+        json.dumps({"Name": "azure-storage-blob", "ServiceDirectory": "storage", "IncludedForValidation": True})
+    )
+
+    result = run_powershell(
+        "& $env:SCRIPT -ServiceDirectory storage -PackagePropertiesFolder $env:FOLDER",
+        SCRIPT=str(select),
+        FOLDER=str(info),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert {path.stem for path in info.glob("*.json")} == {"azure-storage-blob", "azure-storage-extensions"}
+
+
+def test_regression_uses_pr_package_info_after_downloading_wheels():
+    jobs = load_template("jobs/ci.yml")["jobs"]
+    regression = next(
+        job["${{ if ne(parameters.ServiceDirectory, 'auto') }}"]
+        for job in jobs
+        if "${{ if ne(parameters.ServiceDirectory, 'auto') }}" in job
+    )
+    params = regression[0]["parameters"]["AdditionalParameters"]
+    assert params[PR_DIFF_GATE]["PackagePropertiesFolder"] == "$(Build.ArtifactStagingDirectory)/PackageInfo"
+    steps = load_template("jobs/regression.yml")["jobs"][0]["steps"]
+    templates = [step["template"].rsplit("/", 1)[-1] for step in steps if "template" in step]
+    assert templates.index("download-package-artifacts.yml") < templates.index("resolve-package-targeting.yml")
 
 
 def test_readme_verification_accepts_a_wheel_only_build(tmp_path):
