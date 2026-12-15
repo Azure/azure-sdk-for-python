@@ -62,6 +62,7 @@ from azure.monitor.opentelemetry.exporter._connection_string_parser import (
 )
 from azure.monitor.opentelemetry.exporter._routing import _is_trusted_routed_redirect, _RoutedRedirectPolicy
 from azure.monitor.opentelemetry.exporter._storage import LocalFileStorage, StorageExportResult, _get_capacity_lock
+from azure.monitor.opentelemetry.exporter._storage_directory import _open_storage_directory
 from azure.monitor.opentelemetry.exporter._configuration._state import (
     get_configuration_manager,
 )
@@ -342,23 +343,22 @@ class BaseExporter:
 
     @staticmethod
     def _try_reserve_route_partition(path: str) -> bool:
-        root = os.path.dirname(path)
+        partition = Path(path)
         try:
-            with _get_capacity_lock(os.path.normcase(os.path.realpath(root))):
-                if os.path.isdir(path):
-                    return True
-                os.makedirs(root, exist_ok=True)
-                with os.scandir(root) as entries:
-                    count = sum(entry.is_dir() for entry in entries)
-                if count >= _MAX_ROUTE_STORAGE_PARTITIONS:
+            with _open_storage_directory(partition.parent, create=True) as directory, _get_capacity_lock(
+                str(directory.identity)
+            ):
+                with os.scandir(directory.listing) as entries:
+                    names = {entry.name for entry in entries if entry.is_dir(follow_symlinks=False)}
+                if partition.name not in names and len(names) >= _MAX_ROUTE_STORAGE_PARTITIONS:
                     logger.warning(
                         "Multi-endpoint routing: The %s offline storage partition limit has been reached. "
                         "Using a short-lived client without offline storage; existing partitions are retained.",
                         _MAX_ROUTE_STORAGE_PARTITIONS,
                     )
                     return False
-                os.makedirs(path, exist_ok=True)
-                return True
+                with _open_storage_directory(partition, create=True, parent=directory):
+                    return True
         except OSError:
             logger.error(
                 "Multi-endpoint routing: Could not admit a storage partition. "

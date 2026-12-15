@@ -739,3 +739,107 @@ async def test_exception_or_cancellation_ends_span_and_restores_context(
     assert all(s.status.status_code == span.status.status_code for s in spans)
     assert trace.get_current_span() is original_span
     assert _otel_baggage.get_baggage("azure.ai.agentserver.conversation_id") == original_conversation
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        # A1: header overrides env session-42
+        {"x-agent-session-id": "cust-public-01"},
+        # A1b: baggage-only overrides env session-42
+        {"baggage": "azure.ai.agentserver.session_id=cust-public-01"},
+        # Header over conflicting baggage
+        {
+            "x-agent-session-id": "cust-public-01",
+            "baggage": "azure.ai.agentserver.session_id=other-value-01",
+        },
+    ],
+)
+async def test_a1_a1b_hosted_a2a_spans_use_public_session(client_factory, hosted_span_exporter, headers):
+    result = {"task": _task_result()}
+
+    async def endpoint(_request):
+        with trace.get_tracer("sample").start_as_current_span("agent-work"):
+            pass
+        return JSONResponse({"result": result})
+
+    async with client_factory(_host(endpoint)) as client:
+        response = await client.post(
+            _RPC_PATH,
+            headers=headers,
+            json={
+                "method": "SendMessage",
+                "params": {"message": {"messageId": "m-1", "contextId": "c-1"}},
+            },
+        )
+
+    assert response.status_code == 200
+    spans = hosted_span_exporter.get_finished_spans()
+    invocation = next(s for s in spans if s.instrumentation_scope.name == _HOST_SCOPE)
+    semantic = _a2a_spans(hosted_span_exporter)[0]
+    work = next(s for s in spans if s.name == "agent-work")
+    assert _attributes(invocation)["microsoft.session.id"] == "cust-public-01"
+    assert _attributes(semantic)["microsoft.session.id"] == "cust-public-01"
+    assert _attributes(work)["microsoft.session.id"] == "cust-public-01"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-agent-session-id": "cust-public-01"},
+        {"baggage": "azure.ai.agentserver.session_id=cust-public-01"},
+    ],
+)
+async def test_a1_a1b_hosted_invoke_agent_span_without_enrichment_processor(
+    client_factory, monkeypatch, headers
+):
+    monkeypatch.setenv("FOUNDRY_HOSTING_ENVIRONMENT", "test")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "hosted-echo")
+    monkeypatch.setenv("FOUNDRY_AGENT_VERSION", "42")
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "session-42")
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr("azure.ai.agentserver.a2a._tracing.trace.get_tracer", provider.get_tracer)
+
+    async def endpoint(_request):
+        return JSONResponse({"result": {"task": _task_result()}})
+
+    async with client_factory(_host(endpoint)) as client:
+        response = await client.post(
+            _RPC_PATH,
+            headers=headers,
+            json={
+                "method": "SendMessage",
+                "params": {"message": {"messageId": "m-1", "contextId": "c-1"}},
+            },
+        )
+
+    assert response.status_code == 200
+    invocation = next(s for s in exporter.get_finished_spans() if s.instrumentation_scope.name == _HOST_SCOPE)
+    assert _attributes(invocation)["microsoft.session.id"] == "cust-public-01"
+
+
+@pytest.mark.asyncio
+async def test_a1c_get_task_uses_public_session_without_invoke_agent_span(client_factory, hosted_span_exporter):
+    async def endpoint(_request):
+        with trace.get_tracer("sample").start_as_current_span("agent-work"):
+            pass
+        return JSONResponse({"result": {"id": "task-1"}})
+
+    async with client_factory(_host(endpoint)) as client:
+        response = await client.post(
+            _RPC_PATH,
+            headers={"x-agent-session-id": "cust-public-01"},
+            json={"method": "GetTask", "params": {"id": "task-1"}},
+        )
+
+    assert response.status_code == 200
+    spans = hosted_span_exporter.get_finished_spans()
+    assert not [s for s in spans if s.instrumentation_scope.name == _HOST_SCOPE]
+    semantic = _a2a_spans(hosted_span_exporter)[0]
+    work = next(s for s in spans if s.name == "agent-work")
+    assert _attributes(semantic)["microsoft.session.id"] == "cust-public-01"
+    assert _attributes(work)["microsoft.session.id"] == "cust-public-01"
