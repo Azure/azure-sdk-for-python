@@ -1,23 +1,34 @@
 # ---------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
+# cspell:ignore SHGFP OICI geteuid
 
 import base64
+import ctypes
 import io
 import json
 import logging
 import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.parse
+import uuid
 import zipfile
+from ctypes import wintypes
 from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, Optional, Tuple
 
+from azure.ai.ml._azure_environments import (
+    _get_aml_execution_service_domains,
+    _get_url_host_text,
+    _is_trusted_aml_execution_service_url,
+)
 from azure.ai.ml._restclient.arm_ml_service.models import JobBase as JobBaseData
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils.utils import DockerProxy
@@ -30,7 +41,14 @@ from azure.ai.ml.constants._common import (
     LOCAL_JOB_FAILURE_MSG,
     DefaultOpenEncoding,
 )
-from azure.ai.ml.exceptions import ErrorCategory, ErrorTarget, JobException, MlException
+from azure.ai.ml.exceptions import (
+    ErrorCategory,
+    ErrorTarget,
+    JobException,
+    MlException,
+    ValidationErrorType,
+    ValidationException,
+)
 from azure.core.credentials import TokenCredential
 from azure.core.exceptions import AzureError
 
@@ -38,20 +56,112 @@ docker = DockerProxy()
 module_logger = logging.getLogger(__name__)
 
 
-def unzip_to_temporary_file(job_definition: JobBaseData, zip_content: Any) -> Path:
-    temp_dir = Path(tempfile.gettempdir(), AZUREML_RUNS_DIR, job_definition.name)
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    resolved_temp_dir = temp_dir.resolve()
-    with zipfile.ZipFile(io.BytesIO(zip_content)) as zip_ref:
-        for member in zip_ref.namelist():
-            member_path = (resolved_temp_dir / member).resolve()
-            # Ensure the member extracts within temp_dir (allow temp_dir itself for directory entries)
-            if member_path != resolved_temp_dir and not str(member_path).startswith(str(resolved_temp_dir) + os.sep):
-                raise ValueError(
-                    f"Zip archive contains a path traversal entry and cannot be extracted safely: {member}"
-                )
-        zip_ref.extractall(temp_dir)
-    return temp_dir
+def _create_windows_local_run_directory() -> Path:
+    if sys.platform != "win32":
+        raise OSError("Windows local job staging requires Windows")
+
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [
+            ("length", wintypes.DWORD),
+            ("descriptor", ctypes.c_void_p),
+            ("inherit_handle", wintypes.BOOL),
+        ]
+
+    shell32 = ctypes.WinDLL("shell32")
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    # Use the system's default profile location, not TEMP or a redirected folder.
+    get_folder_path = shell32.SHGetFolderPathW
+    get_folder_path.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR]
+    profile_dir = ctypes.create_unicode_buffer(260)
+    if get_folder_path(None, 0x001C, None, 1, profile_dir) != 0:  # CSIDL_LOCAL_APPDATA, SHGFP_TYPE_DEFAULT
+        raise OSError("Could not locate the default Local AppData directory")
+    root = Path(profile_dir.value)
+    if not root.is_absolute() or root.resolve(strict=True) != root:
+        raise PermissionError("Local AppData must be a profile directory without redirection")
+
+    get_volume_information = kernel32.GetVolumeInformationW
+    flags_pointer = ctypes.POINTER(wintypes.DWORD)
+    get_volume_information.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        flags_pointer,
+        flags_pointer,
+        flags_pointer,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+    ]
+    flags = wintypes.DWORD()
+    if not get_volume_information(root.anchor, None, 0, None, None, ctypes.byref(flags), None, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not flags.value & 0x00000008:  # FILE_PERSISTENT_ACLS
+        raise PermissionError("The Local AppData volume does not support persistent access controls")
+
+    convert_descriptor = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert_descriptor.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    free_descriptor = kernel32.LocalFree
+    free_descriptor.argtypes = [ctypes.c_void_p]
+    free_descriptor.restype = ctypes.c_void_p
+    create_directory = kernel32.CreateDirectoryW
+    create_directory.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(SecurityAttributes)]
+
+    # Protect the ACL from parent inheritance and propagate owner/SYSTEM access to extracted files.
+    descriptor = ctypes.c_void_p()
+    if not convert_descriptor("D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)", 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        path = root / f"{AZUREML_RUNS_DIR}_{uuid.uuid4().hex}"
+        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
+        if not create_directory(str(path), ctypes.byref(attributes)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return path
+    finally:
+        free_descriptor(descriptor)
+
+
+def _create_posix_local_run_directory(candidates: Tuple[Path, ...]) -> Path:
+    if sys.platform == "win32":
+        raise OSError("POSIX local job staging is not supported on Windows")
+
+    effective_uid = os.geteuid()
+    for candidate in candidates:
+        try:
+            root = candidate.resolve(strict=True)
+            # Validate from the root down so each entry is checked under an already trusted parent.
+            for directory in (*reversed(root.parents), root):
+                status = directory.lstat()
+                mode = status.st_mode
+                if not stat.S_ISDIR(mode) or status.st_uid not in (0, effective_uid):
+                    break
+                if mode & (stat.S_IWGRP | stat.S_IWOTH) and mode & stat.S_ISVTX == 0:
+                    break
+            else:
+                return Path(tempfile.mkdtemp(prefix=f"{AZUREML_RUNS_DIR}_", dir=str(root)))
+        except (OSError, RuntimeError):
+            continue
+    raise PermissionError("No temporary directory path is protected from other users and writable")
+
+
+def unzip_to_temporary_file(zip_content: Any) -> Path:
+    if os.name == "nt":
+        temp_dir = _create_windows_local_run_directory()
+    else:
+        temp_dir = _create_posix_local_run_directory((Path(tempfile.gettempdir()), Path("/tmp")))
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_content)) as zip_ref:
+            for member in zip_ref.namelist():
+                member_path = (temp_dir / member).resolve()
+                if not member_path.is_relative_to(temp_dir):
+                    raise ValueError(
+                        f"Zip archive contains a path traversal entry and cannot be extracted safely: {member}"
+                    )
+            zip_ref.extractall(temp_dir)
+        return temp_dir
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
 
 
 def _get_creationflags_and_startupinfo_for_background_process(
@@ -116,7 +226,7 @@ def invoke_command(project_temp_dir: Path) -> None:
     else:
         invocation_script = project_temp_dir / AZUREML_RUN_SETUP_DIR / INVOCATION_BASH_FILE
         subprocess.check_output(["chmod", "+x", invocation_script])
-        invoked_command = ["/bin/bash", "-c", "{0}".format(invocation_script)]
+        invoked_command = ["/bin/bash", "-c", 'exec "$0"', str(invocation_script)]
 
     env = os.environ.copy()
     env.pop("AZUREML_TARGET_TYPE", None)
@@ -128,8 +238,35 @@ def invoke_command(project_temp_dir: Path) -> None:
     )
 
 
+def _validate_execution_service_url(url: str, cloud_name: Optional[str]) -> None:
+    """Check that the Execution Service URL of a local run is trusted before a token is sent to it.
+
+    The URL comes from the job that the service returned, so it must be an HTTPS URL on one of the Azure Machine
+    Learning domains of the client's cloud.
+
+    :param url: The Execution Service URL
+    :type url: str
+    :param cloud_name: The cloud of the client
+    :type cloud_name: Optional[str]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the URL is not trusted.
+    """
+    if _is_trusted_aml_execution_service_url(url, cloud_name):
+        return
+    domains = ", ".join(f"'{domain}'" for domain in _get_aml_execution_service_domains(cloud_name))
+    raise ValidationException(
+        message=(
+            f"The Execution Service URL for the local run is not trusted{_get_url_host_text(url)}. Azure Machine "
+            f"Learning only sends tokens to HTTPS URLs under {domains} for this cloud."
+        ),
+        no_personal_data_message="The Execution Service URL for the local run is not trusted for this cloud.",
+        target=ErrorTarget.LOCAL_JOB,
+        error_category=ErrorCategory.USER_ERROR,
+        error_type=ValidationErrorType.INVALID_VALUE,
+    )
+
+
 def get_execution_service_response(
-    job_definition: JobBaseData, token: str, requests_pipeline: HttpPipeline
+    job_definition: JobBaseData, token: str, requests_pipeline: HttpPipeline, cloud_name: Optional[str] = None
 ) -> Tuple[Dict[str, str], str]:
     """Get zip file containing local run information from Execution Service.
 
@@ -144,18 +281,24 @@ def get_execution_service_response(
     :type token: str
     :param requests_pipeline: The HttpPipeline to use when sending network requests
     :type requests_pipeline: HttpPipeline
+    :param cloud_name: The cloud of the client. Defaults to the current cloud.
+    :type cloud_name: Optional[str]
     :return: Execution service response and snapshot ID
     :rtype: Tuple[Dict[str, str], str]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
     try:
         local = job_definition.properties.services.get("Local", None)
 
         url, encodedBody = local.endpoint.split(EXECUTION_SERVICE_URL_KEY)
+        _validate_execution_service_url(url, cloud_name)
         body = urllib.parse.unquote_plus(encodedBody)
         body_dict: Dict = json.loads(body)
         response = requests_pipeline.post(url, json=body_dict, headers={"Authorization": "Bearer " + token})
         response.raise_for_status()
         return (response.content, body_dict.get("SnapshotId", None))  # type: ignore[return-value]
+    except ValidationException:
+        raise
     except AzureError as err:
         raise SystemExit(err) from err
     except Exception as e:
@@ -448,6 +591,7 @@ def start_run_if_local(
     credential: TokenCredential,
     ws_base_url: str,
     requests_pipeline: HttpPipeline,
+    cloud_name: Optional[str] = None,
 ) -> str:
     """Request execution bundle from ES and run job. If Linux or WSL environment, unzip and invoke job using job spec
     and bootstrapper. Otherwise, invoke command locally.
@@ -460,16 +604,27 @@ def start_run_if_local(
     :type ws_base_url: str
     :param requests_pipeline: The HttpPipeline to use when sending network requests
     :type requests_pipeline: HttpPipeline
+    :param cloud_name: The cloud of the client. Defaults to the current cloud.
+    :type cloud_name: Optional[str]
     :return: snapshot ID
     :rtype: str
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
+    services = job_definition.properties.services or {}
+    endpoint = getattr(services.get("Local", None), "endpoint", None)
+    if isinstance(endpoint, str):
+        # Check the Execution Service URL before requesting a token for it.
+        _validate_execution_service_url(endpoint.split(EXECUTION_SERVICE_URL_KEY)[0], cloud_name)
     token = credential.get_token(ws_base_url + "/.default").token
-    zip_content, snapshot_id = get_execution_service_response(job_definition, token, requests_pipeline)
+    zip_content, snapshot_id = get_execution_service_response(job_definition, token, requests_pipeline, cloud_name)
 
+    temp_dir: Optional[Path] = None
     try:
-        temp_dir = unzip_to_temporary_file(job_definition, zip_content)
+        temp_dir = unzip_to_temporary_file(zip_content)
         invoke_command(temp_dir)
     except Exception as e:
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
         msg = LOCAL_JOB_FAILURE_MSG.format(e)
         raise MlException(message=msg, no_personal_data_message=msg) from e
 

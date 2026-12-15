@@ -13,6 +13,7 @@ from marshmallow import fields, post_load, pre_load
 from pydash import objects
 
 from azure.ai.ml._schema.core.schema_meta import PatchedBaseSchema, PatchedSchemaMeta
+from azure.ai.ml._utils._path_containment import validate_local_path_in_spec_dir
 from azure.ai.ml._utils.utils import load_yaml
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, FILE_PREFIX, PARAMS_OVERRIDE_KEY
 from azure.ai.ml.exceptions import MlException
@@ -104,6 +105,10 @@ class YamlFileSchema(PathAwareSchema):
     def load_from_file(self, data, **kwargs):
         path = self._resolve_path(data, Path(self.context[BASE_PATH_CONTEXT_KEY]))
         if path is not None:
+            # referenced yaml files are read from the local disk, so they must stay within the spec root
+            validate_local_path_in_spec_dir(
+                data[len(FILE_PREFIX) :], self.context[BASE_PATH_CONTEXT_KEY], "file", allow_remote=False
+            )
             self._previous_base_path = Path(self.context[BASE_PATH_CONTEXT_KEY])
             # Push update
             # deepcopy self.context[BASE_PATH_CONTEXT_KEY] to update old base path
