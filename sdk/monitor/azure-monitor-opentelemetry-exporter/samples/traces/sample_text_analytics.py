@@ -55,6 +55,3 @@ documents = [
 with tracer.start_as_current_span(name="DocAnalysis"):
     response = text_analytics_client.extract_key_phrases(documents, language="en")
     result = [doc for doc in response if not doc.is_error]
-
-for doc in result:
-    print(doc.key_phrases)
