@@ -81,11 +81,21 @@ def pytest_addoption(parser):
         )
 
 
+def _import_live_test_job():
+    # live_test_job.py lives beside the sample CI scripts, which are not on sys.path when pytest runs from the package root.
+    ci_dir = str(Path(__file__).resolve().parent / "samples" / "ci")
+    if ci_dir not in sys.path:
+        sys.path.insert(0, ci_dir)
+    import live_test_job  # pylint: disable=import-outside-toplevel
+
+    return live_test_job
+
+
 def pytest_configure(config):
     global _LIVE_TEST_NODES
     _LIVE_TEST_PASSED.clear()
     if _LIVE_TEST_STATE_PATH is not None:
-        from live_test_job import load_live_test_state
+        load_live_test_state = _import_live_test_job().load_live_test_state
 
         try:
             state = load_live_test_state(Path(_LIVE_TEST_STATE_PATH))
@@ -109,7 +119,7 @@ def pytest_configure(config):
 
 def pytest_collection_modifyitems(config, items):
     if _LIVE_TEST_STATE_PATH is not None:
-        from live_test_job import normalize_collected_node
+        normalize_collected_node = _import_live_test_job().normalize_collected_node
 
         package_root = Path(__file__).resolve().parents[1]
         selected, seen, deselected = [], set(), []
