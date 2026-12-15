@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, Optional, Tuple
 
-from azure.ai.ml._azure_environments import _is_trusted_aml_api_url
+from azure.ai.ml._azure_environments import _get_aml_api_domain, _is_trusted_aml_api_url
 from azure.ai.ml._restclient.arm_ml_service.models import JobBase as JobBaseData
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils.utils import DockerProxy
@@ -37,7 +37,14 @@ from azure.ai.ml.constants._common import (
     LOCAL_JOB_FAILURE_MSG,
     DefaultOpenEncoding,
 )
-from azure.ai.ml.exceptions import ErrorCategory, ErrorTarget, JobException, MlException
+from azure.ai.ml.exceptions import (
+    ErrorCategory,
+    ErrorTarget,
+    JobException,
+    MlException,
+    ValidationErrorType,
+    ValidationException,
+)
 from azure.core.credentials import TokenCredential
 from azure.core.exceptions import AzureError
 
@@ -253,7 +260,21 @@ def get_execution_service_response(
 
         url, encoded_body = local.endpoint.split(EXECUTION_SERVICE_URL_KEY)
         if not _is_trusted_aml_api_url(url, cloud_name):
-            raise ValueError("The local job Execution Service endpoint is not trusted for this cloud.")
+            try:
+                host = urllib.parse.urlsplit(url).hostname
+            except ValueError:
+                host = None
+            host_text = f" (host {host!r})" if host else ""
+            raise ValidationException(
+                message=(
+                    f"The local job Execution Service endpoint is not trusted{host_text}. Azure Machine Learning "
+                    f"expects an HTTPS URL on port 443 under '{_get_aml_api_domain(cloud_name)}' for '{cloud_name}'."
+                ),
+                no_personal_data_message="The local job Execution Service endpoint is not trusted for this cloud.",
+                target=ErrorTarget.LOCAL_JOB,
+                error_category=ErrorCategory.USER_ERROR,
+                error_type=ValidationErrorType.INVALID_VALUE,
+            )
 
         body_dict = json.loads(urllib.parse.unquote_plus(encoded_body))
         if not isinstance(body_dict, dict):
@@ -269,6 +290,8 @@ def get_execution_service_response(
         if not 200 <= response.status_code < 300:
             raise ValueError("The local job Execution Service did not return a successful response.")
         return response.content, snapshot_id
+    except MlException:
+        raise
     except AzureError as err:
         raise SystemExit(err) from err
     except Exception as e:

@@ -250,6 +250,7 @@ class TestCommandJob(AzureRecordedTestCase):
         self, randstr: Callable[[], str], client: MLClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         if self.is_playback():
+            # The existing recording uses the Azure ML test cloud.
             monkeypatch.setitem(
                 _get_cloud_details(AzureEnvironments.ENV_DEFAULT),
                 EndpointURLS.REGISTRY_DISCOVERY_ENDPOINT,

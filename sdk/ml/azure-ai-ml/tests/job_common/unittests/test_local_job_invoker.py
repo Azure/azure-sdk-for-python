@@ -14,8 +14,9 @@ from urllib.parse import quote_plus
 import pytest
 
 from azure.ai.ml._azure_environments import AzureEnvironments
+from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml.constants._common import AZUREML_RUNS_DIR
-from azure.ai.ml.exceptions import JobException, MlException
+from azure.ai.ml.exceptions import ErrorCategory, JobException, MlException, ValidationException
 from azure.ai.ml.operations import _local_job_invoker
 from azure.ai.ml.operations._local_job_invoker import (
     _create_posix_local_run_directory,
@@ -27,6 +28,7 @@ from azure.ai.ml.operations._local_job_invoker import (
     start_run_if_local,
     unzip_to_temporary_file,
 )
+from azure.core.pipeline.transport import HttpTransport
 
 
 @pytest.mark.unittest
@@ -72,10 +74,24 @@ class TestLocalJobInvoker:
     def test_execution_service_rejects_untrusted_endpoint(self, cloud_name, url):
         pipeline = MagicMock()
 
-        with pytest.raises(JobException, match="endpoint is not trusted"):
+        with pytest.raises(ValidationException, match="endpoint is not trusted"):
             get_execution_service_response(self._local_job(url), "test-token", pipeline, cloud_name)
 
         pipeline.post.assert_not_called()
+
+    def test_execution_service_rejection_describes_the_expected_domain(self):
+        pipeline = MagicMock()
+        job = self._local_job("https://example.invalid/path?query=not-for-logs")
+
+        with pytest.raises(ValidationException) as exc_info:
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        error = exc_info.value
+        assert "example.invalid" in str(error)
+        assert "api.azureml.ms" in str(error)
+        assert "not-for-logs" not in str(error)
+        assert "example.invalid" not in error.no_personal_data_message
+        assert error.error_category == ErrorCategory.USER_ERROR
 
     @pytest.mark.parametrize("body", ["[]", "{", '{"SnapshotId": 123}'])
     def test_execution_service_rejects_invalid_payload(self, body):
@@ -88,12 +104,18 @@ class TestLocalJobInvoker:
         pipeline.post.assert_not_called()
 
     def test_execution_service_rejects_redirect_response(self):
-        pipeline = MagicMock()
-        pipeline.post.return_value.status_code = 307
+        transport = MagicMock(spec=HttpTransport)
+        transport.send.side_effect = [
+            MagicMock(status_code=307, headers={"Location": "https://redirect.invalid/"}),
+            MagicMock(status_code=200, headers={}, content=b"bundle"),
+        ]
+        pipeline = HttpPipeline(transport=transport)
         job = self._local_job("https://eastus.api.azureml.ms/execution/v1.0")
 
         with pytest.raises(JobException, match="did not return a successful response"):
             get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        transport.send.assert_called_once()
 
     def test_serialize_patch(self):
         in_text = """unread strings
