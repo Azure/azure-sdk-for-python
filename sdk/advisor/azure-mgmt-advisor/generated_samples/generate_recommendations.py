@@ -33,6 +33,6 @@ def main():
     client.recommendations.generate()
 
 
-# x-ms-original-file: 2026-03-01-preview/GenerateRecommendations.json
+# x-ms-original-file: 2026-10-01/GenerateRecommendations.json
 if __name__ == "__main__":
     main()

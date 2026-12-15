@@ -17,11 +17,8 @@ from ._operations import RecommendationMetadataOperations  # type: ignore
 from ._operations import RecommendationsOperations  # type: ignore
 from ._operations import SuppressionsOperations  # type: ignore
 from ._operations import AdvisorScoresOperations  # type: ignore
-from ._operations import AssessmentsOperations  # type: ignore
 from ._operations import resiliencyReviewsOperations  # type: ignore
 from ._operations import ConfigurationsOperations  # type: ignore
-from ._operations import AssessmentTypesOperations  # type: ignore
-from ._operations import WorkloadsOperations  # type: ignore
 from ._operations import _AdvisorManagementClientOperationsMixin  # type: ignore # pylint: disable=unused-import
 
 from ._patch import __all__ as _patch_all
@@ -34,11 +31,8 @@ __all__ = [
     "RecommendationsOperations",
     "SuppressionsOperations",
     "AdvisorScoresOperations",
-    "AssessmentsOperations",
     "resiliencyReviewsOperations",
     "ConfigurationsOperations",
-    "AssessmentTypesOperations",
-    "WorkloadsOperations",
 ]
 __all__.extend([p for p in _patch_all if p not in __all__])  # pyright: ignore
 _patch_sdk()

@@ -21,14 +21,11 @@ from .._utils.serialization import Deserializer, Serializer
 from ._configuration import AdvisorManagementClientConfiguration
 from .operations import (
     AdvisorScoresOperations,
-    AssessmentTypesOperations,
-    AssessmentsOperations,
     ConfigurationsOperations,
     Operations,
     RecommendationMetadataOperations,
     RecommendationsOperations,
     SuppressionsOperations,
-    WorkloadsOperations,
     _AdvisorManagementClientOperationsMixin,
     resiliencyReviewsOperations,
 )
@@ -43,7 +40,9 @@ if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class AdvisorManagementClient(_AdvisorManagementClientOperationsMixin):  # pylint: disable=too-many-instance-attributes
+class AdvisorManagementClient(
+    _AdvisorManagementClientOperationsMixin
+):  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
     """REST APIs for Azure Advisor Resiliency Reviews.
 
     :ivar operations: Operations operations
@@ -57,16 +56,10 @@ class AdvisorManagementClient(_AdvisorManagementClientOperationsMixin):  # pylin
     :vartype suppressions: azure.mgmt.advisor.aio.operations.SuppressionsOperations
     :ivar advisor_scores: AdvisorScoresOperations operations
     :vartype advisor_scores: azure.mgmt.advisor.aio.operations.AdvisorScoresOperations
-    :ivar assessments: AssessmentsOperations operations
-    :vartype assessments: azure.mgmt.advisor.aio.operations.AssessmentsOperations
     :ivar resiliency_reviews: resiliencyReviewsOperations operations
     :vartype resiliency_reviews: azure.mgmt.advisor.aio.operations.resiliencyReviewsOperations
     :ivar configurations: ConfigurationsOperations operations
     :vartype configurations: azure.mgmt.advisor.aio.operations.ConfigurationsOperations
-    :ivar assessment_types: AssessmentTypesOperations operations
-    :vartype assessment_types: azure.mgmt.advisor.aio.operations.AssessmentTypesOperations
-    :ivar workloads: WorkloadsOperations operations
-    :vartype workloads: azure.mgmt.advisor.aio.operations.WorkloadsOperations
     :param credential: Credential used to authenticate requests to the service. Required.
     :type credential: ~azure.core.credentials_async.AsyncTokenCredential
     :param subscription_id: The ID of the target subscription. The value must be an UUID. Required.
@@ -76,10 +69,9 @@ class AdvisorManagementClient(_AdvisorManagementClientOperationsMixin):  # pylin
     :keyword cloud_setting: The cloud setting for which to get the ARM endpoint. Default value is
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2026-03-01-preview" and None. Default value is None. If not set, the operation's default API
-     version will be used. Note that overriding this default value may result in unsupported
-     behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2026-10-01"
+     and None. Default value is None. If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     """
 
@@ -139,15 +131,10 @@ class AdvisorManagementClient(_AdvisorManagementClientOperationsMixin):  # pylin
         self.recommendations = RecommendationsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.suppressions = SuppressionsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.advisor_scores = AdvisorScoresOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.assessments = AssessmentsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.resiliency_reviews = resiliencyReviewsOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
         self.configurations = ConfigurationsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.assessment_types = AssessmentTypesOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
-        self.workloads = WorkloadsOperations(self._client, self._config, self._serialize, self._deserialize)
 
     def send_request(
         self, request: HttpRequest, *, stream: bool = False, **kwargs: Any

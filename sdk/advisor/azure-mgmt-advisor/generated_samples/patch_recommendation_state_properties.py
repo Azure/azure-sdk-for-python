@@ -33,16 +33,12 @@ def main():
     response = client.recommendations.update(
         recommendation_id="2e7c72b2d7987ec224a1ebae03398b0fbdaa9a5a6a762e6fcf1c806599744b45",
         properties={
-            "properties": {
-                "postponedUntilDateTime": "2024-09-01T00:00:00Z",
-                "recommendationDismissReason": "NotRelevant",
-                "recommendationStatus": "Postponed",
-            }
+            "properties": {"postponedUntilDateTime": "2026-11-12T00:00:00Z", "recommendationStatus": "Postponed"}
         },
     )
     print(response)
 
 
-# x-ms-original-file: 2026-03-01-preview/PatchRecommendationStateProperties.json
+# x-ms-original-file: 2026-10-01/PatchRecommendationStateProperties.json
 if __name__ == "__main__":
     main()
