@@ -8,13 +8,7 @@ from devtools_testutils import AzureRecordedTestCase, is_live
 from test_utilities.utils import sleep_if_live, wait_until_done
 
 from azure.ai.ml import Input, MLClient, command, load_environment, load_job
-from azure.ai.ml._azure_environments import (
-    AzureEnvironments,
-    EndpointURLS,
-    _get_base_url_from_metadata,
-    _get_cloud_details,
-    _resource_to_scopes,
-)
+from azure.ai.ml._azure_environments import _get_base_url_from_metadata, _resource_to_scopes
 from azure.ai.ml._restclient.arm_ml_service.models import ListViewType
 from azure.ai.ml._utils._arm_id_utils import AMLVersionedArmId
 from azure.ai.ml.constants._common import COMMON_RUNTIME_ENV_VAR, LOCAL_COMPUTE_TARGET, TID_FMT, AssetTypes
@@ -246,17 +240,7 @@ class TestCommandJob(AzureRecordedTestCase):
         condition=not sys.platform.startswith(("win32", "cygwin")),
         reason="Skipping for PyPy as docker installation is not supported and skipped in dev_requirement.txt",
     )
-    def test_command_job_local(
-        self, randstr: Callable[[], str], client: MLClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        if self.is_playback():
-            # The existing recording uses the Azure ML test cloud.
-            monkeypatch.setitem(
-                _get_cloud_details(AzureEnvironments.ENV_DEFAULT),
-                EndpointURLS.REGISTRY_DISCOVERY_ENDPOINT,
-                "https://master.api.azureml-test.ms/",
-            )
-
+    def test_command_job_local(self, randstr: Callable[[], str], client: MLClient) -> None:
         job_name = randstr("job_name")
         try:
             _ = client.jobs.get(job_name)

@@ -262,7 +262,7 @@ class TestJobOperations:
         mock_job_operation.create_or_update(job)
 
         start_run.assert_called_once()
-        assert start_run.call_args.args[-1] == AzureEnvironments.ENV_CHINA
+        assert start_run.call_args.kwargs["cloud_name"] == AzureEnvironments.ENV_CHINA
 
     @patch.object(Job, "_from_rest_object")
     def test_user_identity_get_aml_token(self, mock_method, mock_job_operation: JobOperations) -> None:

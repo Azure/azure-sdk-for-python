@@ -24,7 +24,11 @@ from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, Optional, Tuple
 
-from azure.ai.ml._azure_environments import _get_aml_api_domain, _is_trusted_aml_api_url
+from azure.ai.ml._azure_environments import (
+    _get_aml_execution_service_domains,
+    _get_url_host_text,
+    _is_trusted_aml_execution_service_url,
+)
 from azure.ai.ml._restclient.arm_ml_service.models import JobBase as JobBaseData
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils.utils import DockerProxy
@@ -234,8 +238,35 @@ def invoke_command(project_temp_dir: Path) -> None:
     )
 
 
+def _validate_execution_service_url(url: str, cloud_name: Optional[str]) -> None:
+    """Check that the Execution Service URL of a local run is trusted before a token is sent to it.
+
+    The URL comes from the job that the service returned, so it must be an HTTPS URL on one of the Azure Machine
+    Learning domains of the client's cloud.
+
+    :param url: The Execution Service URL
+    :type url: str
+    :param cloud_name: The cloud of the client
+    :type cloud_name: Optional[str]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the URL is not trusted.
+    """
+    if _is_trusted_aml_execution_service_url(url, cloud_name):
+        return
+    domains = ", ".join(f"'{domain}'" for domain in _get_aml_execution_service_domains(cloud_name))
+    raise ValidationException(
+        message=(
+            f"The Execution Service URL for the local run is not trusted{_get_url_host_text(url)}. Azure Machine "
+            f"Learning only sends tokens to HTTPS URLs under {domains} for this cloud."
+        ),
+        no_personal_data_message="The Execution Service URL for the local run is not trusted for this cloud.",
+        target=ErrorTarget.LOCAL_JOB,
+        error_category=ErrorCategory.USER_ERROR,
+        error_type=ValidationErrorType.INVALID_VALUE,
+    )
+
+
 def get_execution_service_response(
-    job_definition: JobBaseData, token: str, requests_pipeline: HttpPipeline, cloud_name: str
+    job_definition: JobBaseData, token: str, requests_pipeline: HttpPipeline, cloud_name: Optional[str] = None
 ) -> Tuple[bytes, Optional[str]]:
     """Get zip file containing local run information from Execution Service.
 
@@ -250,32 +281,17 @@ def get_execution_service_response(
     :type token: str
     :param requests_pipeline: The HttpPipeline to use when sending network requests
     :type requests_pipeline: HttpPipeline
-    :param cloud_name: The Azure cloud of the client that submitted the job
-    :type cloud_name: str
+    :param cloud_name: The cloud of the client. Defaults to the current cloud.
+    :type cloud_name: Optional[str]
     :return: Execution service response and snapshot ID
     :rtype: Tuple[bytes, Optional[str]]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
     try:
         local = job_definition.properties.services.get("Local", None)
 
         url, encoded_body = local.endpoint.split(EXECUTION_SERVICE_URL_KEY)
-        if not _is_trusted_aml_api_url(url, cloud_name):
-            try:
-                host = urllib.parse.urlsplit(url).hostname
-            except ValueError:
-                host = None
-            host_text = f" (host {host!r})" if host else ""
-            raise ValidationException(
-                message=(
-                    f"The local job Execution Service endpoint is not trusted{host_text}. Azure Machine Learning "
-                    f"expects an HTTPS URL on port 443 under '{_get_aml_api_domain(cloud_name)}' for '{cloud_name}'."
-                ),
-                no_personal_data_message="The local job Execution Service endpoint is not trusted for this cloud.",
-                target=ErrorTarget.LOCAL_JOB,
-                error_category=ErrorCategory.USER_ERROR,
-                error_type=ValidationErrorType.INVALID_VALUE,
-            )
-
+        _validate_execution_service_url(url, cloud_name)
         body_dict = json.loads(urllib.parse.unquote_plus(encoded_body))
         if not isinstance(body_dict, dict):
             raise ValueError("The local job Execution Service payload must be a JSON object.")
@@ -584,7 +600,7 @@ def start_run_if_local(
     credential: TokenCredential,
     ws_base_url: str,
     requests_pipeline: HttpPipeline,
-    cloud_name: str,
+    cloud_name: Optional[str] = None,
 ) -> Optional[str]:
     """Request execution bundle from ES and run job. If Linux or WSL environment, unzip and invoke job using job spec
     and bootstrapper. Otherwise, invoke command locally.
@@ -597,11 +613,17 @@ def start_run_if_local(
     :type ws_base_url: str
     :param requests_pipeline: The HttpPipeline to use when sending network requests
     :type requests_pipeline: HttpPipeline
-    :param cloud_name: The Azure cloud of the client that submitted the job
-    :type cloud_name: str
+    :param cloud_name: The cloud of the client. Defaults to the current cloud.
+    :type cloud_name: Optional[str]
     :return: snapshot ID
     :rtype: Optional[str]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
+    services = job_definition.properties.services or {}
+    endpoint = getattr(services.get("Local", None), "endpoint", None)
+    if isinstance(endpoint, str):
+        # Check the Execution Service URL before requesting a token for it.
+        _validate_execution_service_url(endpoint.split(EXECUTION_SERVICE_URL_KEY)[0], cloud_name)
     token = credential.get_token(ws_base_url + "/.default").token
     zip_content, snapshot_id = get_execution_service_response(job_definition, token, requests_pipeline, cloud_name)
 

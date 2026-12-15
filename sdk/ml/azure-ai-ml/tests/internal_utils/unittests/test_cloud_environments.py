@@ -11,6 +11,7 @@ from azure.ai.ml._azure_environments import (
     _add_cloud_to_environments,
     _arm_clouds,
     _environments,
+    _get_aml_inference_domain,
     _get_azure_portal_id_from_metadata,
     _get_base_url_from_metadata,
     _get_cloud_details,
@@ -20,6 +21,7 @@ from azure.ai.ml._azure_environments import (
     _get_storage_endpoint_from_metadata,
     _is_trusted_aml_api_url,
     _is_trusted_aml_resource_provider_url,
+    _is_trusted_aml_scoring_url,
     _set_cloud,
 )
 from azure.ai.ml.constants._common import AZUREML_CLOUD_ENV_NAME, ArmConstants
@@ -313,6 +315,65 @@ class TestCloudEnvironments:
             _environments.pop("TEST_ENV2", None)
             assert _is_trusted_aml_resource_provider_url(trusted_url, "TEST_ENV2")
             assert not _is_trusted_aml_resource_provider_url(untrusted_url, "TEST_ENV2")
+
+    @pytest.mark.parametrize(
+        "cloud_name, inference_domain",
+        [
+            (AzureEnvironments.ENV_DEFAULT, "inference.ml.azure.com"),
+            (AzureEnvironments.ENV_CHINA, "inference.ml.azure.cn"),
+            (AzureEnvironments.ENV_US_GOVERNMENT, "inference.ml.azure.us"),
+        ],
+    )
+    def test_get_aml_inference_domain(self, cloud_name, inference_domain):
+        assert _get_aml_inference_domain(cloud_name) == inference_domain
+
+    @pytest.mark.parametrize(
+        "cloud_name, url, trusted",
+        [
+            (AzureEnvironments.ENV_DEFAULT, "https://my-endpoint.eastus.inference.ml.azure.com/score", True),
+            (AzureEnvironments.ENV_DEFAULT, "https://my-endpoint.eastus.inference.ml.azure.com/jobs", True),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://eastus2euap.api.azureml.ms/mferp/managementfrontend/subscriptions/sub/batchEndpoints/be/jobs",
+                True,
+            ),
+            (AzureEnvironments.ENV_CHINA, "https://my-endpoint.chinaeast2.inference.ml.azure.cn/score", True),
+            (
+                AzureEnvironments.ENV_US_GOVERNMENT,
+                "https://my-endpoint.usgovvirginia.inference.ml.azure.us/score",
+                True,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, "http://my-endpoint.eastus.inference.ml.azure.com/score", False),
+            (AzureEnvironments.ENV_DEFAULT, "https://untrusted.invalid/score", False),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://my-endpoint.eastus.inference.ml.azure.com.untrusted.invalid/",
+                False,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, "https://my-endpointinference.ml.azure.com/score", False),
+            (
+                AzureEnvironments.ENV_DEFAULT,
+                "https://my-endpoint.eastus.inference.ml.azure.com@untrusted.invalid/",
+                False,
+            ),
+            (AzureEnvironments.ENV_DEFAULT, "https://my-endpoint.eastus.inference.ml.azure.com:8443/score", False),
+            (AzureEnvironments.ENV_DEFAULT, "https://ml.azure.com/score", False),
+            (AzureEnvironments.ENV_CHINA, "https://my-endpoint.eastus.inference.ml.azure.com/score", False),
+            (AzureEnvironments.ENV_DEFAULT, None, False),
+        ],
+    )
+    def test_is_trusted_aml_scoring_url(self, cloud_name, url, trusted):
+        assert _is_trusted_aml_scoring_url(url, cloud_name) is trusted
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    def test_is_trusted_aml_scoring_url_for_cloud_loaded_from_arm(self):
+        with mock.patch.dict(_environments), mock.patch.dict(_arm_clouds, clear=True), mock.patch(
+            "azure.mgmt.core.ARMPipelineClient.send_request", side_effect=mocked_send_request_get
+        ):
+            _environments.pop("TEST_ENV2", None)
+            assert _get_aml_inference_domain("TEST_ENV2") == "inference.ml.azure.windows.net"
+            assert _is_trusted_aml_scoring_url("https://ep.westus.inference.ml.azure.windows.net/score", "TEST_ENV2")
+            assert not _is_trusted_aml_scoring_url("https://ep.eastus.inference.ml.azure.com/score", "TEST_ENV2")
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_custom_cloud_metadata_is_cached(self):
