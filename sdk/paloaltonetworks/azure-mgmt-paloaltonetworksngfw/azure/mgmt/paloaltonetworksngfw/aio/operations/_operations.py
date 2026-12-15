@@ -38,6 +38,10 @@ from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deseria
 from ..._utils.serialization import Deserializer, Serializer
 from ..._validation import api_version_validation
 from ...operations._operations import (
+    build_ai_gateway_log_settings_resources_create_or_update_request,
+    build_ai_gateway_log_settings_resources_delete_request,
+    build_ai_gateway_log_settings_resources_get_request,
+    build_ai_gateway_log_settings_resources_list_by_firewall_request,
     build_certificate_object_global_rulestack_create_or_update_request,
     build_certificate_object_global_rulestack_delete_request,
     build_certificate_object_global_rulestack_get_request,
@@ -111,6 +115,8 @@ from ...operations._operations import (
     build_log_ingestion_settings_resources_delete_request,
     build_log_ingestion_settings_resources_get_request,
     build_log_ingestion_settings_resources_list_by_firewall_request,
+    build_marketplace_offers_get_request,
+    build_marketplace_offers_list_by_subscription_request,
     build_metrics_object_firewall_create_or_update_request,
     build_metrics_object_firewall_delete_request,
     build_metrics_object_firewall_get_request,
@@ -120,6 +126,7 @@ from ...operations._operations import (
     build_palo_alto_networks_cloudngfw_operations_list_cloud_manager_tenants_request,
     build_palo_alto_networks_cloudngfw_operations_list_product_serial_number_status_request,
     build_palo_alto_networks_cloudngfw_operations_list_support_info_request,
+    build_palo_alto_networks_cloudngfw_operations_operation_group_resolve_strata_cloud_manager_request,
     build_post_rules_create_or_update_request,
     build_post_rules_delete_request,
     build_post_rules_get_counters_request,
@@ -288,7 +295,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
         params_added_on={
             "2026-05-11-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     async def get(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -469,7 +483,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     async def create_or_update(
         self,
@@ -574,7 +595,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
         params_added_on={
             "2026-05-11-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name"]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     async def delete(self, resource_group_name: str, firewall_name: str, **kwargs: Any) -> None:
         """Delete the Custom Capture Configuration on a firewall. SYNC — clears any in-progress or
@@ -639,7 +667,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
         params_added_on={
             "2026-05-11-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     def list_by_firewall(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -770,7 +805,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-07-29-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     async def get(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -951,7 +986,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     async def create_or_update(
         self,
@@ -1052,7 +1087,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-07-29-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name"]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     async def delete(self, resource_group_name: str, firewall_name: str, **kwargs: Any) -> None:
         """Delete (clear) the Log Ingestion Settings for a firewall. SYNC — soft-clears the DCR
@@ -1118,7 +1153,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-07-29-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     def list_by_firewall(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -1196,6 +1231,831 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
                 List[_models.LogIngestionSettingsResource],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class AiGatewayLogSettingsResourcesOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.paloaltonetworksngfw.aio.PaloAltoNetworksNgfwMgmtClient`'s
+        :attr:`ai_gateway_log_settings_resources` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: PaloAltoNetworksNgfwMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    async def get(
+        self, resource_group_name: str, firewall_name: str, **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Get the AI Gateway log settings for a firewall. Returns 200 OK when settings exist, or 404 when
+        no settings exist.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.AiGatewayLogSettingsResource] = kwargs.pop("cls", None)
+
+        _request = build_ai_gateway_log_settings_resources_get_request(
+            resource_group_name=resource_group_name,
+            firewall_name=firewall_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.AiGatewayLogSettingsResource, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: _models.AiGatewayLogSettingsResource,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: _types.AiGatewayLogSettingsResource,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogSettingsResource
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "firewall_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: Union[_models.AiGatewayLogSettingsResource, _types.AiGatewayLogSettingsResource, IO[bytes]],
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Is either a AiGatewayLogSettingsResource type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource or
+         ~azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogSettingsResource or IO[bytes]
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AiGatewayLogSettingsResource] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_ai_gateway_log_settings_resources_create_or_update_request(
+            resource_group_name=resource_group_name,
+            firewall_name=firewall_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.AiGatewayLogSettingsResource, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name"]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    async def delete(self, resource_group_name: str, firewall_name: str, **kwargs: Any) -> None:
+        """Delete the AI Gateway log settings for a firewall. SYNC — returns 200 on success or 204 when
+        nothing is configured.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :return: None
+        :rtype: None
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+
+        _request = build_ai_gateway_log_settings_resources_delete_request(
+            resource_group_name=resource_group_name,
+            firewall_name=firewall_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _stream = False
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 204]:
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if cls:
+            return cls(pipeline_response, None, {})  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    def list_by_firewall(
+        self, resource_group_name: str, firewall_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.AiGatewayLogSettingsResource"]:
+        """List the AI Gateway log settings under a firewall. The resource is a singleton (name is fixed
+        to 'default'), so the response contains at most one entry.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :return: An iterator like instance of AiGatewayLogSettingsResource
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.AiGatewayLogSettingsResource]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_ai_gateway_log_settings_resources_list_by_firewall_request(
+                    resource_group_name=resource_group_name,
+                    firewall_name=firewall_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.AiGatewayLogSettingsResource],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class PaloAltoNetworksCloudngfwOperationsOperationGroupOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.paloaltonetworksngfw.aio.PaloAltoNetworksNgfwMgmtClient`'s
+        :attr:`palo_alto_networks_cloudngfw_operations_operation_group` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: PaloAltoNetworksNgfwMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @overload
+    async def resolve_strata_cloud_manager(
+        self, body: _models.ScmLinkCodeRequest, *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Required.
+        :type body: ~azure.mgmt.paloaltonetworksngfw.models.ScmLinkCodeRequest
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def resolve_strata_cloud_manager(
+        self, body: _types.ScmLinkCodeRequest, *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Required.
+        :type body: ~azure.mgmt.paloaltonetworksngfw.types.ScmLinkCodeRequest
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def resolve_strata_cloud_manager(
+        self, body: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-09-25-preview",
+        params_added_on={"2026-09-25-preview": ["api_version", "subscription_id", "content_type", "accept"]},
+        api_versions_list=["2026-09-25-preview", "2026-11-27-preview"],
+    )
+    async def resolve_strata_cloud_manager(
+        self, body: Union[_models.ScmLinkCodeRequest, _types.ScmLinkCodeRequest, IO[bytes]], **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Is either a ScmLinkCodeRequest type or a IO[bytes] type.
+         Required.
+        :type body: ~azure.mgmt.paloaltonetworksngfw.models.ScmLinkCodeRequest or
+         ~azure.mgmt.paloaltonetworksngfw.types.ScmLinkCodeRequest or IO[bytes]
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.StrataCloudManagerInstance] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_palo_alto_networks_cloudngfw_operations_operation_group_resolve_strata_cloud_manager_request(
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.StrataCloudManagerInstance, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+
+class MarketplaceOffersOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.paloaltonetworksngfw.aio.PaloAltoNetworksNgfwMgmtClient`'s
+        :attr:`marketplace_offers` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: PaloAltoNetworksNgfwMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-09-25-preview",
+        params_added_on={"2026-09-25-preview": ["api_version", "subscription_id", "offer_name", "accept"]},
+        api_versions_list=["2026-09-25-preview", "2026-11-27-preview"],
+    )
+    async def get(self, offer_name: str, **kwargs: Any) -> _models.OfferPlanGroup:
+        """Get a single Marketplace offer and the plans visible to the subscription.
+
+        :param offer_name: The Marketplace offer identifier. Required.
+        :type offer_name: str
+        :return: OfferPlanGroup. The OfferPlanGroup is compatible with MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.OfferPlanGroup
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.OfferPlanGroup] = kwargs.pop("cls", None)
+
+        _request = build_marketplace_offers_get_request(
+            offer_name=offer_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.OfferPlanGroup, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-09-25-preview",
+        params_added_on={"2026-09-25-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=["2026-09-25-preview", "2026-11-27-preview"],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged["_models.OfferPlanGroup"]:
+        """List the Marketplace offers, and the plans within each offer, that are available to the
+        subscription, each plan annotated with the firewall mode it provisions.
+
+        :return: An iterator like instance of OfferPlanGroup
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.paloaltonetworksngfw.models.OfferPlanGroup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.OfferPlanGroup]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_marketplace_offers_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.OfferPlanGroup],
                 deserialized.get("value", []),
             )
             if cls:

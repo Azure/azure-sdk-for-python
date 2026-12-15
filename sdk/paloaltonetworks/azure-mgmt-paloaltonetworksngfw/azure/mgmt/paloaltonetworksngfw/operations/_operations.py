@@ -50,7 +50,7 @@ def build_operations_list_request(**kwargs: Any) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -71,7 +71,7 @@ def build_custom_capture_configurations_firewall_resources_get_request(  # pylin
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -100,7 +100,7 @@ def build_custom_capture_configurations_firewall_resources_create_or_update_requ
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -129,7 +129,7 @@ def build_custom_capture_configurations_firewall_resources_delete_request(  # py
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/customCaptureConfigurations/default"
     path_format_arguments = {
@@ -152,7 +152,7 @@ def build_custom_capture_configurations_firewall_resources_list_by_firewall_requ
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -180,7 +180,7 @@ def build_log_ingestion_settings_resources_get_request(  # pylint: disable=name-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -209,7 +209,7 @@ def build_log_ingestion_settings_resources_create_or_update_request(  # pylint: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -238,7 +238,7 @@ def build_log_ingestion_settings_resources_delete_request(  # pylint: disable=na
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/logIngestionSettings/default"
     path_format_arguments = {
@@ -261,7 +261,7 @@ def build_log_ingestion_settings_resources_list_by_firewall_request(  # pylint: 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -283,11 +283,200 @@ def build_log_ingestion_settings_resources_list_by_firewall_request(  # pylint: 
     return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
 
 
+def build_ai_gateway_log_settings_resources_get_request(  # pylint: disable=name-too-long
+    resource_group_name: str, firewall_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/aiGatewayLogSettings/default"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "firewallName": _SERIALIZER.url("firewall_name", firewall_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_ai_gateway_log_settings_resources_create_or_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, firewall_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/aiGatewayLogSettings/default"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "firewallName": _SERIALIZER.url("firewall_name", firewall_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_ai_gateway_log_settings_resources_delete_request(  # pylint: disable=name-too-long
+    resource_group_name: str, firewall_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/aiGatewayLogSettings/default"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "firewallName": _SERIALIZER.url("firewall_name", firewall_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
+
+
+def build_ai_gateway_log_settings_resources_list_by_firewall_request(  # pylint: disable=name-too-long
+    resource_group_name: str, firewall_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/aiGatewayLogSettings"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "firewallName": _SERIALIZER.url("firewall_name", firewall_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_palo_alto_networks_cloudngfw_operations_operation_group_resolve_strata_cloud_manager_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/PaloAltoNetworks.Cloudngfw/resolveStrataCloudManager"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_marketplace_offers_get_request(offer_name: str, subscription_id: str, **kwargs: Any) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/PaloAltoNetworks.Cloudngfw/marketplaceOffers/{offerName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "offerName": _SERIALIZER.url("offer_name", offer_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_marketplace_offers_list_by_subscription_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/PaloAltoNetworks.Cloudngfw/marketplaceOffers"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
 def build_global_rulestack_get_request(global_rulestack_name: str, **kwargs: Any) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -314,7 +503,7 @@ def build_global_rulestack_create_or_update_request(  # pylint: disable=name-too
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -341,7 +530,7 @@ def build_global_rulestack_update_request(global_rulestack_name: str, **kwargs: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -366,7 +555,7 @@ def build_global_rulestack_update_request(global_rulestack_name: str, **kwargs: 
 def build_global_rulestack_delete_request(global_rulestack_name: str, **kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}"
     path_format_arguments = {
@@ -385,7 +574,7 @@ def build_global_rulestack_list_request(**kwargs: Any) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -403,7 +592,7 @@ def build_global_rulestack_list_request(**kwargs: Any) -> HttpRequest:
 def build_global_rulestack_commit_request(global_rulestack_name: str, **kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/commit"
     path_format_arguments = {
@@ -424,7 +613,7 @@ def build_global_rulestack_get_change_log_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -455,7 +644,7 @@ def build_global_rulestack_list_advanced_security_objects_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -492,7 +681,7 @@ def build_global_rulestack_list_app_ids_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -526,7 +715,7 @@ def build_global_rulestack_list_countries_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -556,7 +745,7 @@ def build_global_rulestack_list_firewalls_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -582,7 +771,7 @@ def build_global_rulestack_list_predefined_url_categories_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -617,7 +806,7 @@ def build_global_rulestack_list_security_services_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -645,7 +834,7 @@ def build_global_rulestack_list_security_services_request(  # pylint: disable=na
 def build_global_rulestack_revert_request(global_rulestack_name: str, **kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/revert"
     path_format_arguments = {
@@ -666,7 +855,7 @@ def build_certificate_object_global_rulestack_get_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -694,7 +883,7 @@ def build_certificate_object_global_rulestack_create_or_update_request(  # pylin
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -722,7 +911,7 @@ def build_certificate_object_global_rulestack_delete_request(  # pylint: disable
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/certificates/{name}"
     path_format_arguments = {
@@ -744,7 +933,7 @@ def build_certificate_object_global_rulestack_list_request(  # pylint: disable=n
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -770,7 +959,7 @@ def build_fqdn_list_global_rulestack_get_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -798,7 +987,7 @@ def build_fqdn_list_global_rulestack_create_or_update_request(  # pylint: disabl
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -826,7 +1015,7 @@ def build_fqdn_list_global_rulestack_delete_request(  # pylint: disable=name-too
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/fqdnlists/{name}"
     path_format_arguments = {
@@ -848,7 +1037,7 @@ def build_fqdn_list_global_rulestack_list_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -872,7 +1061,7 @@ def build_post_rules_get_request(global_rulestack_name: str, priority: str, **kw
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -900,7 +1089,7 @@ def build_post_rules_create_or_update_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -926,7 +1115,7 @@ def build_post_rules_create_or_update_request(  # pylint: disable=name-too-long
 def build_post_rules_delete_request(global_rulestack_name: str, priority: str, **kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/postRules/{priority}"
     path_format_arguments = {
@@ -946,7 +1135,7 @@ def build_post_rules_list_request(global_rulestack_name: str, **kwargs: Any) -> 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -972,7 +1161,7 @@ def build_post_rules_get_counters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1002,7 +1191,7 @@ def build_post_rules_refresh_counters_request(  # pylint: disable=name-too-long
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/postRules/{priority}/refreshCounters"
     path_format_arguments = {
@@ -1026,7 +1215,7 @@ def build_post_rules_reset_counters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1055,7 +1244,7 @@ def build_prefix_list_global_rulestack_get_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1083,7 +1272,7 @@ def build_prefix_list_global_rulestack_create_or_update_request(  # pylint: disa
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1111,7 +1300,7 @@ def build_prefix_list_global_rulestack_delete_request(  # pylint: disable=name-t
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/prefixlists/{name}"
     path_format_arguments = {
@@ -1133,7 +1322,7 @@ def build_prefix_list_global_rulestack_list_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1157,7 +1346,7 @@ def build_pre_rules_get_request(global_rulestack_name: str, priority: str, **kwa
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1183,7 +1372,7 @@ def build_pre_rules_create_or_update_request(global_rulestack_name: str, priorit
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1209,7 +1398,7 @@ def build_pre_rules_create_or_update_request(global_rulestack_name: str, priorit
 def build_pre_rules_delete_request(global_rulestack_name: str, priority: str, **kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/preRules/{priority}"
     path_format_arguments = {
@@ -1229,7 +1418,7 @@ def build_pre_rules_list_request(global_rulestack_name: str, **kwargs: Any) -> H
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1255,7 +1444,7 @@ def build_pre_rules_get_counters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1285,7 +1474,7 @@ def build_pre_rules_refresh_counters_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/providers/PaloAltoNetworks.Cloudngfw/globalRulestacks/{globalRulestackName}/preRules/{priority}/refreshCounters"
     path_format_arguments = {
@@ -1309,7 +1498,7 @@ def build_pre_rules_reset_counters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1340,7 +1529,7 @@ def build_firewalls_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1369,7 +1558,7 @@ def build_firewalls_create_or_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1400,7 +1589,7 @@ def build_firewalls_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1429,7 +1618,7 @@ def build_firewalls_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}"
     path_format_arguments = {
@@ -1452,7 +1641,7 @@ def build_firewalls_list_by_resource_group_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1479,7 +1668,7 @@ def build_firewalls_list_by_subscription_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1505,7 +1694,7 @@ def build_firewalls_get_global_rulestack_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1533,7 +1722,7 @@ def build_firewalls_get_log_profile_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1561,7 +1750,7 @@ def build_firewalls_get_support_info_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1592,7 +1781,7 @@ def build_firewalls_save_log_profile_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/saveLogProfile"
     path_format_arguments = {
@@ -1619,7 +1808,7 @@ def build_local_rulestacks_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1648,7 +1837,7 @@ def build_local_rulestacks_create_or_update_request(  # pylint: disable=name-too
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1679,7 +1868,7 @@ def build_local_rulestacks_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1708,7 +1897,7 @@ def build_local_rulestacks_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}"
     path_format_arguments = {
@@ -1731,7 +1920,7 @@ def build_local_rulestacks_list_by_resource_group_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1758,7 +1947,7 @@ def build_local_rulestacks_list_by_subscription_request(  # pylint: disable=name
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1783,7 +1972,7 @@ def build_local_rulestacks_commit_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/commit"
     path_format_arguments = {
@@ -1806,7 +1995,7 @@ def build_local_rulestacks_get_change_log_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1839,7 +2028,7 @@ def build_local_rulestacks_get_support_info_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1876,7 +2065,7 @@ def build_local_rulestacks_list_advanced_security_objects_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1917,7 +2106,7 @@ def build_local_rulestacks_list_app_ids_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1959,7 +2148,7 @@ def build_local_rulestacks_list_countries_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1991,7 +2180,7 @@ def build_local_rulestacks_list_firewalls_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2025,7 +2214,7 @@ def build_local_rulestacks_list_predefined_url_categories_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2064,7 +2253,7 @@ def build_local_rulestacks_list_security_services_request(  # pylint: disable=na
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2096,7 +2285,7 @@ def build_local_rulestacks_revert_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/revert"
     path_format_arguments = {
@@ -2119,7 +2308,7 @@ def build_metrics_object_firewall_get_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2148,7 +2337,7 @@ def build_metrics_object_firewall_create_or_update_request(  # pylint: disable=n
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2177,7 +2366,7 @@ def build_metrics_object_firewall_delete_request(  # pylint: disable=name-too-lo
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/metrics/default"
     path_format_arguments = {
@@ -2200,7 +2389,7 @@ def build_metrics_object_firewall_list_by_firewalls_request(  # pylint: disable=
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2228,7 +2417,7 @@ def build_firewall_status_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2256,7 +2445,7 @@ def build_firewall_status_list_by_firewalls_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2284,7 +2473,7 @@ def build_certificate_object_local_rulestack_get_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2314,7 +2503,7 @@ def build_certificate_object_local_rulestack_create_or_update_request(  # pylint
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2344,7 +2533,7 @@ def build_certificate_object_local_rulestack_delete_request(  # pylint: disable=
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/certificates/{name}"
     path_format_arguments = {
@@ -2368,7 +2557,7 @@ def build_certificate_object_local_rulestack_list_by_local_rulestacks_request(  
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2396,7 +2585,7 @@ def build_fqdn_list_local_rulestack_get_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2426,7 +2615,7 @@ def build_fqdn_list_local_rulestack_create_or_update_request(  # pylint: disable
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2456,7 +2645,7 @@ def build_fqdn_list_local_rulestack_delete_request(  # pylint: disable=name-too-
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/fqdnlists/{name}"
     path_format_arguments = {
@@ -2480,7 +2669,7 @@ def build_fqdn_list_local_rulestack_list_by_local_rulestacks_request(  # pylint:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2508,7 +2697,7 @@ def build_local_rules_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2538,7 +2727,7 @@ def build_local_rules_create_or_update_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2568,7 +2757,7 @@ def build_local_rules_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/localRules/{priority}"
     path_format_arguments = {
@@ -2592,7 +2781,7 @@ def build_local_rules_list_by_local_rulestacks_request(  # pylint: disable=name-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2626,7 +2815,7 @@ def build_local_rules_get_counters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2662,7 +2851,7 @@ def build_local_rules_refresh_counters_request(  # pylint: disable=name-too-long
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/localRules/{priority}/refreshCounters"
     path_format_arguments = {
@@ -2694,7 +2883,7 @@ def build_local_rules_reset_counters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2725,7 +2914,7 @@ def build_prefix_list_local_rulestack_get_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2755,7 +2944,7 @@ def build_prefix_list_local_rulestack_create_or_update_request(  # pylint: disab
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2785,7 +2974,7 @@ def build_prefix_list_local_rulestack_delete_request(  # pylint: disable=name-to
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/localRulestacks/{localRulestackName}/prefixlists/{name}"
     path_format_arguments = {
@@ -2809,7 +2998,7 @@ def build_prefix_list_local_rulestack_list_by_local_rulestacks_request(  # pylin
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2837,7 +3026,7 @@ def build_palo_alto_networks_cloudngfw_operations_create_product_serial_number_r
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2863,7 +3052,7 @@ def build_palo_alto_networks_cloudngfw_operations_list_cloud_manager_tenants_req
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2889,7 +3078,7 @@ def build_palo_alto_networks_cloudngfw_operations_list_product_serial_number_sta
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2915,7 +3104,7 @@ def build_palo_alto_networks_cloudngfw_operations_list_support_info_request(  # 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-07-29-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-11-27-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -3072,7 +3261,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
         params_added_on={
             "2026-05-11-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     def get(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -3253,7 +3449,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     def create_or_update(
         self,
@@ -3358,7 +3561,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
         params_added_on={
             "2026-05-11-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name"]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     def delete(  # pylint: disable=inconsistent-return-statements
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -3425,7 +3635,14 @@ class CustomCaptureConfigurationsFirewallResourcesOperations:  # pylint: disable
         params_added_on={
             "2026-05-11-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-05-11-preview", "2026-07-29-preview"],
+        api_versions_list=[
+            "2026-05-11-preview",
+            "2026-06-01",
+            "2026-07-29-preview",
+            "2026-08-27-preview",
+            "2026-09-25-preview",
+            "2026-11-27-preview",
+        ],
     )
     def list_by_firewall(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -3556,7 +3773,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-07-29-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     def get(self, resource_group_name: str, firewall_name: str, **kwargs: Any) -> _models.LogIngestionSettingsResource:
         """Get the Log Ingestion Settings for a firewall. Live read from the partner. Returns 200 OK with
@@ -3735,7 +3952,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     def create_or_update(
         self,
@@ -3836,7 +4053,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-07-29-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name"]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     def delete(  # pylint: disable=inconsistent-return-statements
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -3904,7 +4121,7 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-07-29-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
         },
-        api_versions_list=["2026-07-29-preview"],
+        api_versions_list=["2026-07-29-preview", "2026-08-27-preview", "2026-09-25-preview", "2026-11-27-preview"],
     )
     def list_by_firewall(
         self, resource_group_name: str, firewall_name: str, **kwargs: Any
@@ -3982,6 +4199,830 @@ class LogIngestionSettingsResourcesOperations:  # pylint: disable=docstring-miss
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
                 List[_models.LogIngestionSettingsResource],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class AiGatewayLogSettingsResourcesOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.paloaltonetworksngfw.PaloAltoNetworksNgfwMgmtClient`'s
+        :attr:`ai_gateway_log_settings_resources` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: PaloAltoNetworksNgfwMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    def get(self, resource_group_name: str, firewall_name: str, **kwargs: Any) -> _models.AiGatewayLogSettingsResource:
+        """Get the AI Gateway log settings for a firewall. Returns 200 OK when settings exist, or 404 when
+        no settings exist.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.AiGatewayLogSettingsResource] = kwargs.pop("cls", None)
+
+        _request = build_ai_gateway_log_settings_resources_get_request(
+            resource_group_name=resource_group_name,
+            firewall_name=firewall_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.AiGatewayLogSettingsResource, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: _models.AiGatewayLogSettingsResource,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: _types.AiGatewayLogSettingsResource,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogSettingsResource
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "firewall_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    def create_or_update(
+        self,
+        resource_group_name: str,
+        firewall_name: str,
+        resource: Union[_models.AiGatewayLogSettingsResource, _types.AiGatewayLogSettingsResource, IO[bytes]],
+        **kwargs: Any
+    ) -> _models.AiGatewayLogSettingsResource:
+        """Create or update the AI Gateway log settings for a firewall. SYNC — waits for the partner to
+        apply the settings, then returns 201 on create or 200 on update. Failures are returned as an
+        error response.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :param resource: Resource create parameters. Is either a AiGatewayLogSettingsResource type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource or
+         ~azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogSettingsResource or IO[bytes]
+        :return: AiGatewayLogSettingsResource. The AiGatewayLogSettingsResource is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AiGatewayLogSettingsResource] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_ai_gateway_log_settings_resources_create_or_update_request(
+            resource_group_name=resource_group_name,
+            firewall_name=firewall_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.AiGatewayLogSettingsResource, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name"]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    def delete(  # pylint: disable=inconsistent-return-statements
+        self, resource_group_name: str, firewall_name: str, **kwargs: Any
+    ) -> None:
+        """Delete the AI Gateway log settings for a firewall. SYNC — returns 200 on success or 204 when
+        nothing is configured.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :return: None
+        :rtype: None
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+
+        _request = build_ai_gateway_log_settings_resources_delete_request(
+            resource_group_name=resource_group_name,
+            firewall_name=firewall_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _stream = False
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 204]:
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if cls:
+            return cls(pipeline_response, None, {})  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-27-preview",
+        params_added_on={
+            "2026-11-27-preview": ["api_version", "subscription_id", "resource_group_name", "firewall_name", "accept"]
+        },
+        api_versions_list=["2026-11-27-preview"],
+    )
+    def list_by_firewall(
+        self, resource_group_name: str, firewall_name: str, **kwargs: Any
+    ) -> ItemPaged["_models.AiGatewayLogSettingsResource"]:
+        """List the AI Gateway log settings under a firewall. The resource is a singleton (name is fixed
+        to 'default'), so the response contains at most one entry.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param firewall_name: Firewall resource name. Required.
+        :type firewall_name: str
+        :return: An iterator like instance of AiGatewayLogSettingsResource
+        :rtype:
+         ~azure.core.paging.ItemPaged[~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.AiGatewayLogSettingsResource]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_ai_gateway_log_settings_resources_list_by_firewall_request(
+                    resource_group_name=resource_group_name,
+                    firewall_name=firewall_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.AiGatewayLogSettingsResource],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class PaloAltoNetworksCloudngfwOperationsOperationGroupOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.paloaltonetworksngfw.PaloAltoNetworksNgfwMgmtClient`'s
+        :attr:`palo_alto_networks_cloudngfw_operations_operation_group` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: PaloAltoNetworksNgfwMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @overload
+    def resolve_strata_cloud_manager(
+        self, body: _models.ScmLinkCodeRequest, *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Required.
+        :type body: ~azure.mgmt.paloaltonetworksngfw.models.ScmLinkCodeRequest
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def resolve_strata_cloud_manager(
+        self, body: _types.ScmLinkCodeRequest, *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Required.
+        :type body: ~azure.mgmt.paloaltonetworksngfw.types.ScmLinkCodeRequest
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def resolve_strata_cloud_manager(
+        self, body: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-09-25-preview",
+        params_added_on={"2026-09-25-preview": ["api_version", "subscription_id", "content_type", "accept"]},
+        api_versions_list=["2026-09-25-preview", "2026-11-27-preview"],
+    )
+    def resolve_strata_cloud_manager(
+        self, body: Union[_models.ScmLinkCodeRequest, _types.ScmLinkCodeRequest, IO[bytes]], **kwargs: Any
+    ) -> _models.StrataCloudManagerInstance:
+        """Resolve a Strata Cloud Manager link code into the Strata Cloud Manager instance it is bound to,
+        so the instance can be shown to the customer before it is committed onto a firewall.
+
+        :param body: The request body. Is either a ScmLinkCodeRequest type or a IO[bytes] type.
+         Required.
+        :type body: ~azure.mgmt.paloaltonetworksngfw.models.ScmLinkCodeRequest or
+         ~azure.mgmt.paloaltonetworksngfw.types.ScmLinkCodeRequest or IO[bytes]
+        :return: StrataCloudManagerInstance. The StrataCloudManagerInstance is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.StrataCloudManagerInstance] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_palo_alto_networks_cloudngfw_operations_operation_group_resolve_strata_cloud_manager_request(
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.StrataCloudManagerInstance, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+
+class MarketplaceOffersOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.paloaltonetworksngfw.PaloAltoNetworksNgfwMgmtClient`'s
+        :attr:`marketplace_offers` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: PaloAltoNetworksNgfwMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-09-25-preview",
+        params_added_on={"2026-09-25-preview": ["api_version", "subscription_id", "offer_name", "accept"]},
+        api_versions_list=["2026-09-25-preview", "2026-11-27-preview"],
+    )
+    def get(self, offer_name: str, **kwargs: Any) -> _models.OfferPlanGroup:
+        """Get a single Marketplace offer and the plans visible to the subscription.
+
+        :param offer_name: The Marketplace offer identifier. Required.
+        :type offer_name: str
+        :return: OfferPlanGroup. The OfferPlanGroup is compatible with MutableMapping
+        :rtype: ~azure.mgmt.paloaltonetworksngfw.models.OfferPlanGroup
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.OfferPlanGroup] = kwargs.pop("cls", None)
+
+        _request = build_marketplace_offers_get_request(
+            offer_name=offer_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.OfferPlanGroup, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-09-25-preview",
+        params_added_on={"2026-09-25-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=["2026-09-25-preview", "2026-11-27-preview"],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.OfferPlanGroup"]:
+        """List the Marketplace offers, and the plans within each offer, that are available to the
+        subscription, each plan annotated with the firewall mode it provisions.
+
+        :return: An iterator like instance of OfferPlanGroup
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.paloaltonetworksngfw.models.OfferPlanGroup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.OfferPlanGroup]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_marketplace_offers_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.OfferPlanGroup],
                 deserialized.get("value", []),
             )
             if cls:

@@ -69,8 +69,11 @@ def main():
                             },
                             "port": "80",
                         },
+                        "idleTimeoutInMinutes": 15,
+                        "loadDistribution": "SourceIP",
                         "name": "frontendsetting11",
                         "protocol": "TCP",
+                        "tcpReset": "Disabled",
                     }
                 ],
                 "isPanoramaManaged": "TRUE",
@@ -88,6 +91,8 @@ def main():
                     ],
                     "enableEgressNat": "ENABLED",
                     "networkType": "VNET",
+                    "outboundIdleTimeoutInMinutes": 20,
+                    "outboundTcpReset": "Enabled",
                     "privateSourceNatRulesDestination": ["20.22.92.11"],
                     "publicIps": [
                         {
@@ -138,6 +143,7 @@ def main():
                 "panoramaConfig": {"configString": "bas64EncodedString"},
                 "planData": {"billingCycle": "MONTHLY", "planId": "liftrpantestplan", "usageType": "PAYG"},
                 "provisioningState": "Accepted",
+                "sessionDrainTimeoutInMinutes": 30,
             },
             "tags": {"tagName": "value"},
         },
@@ -145,6 +151,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-07-29-preview/Firewalls_CreateOrUpdate_MaximumSet_Gen.json
+# x-ms-original-file: 2026-11-27-preview/Firewalls_CreateOrUpdate_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

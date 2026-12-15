@@ -1,5 +1,41 @@
 # Release History
 
+## 2.0.0b4 (2026-12-15)
+
+### Features Added
+
+  - Package API versions: PaloAltoNetworks.Cloudngfw: `2026-11-27-preview`.
+  - Client `PaloAltoNetworksNgfwMgmtClient` added operation group `ai_gateway_log_settings_resources`
+  - Client `PaloAltoNetworksNgfwMgmtClient` added operation group `marketplace_offers`
+  - Client `PaloAltoNetworksNgfwMgmtClient` added operation group `palo_alto_networks_cloudngfw_operations_operation_group`
+  - Model `FirewallDeploymentProperties` added property `aigw_config`
+  - Model `FirewallDeploymentProperties` added property `firewall_mode`
+  - Model `FirewallDeploymentProperties` added property `session_drain_timeout_in_minutes`
+  - Model `FirewallResourceUpdateProperties` added property `aigw_config`
+  - Model `FrontendSetting` added property `idle_timeout_in_minutes`
+  - Model `FrontendSetting` added property `load_distribution`
+  - Model `FrontendSetting` added property `tcp_reset`
+  - Model `NetworkProfile` added property `outbound_idle_timeout_in_minutes`
+  - Model `NetworkProfile` added property `outbound_tcp_reset`
+  - Model `StrataCloudManagerConfig` added property `scm_link_code`
+  - Added model `AiGatewayConfig`
+  - Added model `AiGatewayConfigUpdate`
+  - Added model `AiGatewayLogSettingsProperties`
+  - Added model `AiGatewayLogSettingsResource`
+  - Added model `AiGatewayLogStorageAccount`
+  - Added enum `AiGatewayLogTargetType`
+  - Added enum `FirewallMode`
+  - Added enum `LoadDistribution`
+  - Added model `MarketplacePlanInfo`
+  - Added model `OfferPlanGroup`
+  - Added model `OfferPlanGroupProperties`
+  - Added model `ScmLinkCodeRequest`
+  - Added model `StrataCloudManagerInstance`
+  - Added enum `TcpReset`
+  - Added operation group `AiGatewayLogSettingsResourcesOperations`
+  - Added operation group `MarketplaceOffersOperations`
+  - Added operation group `PaloAltoNetworksCloudngfwOperationsOperationGroupOperations`
+
 ## 2.0.0b3 (2026-08-10)
 
 ### Features Added

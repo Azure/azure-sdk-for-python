@@ -1,11 +1,37 @@
 {
-  "apiVersion": "2026-07-29-preview",
+  "apiVersion": "2026-11-27-preview",
   "apiVersions": {
-    "PaloAltoNetworks.Cloudngfw": "2026-07-29-preview"
+    "PaloAltoNetworks.Cloudngfw": "2026-11-27-preview"
   },
-  "commit": "85d4a70299f6c092e1c4be9eec69871eb2a2e03e",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-11-27-preview",
+      "providerNamespace": "PaloAltoNetworks.Cloudngfw",
+      "resourceTypes": [
+        "firewalls",
+        "firewalls/aiGatewayLogSettings",
+        "firewalls/customCaptureConfigurations",
+        "firewalls/logIngestionSettings",
+        "firewalls/metrics",
+        "firewalls/statuses",
+        "globalRulestacks",
+        "globalRulestacks/certificates",
+        "globalRulestacks/fqdnlists",
+        "globalRulestacks/postRules",
+        "globalRulestacks/preRules",
+        "globalRulestacks/prefixlists",
+        "localRulestacks",
+        "localRulestacks/certificates",
+        "localRulestacks/fqdnlists",
+        "localRulestacks/localRules",
+        "localRulestacks/prefixlists",
+        "marketplaceOffers"
+      ]
+    }
+  ],
+  "commit": "c68d20cafe9d892414aadedb197a38562aabc438",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/paloaltonetworks/resource-manager/PaloAltoNetworks.Cloudngfw/Cloudngfw",
-  "emitterVersion": "0.63.3",
-  "httpClientPythonVersion": "^0.35.1"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

@@ -24,7 +24,7 @@ class ActionEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
@@ -39,6 +39,13 @@ class AdvSecurityObjectTypeEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """URL_CUSTOM."""
     FEEDS = "feeds"
     """FEEDS."""
+
+
+class AiGatewayLogTargetType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Destination type for AI Gateway logs."""
+
+    STORAGE_ACCOUNT = "STORAGE_ACCOUNT"
+    """Logs are written to an Azure Storage account blob container."""
 
 
 class BillingCycle(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -165,6 +172,17 @@ class EnableStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """DISABLED."""
 
 
+class FirewallMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The firewall mode a Marketplace plan provisions. The value is derived by the service from the
+    Marketplace plan the firewall is purchased under and is never supplied by the caller.
+    """
+
+    CNGFW = "CNGFW"
+    """Cloud Next-Generation Firewall."""
+    AIRSM = "AIRSM"
+    """Managed AI Runtime Security."""
+
+
 class HealthStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Status Codes for the Firewall."""
 
@@ -176,6 +194,15 @@ class HealthStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """RED."""
     INITIALIZING = "INITIALIZING"
     """INITIALIZING."""
+
+
+class LoadDistribution(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Hash algorithm used to distribute inbound traffic."""
+
+    DEFAULT = "Default"
+    """Five-tuple hash: source IP, source port, destination IP, destination port and protocol."""
+    SOURCE_IP = "SourceIP"
+    """Two-tuple hash: source IP and destination IP."""
 
 
 class LogOption(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -245,7 +272,7 @@ class NetworkType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -359,6 +386,15 @@ class StateEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """DISABLED."""
     ENABLED = "ENABLED"
     """ENABLED."""
+
+
+class TcpReset(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Whether a TCP reset is sent when a session is terminated."""
+
+    ENABLED = "Enabled"
+    """A TCP reset is sent to the client and server."""
+    DISABLED = "Disabled"
+    """No TCP reset is sent."""
 
 
 class UsageType(str, Enum, metaclass=CaseInsensitiveEnumMeta):

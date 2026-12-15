@@ -2,6 +2,7 @@
 namespace azure.mgmt.paloaltonetworksngfw
 
     class azure.mgmt.paloaltonetworksngfw.PaloAltoNetworksNgfwMgmtClient: implements ContextManager 
+        ai_gateway_log_settings_resources: AiGatewayLogSettingsResourcesOperations
         certificate_object_global_rulestack: CertificateObjectGlobalRulestackOperations
         certificate_object_local_rulestack: CertificateObjectLocalRulestackOperations
         custom_capture_configurations_firewall_resources: CustomCaptureConfigurationsFirewallResourcesOperations
@@ -13,9 +14,11 @@ namespace azure.mgmt.paloaltonetworksngfw
         local_rules: LocalRulesOperations
         local_rulestacks: LocalRulestacksOperations
         log_ingestion_settings_resources: LogIngestionSettingsResourcesOperations
+        marketplace_offers: MarketplaceOffersOperations
         metrics_object_firewall: MetricsObjectFirewallOperations
         operations: Operations
         palo_alto_networks_cloudngfw_operations: PaloAltoNetworksCloudngfwOperationsOperations
+        palo_alto_networks_cloudngfw_operations_operation_group: PaloAltoNetworksCloudngfwOperationsOperationGroupOperations
         post_rules: PostRulesOperations
         pre_rules: PreRulesOperations
         prefix_list_global_rulestack: PrefixListGlobalRulestackOperations
@@ -47,6 +50,7 @@ namespace azure.mgmt.paloaltonetworksngfw
 namespace azure.mgmt.paloaltonetworksngfw.aio
 
     class azure.mgmt.paloaltonetworksngfw.aio.PaloAltoNetworksNgfwMgmtClient: implements AsyncContextManager 
+        ai_gateway_log_settings_resources: AiGatewayLogSettingsResourcesOperations
         certificate_object_global_rulestack: CertificateObjectGlobalRulestackOperations
         certificate_object_local_rulestack: CertificateObjectLocalRulestackOperations
         custom_capture_configurations_firewall_resources: CustomCaptureConfigurationsFirewallResourcesOperations
@@ -58,9 +62,11 @@ namespace azure.mgmt.paloaltonetworksngfw.aio
         local_rules: LocalRulesOperations
         local_rulestacks: LocalRulestacksOperations
         log_ingestion_settings_resources: LogIngestionSettingsResourcesOperations
+        marketplace_offers: MarketplaceOffersOperations
         metrics_object_firewall: MetricsObjectFirewallOperations
         operations: Operations
         palo_alto_networks_cloudngfw_operations: PaloAltoNetworksCloudngfwOperationsOperations
+        palo_alto_networks_cloudngfw_operations_operation_group: PaloAltoNetworksCloudngfwOperationsOperationGroupOperations
         post_rules: PostRulesOperations
         pre_rules: PreRulesOperations
         prefix_list_global_rulestack: PrefixListGlobalRulestackOperations
@@ -90,6 +96,75 @@ namespace azure.mgmt.paloaltonetworksngfw.aio
 
 
 namespace azure.mgmt.paloaltonetworksngfw.aio.operations
+
+    class azure.mgmt.paloaltonetworksngfw.aio.operations.AiGatewayLogSettingsResourcesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def create_or_update(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                resource: AiGatewayLogSettingsResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @overload
+        async def create_or_update(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                resource: AiGatewayLogSettingsResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @overload
+        async def create_or_update(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-27-preview', params_added_on={'2026-11-27-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-11-27-preview'])
+        async def delete(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                **kwargs: Any
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-27-preview', params_added_on={'2026-11-27-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-11-27-preview'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-27-preview', params_added_on={'2026-11-27-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-11-27-preview'])
+        def list_by_firewall(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[AiGatewayLogSettingsResource]: ...
+
 
     class azure.mgmt.paloaltonetworksngfw.aio.operations.CertificateObjectGlobalRulestackOperations:
 
@@ -269,7 +344,7 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
             ) -> CustomCaptureConfigurationsFirewallResource: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-05-11-preview', '2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-05-11-preview', '2026-06-01', '2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         async def delete(
                 self, 
                 resource_group_name: str, 
@@ -278,7 +353,7 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-06-01', '2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -287,7 +362,7 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
             ) -> CustomCaptureConfigurationsFirewallResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-06-01', '2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def list_by_firewall(
                 self, 
                 resource_group_name: str, 
@@ -1133,7 +1208,7 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
             ) -> LogIngestionSettingsResource: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         async def delete(
                 self, 
                 resource_group_name: str, 
@@ -1142,7 +1217,7 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1151,13 +1226,34 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
             ) -> LogIngestionSettingsResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def list_by_firewall(
                 self, 
                 resource_group_name: str, 
                 firewall_name: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[LogIngestionSettingsResource]: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.aio.operations.MarketplaceOffersOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-09-25-preview', params_added_on={'2026-09-25-preview': ['api_version', 'subscription_id', 'offer_name', 'accept']}, api_versions_list=['2026-09-25-preview', '2026-11-27-preview'])
+        async def get(
+                self, 
+                offer_name: str, 
+                **kwargs: Any
+            ) -> OfferPlanGroup: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-09-25-preview', params_added_on={'2026-09-25-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-25-preview', '2026-11-27-preview'])
+        def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[OfferPlanGroup]: ...
 
 
     class azure.mgmt.paloaltonetworksngfw.aio.operations.MetricsObjectFirewallOperations:
@@ -1236,6 +1332,42 @@ namespace azure.mgmt.paloaltonetworksngfw.aio.operations
 
         @distributed_trace
         def list(self, **kwargs: Any) -> AsyncItemPaged[Operation]: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.aio.operations.PaloAltoNetworksCloudngfwOperationsOperationGroupOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def resolve_strata_cloud_manager(
+                self, 
+                body: ScmLinkCodeRequest, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> StrataCloudManagerInstance: ...
+
+        @overload
+        async def resolve_strata_cloud_manager(
+                self, 
+                body: ScmLinkCodeRequest, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> StrataCloudManagerInstance: ...
+
+        @overload
+        async def resolve_strata_cloud_manager(
+                self, 
+                body: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> StrataCloudManagerInstance: ...
 
 
     class azure.mgmt.paloaltonetworksngfw.aio.operations.PaloAltoNetworksCloudngfwOperationsOperations:
@@ -1633,6 +1765,100 @@ namespace azure.mgmt.paloaltonetworksngfw.models
     class azure.mgmt.paloaltonetworksngfw.models.AdvSecurityObjectTypeEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         FEEDS = "feeds"
         URL_CUSTOM = "urlCustom"
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.AiGatewayConfig(_Model):
+        fqdn_prefix: str
+        name: str
+        port: Optional[int]
+        public_ip: IPAddress
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                fqdn_prefix: str, 
+                name: str, 
+                port: Optional[int] = ..., 
+                public_ip: IPAddress
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.AiGatewayConfigUpdate(_Model):
+        fqdn_prefix: Optional[str]
+        name: Optional[str]
+        port: Optional[int]
+        public_ip: Optional[IPAddress]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                fqdn_prefix: Optional[str] = ..., 
+                name: Optional[str] = ..., 
+                port: Optional[int] = ..., 
+                public_ip: Optional[IPAddress] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsProperties(_Model):
+        storage_account: AiGatewayLogStorageAccount
+        target_type: Union[str, AiGatewayLogTargetType]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                storage_account: AiGatewayLogStorageAccount, 
+                target_type: Union[str, AiGatewayLogTargetType]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource(ProxyResource):
+        id: str
+        name: str
+        properties: AiGatewayLogSettingsProperties
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: AiGatewayLogSettingsProperties
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogStorageAccount(_Model):
+        arm_id: str
+        container_name: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                arm_id: str, 
+                container_name: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogTargetType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        STORAGE_ACCOUNT = "STORAGE_ACCOUNT"
 
 
     class azure.mgmt.paloaltonetworksngfw.models.AppSeenData(_Model):
@@ -2119,8 +2345,10 @@ namespace azure.mgmt.paloaltonetworksngfw.models
 
 
     class azure.mgmt.paloaltonetworksngfw.models.FirewallDeploymentProperties(_Model):
+        aigw_config: Optional[AiGatewayConfig]
         associated_rulestack: Optional[RulestackDetails]
         dns_settings: DNSSettings
+        firewall_mode: Optional[Union[str, FirewallMode]]
         firewall_sku: Optional[str]
         front_end_settings: Optional[list[FrontendSetting]]
         is_panorama_managed: Optional[Union[str, BooleanEnum]]
@@ -2131,12 +2359,14 @@ namespace azure.mgmt.paloaltonetworksngfw.models
         panorama_config: Optional[PanoramaConfig]
         plan_data: PlanData
         provisioning_state: Optional[Union[str, ProvisioningState]]
+        session_drain_timeout_in_minutes: Optional[int]
         strata_cloud_manager_config: Optional[StrataCloudManagerConfig]
 
         @overload
         def __init__(
                 self, 
                 *, 
+                aigw_config: Optional[AiGatewayConfig] = ..., 
                 associated_rulestack: Optional[RulestackDetails] = ..., 
                 dns_settings: DNSSettings, 
                 firewall_sku: Optional[str] = ..., 
@@ -2148,11 +2378,17 @@ namespace azure.mgmt.paloaltonetworksngfw.models
                 pan_etag: Optional[str] = ..., 
                 panorama_config: Optional[PanoramaConfig] = ..., 
                 plan_data: PlanData, 
+                session_drain_timeout_in_minutes: Optional[int] = ..., 
                 strata_cloud_manager_config: Optional[StrataCloudManagerConfig] = ...
             ) -> None: ...
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.FirewallMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        AIRSM = "AIRSM"
+        CNGFW = "CNGFW"
 
 
     class azure.mgmt.paloaltonetworksngfw.models.FirewallResource(TrackedResource):
@@ -2206,6 +2442,7 @@ namespace azure.mgmt.paloaltonetworksngfw.models
 
 
     class azure.mgmt.paloaltonetworksngfw.models.FirewallResourceUpdateProperties(_Model):
+        aigw_config: Optional[AiGatewayConfigUpdate]
         associated_rulestack: Optional[RulestackDetails]
         dns_settings: Optional[DNSSettings]
         front_end_settings: Optional[list[FrontendSetting]]
@@ -2222,6 +2459,7 @@ namespace azure.mgmt.paloaltonetworksngfw.models
         def __init__(
                 self, 
                 *, 
+                aigw_config: Optional[AiGatewayConfigUpdate] = ..., 
                 associated_rulestack: Optional[RulestackDetails] = ..., 
                 dns_settings: Optional[DNSSettings] = ..., 
                 front_end_settings: Optional[list[FrontendSetting]] = ..., 
@@ -2361,8 +2599,11 @@ namespace azure.mgmt.paloaltonetworksngfw.models
     class azure.mgmt.paloaltonetworksngfw.models.FrontendSetting(_Model):
         backend_configuration: EndpointConfiguration
         frontend_configuration: EndpointConfiguration
+        idle_timeout_in_minutes: Optional[int]
+        load_distribution: Optional[Union[str, LoadDistribution]]
         name: str
         protocol: Union[str, ProtocolType]
+        tcp_reset: Optional[Union[str, TcpReset]]
 
         @overload
         def __init__(
@@ -2370,8 +2611,11 @@ namespace azure.mgmt.paloaltonetworksngfw.models
                 *, 
                 backend_configuration: EndpointConfiguration, 
                 frontend_configuration: EndpointConfiguration, 
+                idle_timeout_in_minutes: Optional[int] = ..., 
+                load_distribution: Optional[Union[str, LoadDistribution]] = ..., 
                 name: str, 
-                protocol: Union[str, ProtocolType]
+                protocol: Union[str, ProtocolType], 
+                tcp_reset: Optional[Union[str, TcpReset]] = ...
             ) -> None: ...
 
         @overload
@@ -2537,6 +2781,11 @@ namespace azure.mgmt.paloaltonetworksngfw.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.LoadDistribution(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DEFAULT = "Default"
+        SOURCE_IP = "SourceIP"
 
 
     class azure.mgmt.paloaltonetworksngfw.models.LocalRulesResource(ProxyResource):
@@ -2789,6 +3038,26 @@ namespace azure.mgmt.paloaltonetworksngfw.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.paloaltonetworksngfw.models.MarketplacePlanInfo(_Model):
+        description: Optional[str]
+        display_name: Optional[str]
+        firewall_mode: Optional[Union[str, FirewallMode]]
+        plan_id: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                description: Optional[str] = ..., 
+                display_name: Optional[str] = ..., 
+                firewall_mode: Optional[Union[str, FirewallMode]] = ..., 
+                plan_id: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.paloaltonetworksngfw.models.MarketplaceSubscriptionStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         FULFILLMENT_REQUESTED = "FulfillmentRequested"
         NOT_STARTED = "NotStarted"
@@ -2905,6 +3174,8 @@ namespace azure.mgmt.paloaltonetworksngfw.models
         egress_nat_ip: Optional[list[IPAddress]]
         enable_egress_nat: Union[str, EgressNat]
         network_type: Union[str, NetworkType]
+        outbound_idle_timeout_in_minutes: Optional[int]
+        outbound_tcp_reset: Optional[Union[str, TcpReset]]
         private_source_nat_rules_destination: Optional[list[str]]
         public_ips: list[IPAddress]
         trusted_ranges: Optional[list[str]]
@@ -2918,6 +3189,8 @@ namespace azure.mgmt.paloaltonetworksngfw.models
                 egress_nat_ip: Optional[list[IPAddress]] = ..., 
                 enable_egress_nat: Union[str, EgressNat], 
                 network_type: Union[str, NetworkType], 
+                outbound_idle_timeout_in_minutes: Optional[int] = ..., 
+                outbound_tcp_reset: Optional[Union[str, TcpReset]] = ..., 
                 private_source_nat_rules_destination: Optional[list[str]] = ..., 
                 public_ips: list[IPAddress], 
                 trusted_ranges: Optional[list[str]] = ..., 
@@ -2932,6 +3205,42 @@ namespace azure.mgmt.paloaltonetworksngfw.models
     class azure.mgmt.paloaltonetworksngfw.models.NetworkType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         VNET = "VNET"
         VWAN = "VWAN"
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.OfferPlanGroup(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[OfferPlanGroupProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[OfferPlanGroupProperties] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.OfferPlanGroupProperties(_Model):
+        offer_id: str
+        plans: list[MarketplacePlanInfo]
+        publisher_id: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                offer_id: str, 
+                plans: list[MarketplacePlanInfo], 
+                publisher_id: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.paloaltonetworksngfw.models.Operation(_Model):
@@ -3394,6 +3703,20 @@ namespace azure.mgmt.paloaltonetworksngfw.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.paloaltonetworksngfw.models.ScmLinkCodeRequest(_Model):
+        scm_link_code: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                scm_link_code: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.paloaltonetworksngfw.models.ScopeType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         GLOBAL = "GLOBAL"
         LOCAL = "LOCAL"
@@ -3518,12 +3841,14 @@ namespace azure.mgmt.paloaltonetworksngfw.models
 
     class azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerConfig(_Model):
         cloud_manager_name: str
+        scm_link_code: Optional[str]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                cloud_manager_name: str
+                cloud_manager_name: str, 
+                scm_link_code: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -3540,6 +3865,20 @@ namespace azure.mgmt.paloaltonetworksngfw.models
                 *, 
                 folder_name: Optional[str] = ..., 
                 hub_url: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.models.StrataCloudManagerInstance(_Model):
+        cloud_manager_tenant_name: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                cloud_manager_tenant_name: str
             ) -> None: ...
 
         @overload
@@ -3664,6 +4003,11 @@ namespace azure.mgmt.paloaltonetworksngfw.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.paloaltonetworksngfw.models.TcpReset(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLED = "Disabled"
+        ENABLED = "Enabled"
+
+
     class azure.mgmt.paloaltonetworksngfw.models.TrackedResource(Resource):
         id: str
         location: str
@@ -3732,6 +4076,75 @@ namespace azure.mgmt.paloaltonetworksngfw.models
 
 
 namespace azure.mgmt.paloaltonetworksngfw.operations
+
+    class azure.mgmt.paloaltonetworksngfw.operations.AiGatewayLogSettingsResourcesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def create_or_update(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                resource: AiGatewayLogSettingsResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @overload
+        def create_or_update(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                resource: AiGatewayLogSettingsResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @overload
+        def create_or_update(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-27-preview', params_added_on={'2026-11-27-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-11-27-preview'])
+        def delete(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                **kwargs: Any
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-27-preview', params_added_on={'2026-11-27-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-11-27-preview'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                **kwargs: Any
+            ) -> AiGatewayLogSettingsResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-27-preview', params_added_on={'2026-11-27-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-11-27-preview'])
+        def list_by_firewall(
+                self, 
+                resource_group_name: str, 
+                firewall_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[AiGatewayLogSettingsResource]: ...
+
 
     class azure.mgmt.paloaltonetworksngfw.operations.CertificateObjectGlobalRulestackOperations:
 
@@ -3911,7 +4324,7 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
             ) -> CustomCaptureConfigurationsFirewallResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-05-11-preview', '2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-05-11-preview', '2026-06-01', '2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def delete(
                 self, 
                 resource_group_name: str, 
@@ -3920,7 +4333,7 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-06-01', '2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -3929,7 +4342,7 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
             ) -> CustomCaptureConfigurationsFirewallResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-05-11-preview', params_added_on={'2026-05-11-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-05-11-preview', '2026-06-01', '2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def list_by_firewall(
                 self, 
                 resource_group_name: str, 
@@ -4775,7 +5188,7 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
             ) -> LogIngestionSettingsResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name']}, api_versions_list=['2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def delete(
                 self, 
                 resource_group_name: str, 
@@ -4784,7 +5197,7 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -4793,13 +5206,34 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
             ) -> LogIngestionSettingsResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview'])
+        @api_version_validation(method_added_on='2026-07-29-preview', params_added_on={'2026-07-29-preview': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_name', 'accept']}, api_versions_list=['2026-07-29-preview', '2026-08-27-preview', '2026-09-25-preview', '2026-11-27-preview'])
         def list_by_firewall(
                 self, 
                 resource_group_name: str, 
                 firewall_name: str, 
                 **kwargs: Any
             ) -> ItemPaged[LogIngestionSettingsResource]: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.operations.MarketplaceOffersOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-09-25-preview', params_added_on={'2026-09-25-preview': ['api_version', 'subscription_id', 'offer_name', 'accept']}, api_versions_list=['2026-09-25-preview', '2026-11-27-preview'])
+        def get(
+                self, 
+                offer_name: str, 
+                **kwargs: Any
+            ) -> OfferPlanGroup: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-09-25-preview', params_added_on={'2026-09-25-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-25-preview', '2026-11-27-preview'])
+        def list_by_subscription(self, **kwargs: Any) -> ItemPaged[OfferPlanGroup]: ...
 
 
     class azure.mgmt.paloaltonetworksngfw.operations.MetricsObjectFirewallOperations:
@@ -4878,6 +5312,42 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
 
         @distributed_trace
         def list(self, **kwargs: Any) -> ItemPaged[Operation]: ...
+
+
+    class azure.mgmt.paloaltonetworksngfw.operations.PaloAltoNetworksCloudngfwOperationsOperationGroupOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def resolve_strata_cloud_manager(
+                self, 
+                body: ScmLinkCodeRequest, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> StrataCloudManagerInstance: ...
+
+        @overload
+        def resolve_strata_cloud_manager(
+                self, 
+                body: ScmLinkCodeRequest, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> StrataCloudManagerInstance: ...
+
+        @overload
+        def resolve_strata_cloud_manager(
+                self, 
+                body: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> StrataCloudManagerInstance: ...
 
 
     class azure.mgmt.paloaltonetworksngfw.operations.PaloAltoNetworksCloudngfwOperationsOperations:
@@ -5229,6 +5699,55 @@ namespace azure.mgmt.paloaltonetworksngfw.operations
 
 namespace azure.mgmt.paloaltonetworksngfw.types
 
+    class azure.mgmt.paloaltonetworksngfw.types.AiGatewayConfig(TypedDict, total=False):
+        key "fqdnPrefix": Required[str]
+        key "name": Required[str]
+        key "port": int
+        key "publicIp": Required[IPAddress]
+        fqdnPrefix: str
+        name: str
+        port: int
+        publicIp: IPAddress
+
+
+    class azure.mgmt.paloaltonetworksngfw.types.AiGatewayConfigUpdate(TypedDict, total=False):
+        key "fqdnPrefix": str
+        key "name": str
+        key "port": int
+        key "publicIp": ForwardRef('IPAddress', module='types')
+        fqdnPrefix: str
+        name: str
+        port: int
+        publicIp: IPAddress
+
+
+    class azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogSettingsProperties(TypedDict, total=False):
+        key "storageAccount": Required[AiGatewayLogStorageAccount]
+        key "targetType": Required[Union[str, AiGatewayLogTargetType]]
+        storageAccount: AiGatewayLogStorageAccount
+        targetType: Union[str, AiGatewayLogTargetType]
+
+
+    class azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogSettingsResource(ProxyResource, total=False):
+        key "id": str
+        key "name": str
+        key "properties": Required[AiGatewayLogSettingsProperties]
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        properties: AiGatewayLogSettingsProperties
+        systemData: SystemData
+        type: str
+
+
+    class azure.mgmt.paloaltonetworksngfw.types.AiGatewayLogStorageAccount(TypedDict, total=False):
+        key "armId": Required[str]
+        key "containerName": Required[str]
+        armId: str
+        containerName: str
+
+
     class azure.mgmt.paloaltonetworksngfw.types.ApplicationInsights(TypedDict, total=False):
         key "id": str
         key "key": str
@@ -5275,7 +5794,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.CertificateObjectGlobalRulestackResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.CertificateObjectGlobalRulestackResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[CertificateObject]
@@ -5288,7 +5807,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         type: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.CertificateObjectLocalRulestackResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.CertificateObjectLocalRulestackResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[CertificateObject]
@@ -5314,7 +5833,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         sourcePort: int
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.CustomCaptureConfigurationsFirewallResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.CustomCaptureConfigurationsFirewallResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[CustomCaptureConfigurationsProperties]
@@ -5381,8 +5900,10 @@ namespace azure.mgmt.paloaltonetworksngfw.types
 
 
     class azure.mgmt.paloaltonetworksngfw.types.FirewallDeploymentProperties(TypedDict, total=False):
+        key "aigwConfig": ForwardRef('AiGatewayConfig', module='types')
         key "associatedRulestack": ForwardRef('RulestackDetails', module='types')
         key "dnsSettings": Required[DNSSettings]
+        key "firewallMode": Union[str, FirewallMode]
         key "firewallSku": str
         key "isPanoramaManaged": Union[str, BooleanEnum]
         key "isStrataCloudManaged": Union[str, BooleanEnum]
@@ -5392,9 +5913,12 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         key "panoramaConfig": ForwardRef('PanoramaConfig', module='types')
         key "planData": Required[PlanData]
         key "provisioningState": Union[str, ProvisioningState]
+        key "sessionDrainTimeoutInMinutes": int
         key "strataCloudManagerConfig": ForwardRef('StrataCloudManagerConfig', module='types')
+        aigwConfig: AiGatewayConfig
         associatedRulestack: RulestackDetails
         dnsSettings: DNSSettings
+        firewallMode: Union[str, FirewallMode]
         firewallSku: str
         frontEndSettings: list[FrontendSetting]
         isPanoramaManaged: Union[str, BooleanEnum]
@@ -5405,10 +5929,11 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         panoramaConfig: PanoramaConfig
         planData: PlanData
         provisioningState: Union[str, ProvisioningState]
+        sessionDrainTimeoutInMinutes: int
         strataCloudManagerConfig: StrataCloudManagerConfig
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.FirewallResource(TrackedResource):
+    class azure.mgmt.paloaltonetworksngfw.types.FirewallResource(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('AzureResourceManagerManagedIdentityProperties', module='types')
         key "location": Required[str]
@@ -5435,6 +5960,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
 
 
     class azure.mgmt.paloaltonetworksngfw.types.FirewallResourceUpdateProperties(TypedDict, total=False):
+        key "aigwConfig": ForwardRef('AiGatewayConfigUpdate', module='types')
         key "associatedRulestack": ForwardRef('RulestackDetails', module='types')
         key "dnsSettings": ForwardRef('DNSSettings', module='types')
         key "isPanoramaManaged": Union[str, BooleanEnum]
@@ -5445,6 +5971,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         key "panoramaConfig": ForwardRef('PanoramaConfig', module='types')
         key "planData": ForwardRef('PlanData', module='types')
         key "strataCloudManagerConfig": ForwardRef('StrataCloudManagerConfig', module='types')
+        aigwConfig: AiGatewayConfigUpdate
         associatedRulestack: RulestackDetails
         dnsSettings: DNSSettings
         frontEndSettings: list[FrontendSetting]
@@ -5458,7 +5985,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         strataCloudManagerConfig: StrataCloudManagerConfig
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.FqdnListGlobalRulestackResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.FqdnListGlobalRulestackResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[FqdnObject]
@@ -5471,7 +5998,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         type: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.FqdnListLocalRulestackResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.FqdnListLocalRulestackResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[FqdnObject]
@@ -5500,15 +6027,21 @@ namespace azure.mgmt.paloaltonetworksngfw.types
     class azure.mgmt.paloaltonetworksngfw.types.FrontendSetting(TypedDict, total=False):
         key "backendConfiguration": Required[EndpointConfiguration]
         key "frontendConfiguration": Required[EndpointConfiguration]
+        key "idleTimeoutInMinutes": int
+        key "loadDistribution": Union[str, LoadDistribution]
         key "name": Required[str]
         key "protocol": Required[Union[str, ProtocolType]]
+        key "tcpReset": Union[str, TcpReset]
         backendConfiguration: EndpointConfiguration
         frontendConfiguration: EndpointConfiguration
+        idleTimeoutInMinutes: int
+        loadDistribution: Union[str, LoadDistribution]
         name: str
         protocol: Union[str, ProtocolType]
+        tcpReset: Union[str, TcpReset]
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.GlobalRulestackResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.GlobalRulestackResource(ProxyResource, total=False):
         key "id": str
         key "identity": ForwardRef('AzureResourceManagerManagedIdentityProperties', module='types')
         key "location": Required[str]
@@ -5566,7 +6099,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         resourceId: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.LocalRulesResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.LocalRulesResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[RuleEntry]
@@ -5579,7 +6112,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         type: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.LocalRulestackResource(TrackedResource):
+    class azure.mgmt.paloaltonetworksngfw.types.LocalRulestackResource(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('AzureResourceManagerManagedIdentityProperties', module='types')
         key "location": Required[str]
@@ -5658,7 +6191,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         trafficLogDestination: LogDestinationV2
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.LogIngestionSettingsResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.LogIngestionSettingsResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[LogIngestionSettingsProperties]
@@ -5710,7 +6243,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.MetricsObjectFirewallResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.MetricsObjectFirewallResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[MetricsObject]
@@ -5750,12 +6283,16 @@ namespace azure.mgmt.paloaltonetworksngfw.types
     class azure.mgmt.paloaltonetworksngfw.types.NetworkProfile(TypedDict, total=False):
         key "enableEgressNat": Required[Union[str, EgressNat]]
         key "networkType": Required[Union[str, NetworkType]]
+        key "outboundIdleTimeoutInMinutes": int
+        key "outboundTcpReset": Union[str, TcpReset]
         key "publicIps": Required[list[IPAddress]]
         key "vnetConfiguration": ForwardRef('VnetConfiguration', module='types')
         key "vwanConfiguration": ForwardRef('VwanConfiguration', module='types')
         egressNatIp: list[IPAddress]
         enableEgressNat: Union[str, EgressNat]
         networkType: Union[str, NetworkType]
+        outboundIdleTimeoutInMinutes: int
+        outboundTcpReset: Union[str, TcpReset]
         privateSourceNatRulesDestination: list[str]
         publicIps: list[IPAddress]
         trustedRanges: list[str]
@@ -5793,7 +6330,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         usageType: Union[str, UsageType]
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.PostRulesResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.PostRulesResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[RuleEntry]
@@ -5806,7 +6343,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         type: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.PreRulesResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.PreRulesResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[RuleEntry]
@@ -5819,7 +6356,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         type: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.PrefixListGlobalRulestackResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.PrefixListGlobalRulestackResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[PrefixObject]
@@ -5832,7 +6369,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         type: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.PrefixListResource(ProxyResource):
+    class azure.mgmt.paloaltonetworksngfw.types.PrefixListResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[PrefixObject]
@@ -5858,7 +6395,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.ProxyResource(Resource):
+    class azure.mgmt.paloaltonetworksngfw.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -5949,6 +6486,11 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         securityServices: SecurityServices
 
 
+    class azure.mgmt.paloaltonetworksngfw.types.ScmLinkCodeRequest(TypedDict, total=False):
+        key "scmLinkCode": Required[str]
+        scmLinkCode: str
+
+
     class azure.mgmt.paloaltonetworksngfw.types.SecurityServices(TypedDict, total=False):
         key "antiSpywareProfile": str
         key "antiVirusProfile": str
@@ -5986,7 +6528,9 @@ namespace azure.mgmt.paloaltonetworksngfw.types
 
     class azure.mgmt.paloaltonetworksngfw.types.StrataCloudManagerConfig(TypedDict, total=False):
         key "cloudManagerName": Required[str]
+        key "scmLinkCode": str
         cloudManagerName: str
+        scmLinkCode: str
 
 
     class azure.mgmt.paloaltonetworksngfw.types.SystemData(TypedDict, total=False):
@@ -6011,7 +6555,7 @@ namespace azure.mgmt.paloaltonetworksngfw.types
         value: str
 
 
-    class azure.mgmt.paloaltonetworksngfw.types.TrackedResource(Resource):
+    class azure.mgmt.paloaltonetworksngfw.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str

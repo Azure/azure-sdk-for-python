@@ -39,6 +39,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-07-29-preview/PrefixListLocalRulestack_CreateOrUpdate_MinimumSet_Gen.json
+# x-ms-original-file: 2026-11-27-preview/PrefixListLocalRulestack_CreateOrUpdate_MinimumSet_Gen.json
 if __name__ == "__main__":
     main()
