@@ -61,6 +61,10 @@ This skill updates existing pytest coverage and authors complete sync/async Test
 
 This skill prompts for record-and-playback, record-only, playback-only, or live test locally, then runs one parameterized sample test. It scans required environment variables and passes effective `.env` values as pytest arguments.
 
+### azure-ai-projects-rerecord-tests
+
+This skill re-records pytest service tests with the Test Proxy, verifies the recordings in playback with sanitized default values only, and scans them for unsanitized secrets. With approval, it pushes the recordings to `Azure/azure-sdk-assets` and publishes the updated `assets.json` files, in a new draft pull request or in the open pull request of the current branch. Use it when PR validation reports missing recordings or recorded tests fail in playback. Sample tests are recorded with `azure-ai-projects-record-sample` instead.
+
 ### azure-ai-projects-model-reference-graph
 
 This skill generates structured and readable graphs that trace every generated model through direct references, inheritance, runtime ownership, and public operation methods. It supports model-usage investigation and TypeSpec removal analysis without treating static reachability as proof that a model is safe to remove.
@@ -68,5 +72,7 @@ This skill generates structured and readable graphs that trace every generated m
 ### azure-ai-projects-run-issue-regeneration
 
 This skill orchestrates an unattended TypeSpec regeneration for a GitHub issue already assigned to Copilot (an issue labeled with a `TypeSpec commit` and `Base branch`). It validates those inputs, then runs `azure-ai-projects-emit-from-typespec`, `azure-ai-projects-author-samples`, and `azure-ai-projects-author-tests` in order against the issue assignment's existing working branch and draft pull request, instead of the interactive branch/PR creation those skills use for a human developer. Use the other skills directly for interactive, local regeneration.
+
+The Copilot cloud agent must not clone other repositories, so it cannot fetch the TypeSpec sources itself. Before each session, the repository's `copilot-setup-steps.yml` workflow runs this skill's `scripts/StageSpecInput.ps1`, which stages the sources for the `TypeSpec commit` named in the linked issue. If a session reports that the staged input is missing, start the regeneration from an issue in that format, or run the skills locally. The scripts' Pester tests are in the skill's `tests/` folder.
 
 Changelog updates are excluded from this workflow. The SDK maintainer runs `azure-ai-projects-update-changelog` separately at their discretion.

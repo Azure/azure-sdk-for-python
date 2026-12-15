@@ -1,5 +1,16 @@
 # Release History
 
+## 12.0.0 (2026-12-09)
+
+### Features Added
+
+  - Package API versions: Microsoft.ContainerInstance: `2026-07-01`.
+  - Model `AzureFileVolume` added property `user_managed_identity_client_id`
+
+### Breaking Changes
+
+  - Model `AzureFileVolume` deleted or renamed its instance variable `user_assigned_identity_client_id`
+
 ## 11.0.0 (2026-07-10)
 
 ### Features Added

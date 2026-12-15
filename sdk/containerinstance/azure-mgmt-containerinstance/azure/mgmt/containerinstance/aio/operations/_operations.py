@@ -88,7 +88,7 @@ ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T
 List = list
 
 
-class Operations:
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -200,7 +200,7 @@ class Operations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class ContainerGroupsOperations:
+class ContainerGroupsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1430,7 +1430,7 @@ class ContainerGroupsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class NGroupsOperations:
+class NGroupsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2650,7 +2650,7 @@ class NGroupsOperations:
         return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
 
-class CGProfileOperations:
+class CGProfileOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -3360,7 +3360,7 @@ class CGProfileOperations:
             return cls(pipeline_response, None, {})  # type: ignore
 
 
-class SandboxGroupsOperations:
+class SandboxGroupsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -4438,7 +4438,7 @@ class SandboxGroupsOperations:
         return deserialized  # type: ignore
 
 
-class ContainersOperations:
+class ContainersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -4825,7 +4825,7 @@ class ContainersOperations:
         return deserialized  # type: ignore
 
 
-class CGProfilesOperations:
+class CGProfilesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -5043,7 +5043,7 @@ class CGProfilesOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class LocationOperations:
+class LocationOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -5357,7 +5357,7 @@ class LocationOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class SubnetServiceAssociationLinkOperations:
+class SubnetServiceAssociationLinkOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
