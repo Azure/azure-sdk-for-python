@@ -24,7 +24,11 @@ from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, Optional, Tuple
 
-from azure.ai.ml._azure_environments import _get_aml_execution_service_domains, _is_trusted_aml_execution_service_url
+from azure.ai.ml._azure_environments import (
+    _get_aml_execution_service_domains,
+    _get_url_host_text,
+    _is_trusted_aml_execution_service_url,
+)
 from azure.ai.ml._restclient.arm_ml_service.models import JobBase as JobBaseData
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils.utils import DockerProxy
@@ -248,16 +252,11 @@ def _validate_execution_service_url(url: str, cloud_name: Optional[str]) -> None
     """
     if _is_trusted_aml_execution_service_url(url, cloud_name):
         return
-    try:
-        host = urllib.parse.urlsplit(url).hostname
-    except ValueError:
-        host = None
-    host_text = f" (host {host!r})" if host else ""
     domains = ", ".join(f"'{domain}'" for domain in _get_aml_execution_service_domains(cloud_name))
     raise ValidationException(
         message=(
-            f"The Execution Service URL for the local run is not trusted{host_text}. Azure Machine Learning only sends "
-            f"tokens to HTTPS URLs under {domains} for this cloud."
+            f"The Execution Service URL for the local run is not trusted{_get_url_host_text(url)}. Azure Machine "
+            f"Learning only sends tokens to HTTPS URLs under {domains} for this cloud."
         ),
         no_personal_data_message="The Execution Service URL for the local run is not trusted for this cloud.",
         target=ErrorTarget.LOCAL_JOB,
@@ -609,7 +608,13 @@ def start_run_if_local(
     :type cloud_name: Optional[str]
     :return: snapshot ID
     :rtype: str
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
+    services = job_definition.properties.services or {}
+    endpoint = getattr(services.get("Local", None), "endpoint", None)
+    if isinstance(endpoint, str):
+        # Check the Execution Service URL before requesting a token for it.
+        _validate_execution_service_url(endpoint.split(EXECUTION_SERVICE_URL_KEY)[0], cloud_name)
     token = credential.get_token(ws_base_url + "/.default").token
     zip_content, snapshot_id = get_execution_service_response(job_definition, token, requests_pipeline, cloud_name)
 

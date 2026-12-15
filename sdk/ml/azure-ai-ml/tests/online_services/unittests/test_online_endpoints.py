@@ -545,7 +545,40 @@ class TestOnlineEndpointsOperations:
             operations.invoke(endpoint_name="random-name", request_file=request_file)
 
         post.assert_not_called()
-        operations._credentials.get_token.assert_not_called()
+
+    def test_online_invoke_without_auth_mode_sends_key_to_scoring_uri_outside_azure_machine_learning(
+        self,
+        mock_online_endpoint_operations: OnlineEndpointOperations,
+        request_file: str,
+        mocker: MockFixture,
+    ) -> None:
+        # Getting the endpoint again returns key authentication, so only a key, which only works for it, is sent.
+        operations = mock_online_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        scoring_uri = "http://10.0.0.4/api/v1/endpoint/random-name/score"
+        operations._online_operation.get.side_effect = [
+            OnlineEndpointData(
+                name="random-name",
+                location="eastus",
+                properties=RestOnlineEndpoint(auth_mode=None, scoring_uri=scoring_uri),
+            ),
+            OnlineEndpointData(
+                name="random-name",
+                location="eastus",
+                properties=RestOnlineEndpoint(auth_mode="Key", scoring_uri=scoring_uri),
+            ),
+        ]
+        operations._online_operation.list_keys.return_value = OnlineEndpointAuthKeys(
+            primary_key="key", secondary_key="unused"
+        )
+        post = mocker.patch.object(
+            operations._requests_pipeline, "post", return_value=Mock(status_code=200, text=lambda: "{}")
+        )
+
+        operations.invoke(endpoint_name="random-name", request_file=request_file)
+
+        assert post.call_args.args[0] == scoring_uri
+        assert post.call_args.kwargs["headers"][EndpointInvokeFields.AUTHORIZATION] == "Bearer key"
 
     def test_online_invoke_with_aad_token_sends_token_to_trusted_scoring_uri(
         self,

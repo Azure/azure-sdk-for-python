@@ -11,12 +11,12 @@ import time
 from concurrent.futures import Future
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Union
-from urllib.parse import urlsplit
 
 from azure.ai.ml._azure_environments import (
     _get_aml_api_domain,
     _get_aml_inference_domain,
     _get_https_url_host,
+    _get_url_host_text,
     _is_trusted_aml_scoring_url,
 )
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
@@ -208,14 +208,6 @@ def validate_response(response: HttpResponse) -> None:
         raise HttpResponseError(response=response, message=failure_msg, error_format=ARMErrorFormat)
 
 
-def _get_url_host_text(url: Any) -> str:
-    try:
-        host = urlsplit(url).hostname if isinstance(url, str) else None
-    except ValueError:
-        host = None
-    return f" (host {host!r})" if host else ""
-
-
 def validate_endpoint_scoring_uri(scoring_uri: Any, endpoint_name: str, cloud_name: Optional[str], target: str) -> str:
     """Check that an endpoint's scoring URI is trusted before a Microsoft Entra token is sent to it.
 
@@ -230,8 +222,19 @@ def validate_endpoint_scoring_uri(scoring_uri: Any, endpoint_name: str, cloud_na
     :param str target: The error target
     :return: The scoring URI
     :rtype: str
-    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the scoring URI is not trusted.
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the scoring URI is missing or not trusted.
     """
+    if not scoring_uri:
+        raise ValidationException(
+            message=(
+                f"Endpoint '{endpoint_name}' doesn't have a scoring URI yet. Make sure that it was created "
+                "successfully, then try again."
+            ),
+            no_personal_data_message="The endpoint doesn't have a scoring URI yet.",
+            target=target,
+            error_category=ErrorCategory.USER_ERROR,
+            error_type=ValidationErrorType.MISSING_FIELD,
+        )
     if not _is_trusted_aml_scoring_url(scoring_uri, cloud_name):
         domains = " or ".join(
             f"'{domain}'"

@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 from unittest.mock import Mock, patch
 
 import pytest
@@ -259,6 +259,39 @@ class TestBatchEndpointOperations:
 
         post.assert_not_called()
         operations._credentials.get_token.assert_not_called()
+
+    @pytest.mark.parametrize("scoring_uri", [None, ""])
+    def test_batch_invoke_rejects_endpoint_without_scoring_uri(
+        self, mock_batch_endpoint_operations: BatchEndpointOperations, mocker: MockFixture, scoring_uri: Optional[str]
+    ) -> None:
+        operations = mock_batch_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        operations._batch_operation.get.return_value = Mock(properties=Mock(scoring_uri=scoring_uri))
+        operations._credentials = Mock()
+        post = mocker.patch.object(operations._requests_pipeline, "post")
+
+        with pytest.raises(ValidationException, match="Endpoint 'endpoint-a' doesn't have a scoring URI yet"):
+            operations.invoke(endpoint_name="endpoint-a")
+
+        post.assert_not_called()
+        operations._credentials.get_token.assert_not_called()
+
+    def test_batch_invoke_checks_scoring_uri_before_resolving_inputs(
+        self, mock_batch_endpoint_operations: BatchEndpointOperations, mocker: MockFixture
+    ) -> None:
+        operations = mock_batch_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        operations._batch_operation.get.return_value = Mock(
+            properties=Mock(scoring_uri="https://untrusted.invalid/jobs")
+        )
+        resolve_input = mocker.patch.object(operations, "_resolve_input")
+
+        with pytest.raises(ValidationException, match="scoring URI of endpoint 'endpoint-a' is not trusted"):
+            operations.invoke(
+                endpoint_name="endpoint-a", input=Input(path="./local-folder", type=AssetTypes.URI_FOLDER)
+            )
+
+        resolve_input.assert_not_called()
 
     @pytest.mark.skip(reason="invoke is going to change in the next pr until then it is commented")
     @patch.object(BatchEndpoint, "_from_rest_object")

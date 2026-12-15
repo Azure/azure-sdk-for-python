@@ -302,6 +302,17 @@ class BatchEndpointOperations(_ScopeDependentOperations):
         if deployment_name:
             self._validate_deployment_name(endpoint_name, deployment_name)
 
+        # Check the scoring URI before resolving the inputs, which can upload local data.
+        endpoint = self._batch_operation.get(
+            resource_group_name=self._resource_group_name,
+            workspace_name=self._workspace_name,
+            endpoint_name=endpoint_name,
+            **self._init_kwargs,
+        )
+        scoring_uri = validate_endpoint_scoring_uri(
+            endpoint.properties.scoring_uri, endpoint_name, self._cloud, ErrorTarget.BATCH_ENDPOINT
+        )
+
         if input and isinstance(input, Input):
             if HTTP_PREFIX not in input.path:
                 self._resolve_input(input, os.getcwd())
@@ -376,16 +387,6 @@ class BatchEndpointOperations(_ScopeDependentOperations):
                     output_dataset_wire["path"] = output_dataset["path"]
                 batch_job["outputDataset"] = output_dataset_wire
             request = {"properties": batch_job}
-
-        endpoint = self._batch_operation.get(
-            resource_group_name=self._resource_group_name,
-            workspace_name=self._workspace_name,
-            endpoint_name=endpoint_name,
-            **self._init_kwargs,
-        )
-        scoring_uri = validate_endpoint_scoring_uri(
-            endpoint.properties.scoring_uri, endpoint_name, self._cloud, ErrorTarget.BATCH_ENDPOINT
-        )
 
         headers = dict(EndpointInvokeFields.DEFAULT_HEADER)
         ml_audience_scopes = _resource_to_scopes(_get_aml_resource_id_from_metadata())
