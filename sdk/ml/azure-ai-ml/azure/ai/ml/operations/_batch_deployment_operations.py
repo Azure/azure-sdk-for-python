@@ -23,7 +23,12 @@ from azure.ai.ml._scope_dependent_operations import (
 from azure.ai.ml._telemetry import ActivityType, monitor_with_activity
 from azure.ai.ml._utils._arm_id_utils import AMLVersionedArmId
 from azure.ai.ml._utils._azureml_polling import AzureMLPolling
-from azure.ai.ml._utils._endpoint_utils import upload_dependencies, validate_response, validate_scoring_script
+from azure.ai.ml._utils._endpoint_utils import (
+    get_trusted_next_link,
+    upload_dependencies,
+    validate_response,
+    validate_scoring_script,
+)
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml._utils._package_utils import package_deployment
@@ -31,6 +36,7 @@ from azure.ai.ml._utils.utils import _get_mfe_base_url_from_discovery_service
 from azure.ai.ml.constants._common import ARM_ID_PREFIX, AzureMLResourceType, LROConfigurations
 from azure.ai.ml.entities import BatchDeployment, BatchJob, ModelBatchDeployment, PipelineComponent, PipelineJob
 from azure.ai.ml.entities._deployment.pipeline_component_batch_deployment import PipelineComponentBatchDeployment
+from azure.ai.ml.exceptions import ErrorTarget
 from azure.core.credentials import TokenCredential
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 from azure.core.paging import ItemPaged
@@ -328,7 +334,7 @@ class BatchDeploymentOperations(_ScopeDependentOperations):
             validate_response(response)
             body = json.loads(response.text())
             jobs.extend(BatchJob._from_rest_object(item) for item in (body.get("value") or []))
-            next_link = body.get("nextLink")
+            next_link = get_trusted_next_link(body.get("nextLink"), list_url, ErrorTarget.BATCH_DEPLOYMENT)
         return jobs
 
     def _get_workspace_location(self) -> str:
