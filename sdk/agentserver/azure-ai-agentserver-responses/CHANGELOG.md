@@ -1,16 +1,14 @@
 # Release History
 
-## 2.5.0b2 (Unreleased)
+## 2.5.0 (2026-12-14)
 
 ### Bugs Fixed
 
-- Report the platform's public session name (`x-agent-session-id` header, then
-  incoming `azure.ai.agentserver.session_id` baggage) in request-scoped
-  telemetry across foreground, streaming, background, and recovered durable
-  executions via Core `2.4.0b2`. Handler-visible session IDs, response headers,
-  snapshots, task IDs, and `conversation_chain_id` are unchanged; durable task
-  payloads gain an additive `telemetry_session_id` entry when session baggage
-  is present.
+- Report the platform's public session name in foreground, streaming,
+  background, and recovered response telemetry without changing
+  handler-visible session IDs, response headers, or task IDs.
+- Remove the caller-scoped runtime record when deferred resilient task
+  activation fails before execution starts.
 - Drop a recovered `re-invoke` resilient task without re-running the handler
   when the persisted response is already terminal (`completed`, `failed`,
   `cancelled`, or `incomplete`), so a stale or duplicate recovery can no longer
@@ -18,7 +16,11 @@
 
 ### Other Changes
 
-- Require Core `2.4.0b2` or later. Publish Core first.
+- Stable release of the 2.5.0 preview series. During opt-in memory snapshot
+  deferral, enabled but uninitialized tasks report an error rather than running
+  without persistence.
+- Require stable `azure-ai-agentserver-core>=2.4.0`. Publish Core before
+  Responses.
 
 ## 2.5.0b1 (2026-12-02)
 
