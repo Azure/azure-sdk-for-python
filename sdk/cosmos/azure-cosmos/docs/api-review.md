@@ -117,6 +117,7 @@ The table covers changes across APIs. For client settings, see
 | An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
 | A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=0` raises `ValueError`. Fix the argument, or catch both. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
+| `create_item`, `upsert_item` and `replace_item` return an empty `CosmosDict` by default instead of the saved item | Apps that read fields such as `result["id"]` after a successful write | Pass `no_response=False` to get the saved item. See [write response options](#options-only-some-calls-accept). |
 | Deletes return an empty `CosmosDict` instead of `None` | Apps that check `result is None` | A successful call returns without raising an exception. Use `result.get_response_headers()` for the request charge. |
 | `logging_enable` and per-call `logger` are removed | Apps that configure logging | Set `logger` on the client and use [`enable_diagnostics_logging`](#logging) on the client or operation. |
 | Headers in `initial_headers` are now sent with the request; v4 never sent them | Apps that pass `initial_headers` | Check that each header is one you want the service to receive. `User-Agent`, `x-ms-version` and other headers the SDK sets keep the SDK's values; `Content-Type` keeps it only on queries and patch. [Details](#sdk-set-headers) |
@@ -1924,8 +1925,14 @@ it unchanged.
 `patch_strategy` selects where the change is applied. `ServerSide` sends the patch to the service
 and supports up to 10 operations. `ClientSide` reads the item and conditionally replaces it; it
 cannot be combined with `filter_predicate`. If you omit the strategy, the SDK uses `ServerSide`
-when a filter is present and `Auto` otherwise. For a client-side patch, reuse the same
-`patch_tracking_id` only when retrying the same change.
+when a filter is present and `Auto` otherwise.
+
+For a client-side patch, read the tracking ID from `result.patch_tracking_id`.
+If the call raises `CosmosHttpResponseError` or `CosmosClientTimeoutError`,
+check `error.patch_tracking_id` on the exception. It is `None` if no ID is
+available. Reuse the ID only when retrying the same change. For example, if
+an increment times out, pass the same `patch_tracking_id` when retrying that
+increment, not when starting a new one.
 
 <a id="patch-item-other-changes"></a>
 
