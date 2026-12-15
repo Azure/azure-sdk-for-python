@@ -2,7 +2,7 @@
 > [!IMPORTANT]
 > We strongly recommend that customers use at least version 4.16.3 of `azure-cosmos`.
 
-### 4.17.2 (2027-01-05)
+### 4.17.2 (2026-12-15)
 
 #### Bugs Fixed
 
