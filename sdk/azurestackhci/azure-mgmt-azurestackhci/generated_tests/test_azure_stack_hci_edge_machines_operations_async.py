@@ -140,6 +140,10 @@ class TestAzureStackHCIEdgeMachinesOperationsAsync(AzureMgmtRecordedTestCase):
                         },
                         "provisioningState": "str",
                         "reportedProperties": {
+                            "confidentialVmProfile": {
+                                "igvmStatus": "str",
+                                "statusDetails": [{"code": "str", "message": "str"}],
+                            },
                             "extensionProfile": {
                                 "extensions": [
                                     {
@@ -156,6 +160,7 @@ class TestAzureStackHCIEdgeMachinesOperationsAsync(AzureMgmtRecordedTestCase):
                                 "architecture": "str",
                                 "cpuCores": 0,
                                 "cpuSockets": 0,
+                                "logicalCoreCount": 0,
                                 "manufacturer": "str",
                                 "memoryCapacityInGb": 0,
                                 "model": "str",
@@ -262,7 +267,7 @@ class TestAzureStackHCIEdgeMachinesOperationsAsync(AzureMgmtRecordedTestCase):
                                     "portWorldWideName": "str",
                                 }
                             ],
-                            "storageProfile": {"poolableDisksCount": 0},
+                            "storageProfile": {"localAvailabilityZoneName": "str", "poolableDisksCount": 0},
                             "workloadInventory": [
                                 {
                                     "memoryInBytes": "str",
