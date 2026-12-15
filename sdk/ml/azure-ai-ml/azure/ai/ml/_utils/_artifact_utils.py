@@ -43,7 +43,7 @@ def _run_azure_cli(command: Sequence[str], *, encoding: Optional[str] = None) ->
     env = None
     launcher = Path(command[0])
     if os.name == "nt" and launcher.suffix.lower() != ".exe":
-        installer = {"wbin": "MSI", "bin": "ZIP"}.get(launcher.parent.name.lower())
+        installer = {"wbin": "MSI", "bin": "ZIP"}.get(launcher.parent.name.lower())  # cspell:ignore wbin
         python = launcher.parent.parent / "python.exe"
         if launcher.name.lower() != "az.cmd" or installer is None or not python.is_file():
             raise RuntimeError("Unsupported Windows Azure CLI launcher. Install Azure CLI using the MSI or ZIP.")
