@@ -8,7 +8,7 @@ from enum import Enum
 import json
 import sys
 
-from corehttp.serialization import CoreJSONEncoder, NULL
+from corehttp.serialization import CoreJSONEncoder, NULL, TypeHandlerRegistry
 import pytest
 
 
@@ -84,6 +84,93 @@ def test_NULL_is_falsy():
     assert NULL is not False
     assert bool(NULL) is False
     assert NULL is NULL
+
+
+class TestTypeHandlerRegistry:
+    class Model:
+        def __init__(self, kind, value):
+            self.kind = kind
+            self.value = value
+
+    @pytest.mark.parametrize("kinds", [("a", "b", "a"), ("b", "a", "b")])
+    def test_serializer_object_predicates(self, kinds):
+        registry = TypeHandlerRegistry()
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.Model) and obj.kind == "a")
+        def serialize_a(obj):
+            return {"a": obj.value}
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.Model) and obj.kind == "b")
+        def serialize_b(obj):
+            return {"b": obj.value}
+
+        for index, kind in enumerate(kinds):
+            model = self.Model(kind, index)
+            serializer = registry.get_serializer(model)
+            assert serializer is (serialize_a if kind == "a" else serialize_b)
+            assert serializer(model) == {kind: index}
+
+    @pytest.mark.parametrize("kinds", [("a", "unhandled", "a"), ("unhandled", "a", "unhandled")])
+    def test_serializer_object_predicate_state_changes(self, kinds):
+        registry = TypeHandlerRegistry()
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.Model) and obj.kind == "a")
+        def serialize_a(obj):
+            return {"a": obj.value}
+
+        model = self.Model(kinds[0], 42)
+        for kind in kinds:
+            model.kind = kind
+            serializer = registry.get_serializer(model)
+            if kind == "a":
+                assert serializer is serialize_a
+                assert serializer(model) == {"a": 42}
+            else:
+                assert serializer is None
+
+    def test_serializer_direct_type_caching_and_precedence(self):
+        registry = TypeHandlerRegistry()
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.Model))
+        def serialize_predicate(obj):
+            return {"predicate": obj.value}
+
+        @registry.register_serializer(self.Model)
+        def serialize_type(obj):
+            return {"type": obj.value}
+
+        model = self.Model("a", 42)
+        assert registry.get_serializer(model) is serialize_type
+        assert registry._serializer_cache[self.Model] is serialize_type
+        assert registry.get_serializer(model)(model) == {"type": 42}
+
+        @registry.register_serializer(self.Model)
+        def serialize_updated_type(obj):
+            return {"updated_type": obj.value}
+
+        assert registry.get_serializer(model) is serialize_updated_type
+        assert registry._serializer_cache[self.Model] is serialize_updated_type
+        assert registry.get_serializer(model)(model) == {"updated_type": 42}
+
+    def test_serializer_falsy_callable_type_handler(self):
+        class FalsyCallable:
+            def __bool__(self):
+                return False
+
+            def __call__(self, obj):
+                return {"kind": obj.kind, "value": obj.value}
+
+        registry = TypeHandlerRegistry()
+        handler = FalsyCallable()
+        assert not handler
+        assert registry.register_serializer(self.Model)(handler) is handler
+
+        model = self.Model("a", 42)
+        for _ in range(2):
+            serializer = registry.get_serializer(model)
+            assert serializer is handler
+            assert registry._serializer_cache[self.Model] is handler
+            assert serializer(model) == {"kind": "a", "value": 42}
 
 
 @pytest.fixture

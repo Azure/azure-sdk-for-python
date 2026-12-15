@@ -230,7 +230,8 @@ class TypeHandlerRegistry:
         It first checks the type dictionary for a direct type match.
         If no match is found, it iterates through the predicate list to find a match.
 
-        Results of the lookup are cached for performance based on the object's type.
+        Direct type matches are cached for performance based on the object's type.
+        Predicates are evaluated for each object because their results may depend on its state.
 
         :param obj: The object to serialize.
         :type obj: any
@@ -241,15 +242,15 @@ class TypeHandlerRegistry:
         if obj_type in self._serializer_cache:
             return self._serializer_cache[obj_type]
 
-        handler = self._serializer_types.get(type(obj))
-        if not handler:
-            for predicate, pred_handler in self._serializer_predicates:
-                if predicate(obj):
-                    handler = pred_handler
-                    break
+        handler = self._serializer_types.get(obj_type)
+        if handler is not None:
+            self._serializer_cache[obj_type] = handler
+            return handler
 
-        self._serializer_cache[obj_type] = handler
-        return handler
+        for predicate, pred_handler in self._serializer_predicates:
+            if predicate(obj):
+                return pred_handler
+        return None
 
     def get_deserializer(self, cls: Type) -> Optional[Callable[[Dict[str, Any]], Any]]:
         """Gets the appropriate deserializer for a class.
