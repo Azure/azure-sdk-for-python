@@ -24,10 +24,19 @@ def test_shallow_copy_removal_is_isolated():
     assert "one" in original
 
 
-def test_copy_method_preserves_case_insensitive_lookup():
-    original = CaseInsensitiveSet(["One"])
+def test_copy_method_keeps_builtin_set_filtering():
+    original = CaseInsensitiveSet(["One", "Two"])
     clone = original.copy()
+    assert type(clone) is set
+    clone.difference_update({"One"})
+    assert "One" not in clone
+    assert clone == {"Two"}
+    assert "one" in original
+
+
+def test_shallow_copy_keeps_case_insensitive_lookup():
+    original = CaseInsensitiveSet(["One"])
+    clone = copy.copy(original)
+    original.clear()
     assert "ONE" in clone
     assert set(clone) == {"One"}
-    original.clear()
-    assert "one" in clone
