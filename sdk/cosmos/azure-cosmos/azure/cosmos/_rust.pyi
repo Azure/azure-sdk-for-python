@@ -11,7 +11,7 @@ from ._backend._read_many import PreparedReadMany
 from ._backend._write_request import PreparedWrite
 from ._helpers._feed_request import PreparedFeed
 
-_Result = tuple[int, int, dict[str, str], bytes, str | None]
+_Result = tuple[int, int, dict[str, str], bytes, tuple[int, str | None] | None]
 
 class _CosmosRuntime:
     @property
@@ -242,6 +242,7 @@ def query_containers_async(
     timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...
 
-# Source commits this extension was built from. "unknown" when not recorded.
+# The azure-sdk-for-python commit and the driver release this extension was
+# built from. "unknown" when not recorded.
 __python_commit__: str
-__driver_commit__: str
+__driver_version__: str

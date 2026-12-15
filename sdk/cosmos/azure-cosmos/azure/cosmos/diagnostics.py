@@ -21,9 +21,33 @@
 
 """Diagnostic tools for Azure Cosmos database service operations.
 
-``RecordDiagnostics`` has been removed. It worked through ``response_hook``, which operations no
-longer accept. Read response headers with ``get_response_headers()`` on an operation's result or pager.
+``RecordDiagnostics`` has been removed. Read ``diagnostics`` on a result, Cosmos error or pager
+independently of logging. Service headers remain available through ``get_response_headers()``.
 """
+from dataclasses import dataclass
+from typing import Optional
+
+
+@dataclass(frozen=True)
+class CosmosDiagnostics:
+    """A snapshot of one operation or page fetch, excluding customer data and driver log text."""
+
+    operation: str
+    duration_ms: float
+    status_code: Optional[int]
+    sub_status_code: Optional[int]
+    activity_id: Optional[str]
+    request_count: Optional[int]
+
+
+class _DiagnosticsMixin:
+    _diagnostics: Optional[CosmosDiagnostics] = None
+
+    @property
+    def diagnostics(self) -> Optional[CosmosDiagnostics]:
+        """The operation summary, or None if this object was not returned by an operation."""
+        return self._diagnostics
+
 
 _RECORD_DIAGNOSTICS_REMOVED = (
     "RecordDiagnostics was removed in this version of the SDK, together with response_hook. "

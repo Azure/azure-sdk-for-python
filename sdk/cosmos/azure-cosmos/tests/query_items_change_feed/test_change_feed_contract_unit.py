@@ -230,7 +230,7 @@ def test_invalid_settings_fail_before_any_request(feed, kwargs, error, message):
 
 @pytest.mark.parametrize("name", ["retry_total", "no_response", "stream", "max_integrated_cache_staleness_in_ms"])
 def test_unsupported_options_are_rejected(feed, name):
-    with pytest.raises(TypeError, match=f"does not accept {name}"):
+    with pytest.raises(TypeError, match=name):
         feed.proxy.query_items_change_feed(**{name: 1})
     assert feed.calls == []
 
@@ -250,11 +250,9 @@ def test_deprecated_keywords_warn_at_the_caller(feed, name, replacement):
 
 
 @pytest.mark.parametrize("kwargs,limit", [
-    ({"request_options": {"timeout": 5}}, 5),
-    ({"feed_options": {"timeout": 3}}, 3),
-    ({"request_options": {"timeout": 5}, "timeout": 7}, 7),
+    ({"timeout": 5}, 5),
 ])
-def test_time_limit_comes_from_the_keyword_or_the_options(feed, kwargs, limit):
+def test_time_limit_comes_from_the_keyword(feed, kwargs, limit):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(**kwargs))
     sent = feed.calls[0][0].settings.timeout_seconds
@@ -262,23 +260,10 @@ def test_time_limit_comes_from_the_keyword_or_the_options(feed, kwargs, limit):
     assert sent > limit - 1
 
 
-@pytest.mark.parametrize("request_options,expected", [
-    # None means request_options was not given, so feed_options applies; an empty mapping still wins.
-    (None, RequestPartitionKey("components", ("other",))),
-    ({}, RequestPartitionKey("cross_partition")),
-    ({"partitionKey": "chosen"}, RequestPartitionKey("components", ("chosen",))),
-])
-def test_only_selected_options_supply_the_partition_key(feed, request_options, expected):
-    pager = feed.proxy.query_items_change_feed(request_options=request_options, feed_options={"partitionKey": "other"})
-    feed.read_pages(pager)
-    assert all(prepared.partition_key == expected for prepared, _ in feed.calls)
-    assert feed.calls
-
-
-def test_timeout_none_uses_the_client_default_not_the_options(feed):
+def test_timeout_none_uses_the_client_default(feed):
     feed.connection.item_client._default_timeout = 17
     feed.pages = [(304, [])]
-    feed.read_pages(feed.proxy.query_items_change_feed(timeout=None, request_options={"timeout": 2}))
+    feed.read_pages(feed.proxy.query_items_change_feed(timeout=None))
     sent = feed.calls[0][0].settings.timeout_seconds
     assert 16 < sent <= 17
 
@@ -526,14 +511,13 @@ def test_partition_key_resumes_in_both_modes_and_new_keywords_are_ignored(feed, 
     assert _key_text(resumed) == _key_text(first)
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_partition_key_in_the_options_is_used_and_saved_in_the_token(feed, source):
-    options = {"partitionKey": ["customer-17", 0]}
-    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(**{source: options}))
+def test_partition_key_in_the_options_is_used_and_saved_in_the_token(feed):
+    options = {"partition_key": ["customer-17", 0]}
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(**options))
     read()
     _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=iterator.continuation_token))
     assert [_key_text(prepared) for prepared, _ in feed.calls] == ["('customer-17', 0)"] * 2
-    assert options == {"partitionKey": ["customer-17", 0]}
+    assert options == {"partition_key": ["customer-17", 0]}
 
 
 @pytest.mark.parametrize("prefix", ["c1.", "c2."])
@@ -607,9 +591,8 @@ def test_more_invalid_inputs_fail_before_any_request(feed, kwargs, error):
     ("retry_on_methods", "retry_on_methods", ["GET"]),
     ("proxy", "proxy", "http://localhost:8888"),
 ])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, nested_name, value, source):
-    kwargs = {name: value} if source == "keyword" else {source: {nested_name: value}}
+def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, nested_name, value):
+    kwargs = {name: value}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=f"{name}|{nested_name}"):
         feed.proxy.query_items_change_feed(**kwargs)
@@ -622,16 +605,16 @@ def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, ne
     {"etag": None}, {"match_condition": None}, {"if_match": None}, {"if_none_match": None},
     {"access_condition": None},
 ])
-def test_unset_conditions_are_accepted(feed, kwargs):
-    _read_one_page(feed, feed.proxy.query_items_change_feed(**kwargs))
-    assert len(feed.calls) == 1
+def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
+    with pytest.raises(TypeError, match=next(iter(kwargs))):
+        feed.proxy.query_items_change_feed(**kwargs)
+    assert not feed.calls
 
 
 @pytest.mark.parametrize("name,kind", [("If-None-Match", "If-None-Match"), ("if-match", "If-Match")])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_condition_headers_are_rejected_from_every_source(feed, name, kind, source):
+def test_condition_headers_are_rejected_from_every_source(feed, name, kind):
     headers = {name: '"position"', "x-app": "value"}
-    kwargs = {"initial_headers": headers} if source == "keyword" else {source: {"initialHeaders": headers}}
+    kwargs = {"initial_headers": headers}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=f"does not support {kind} conditions") as error:
         feed.proxy.query_items_change_feed(**kwargs)
@@ -651,12 +634,12 @@ def _earlier_sdk_token(mode, key):
     }).encode()).decode()
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options", "by_page"])
+@pytest.mark.parametrize("source", ["keyword", "by_page"])
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("key", [None, False, 0, "", "earlier-etag"])
 def test_tokens_from_earlier_sdk_versions_are_rejected_from_every_source(feed, source, mode, key):
     token = '"42"' if key == "earlier-etag" else _earlier_sdk_token(mode, key)
-    kwargs = {"continuation": token} if source == "keyword" else {source: {"continuation": token}}
+    kwargs = {"continuation": token}
     original = deepcopy(kwargs)
     with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
         if source == "by_page":
@@ -669,10 +652,10 @@ def test_tokens_from_earlier_sdk_versions_are_rejected_from_every_source(feed, s
 
 
 def test_options_are_copied_when_the_pager_is_created(feed):
-    options = {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
-    pager = feed.proxy.query_items_change_feed(request_options=options)
-    assert options == {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
-    options["initialHeaders"]["x-test"] = "after"
+    options = {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
+    pager = feed.proxy.query_items_change_feed(**options)
+    assert options == {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
+    options["initial_headers"]["x-test"] = "after"
     assert _read_one_page(feed, pager) == [CHANGE]
     assert feed.calls[0][0].headers["x-test"] == "before"
     assert pager.get_response_headers()["x-ms-continuation"].startswith("cf1.")

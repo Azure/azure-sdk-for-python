@@ -80,7 +80,7 @@ class OfferOperation:
 def throughput_operation(proxy, throughput, kwargs, *, replace=False):
     op = OfferOperation(proxy, throughput, kwargs, replace=replace)
     properties = op.cached(proxy) or (
-        proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
+        proxy._get_properties(**op.nested) if op.container else proxy._read(**op.nested)  # pylint: disable=protected-access
     )
     for attempt in range(2):
         stale = None
@@ -95,7 +95,7 @@ def throughput_operation(proxy, throughput, kwargs, *, replace=False):
                 return op.finish(request(*op.replacement(offers["Offers"][0])) if replace else offers)
         if attempt or not op.container:
             break
-        refreshed = proxy.read(**op.nested)
+        refreshed = proxy._read(**op.nested)
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale
@@ -107,7 +107,7 @@ def throughput_operation(proxy, throughput, kwargs, *, replace=False):
 async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False):
     op = OfferOperation(proxy, throughput, kwargs, replace=replace)
     properties = op.cached(proxy) or await (
-        proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
+        proxy._get_properties(**op.nested) if op.container else proxy._read(**op.nested)  # pylint: disable=protected-access
     )
     for attempt in range(2):
         stale = None
@@ -122,7 +122,7 @@ async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False
                 return op.finish(await request_async(*op.replacement(offers["Offers"][0])) if replace else offers)
         if attempt or not op.container:
             break
-        refreshed = await proxy.read(**op.nested)
+        refreshed = await proxy._read(**op.nested)
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale

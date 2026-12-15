@@ -141,7 +141,7 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
         link = target["_self"]
         if not isinstance(link, str):
             raise TypeError(f"{op} target _self must be a string.")
-    pk = kwargs.pop("partition_key") if op in ("patch_item", *_DELETES) else options.pop("partitionKey", _EXTRACT)
+    pk = kwargs.pop("partition_key", _EXTRACT)
     pk = normalized_key(pk)
     key = BindingPartitionKey("extract") if pk is _EXTRACT else binding_partition_key(pk)
     indexing = None

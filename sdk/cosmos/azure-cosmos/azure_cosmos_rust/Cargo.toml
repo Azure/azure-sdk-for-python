@@ -39,8 +39,6 @@ pyo3 = { workspace = true, features = [
     "generate-import-lib",
 ] }
 
-# The workspace pins the driver to one GitHub commit of azure-sdk-for-rust.
-#
 # `__internal_native_query_plan` lets the driver plan queries on the client with
 # the QueryPlanInterop library. It only takes effect when that library is in the
 # package, so keep this feature and the library packaging in step.

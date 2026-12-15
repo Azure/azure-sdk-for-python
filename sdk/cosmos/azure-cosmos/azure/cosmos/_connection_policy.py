@@ -6,23 +6,16 @@
 """Validate and combine connection settings without changing the caller's policy."""
 from __future__ import annotations
 
-import logging
 import string
 from copy import copy
-from typing import Any, Mapping, Optional
+from functools import wraps
+from inspect import signature
+from typing import Any, Callable, Mapping, Optional, TypeVar
 
-from .documents import ConnectionPolicy
+from .documents import ConnectionMode, ConnectionPolicy
 
 
-_CLIENT_KEYWORDS = frozenset({
-    "_fault_injection_rules", "availability_strategy", "connection_mode", "connection_policy",
-    "enable_compact_utf8_item_writes", "enable_diagnostics_logging", "excluded_locations", "headers",
-    "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
-    "throttle_retry_wait_threshold_seconds", "throughput_bucket", "timeout", "tracing_attributes",
-    "user_agent_suffix", "utf8_decoding_mode",
-})
-
-_LOGGER = logging.getLogger("azure.cosmos")
+_Func = TypeVar("_Func", bound=Callable[..., Any])
 
 _SUFFIX_CHARACTERS = frozenset(string.ascii_letters + string.digits + "-_.~")
 
@@ -193,16 +186,29 @@ def _check_user_agent_suffix(suffix: Any) -> None:
         )
 
 
-def reject_unknown_client_keywords(kwargs: Mapping[str, Any]) -> None:
-    """Reject unknown names after checking for removed or unsupported settings.
+def validate_client_keywords(*, is_async: bool, credential_error: str) -> Callable[[_Func], _Func]:
+    """Preserve migration guidance for retired settings before Python binds the arguments."""
+    def decorate(method: _Func) -> _Func:
+        parameters = signature(method).parameters
 
-    :param kwargs: Resolved client construction options.
-    :type kwargs: Mapping[str, Any]
-    :raises TypeError: A keyword is not a known client setting.
-    """
-    for name in kwargs:
-        if name not in _CLIENT_KEYWORDS:
-            raise TypeError(f"CosmosClient() got an unexpected keyword argument {name!r}")
+        @wraps(method)
+        def validate(*args, **kwargs):
+            unknown = kwargs.keys() - parameters.keys()
+            if unknown:
+                from ._backend.runtime_settings import validate_client_runtime_settings
+
+                if "credential" in unknown:
+                    raise TypeError(credential_error)
+                unexpected = {name: value for name, value in kwargs.items() if name in unknown}
+                reject_removed_options(unexpected)
+                reject_unsupported_connection_options(unexpected, is_async=is_async)
+                validate_client_runtime_settings(unexpected)
+                reject_unsupported_client_arguments(unexpected)
+                raise TypeError(f"CosmosClient() got an unexpected keyword argument {sorted(unknown)[0]!r}")
+            return method(*args, **kwargs)
+
+        return validate  # type: ignore[return-value]
+    return decorate
 
 
 def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async: bool = False) -> None:
@@ -256,14 +262,11 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
             "response_hook is not supported on CosmosClient; omit this keyword. "
             "To read response headers, call get_response_headers() on each operation's result or pager."
         )
-    # These options turn on a log line for each response, which this SDK does not write.
-    for keyword in ("logger", "logging_enable"):
-        if keyword in kwargs:
-            raise TypeError(
-                f"{keyword} is not supported on CosmosClient in this version of the SDK; omit this keyword. "
-                "The SDK does not log each response. To read response headers, such as the request charge, "
-                "call get_response_headers() on each operation's result or pager."
-            )
+    if "logging_enable" in kwargs:
+        raise TypeError(
+            "logging_enable is not supported on CosmosClient. Use enable_diagnostics_logging for failed "
+            "or slow operations, not individual HTTP requests. For response headers, call get_response_headers()."
+        )
     for keyword in ("retry_status", "retry_on_status_codes"):
         if keyword in kwargs:
             raise TypeError(
@@ -311,25 +314,6 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
                 f"connection_policy.{attribute} is not supported by this SDK; "
                 "leave this field unset; the SDK chooses regions from the account settings."
             )
-
-
-def take_diagnostics_logging(kwargs: dict[str, Any]) -> Any:
-    """Remove ``enable_diagnostics_logging`` from the client options, warning when it is turned on.
-
-    The setting logs semantic reranking requests only. The warning, written once for each client,
-    tells callers that other operations are not logged.
-
-    :param dict kwargs: The client options.
-    :return: The setting's value, or False when it was not given.
-    :rtype: Any
-    """
-    enabled = kwargs.pop("enable_diagnostics_logging", False)
-    if enabled:
-        _LOGGER.warning(
-            "enable_diagnostics_logging logs only semantic reranking requests in this version of the SDK. "
-            "Other operations are not logged."
-        )
-    return enabled
 
 
 def copy_connection_policy(policy: Optional[ConnectionPolicy]) -> ConnectionPolicy:
@@ -399,6 +383,11 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
         policy = stock
     elif not isinstance(policy, ConnectionPolicy):
         raise TypeError("connection_policy must be a ConnectionPolicy object or None.")
+
+    mode = kwargs.get("connection_mode", policy.ConnectionMode)
+    gateway = isinstance(mode, int) and not isinstance(mode, bool) and mode == ConnectionMode.Gateway
+    if mode != "Gateway" and not gateway:
+        raise ValueError("Only Gateway is supported for connection_mode.")
 
     for keyword, attribute in (
         ("preferred_locations", "PreferredLocations"),

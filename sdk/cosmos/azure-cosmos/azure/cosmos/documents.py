@@ -155,7 +155,7 @@ class IndexingDirective:
 
 class ConnectionMode:
     """Represents the connection mode to be used by the client."""
-    Gateway: int = 0
+    Gateway: Literal[0] = 0
     """Use the Azure Cosmos gateway to route all requests. The gateway proxies
     requests to the right data partition.
     """

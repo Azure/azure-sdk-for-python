@@ -208,9 +208,11 @@ def test_unsupported_options_do_not_dispatch(batch, options, error):
 
 @pytest.mark.parametrize("options,name", [
     ({"max_item_count": 1}, "max_item_count"), ({"retry_write": 0}, "retry_write"),
-    ({"request_options": {}, "feed_options": {"populate_query_metrics": False}}, "populate_query_metrics"),
-    ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, "availability_strategy"),
-    ({"match_condition": MatchConditions.IfNotModified}, "match_condition"),
+    ({"populate_query_metrics": False}, "populate_query_metrics"),
+    ({"availability_strategy": {"threshold_ms": 10}}, "availability_strategy"),
+    ({"match_condition": MatchConditions.IfNotModified},
+     "batch-wide match_condition; set a condition on an individual entry"),
+    ({"etag": None}, "batch-wide etag; set a condition on an individual entry"),
 ])
 def test_unsupported_option_error_names_the_option(batch, options, name):
     """The error tells the caller which option to remove."""
@@ -218,11 +220,10 @@ def test_unsupported_option_error_names_the_option(batch, options, name):
         batch.call(**options)
 
 
-@pytest.mark.parametrize("form", ["request_options", "initial_headers"])
-def test_batch_headers_override_client_defaults(batch, form):
+def test_batch_headers_override_client_defaults(batch):
     """Per-call priority and throughput bucket replace the client defaults."""
     headers = {"x-ms-cosmos-priority-level": "Low", "x-ms-cosmos-throughput-bucket": 3}
-    batch.call(**{form: headers})
+    batch.call(initial_headers=headers)
     wire = {key.lower(): value for key, value in batch.prepared.headers.items()}
     assert wire["x-ms-cosmos-priority-level"] == "Low"
     assert wire["x-ms-cosmos-throughput-bucket"] == "3"

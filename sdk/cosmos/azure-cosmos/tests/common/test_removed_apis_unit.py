@@ -26,7 +26,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure.cosmos import CosmosClient, exceptions
+from azure.cosmos import ConnectionRetryPolicy, CosmosClient, PartitionKey, ThroughputProperties, exceptions
 from azure.cosmos._backend.item_client import _Response
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
@@ -330,6 +330,32 @@ _CLASSES = {
 }
 
 
+@pytest.mark.parametrize("factory,args", [
+    (PartitionKey, ("/pk",)), (ThroughputProperties, (400,)), (ConnectionRetryPolicy, ()),
+])
+def test_configuration_rejects_undeclared_keywords(factory, args):
+    with pytest.raises(TypeError, match="timout"):
+        factory(*args, timout=1)
+
+
+def test_connection_retry_policy_preserves_zero_and_omits_none():
+    policy = ConnectionRetryPolicy(retry_total=0, retry_read=None, timeout=12)
+    assert policy.total_retries == 0
+    assert policy.read_retries == ConnectionRetryPolicy().read_retries
+    assert policy.timeout == 12
+
+
+@pytest.mark.parametrize("method,args", [
+    ("feed_range_from_partition_key", ("pk",)),
+    ("is_feed_range_subset", ({}, {})),
+    ("semantic_rerank", ()),
+])
+def test_tracing_cannot_consume_undeclared_keywords(api, method, args):
+    with pytest.raises(TypeError, match="merge_span"):
+        finish(getattr(api.container, method)(*args, merge_span=True))
+    assert not api.connection.mock_calls
+
+
 @pytest.mark.parametrize("kind", sorted(_CLASSES))
 def test_every_public_method_is_listed(kind):
     """Each public method either refuses the removed keywords with guidance, or never accepted them."""
@@ -337,9 +363,39 @@ def test_every_public_method_is_listed(kind):
     for cls in _CLASSES[kind]:
         public = {name for name, _ in inspect.getmembers(cls, inspect.isfunction) if not name.startswith("_")}
         assert public == refusing | NEVER_OFFERED[kind], cls
-        for name in NEVER_OFFERED[kind]:
-            parameters = inspect.signature(getattr(cls, name)).parameters.values()
-            assert not any(parameter.kind is parameter.VAR_KEYWORD for parameter in parameters), (cls, name)
+
+
+@pytest.mark.parametrize("kind", sorted(_CLASSES))
+def test_sync_and_async_declare_the_same_options(kind):
+    sync, asynchronous = _CLASSES[kind]
+    names = {name for name, _ in inspect.getmembers(sync, callable) if not name.startswith("_")}
+    for name in names | {"__init__"}:
+        signatures = [inspect.signature(getattr(cls, name)).parameters for cls in (sync, asynchronous)]
+        for parameters in signatures:
+            assert not any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in parameters.values()), name
+        assert {k: p.default for k, p in signatures[0].items()} == {
+            k: p.default for k, p in signatures[1].items()
+        }, name
+
+
+@pytest.mark.parametrize("client", _CLASSES["client"])
+def test_connection_string_factory_exposes_all_client_settings(client):
+    def settings(method):
+        return {k: p.default for k, p in inspect.signature(method).parameters.items() if p.kind == p.KEYWORD_ONLY}
+
+    assert settings(client.from_connection_string) == settings(client)
+
+
+@pytest.mark.parametrize("kind,name,args,kwargs,_", OPERATIONS, ids=[f"{o[0]}.{o[1]}" for o in OPERATIONS])
+@pytest.mark.parametrize("key", ["request_options", "feed_options", "timout", "_resource_deadline", "merge_span"])
+def test_undeclared_keywords_fail_before_dispatch(api, kind, name, args, kwargs, _, key):
+    target = _target(api, kind)
+    if kind == "client":
+        target.client_connection = api.connection
+    value = {"timeout": 1} if key.endswith("_options") else None
+    with pytest.raises(TypeError, match=key):
+        finish(getattr(target, name)(*args, **kwargs, **{key: value}))
+    assert api.connection.mock_calls == []
 
 
 @pytest.mark.parametrize("kind,name,args,kwargs,replacement", OPERATIONS, ids=[f"{o[0]}.{o[1]}" for o in OPERATIONS])
@@ -384,37 +440,21 @@ def test_declared_return_type_has_response_headers(kind, name):
 
 
 @pytest.mark.parametrize("client", [CosmosClient, AsyncCosmosClient])
-@pytest.mark.parametrize("keyword,value", [("logger", None), ("logging_enable", False), ("logging_enable", True)])
+@pytest.mark.parametrize("keyword,value", [("logging_enable", False), ("logging_enable", True)])
 def test_client_refuses_logging_keywords(client, keyword, value):
     """The client does not log each response, so it refuses the keywords that turned that on."""
     with pytest.raises(TypeError, match=rf"{keyword} is not supported on CosmosClient.*get_response_headers\(\)"):
         client(CLIENT_URL, CLIENT_KEY, **{keyword: value})
 
 
-async def _open_and_close_async(**kwargs):
-    async with AsyncCosmosClient(CLIENT_URL, CLIENT_KEY, **kwargs) as client:
-        return client.client_connection._enable_diagnostics_logging
-
-
-@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize("options,warnings", [({}, 0), ({"enable_diagnostics_logging": False}, 0),
-                                              ({"enable_diagnostics_logging": True}, 1)])
-def test_diagnostics_logging_warns_once_when_turned_on(caplog, asynchronous, options, warnings):
-    """The client keeps enable_diagnostics_logging for semantic reranking. Turning it on writes one warning
-    saying that other operations are not logged.
-    """
-    with caplog.at_level(logging.WARNING, logger="azure.cosmos"):
-        if asynchronous:
-            kept = asyncio.run(_open_and_close_async(**options))
-        else:
-            client = CosmosClient(CLIENT_URL, CLIENT_KEY, **options)
-            kept = client.client_connection._enable_diagnostics_logging
-            client.close()
-    assert kept == bool(warnings)
-    logged = [record for record in caplog.records if "enable_diagnostics_logging" in record.getMessage()]
-    assert len(logged) == warnings
-    if warnings:
-        assert "Other operations are not logged." in logged[0].getMessage()
+@pytest.mark.parametrize("kind,name,args,kwargs,replacement", OPERATIONS)
+def test_operation_logging_is_explicit(api, kind, name, args, kwargs, replacement):
+    method = getattr(_target(api, kind), name)
+    for variant in (method, *getattr(typing, "get_overloads", lambda _: [])(method)):
+        parameters = inspect.signature(variant).parameters
+        option = parameters["enable_diagnostics_logging"]
+        assert option.kind == option.KEYWORD_ONLY and option.default is None
+        assert "logger" not in parameters and "logging_enable" not in parameters
 
 
 _SUMMARY = "diagnostics summary text"
@@ -484,6 +524,7 @@ def test_failed_read_has_no_sdk_diagnostics_header():
         container.read_item("1", partition_key="1")
     assert dict(caught.value.response.headers) == {"x-ms-activity-id": "activity-1"}
     assert dict(caught.value.headers) == {"x-ms-activity-id": "activity-1"}
+    assert caught.value.diagnostics.status_code == 404
     client.close()
 
 

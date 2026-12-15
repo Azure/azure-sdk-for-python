@@ -43,7 +43,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             container = writer.get_database_client(self.database.id).get_container_client(name)
             for item in new_items:
                 key = [item[path[1:]] for path in new_paths] if isinstance(new_paths, list) else item[new_paths[1:]]
-                container.create_item(body=item, request_options={"partitionKey": key})
+                container.create_item(body=item, partition_key=key)
         return saved, readers
 
     def test_container_recreate_read_item(self):

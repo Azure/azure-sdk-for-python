@@ -118,12 +118,10 @@ def _item(**fields):
     return {"id": "item1", "pk": "pk1", **fields}
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_replace_passes_only_remaining_time(writes, source):
+def test_replace_passes_only_remaining_time(writes):
     options = {"timeout": 5}
-    kwargs = options if source == "keyword" else {source: options}
     writes.setup_delay = 2
-    writes.call("replace_item", "item1", _item(n=1), **kwargs)
+    writes.call("replace_item", "item1", _item(n=1), **options)
     [(_, sent_options)] = writes.sent
     assert sent_options["timeout_seconds"] == pytest.approx(3)
     assert options == {"timeout": 5}
@@ -132,9 +130,7 @@ def test_replace_passes_only_remaining_time(writes, source):
 @pytest.mark.parametrize("options,expected", [
     ({}, 10),
     ({"timeout": None}, 10),
-    ({"request_options": {"timeout": None}}, 10),
-    ({"timeout": None, "request_options": {"timeout": 3}}, 10),
-    ({"request_options": {"timeout": 3}}, 3),
+    ({"timeout": 3}, 3),
 ])
 def test_write_time_limit_of_none_uses_client_default(writes, options, expected):
     writes.client._default_timeout = 10
@@ -158,9 +154,8 @@ def test_replace_with_no_response_keeps_headers(writes):
 
 
 @pytest.mark.parametrize("timeout", [-1, NOT_A_NUMBER, float("inf"), 2**64, "1", True])
-@pytest.mark.parametrize("nested", [False, True], ids=["keyword", "request_options"])
-def test_patch_rejects_invalid_timeout_before_sending(writes, timeout, nested):
-    kwargs = {"request_options": {"timeout": timeout}} if nested else {"timeout": timeout}
+def test_patch_rejects_invalid_timeout_before_sending(writes, timeout):
+    kwargs = {"timeout": timeout}
     error = TypeError if isinstance(timeout, (bool, str)) else ValueError
     with pytest.raises(error, match="timeout"):
         writes.call("patch_item", "item1", "pk1", [{"op": "set", "path": "/n", "value": 2}], **kwargs)
@@ -234,7 +229,7 @@ def test_create_rejects_invalid_body_before_sending(writes, body, error):
 def test_create_does_not_change_the_callers_body_or_options(writes):
     original = _item()
     options = {"initialHeaders": {"x-customer": "kept"}}
-    result = writes.call("create_item", MappingProxyType(original), request_options=options)
+    result = writes.call("create_item", MappingProxyType(original), initial_headers=options["initialHeaders"])
     assert result == original
     assert original == _item()
     assert options == {"initialHeaders": {"x-customer": "kept"}}
@@ -263,24 +258,17 @@ def test_upsert_rejects_invalid_id_before_sending(writes, body, error):
         writes.call("upsert_item", body)
     assert writes.nothing_sent
 
-def test_condition_in_feed_options_is_sent_when_request_options_is_empty(writes):
-    condition = {"type": "IfMatch", "condition": '"v1"'}
-    writes.call("replace_item", "item1", _item(n=1), request_options={}, feed_options={"accessCondition": condition})
-    [(prepared, _)] = writes.sent
-    assert prepared.settings.item.if_match == '"v1"'
-
-
 @pytest.mark.parametrize("operation,kwargs,error,message", [
-    ("replace_item", {"request_options": {"accessCondition": {"type": "IfNoneMatch", "condition": '"v1"'}}},
+    ("replace_item", {"access_condition": {"type": "IfNoneMatch", "condition": '"v1"'}},
      TypeError, r"replace_item\(\) does not support If-None-Match conditions"),
-    ("create_item", {"request_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}}},
-     TypeError, r"create_item\(\) does not support ETag conditions"),
-    ("replace_item", {"request_options": {"accessCondition": {"type": "IfMatch", "condition": 1}}},
+    ("create_item", {"access_condition": {"type": "IfMatch", "condition": '"v1"'}},
+     TypeError, "access_condition"),
+    ("replace_item", {"access_condition": {"type": "IfMatch", "condition": 1}},
      TypeError, "An If-Match value must be a string"),
-    ("replace_item", {"request_options": {"accessCondition": {"type": "IfMatch", "condition": "  "}}},
+    ("replace_item", {"access_condition": {"type": "IfMatch", "condition": "  "}},
      ValueError, "An If-Match value must not be empty"),
-    ("replace_item", {"request_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}},
-                      "feed_options": {"accessCondition": {"type": "IfMatch", "condition": '"v2"'}}},
+    ("replace_item", {"access_condition": {"type": "IfMatch", "condition": '"v1"'},
+                      "if_match": '"v2"'},
      TypeError, r"replace_item\(\) received conflicting If-Match values"),
 ])
 def test_invalid_conditions_are_rejected_before_sending(writes, operation, kwargs, error, message):
@@ -363,10 +351,9 @@ def test_options_for_other_operations_are_rejected_before_sending(writes, operat
     for header in ("If-None-Match", "If-Match")
     if not (header == "If-Match" and operation != "create_item")
 ])
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_headers_for_other_operations_are_rejected_before_sending(writes, operation, header, source):
+def test_headers_for_other_operations_are_rejected_before_sending(writes, operation, header):
     headers = {header: "1"}
-    kwargs = {"request_options": {"initialHeaders": headers}} if source == "nested_headers" else {source: headers}
+    kwargs = {"initial_headers": headers}
     with pytest.raises(TypeError, match=f"(?i){header}"):
         writes.call(operation, *_args(operation), **kwargs)
     assert headers == {header: "1"}
@@ -384,22 +371,21 @@ def test_timeout_below_one_second_is_raised_to_one_second(writes, operation, tim
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
 @pytest.mark.parametrize("header", ["x-ms-documentdb-populatequerymetrics", "X-MS-MAX-ITEM-COUNT"])
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_query_headers_are_not_rejected(writes, operation, header, source):
+def test_query_headers_are_not_rejected(writes, operation, header):
     """A write accepts headers that are usually sent with queries, so callers can share one set of headers.
 
     The write sends the header on, wherever the caller passed it.
     """
     headers = {header: "true"}
-    kwargs = {"request_options": {"initialHeaders": headers}} if source == "nested_headers" else {source: headers}
+    kwargs = {"initial_headers": headers}
     writes.call(operation, *_args(operation), **kwargs)
     [(prepared, _)] = writes.sent
     assert prepared.headers[header.lower()] == "true"
     assert headers == {header: "true"}
 
 
-@pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("name", ["etag", "match_condition", "if_match", "if_none_match", "access_condition"])
+@pytest.mark.parametrize("operation", _CONDITIONAL)
+@pytest.mark.parametrize("name", ["etag", "match_condition", "if_match", "access_condition"])
 def test_conditions_set_to_none_are_ignored(writes, operation, name):
     writes.call(operation, *_args(operation), **{name: None})
     [(prepared, _)] = writes.sent
@@ -413,11 +399,7 @@ def test_conditions_set_to_none_are_ignored(writes, operation, name):
     ({"match_condition": MatchConditions.IfPresent}, "*"),
     ({"if_match": '"v1"'}, '"v1"'),
     ({"access_condition": _CONDITION}, '"v1"'),
-    ({"request_options": {"accessCondition": _CONDITION}}, '"v1"'),
-    ({"feed_options": {"accessCondition": _CONDITION}}, '"v1"'),
     ({"initial_headers": {"IF-MATCH": '"v1"'}}, '"v1"'),
-    ({"request_options": {"If-Match": '"v1"'}}, '"v1"'),
-    ({"request_options": {"initialHeaders": {"If-Match": '"v1"'}}}, '"v1"'),
 ])
 def test_every_if_match_spelling_is_sent(writes, operation, kwargs, expected):
     writes.call(operation, *_args(operation), **kwargs)
@@ -446,10 +428,9 @@ def test_incomplete_or_unsupported_match_conditions_are_rejected(writes, operati
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
 @pytest.mark.parametrize("header", ["Accept", "Cache-Control", "uSeR-aGeNt", "x-ms-version", "x-custom-header"])
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options"])
-def test_standard_and_custom_headers_are_sent(writes, operation, header, source):
+def test_standard_and_custom_headers_are_sent(writes, operation, header):
     headers = {header: "custom"}
-    kwargs = {"initial_headers": headers} if source == "initial_headers" else {source: {"initialHeaders": headers}}
+    kwargs = {"initial_headers": headers}
     writes.call(operation, *_args(operation), **kwargs)
     [(prepared, _)] = writes.sent
     assert prepared.headers[header.lower()] == "custom"
@@ -501,15 +482,14 @@ def test_create_headers_on_wire(asynchronous):
     assert [headers.get("x-ms-indexing-directive") for headers in received] == [None, None, "Include", "Exclude"]
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_supported_nested_create_options_are_sent(writes, source):
+def test_explicit_create_options_are_sent(writes):
     options = MappingProxyType({
-        "partitionKey": "pk1", "indexingDirective": "Include", "sessionToken": "0:-1#1", "throughputBucket": 7,
-        "contentType": "application/json", "responsePayloadOnWriteDisabled": False, "timeout": 5,
-        "x-ms-custom": "value", "x-ms-activity-id": "create-activity",
+        "partition_key": "pk1", "indexing_directive": "Include", "session_token": "0:-1#1", "throughput_bucket": 7,
+        "content_type": "application/json", "no_response": False, "timeout": 5,
+        "initial_headers": {"x-ms-custom": "value", "x-ms-activity-id": "create-activity"},
     })
     before = dict(options)
-    result = writes.call("create_item", _item(), **{source: options})
+    result = writes.call("create_item", _item(), **options)
     assert result["id"] == "item1"
     assert dict(options) == before
     [(prepared, sent_options)] = writes.sent
@@ -526,14 +506,12 @@ def test_supported_nested_create_options_are_sent(writes, source):
 
 
 def test_supported_create_request_options_are_sent(writes):
-    options = {"priorityLevel": "Low"}
     result = writes.call(
-        "create_item", _item(), request_options=options, priority="High", timeout=5,
+        "create_item", _item(), priority="High", timeout=5,
         initial_headers={"x-ms-custom": "value"}, tracing_options={"enabled": False},
         tracing_attributes={"test": "create"},
     )
     assert result["id"] == "item1"
-    assert options == {"priorityLevel": "Low"}
     [(prepared, sent_options)] = writes.sent
     assert prepared.settings.priority == "High"
     assert prepared.headers["x-ms-custom"] == "value"
@@ -544,8 +522,7 @@ def test_supported_create_request_options_are_sent(writes):
 @pytest.mark.parametrize("kwargs,priority,bucket", [
     ({}, "Low", 3),
     ({"priority": "High", "throughput_bucket": 5}, "High", 5),
-    ({"request_options": {"priorityLevel": "High", "throughputBucket": 5}}, "High", 5),
-    ({"priority": "High", "request_options": {"priorityLevel": "Low"}}, "High", 3),
+    ({"priority": "High"}, "High", 3),
     ({"priority": None, "throughput_bucket": 0}, "Low", 0),
 ])
 def test_call_settings_win_over_client_priority_and_bucket(writes, operation, kwargs, priority, bucket):
@@ -572,27 +549,12 @@ def test_priority_and_bucket_headers_replace_client_defaults(writes, operation):
 @pytest.mark.parametrize("kwargs,expected", [
     ({}, True),
     ({"no_response": False}, False),
-    ({"request_options": {"responsePayloadOnWriteDisabled": False}}, False),
-    ({"no_response": False, "request_options": {"responsePayloadOnWriteDisabled": True}}, False),
 ])
 def test_call_no_response_setting_wins_over_client_default(writes, operation, kwargs, expected):
     writes.connection.connection_policy.ResponsePayloadOnWriteDisabled = True
     writes.call(operation, *_args(operation), **kwargs)
     [(prepared, _)] = writes.sent
     assert prepared.settings.no_response is expected
-
-
-def test_feed_options_are_ignored_when_request_options_are_given(writes):
-    ignored = {"maxItemCount": 1, "timeout": 9, "responsePayloadOnWriteDisabled": True, "throughputBucket": 9}
-    result = writes.call("create_item", _item(), request_options=None, feed_options=ignored)
-    assert result["id"] == "item1"
-    assert ignored == {"maxItemCount": 1, "timeout": 9, "responsePayloadOnWriteDisabled": True, "throughputBucket": 9}
-    writes.call("create_item", _item(), request_options={"timeout": 3}, feed_options=ignored)
-    [(first, first_options), (second, second_options)] = writes.sent
-    assert first.settings.throughput_bucket is None and first.settings.no_response is None
-    assert first_options.get("timeout_seconds") is None
-    assert second_options["timeout_seconds"] == 3
-    assert second.settings.no_response is None
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -690,18 +652,18 @@ def test_changes_made_during_setup_are_not_sent(writes):
     body = _item(nested={"value": 1})
     headers = {"x-ms-custom": "before"}
     regions = ["East US"]
-    options = {"throughputBucket": 1}
+    options = {"throughput_bucket": 1}
 
     def change_inputs():
         body["nested"]["value"] = 2
         body["pk"] = "other"
         headers["x-ms-custom"] = "after"
         regions.append("West US")
-        options["throughputBucket"] = 2
+        options["throughput_bucket"] = 2
 
     writes.on_acquire = change_inputs
     writes.call("create_item", body, initial_headers=headers, excluded_locations=regions,
-                request_options=MappingProxyType(options))
+                **MappingProxyType(options))
     [(prepared, _)] = writes.sent
     assert json.loads(prepared.body_bytes) == _item(nested={"value": 1})
     assert prepared.headers["x-ms-custom"] == "before"
@@ -877,21 +839,12 @@ def test_compact_utf8_setting_sends_non_ascii_text_unescaped(writes, operation, 
     ({"filter_predicate": "FROM c WHERE c.n = 1"}, "FROM c WHERE c.n = 1"),
     ({"filter_predicate": ""}, ""),
     ({"filter_predicate": "FROM c WHERE c.name = 'caf\u00e9'"}, "FROM c WHERE c.name = 'caf\u00e9'"),
-    ({"request_options": {"filterPredicate": "FROM c"}}, "FROM c"),
-    ({"feed_options": {"filterPredicate": "FROM c"}}, "FROM c"),
-    ({"filter_predicate": "FROM c", "request_options": {"filterPredicate": "FROM d"}}, "FROM c"),
+    ({"filter_predicate": "FROM c"}, "FROM c"),
 ])
 def test_patch_sends_its_filter_in_the_body(writes, kwargs, condition):
     writes.call("patch_item", "item1", "pk1", _PATCH, **kwargs)
     [(prepared, _)] = writes.sent
     assert json.loads(prepared.body_bytes) == {"operations": _PATCH, "condition": condition}
-
-
-def test_patch_ignores_a_feed_filter_when_request_options_are_given(writes):
-    writes.call("patch_item", "item1", "pk1", _PATCH, request_options={},
-                feed_options={"filterPredicate": "FROM c"})
-    [(prepared, _)] = writes.sent
-    assert json.loads(prepared.body_bytes) == {"operations": _PATCH}
 
 
 def test_patch_sends_increment_as_incr_and_keeps_other_operations(writes):
@@ -972,13 +925,13 @@ def test_partition_key_values_keep_their_meaning(writes, operation, value, kind,
 @pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item"])
 @pytest.mark.parametrize("options,expected", [
     ({}, BindingPartitionKey("extract")),
-    ({"partitionKey": None}, BindingPartitionKey("components", (None,))),
-    ({"partitionKey": False}, BindingPartitionKey("components", (False,))),
-    ({"partitionKey": 0}, BindingPartitionKey("components", (0,))),
-    ({"partitionKey": ""}, BindingPartitionKey("components", ("",))),
+    ({"partition_key": None}, BindingPartitionKey("components", (None,))),
+    ({"partition_key": False}, BindingPartitionKey("components", (False,))),
+    ({"partition_key": 0}, BindingPartitionKey("components", (0,))),
+    ({"partition_key": ""}, BindingPartitionKey("components", ("",))),
 ])
 def test_body_partition_key_is_used_only_when_no_key_is_given(writes, operation, options, expected):
-    writes.call(operation, *_args(operation), request_options=options)
+    writes.call(operation, *_args(operation), **options)
     [(prepared, _)] = writes.sent
     assert prepared.partition_key == expected
 
@@ -1067,12 +1020,11 @@ _DELETE_ALL_REJECTED_HEADERS = [
 
 
 @pytest.mark.parametrize("header", _DELETE_ALL_REJECTED_HEADERS)
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_delete_all_rejects_headers_that_pick_a_partition_or_do_not_apply(writes, header, source):
+def test_delete_all_rejects_headers_that_pick_a_partition_or_do_not_apply(writes, header):
     """The partition_key argument alone picks the partition to delete, so headers that set a partition
     key or range are rejected, as are headers for options that do not apply to this operation."""
     headers = {header: "1"}
-    kwargs = {"request_options": {"initialHeaders": headers}} if source == "nested_headers" else {source: headers}
+    kwargs = {"initial_headers": headers}
     with pytest.raises(TypeError, match=f"(?i){header}"):
         writes.call("delete_all_items_by_partition_key", "pk1", **kwargs)
     assert headers == {header: "1"}

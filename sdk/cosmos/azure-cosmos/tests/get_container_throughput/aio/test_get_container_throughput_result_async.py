@@ -43,7 +43,7 @@ async def test_get_container_throughput_returns_offer_fields_and_headers_async(d
         if warm:
             await container.read()
         result = await run_operation_async(
-            client, lambda: container.get_throughput(request_options=options)
+            client, lambda: container.get_throughput(initial_headers=options["initialHeaders"])
         )
 
     assert options == original

@@ -8,7 +8,7 @@ from typing import Any
 
 from azure.core.async_paging import AsyncList
 
-from ..._cosmos_responses import CosmosAsyncItemPaged
+from ..._cosmos_responses import CosmosAsyncItemPaged, CosmosDict
 from ..._helpers._feed_ranges import (
     FeedRangesResult, read_request, finish, prepare_from_partition_key, prepare_read,
 )
@@ -37,10 +37,11 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
     return CosmosAsyncItemPaged(get_next, extract_data, response_headers=result.headers)
 
 
-async def feed_range_from_partition_key(container, partition_key: Any) -> dict[str, Any]:
+async def feed_range_from_partition_key(container, partition_key: Any) -> CosmosDict:
     connection = container.client_connection
     prepared = prepare_from_partition_key(container.container_link, partition_key)
     context = OperationContext(prepared.op)
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
         connection, prepared, None, context)
-    return finish(raw, prepared, None, context, connection)[1]
+    response, result = finish(raw, prepared, None, context, connection)
+    return CosmosDict(result, response_headers=response.headers)

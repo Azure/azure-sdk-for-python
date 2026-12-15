@@ -16,6 +16,7 @@ from .._backend._resource_request import (
     finish, prepare, resource_options, ResourceContext,
 )
 from .._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged
+from .._diagnostic_logging import PageLogging
 from ._feed_request import _query_body
 
 
@@ -37,7 +38,8 @@ class MetadataPages:
         deadline = self.config.deadline
         if self.config.page_timeout is not None:
             deadline = time.monotonic() + self.config.page_timeout
-        yield deadline
+        with self.config.logging.fetch():
+            yield deadline
         self.failed = False
 
     def arguments(self, deadline):
@@ -125,6 +127,7 @@ class MetadataFeed:
                 raise ValueError("Query parameters require a query.")
             op = "list_" + op.removeprefix("query_")
         self.connection = connection
+        self.logging = PageLogging()
         scope = kwargs.get("timeout_scope", options.get("timeoutScope", "page"))
         if scope not in ("page", "operation"):
             raise ValueError("timeout_scope must be 'page' or 'operation'.")

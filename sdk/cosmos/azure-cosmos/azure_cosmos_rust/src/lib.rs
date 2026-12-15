@@ -4,8 +4,8 @@
 use pyo3::prelude::*;
 
 #[cfg(test)]
-#[path = "../build_commit.rs"]
-mod build_commit;
+#[path = "../build_labels.rs"]
+mod build_labels;
 mod credential;
 mod driver_runtime;
 mod feed_range_subset;
@@ -147,8 +147,8 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         env!("AZURE_COSMOS_BUILD_PYTHON_COMMIT"),
     )?;
     m.add(
-        "__driver_commit__",
-        env!("AZURE_COSMOS_BUILD_DRIVER_COMMIT"),
+        "__driver_version__",
+        env!("AZURE_COSMOS_BUILD_DRIVER_VERSION"),
     )?;
     Ok(())
 }

@@ -82,7 +82,8 @@ class FeedPageState:
             raise RuntimeError(f"Concurrent use of a {self.config.operation} pager is not supported.")
         try:
             self.page = _PageResponses()
-            yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
+            with self.config.logging.fetch():
+                yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
         except BaseException as error:
             if self.is_query and isinstance(error, AzureError) and not error.continuation_token:
                 error.continuation_token = self.delivered

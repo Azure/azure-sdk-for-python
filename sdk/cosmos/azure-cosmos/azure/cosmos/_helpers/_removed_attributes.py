@@ -7,7 +7,13 @@ attribute, but the message also says why the member is gone and what to use
 instead. Misspelled names get Python's usual message with nothing added.
 """
 
-from typing import Mapping
+from functools import wraps
+from inspect import iscoroutinefunction, signature
+from typing import Any, Callable, Mapping, TypeVar
+
+from .._diagnostic_logging import operation_logging
+
+_Func = TypeVar("_Func", bound=Callable[..., Any])
 
 _USERS_REMOVED = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER_REMOVED = "It was removed in this version of the SDK. Use get_throughput() instead."
@@ -75,8 +81,49 @@ PAGER_HEADERS = (
 )
 
 
-def reject_removed_keywords(kwargs: Mapping[str, object], operation: str, replacement: str) -> None:
-    """Refuse the removed ``response_hook``, ``logger`` and ``logging_enable`` keywords before any work starts.
+def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
+    """Validate before tracing and condition decorators can consume undeclared keywords."""
+    def decorate(method: _Func) -> _Func:
+        parameters = signature(method).parameters
+        operation = {"DatabaseProxy.read": "read_database", "ContainerProxy.read": "read_container"}.get(
+            method.__qualname__, method.__name__
+        )
+
+        def validate(kwargs: dict[str, Any]) -> None:
+            unknown = kwargs.keys() - parameters.keys()
+            if unknown:
+                _check_removed_keywords(kwargs, method.__name__, replacement)
+                names = ", ".join(repr(key) for key in sorted(unknown))
+                raise TypeError(f"{method.__name__}() got unexpected keyword arguments: {names}")
+            for name in ("tracing_options", "tracing_attributes"):
+                if kwargs.get(name) is None:
+                    kwargs.pop(name, None)
+
+        def diagnostics(args, kwargs):
+            owner = args[0] if args else kwargs.get("self")
+            return operation_logging(owner, operation, kwargs.get("enable_diagnostics_logging"))
+
+        if iscoroutinefunction(method):
+            @wraps(method)
+            async def invoke_async(*args, **kwargs):
+                validate(kwargs)
+                with diagnostics(args, kwargs) as summary:
+                    return summary.complete(await method(*args, **kwargs), pager=replacement == PAGER_HEADERS)
+
+            return invoke_async  # type: ignore[return-value]
+
+        @wraps(method)
+        def invoke(*args, **kwargs):
+            validate(kwargs)
+            with diagnostics(args, kwargs) as summary:
+                return summary.complete(method(*args, **kwargs), pager=replacement == PAGER_HEADERS)
+
+        return invoke  # type: ignore[return-value]
+    return decorate
+
+
+def _check_removed_keywords(kwargs: Mapping[str, object], operation: str, replacement: str) -> None:
+    """Explain removed keywords and unsupported batch conditions before any work starts.
 
     Each keyword is refused even when its value is ``None`` or ``False``, so code written for earlier
     versions fails clearly instead of silently losing the callback or the log entries.
@@ -92,9 +139,15 @@ def reject_removed_keywords(kwargs: Mapping[str, object], operation: str, replac
     for name in ("logger", "logging_enable"):
         if name in kwargs:
             raise TypeError(
-                f"{operation} does not accept {name} in this version of the SDK, which does not log "
-                f"each response. {replacement}"
+                f"{operation} does not accept {name} in this version of the SDK. Set logger on CosmosClient "
+                f"and use enable_diagnostics_logging for failed or slow operations. {replacement}"
             )
+    if operation == "execute_item_batch":
+        for name in ("etag", "match_condition"):
+            if name in kwargs:
+                raise TypeError(
+                    f"{operation}() does not support batch-wide {name}; set a condition on an individual entry."
+                )
 
 
 def missing_attribute(owner: object, name: str, removed: Mapping[str, str]) -> AttributeError:

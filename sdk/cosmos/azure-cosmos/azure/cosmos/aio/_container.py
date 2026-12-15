@@ -31,7 +31,8 @@ from azure.core import MatchConditions
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async  # type: ignore
 
-from .._helpers._resource_conditions import check_conditions, reject_item_conditions, IF_NONE_MATCH
+from .._helpers._arguments import call_options, UNSET, Unset
+from .._helpers._resource_conditions import resource_arguments, reject_item_conditions, IF_NONE_MATCH
 from .._backend._resource_request import budget, locked_async, resource_options, request_async as resource_request
 from .._helpers._resource_throughput import throughput_operation_async as throughput_operation
 from ._helpers._feed_paging import feed_pager
@@ -39,7 +40,6 @@ from ._helpers._change_feed import change_feed_pager
 from .._helpers._feed_ranges import is_feed_range_subset
 from ._helpers import _feed_ranges as feed_ranges
 from ._cosmos_client_connection_async import CosmosClientConnection
-from .. import _utils as utils
 from .._base import _build_properties_cache
 
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
@@ -56,7 +56,7 @@ from .._helpers._removed_attributes import (
     PAGER_HEADERS,
     RESULT_HEADERS,
     missing_attribute,
-    reject_removed_keywords,
+    validate_operation_keywords,
 )
 
 __all__ = ("ContainerProxy",)
@@ -127,7 +127,7 @@ class ContainerProxy:
             lock = self.client_connection.item_client.metadata_lock(self.container_link, self.container_cache_lock)
             async with locked_async(lock, kwargs.get("_resource_deadline")):
                 if self.container_link not in self.client_connection._container_properties_cache:
-                    await self.read(**kwargs)
+                    await self._read(**kwargs)
         return self.client_connection._container_properties_cache[self.container_link]
 
     def _get_document_link(self, item_or_link: Union[str, Mapping[str, Any]]) -> str:
@@ -146,8 +146,8 @@ class ContainerProxy:
             return None
         return cast(Union[str, int, float, bool, list[Union[str, int, float, bool]]], partition_key)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions(IF_NONE_MATCH)
     async def read(
         self,
         *,
@@ -156,7 +156,18 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_none_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        content_type: Optional[str] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Read the container properties.
 
@@ -180,18 +191,30 @@ class ContainerProxy:
         :returns: Container properties with response headers available through ``get_response_headers()``.
         :rtype: ~azure.cosmos.CosmosDict
         """
-        reject_removed_keywords(kwargs, "read", RESULT_HEADERS)
+        kwargs = resource_arguments("read", IF_NONE_MATCH,
+            initial_headers=initial_headers, etag=etag, match_condition=match_condition,
+            if_none_match=if_none_match, access_condition=access_condition,
+            availability_strategy=availability_strategy, content_type=content_type,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
+        )
         if priority is not None:
-            kwargs['priority'] = priority
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
+            kwargs["priority"] = priority
         if read_consistency_strategy is not None:
-            kwargs['read_consistency_strategy'] = read_consistency_strategy
-        request_options = resource_options(kwargs)
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         if populate_partition_key_range_statistics is not None:
-            request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
+            kwargs["populate_partition_key_range_statistics"] = populate_partition_key_range_statistics
         if populate_quota_info is not None:
-            request_options["populateQuotaInfo"] = populate_quota_info
+            kwargs["populate_quota_info"] = populate_quota_info
+        return await self._read(**kwargs)
+
+    async def _read(self, **kwargs):
+        statistics = kwargs.pop("populate_partition_key_range_statistics", None)
+        quota = kwargs.pop("populate_quota_info", None)
+        request_options = resource_options(kwargs)
+        if statistics is not None:
+            request_options["populatePartitionKeyRangeStatistics"] = statistics
+        if quota is not None:
+            request_options["populateQuotaInfo"] = quota
         _, deadline = budget(self.client_connection, kwargs, request_options)
         kwargs["_resource_deadline"] = deadline
         refresh_options = dict(request_options, _resource_deadline=deadline)
@@ -206,6 +229,7 @@ class ContainerProxy:
             self.container_link, container.get("_rid"), refresh_options)
         return container
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def create_item(
         self,
@@ -218,7 +242,14 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        partition_key: Union[PartitionKeyType, Unset] = UNSET,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Create an item in the container.
 
@@ -262,7 +293,12 @@ class ContainerProxy:
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "create_item", RESULT_HEADERS)
+        kwargs = call_options(
+            content_type=content_type, utf8_decoding_mode=utf8_decoding_mode,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return await self.client_connection.item_client.write_async(
             self, "create_item",
             body=body, indexing_directive=indexing_directive,
@@ -271,6 +307,7 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def read_item(
         self,
@@ -286,7 +323,15 @@ class ContainerProxy:
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        if_none_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
@@ -333,7 +378,10 @@ class ContainerProxy:
                 :caption: Get an item from the database and update one of its properties:
                 :name: update_item
         """
-        reject_removed_keywords(kwargs, "read_item", RESULT_HEADERS)
+        kwargs = call_options(
+            if_none_match=if_none_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await self.client_connection.item_client.read_async(
             self, item, partition_key, etag=etag, match_condition=match_condition,
             session_token=session_token, initial_headers=initial_headers, priority=priority,
@@ -342,6 +390,7 @@ class ContainerProxy:
             read_consistency_strategy=read_consistency_strategy, **kwargs,
         )
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     def read_all_items(
         self,
@@ -353,7 +402,12 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """List all the items in the container.
 
@@ -389,7 +443,10 @@ class ContainerProxy:
         :returns: An AsyncItemPaged of items (dicts).
         :rtype: CosmosAsyncItemPaged
         """
-        reject_removed_keywords(kwargs, "read_all_items", PAGER_HEADERS)
+        kwargs = call_options(
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         if read_consistency_strategy is not None:
             kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
@@ -407,6 +464,7 @@ class ContainerProxy:
             kwargs["max_integrated_cache_staleness_in_ms"] = max_integrated_cache_staleness_in_ms
         return feed_pager(self, kwargs, "read_all_items")
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def read_items(
             self,
@@ -420,7 +478,12 @@ class ContainerProxy:
             throughput_bucket: Optional[int] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
-            **kwargs: Any
+            max_item_count: Optional[int] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosList:
         """Reads multiple items from the container.
 
@@ -459,7 +522,9 @@ class ContainerProxy:
             Repeated pairs produce one result per occurrence. Empty input performs no network calls.
         :rtype: ~azure.cosmos.CosmosList
         """
-        reject_removed_keywords(kwargs, "read_items", RESULT_HEADERS)
+        kwargs = call_options(
+            max_item_count=max_item_count, utf8_decoding_mode=utf8_decoding_mode, timeout=timeout,
+        )
         client = getattr(self.client_connection, "item_client", None)
         if client is None:
             raise RuntimeError("read_items requires a container client created from a CosmosClient.")
@@ -492,7 +557,13 @@ class ContainerProxy:
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
 
@@ -592,7 +663,13 @@ class ContainerProxy:
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
 
@@ -688,7 +765,13 @@ class ContainerProxy:
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
 
@@ -762,13 +845,37 @@ class ContainerProxy:
         """
         ...
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     def query_items(
         self,
-        *args: Any,
+        query: str,
+        *,
         enable_cross_partition_query: Optional[bool] = None,
+        continuation_token_limit: Optional[int] = None,
+        enable_scan_in_query: Optional[bool] = None,
+        full_text_score_scope: Optional[Literal['Local', 'Global']] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        max_integrated_cache_staleness_in_ms: Optional[int] = None,
+        max_item_count: Optional[int] = None,
+        parameters: Optional[list[dict[str, object]]] = None,
+        partition_key: PartitionKeyType = None,
+        populate_index_metrics: Optional[bool] = None,
+        populate_query_metrics: Optional[bool] = None,
+        populate_query_advice: Optional[bool] = None,
+        priority: Optional[Literal['High', 'Low']] = None,
+        session_token: Optional[str] = None,
+        throughput_bucket: Optional[int] = None,
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        feed_range: Optional[dict[str, Any]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        continuation: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
 
@@ -792,7 +899,6 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param Any args: args
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -859,13 +965,19 @@ class ContainerProxy:
                 :dedent: 0
                 :caption: Parameterized query to get all products that have been discontinued:
         """
-        reject_removed_keywords(kwargs, "query_items", PAGER_HEADERS)
-        if read_consistency_strategy is not None:
-            kwargs["read_consistency_strategy"] = read_consistency_strategy
-        original_positional_arg_names = ["query"]
-        utils.add_args_to_kwargs(original_positional_arg_names, args, kwargs)
-        if enable_cross_partition_query is not None:
-            kwargs["enable_cross_partition_query"] = enable_cross_partition_query
+        kwargs = call_options(
+            query=query, enable_cross_partition_query=enable_cross_partition_query,
+            continuation_token_limit=continuation_token_limit, enable_scan_in_query=enable_scan_in_query,
+            full_text_score_scope=full_text_score_scope, initial_headers=initial_headers,
+            max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
+            max_item_count=max_item_count, parameters=parameters, partition_key=partition_key,
+            populate_index_metrics=populate_index_metrics, populate_query_metrics=populate_query_metrics,
+            populate_query_advice=populate_query_advice, priority=priority, session_token=session_token,
+            throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
+            feed_range=feed_range, read_consistency_strategy=read_consistency_strategy, continuation=continuation,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         return feed_pager(self, kwargs, "query_items")
 
     @overload
@@ -878,7 +990,18 @@ class ContainerProxy:
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Read the changes for one partition key.
 
@@ -915,7 +1038,18 @@ class ContainerProxy:
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Read the changes for one feed range.
 
@@ -949,7 +1083,17 @@ class ContainerProxy:
             max_item_count: Optional[int] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Resume reading changes from a continuation token.
 
@@ -977,7 +1121,18 @@ class ContainerProxy:
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Read the changes for the whole container.
 
@@ -1001,6 +1156,7 @@ class ContainerProxy:
         """
         ...
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     @reject_item_conditions(
         hint="To resume a change feed, use continuation with a token returned by query_items_change_feed."
@@ -1009,7 +1165,24 @@ class ContainerProxy:
             self,
             *,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            partition_key: Union[PartitionKeyType, Unset] = UNSET,
+            max_item_count: Optional[int] = None,
+            start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,
+            priority: Optional[Literal['High', 'Low']] = None,
+            mode: Optional[Literal['LatestVersion', 'AllVersionsAndDeletes']] = None,
+            feed_range: Optional[dict[str, Any]] = None,
+            continuation: Optional[str] = None,
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Read the changes made to items in this container.
 
@@ -1053,11 +1226,20 @@ class ContainerProxy:
         :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: CosmosAsyncItemPaged
         """
-        reject_removed_keywords(kwargs, "query_items_change_feed", PAGER_HEADERS)
-        if read_consistency_strategy is not None:
-            kwargs["read_consistency_strategy"] = read_consistency_strategy
+        kwargs = call_options(
+            read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count,
+            start_time=start_time, priority=priority, mode=mode, feed_range=feed_range, continuation=continuation,
+            partition_key_range_id=partition_key_range_id, is_start_from_beginning=is_start_from_beginning,
+            session_token=session_token, utf8_decoding_mode=utf8_decoding_mode,
+            throughput_bucket=throughput_bucket, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,
+            tracing_attributes=tracing_attributes,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return change_feed_pager(self, kwargs)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def upsert_item(
         self,
@@ -1070,7 +1252,16 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        partition_key: Union[PartitionKeyType, Unset] = UNSET,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Insert or update the specified item.
 
@@ -1104,7 +1295,12 @@ class ContainerProxy:
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "upsert_item", RESULT_HEADERS)
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return await self.client_connection.item_client.write_async(
             self, "upsert_item",
             body=body, session_token=session_token, initial_headers=initial_headers, etag=etag,
@@ -1112,12 +1308,14 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def semantic_rerank(
         self,
         *,
         context: str,
         documents: list[str],
+        enable_diagnostics_logging: Optional[bool] = None,
         options: Optional[dict[str, Any]] = None
     ) -> CosmosDict:
         """ **provisional** Rerank a list of documents using semantic reranking.
@@ -1157,6 +1355,7 @@ class ContainerProxy:
 
         return result
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def replace_item(
         self,
@@ -1170,7 +1369,16 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        partition_key: Union[PartitionKeyType, Unset] = UNSET,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Replaces the specified item if it exists in the container.
 
@@ -1209,7 +1417,12 @@ class ContainerProxy:
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "replace_item", RESULT_HEADERS)
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return await self.client_connection.item_client.write_async(
             self, "replace_item",
             item=item, body=body, session_token=session_token, initial_headers=initial_headers, etag=etag,
@@ -1217,6 +1430,7 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def patch_item(
         self,
@@ -1231,7 +1445,16 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """ Patches the specified item with the provided operations if it
          exists in the container.
@@ -1273,7 +1496,11 @@ class ContainerProxy:
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "patch_item", RESULT_HEADERS)
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await self.client_connection.item_client.write_async(
             self, "patch_item",
             item=item, partition_key=partition_key, patch_operations=patch_operations,
@@ -1282,6 +1509,7 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async
     async def delete_item(
         self,
@@ -1294,7 +1522,15 @@ class ContainerProxy:
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Delete the specified item from the container.
 
@@ -1327,7 +1563,10 @@ class ContainerProxy:
             Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "delete_item", DELETE_HEADERS)
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await self.client_connection.item_client.write_async(
             self, "delete_item",
             item=item, partition_key=partition_key, session_token=session_token,
@@ -1335,11 +1574,18 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def get_throughput(
             self,
-            **kwargs: Any
+            *,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            content_type: Optional[str] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
 
@@ -1356,15 +1602,25 @@ class ContainerProxy:
         :returns: ThroughputProperties for the container.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        reject_removed_keywords(kwargs, "get_throughput", RESULT_HEADERS)
+        kwargs = resource_arguments("get_throughput",
+            content_type=content_type,
+            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await throughput_operation(self, None, kwargs)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def replace_throughput(
         self,
         throughput: Union[int, ThroughputProperties],
-        **kwargs: Any,
+        *,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        content_type: Optional[str] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Replace the container's throughput.
 
@@ -1385,9 +1641,13 @@ class ContainerProxy:
         :returns: ThroughputProperties for the container, updated with new throughput.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        reject_removed_keywords(kwargs, "replace_throughput", RESULT_HEADERS)
+        kwargs = resource_arguments("replace_throughput",
+            content_type=content_type,
+            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await throughput_operation(self, throughput, kwargs, replace=True)
 
+    @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async
     @reject_item_conditions()
     async def delete_all_items_by_partition_key(
@@ -1396,7 +1656,13 @@ class ContainerProxy:
         *,
         session_token: Optional[str] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        priority: Optional[Literal["High", "Low"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Start deleting all items that have the given partition key.
 
@@ -1421,12 +1687,16 @@ class ContainerProxy:
             Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "delete_all_items_by_partition_key", DELETE_HEADERS)
+        kwargs = call_options(
+            priority=priority, initial_headers=initial_headers, excluded_locations=excluded_locations,
+            timeout=timeout,
+        )
         return await self.client_connection.item_client.write_async(
             self, "delete_all_items_by_partition_key", partition_key=partition_key,
             session_token=session_token, throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def execute_item_batch(
         self,
@@ -1436,7 +1706,14 @@ class ContainerProxy:
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosList:
         """ Executes the transactional batch for the specified partition key.
 
@@ -1460,7 +1737,10 @@ class ContainerProxy:
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
-        reject_removed_keywords(kwargs, "execute_item_batch", RESULT_HEADERS)
+        kwargs = call_options(
+            content_type=content_type, utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         if session_token is not None:
             kwargs['session_token'] = session_token
         if priority is not None:
@@ -1472,12 +1752,16 @@ class ContainerProxy:
             partition_key=partition_key, **kwargs,
         )
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     def read_feed_ranges(
             self,
             *,
             force_refresh: bool = False,
-            **kwargs: Any
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """List the feed ranges of this container, to split query or change-feed work into parts.
 
@@ -1502,7 +1786,7 @@ class ContainerProxy:
           are present. It therefore should only be treated as an opaque value.
 
         """
-        reject_removed_keywords(kwargs, "read_feed_ranges", PAGER_HEADERS)
+        kwargs = call_options(timeout=timeout)
         return feed_ranges.read_feed_ranges(self, force_refresh, kwargs)
 
     async def get_latest_session_token(
@@ -1536,15 +1820,18 @@ class ContainerProxy:
         """
         return get_latest_session_token(feed_ranges_to_session_tokens, target_feed_range)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    async def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]:
+    async def feed_range_from_partition_key(
+        self, partition_key: PartitionKeyType, *, enable_diagnostics_logging: Optional[bool] = None
+    ) -> CosmosDict:
         """Get the feed range that holds the given partition key.
 
         :param partition_key: The partition key. Pass ``None`` for a JSON null key. For a hierarchical key, pass
             only the first levels to get the range that holds all keys starting with those levels.
         :type partition_key: PartitionKeyType
         :returns: The feed range for the partition key.
-        :rtype: dict[str, Any]
+        :rtype: ~azure.cosmos.CosmosDict
 
         .. warning::
           The structure of the dict representation of a feed range may vary, including which keys
@@ -1554,6 +1841,7 @@ class ContainerProxy:
         partition_key_value = await self._set_partition_key(partition_key)
         return await feed_ranges.feed_range_from_partition_key(self, partition_key_value)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def is_feed_range_subset(self, parent_feed_range: dict[str, Any], child_feed_range: dict[str, Any]) -> bool:
         """Check whether one feed range is fully inside another.

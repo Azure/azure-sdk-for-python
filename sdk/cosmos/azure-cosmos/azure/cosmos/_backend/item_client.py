@@ -23,6 +23,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict, CosmosList
+from .._diagnostic_logging import record_response, record_transport_failure
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
@@ -165,14 +166,17 @@ class _RequestEntityTooLargeFormat(ODataV4Format):
 
 
 class _Response:
-    def __init__(self, raw):
+    def __init__(self, raw, *, cursor_page=False):
         if not isinstance(raw, tuple) or len(raw) != 5:
             raise RuntimeError("The item operation response has an unexpected format.")
         self.status_code, self.sub_status, headers, body, diagnostics = raw
         self._body = bytes(body or b"")
         self.headers = CaseInsensitiveDict(headers or {})
         self.reason = ""
-        self.diagnostics = None if diagnostics is None else str(diagnostics)
+        count = diagnostics[0] if isinstance(diagnostics, tuple) else None
+        # An exhausted cursor can return an empty envelope without a service request.
+        if not cursor_page or self.headers or count is not None or self.status_code != 200:
+            record_response(self.status_code, self.sub_status, self.headers, count)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -225,6 +229,7 @@ def _map_errors(binding, deadline, context):
     try:
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+        record_transport_failure(getattr(exc, "_cosmos_request_count", None))
         if getattr(exc, "_cosmos_request_not_sent", False) is True:
             raise ServiceRequestError(message=str(exc)) from exc
         raise ServiceResponseError(message=str(exc)) from exc
@@ -240,6 +245,7 @@ def _map_errors(binding, deadline, context):
             deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
         ):
             raise
+        record_transport_failure(attributes.get("_cosmos_request_count"))
         raise _timeout_error(exc, attributes) from exc
     except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
@@ -575,7 +581,7 @@ class ItemOperationClient:
 
     @staticmethod
     def _feed_response(raw, context, state):
-        response = _Response(raw)
+        response = _Response(raw, cursor_page=True)
         context.record(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()

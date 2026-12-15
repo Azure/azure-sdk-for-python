@@ -14,6 +14,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._backend._item_request import item_settings, validate_read_all_headers
 from .._backend._read_many import _component, _sequence
+from .._diagnostic_logging import PageLogging
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings, RequestSettings
 from .._constants import _Constants
@@ -216,6 +217,7 @@ class FeedConfig:
         self.operation = operation
         supplied = validate_feed_options(operation, kwargs)
         self.connection = proxy.client_connection
+        self.logging = PageLogging()
         self.client = getattr(self.connection, "item_client", None)
         if self.client is None:
             raise RuntimeError(f"{operation} requires a container client created from a CosmosClient.")

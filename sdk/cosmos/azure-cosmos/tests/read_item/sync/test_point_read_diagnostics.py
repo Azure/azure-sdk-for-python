@@ -56,14 +56,11 @@ class _ResponseError(Exception):
 @pytest.mark.parametrize("options,expected", [
     ({}, 10),
     ({"timeout": 4}, 4),
-    ({"request_options": {"timeout": 3}}, 3),
+    ({"timeout": 3}, 3),
     ({"timeout": None}, 10),
-    ({"request_options": {"timeout": None}}, 10),
-    ({"timeout": None, "request_options": {"timeout": 3}}, 10),
 ])
 def test_read_time_limit_of_none_uses_client_default(read, options, expected):
-    """None, given directly or in request_options, means the client's default
-    time limit (10 seconds here). The timeout keyword wins over request_options."""
+    """An explicit None uses the client timeout."""
     before = {key: dict(value) if isinstance(value, dict) else value for key, value in options.items()}
     _, sent = read(_SUCCESS, defaults={"timeout": 10}, **options)
     assert expected - 1 < sent["timeout_seconds"] <= expected
@@ -74,9 +71,12 @@ def test_timeout_inner_exception(read):
     _, options = read(_SUCCESS, timeout=1)
     assert 0 < options["timeout_seconds"] <= 1
     timeout_error = TimeoutError("deadline expired")
+    timeout_error._cosmos_request_count = 3
     with pytest.raises(CosmosClientTimeoutError) as ordinary:
         read(timeout_error, timeout=1)
     assert ordinary.value.inner_exception is timeout_error
+    assert ordinary.value.diagnostics.request_count == 3
+    assert ordinary.value.diagnostics.status_code is None
     timeout_error._cosmos_timeout_throttle_status = (429, 3200)
     with pytest.raises(CosmosClientTimeoutError) as throttled:
         read(timeout_error, timeout=1)
@@ -95,7 +95,7 @@ def test_timeout_inner_exception(read):
 
 @pytest.mark.parametrize("headers", [
     {"initial_headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE": "audit"}},
-    {"request_options": {"initialHeaders": {"x-ms-documentdb-post-trigger-exclude": "audit"}}},
+    {"initial_headers": {"x-ms-documentdb-post-trigger-exclude": "audit"}},
 ])
 def test_read_rejects_trigger_exclude_headers(read, headers):
     with pytest.raises(TypeError, match="triggers are excluded"):
@@ -111,6 +111,7 @@ def test_only_a_request_known_not_sent_raises_service_request_error(read, mark, 
     never to have been sent. Otherwise it may have reached the service, so it
     raises ServiceResponseError. The message and cause are kept."""
     failure = ConnectionError("Request failed: connection refused")
+    failure._cosmos_request_count = 1
     if mark is not None:
         failure._cosmos_request_not_sent = mark
     with pytest.raises(AzureError) as raised:
@@ -118,6 +119,8 @@ def test_only_a_request_known_not_sent_raises_service_request_error(read, mark, 
     assert type(raised.value) is expected
     assert str(raised.value) == "Request failed: connection refused"
     assert raised.value.__cause__ is failure
+    assert raised.value.diagnostics.request_count == 1
+    assert raised.value.diagnostics.activity_id is None
 
 
 def test_too_large_error_with_only_a_message_list_gets_an_error_code(read):
@@ -149,6 +152,8 @@ def test_retried_read_creates_one_tracing_span(asynchronous, monkeypatch, reques
         result = _read_gateway(asynchronous, options, item, tracing_options={"enabled": True})
         assert result == item
         assert attempts == [("East US", 503), ("West US", 200)]
+        assert result.diagnostics.request_count == len(attempts)
+        assert result.diagnostics.status_code == 200
     operation, = exporter.get_finished_spans()
     assert operation.name.endswith(".read_item")
 

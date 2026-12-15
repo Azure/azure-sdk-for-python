@@ -117,16 +117,11 @@ def test_read_item_uses_client_headers_and_call_headers(
 
 
 @pytest.mark.parametrize("name", [5, None, b"x-customer"])
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options"])
 def test_non_string_header_name_raises_before_opening_a_handle(
-    client_module, monkeypatch, name, source,
+    client_module, monkeypatch, name,
 ):
     """A header name that is not a string (5, None or bytes) raises TypeError
     before the SDK opens a handle.
-
-    This is checked when the header is passed as ``initial_headers``, and as
-    ``initialHeaders`` inside the ``request_options`` or ``feed_options``
-    keyword. The caller's dict is not changed.
     """
     client = client_module.CosmosClient("https://headers.invalid", "ZmFrZQ==")
     asynchronous = ".aio." in client_module.__name__
@@ -135,7 +130,7 @@ def test_non_string_header_name_raises_before_opening_a_handle(
     monkeypatch.setattr(client.client_connection.item_client, "_acquire", open_handle)
     container = client.get_database_client("sales").get_container_client("orders")
     headers = {name: "value"}
-    call_options = {source: headers if source == "initial_headers" else {"initialHeaders": headers}}
+    call_options = {"initial_headers": headers}
 
     async def async_steps():
         try:

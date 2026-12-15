@@ -28,9 +28,9 @@ def test_read_all_inherits_client_defaults(feed, kwargs, priority, bucket):
     assert all(timeout == 10 for _, _, timeout in feed.calls)
 
 
-def test_read_all_timeout_none_uses_the_client_default_not_the_options(feed):
+def test_read_all_timeout_none_uses_the_client_default(feed):
     feed.backend._default_timeout = 10
-    feed.collect(feed.proxy.read_all_items(timeout=None, request_options={"timeout": 2}))
+    feed.collect(feed.proxy.read_all_items(timeout=None))
     assert feed.calls
     assert all(timeout == 10 for _, _, timeout in feed.calls)
 
@@ -151,13 +151,11 @@ def test_pager_retains_its_original_item_client(feed):
 
 
 @pytest.mark.parametrize("token", ["", "plain-token", "c1.driver", "c2.driver"])
-@pytest.mark.parametrize("location", ["by_page", "continuation", "request_options"])
+@pytest.mark.parametrize("location", ["by_page", "continuation"])
 def test_all_continuations_are_rejected_without_fetch(feed, token, location):
-    with pytest.raises(ValueError, match="does not support continuation"):
+    with pytest.raises(ValueError if location == "by_page" else TypeError, match="continuation"):
         if location == "by_page":
             feed.proxy.read_all_items().by_page(continuation_token=token)
-        elif location == "request_options":
-            feed.proxy.read_all_items(request_options={"continuation": token})
         else:
             feed.proxy.read_all_items(continuation=token)
     assert not feed.calls
@@ -180,7 +178,7 @@ def test_bookmark_property_is_explicitly_unsupported(feed):
     ({"max_item_count": 0}, ValueError), ({"max_item_count": -2}, ValueError),
     ({"max_item_count": True}, TypeError), ({"max_item_count": 1.5}, TypeError),
     ({"max_item_count": 2**32}, ValueError),
-    ({"feed_options": {"maxItemCount": 2**64}}, ValueError),
+    ({"max_item_count": 2**64}, ValueError),
     ({"max_integrated_cache_staleness_in_ms": False}, TypeError),
     ({"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ({"timeout": float("nan")}, ValueError), ({"timeout": -1}, ValueError),
@@ -198,7 +196,7 @@ def test_bookmark_property_is_explicitly_unsupported(feed):
     ({"read_timeout": None}, TypeError),
     ({"raw_response_hook": None}, TypeError),
     ({"feed_options": {"availabilityStrategy": True}, "request_options": {}}, TypeError),
-    ({"feed_options": {"continuation": "saved"}, "request_options": {}}, ValueError),
+    ({"feed_options": {"continuation": "saved"}, "request_options": {}}, TypeError),
     ({"request_options": {"read_timeout": 25}}, TypeError),
 ])
 def test_invalid_or_unsupported_options_do_not_send(feed, kwargs, error):
@@ -210,9 +208,8 @@ def test_invalid_or_unsupported_options_do_not_send(feed, kwargs, error):
 @pytest.mark.parametrize("kwargs,name", [
     ({"no_response": True}, "no_response"),
     ({"content_type": "application/json"}, "content_type"),
-    ({"feed_options": {"responsePayloadOnWriteDisabled": False}, "request_options": {}}, "no_response"),
-    ({"request_options": {"populateIndexMetrics": True}}, "populate_index_metrics"),
-    ({"request_options": {"custom_typo": None}}, "custom_typo"),
+    ({"populate_index_metrics": True}, "populate_index_metrics"),
+    ({"custom_typo": None}, "custom_typo"),
 ])
 def test_unsupported_read_all_option_names_are_public(feed, kwargs, name):
     with pytest.raises(TypeError) as error:
@@ -222,11 +219,10 @@ def test_unsupported_read_all_option_names_are_public(feed, kwargs, name):
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"feed_options": {"partitionKey": "a"}}, {"request_options": {"partitionKey": None}}, {"partition_key": "a"},
-    {"feed_options": {"partitionKey": "a"}, "request_options": {}},
+    {"partition_key": "a"}, {"partition_key": None},
 ])
 def test_scoped_read_requires_query(feed, kwargs):
-    with pytest.raises(TypeError, match="use query_items with partition_key"):
+    with pytest.raises(TypeError, match="partition_key"):
         feed.proxy.read_all_items(**kwargs)
     feed.backend._acquire.assert_not_called()
 
@@ -236,10 +232,9 @@ def test_positional_settings_rejected(feed):
         feed.proxy.read_all_items(1)
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
-def test_explicit_hedging_is_rejected_before_fetch(feed, source, value):
-    options = {"availability_strategy": value} if source == "keyword" else {source: {"availabilityStrategy": value}}
+def test_explicit_hedging_is_rejected_before_fetch(feed, value):
+    options = {"availability_strategy": value}
     with pytest.raises(TypeError, match="availability_strategy"):
         feed.proxy.read_all_items(**options)
     feed.backend._acquire.assert_not_called()
@@ -260,13 +255,13 @@ def test_standard_initial_headers_are_passed_on(feed, header):
 
 
 def test_options_are_copied_when_the_pager_is_created(feed):
-    options = {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
-    pager = feed.proxy.read_all_items(request_options=options)
-    options["initialHeaders"]["x-test"] = "after"
+    options = {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
+    pager = feed.proxy.read_all_items(**options)
+    options["initial_headers"]["x-test"] = "after"
     assert len(feed.collect(pager)) == 2
     assert feed.calls[0][0].headers["x-test"] == "before"
     assert "x-ms-continuation" not in pager.get_response_headers()
-    assert options == {"maxItemCount": 1, "initialHeaders": {"x-test": "after"}}
+    assert options == {"max_item_count": 1, "initial_headers": {"x-test": "after"}}
 
 
 def test_per_public_page_budget_includes_internal_empty_pages(feed):

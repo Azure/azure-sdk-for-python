@@ -23,11 +23,13 @@
 
 from typing import Optional, Any, Mapping, TYPE_CHECKING
 
+from .diagnostics import _DiagnosticsMixin
+
 if TYPE_CHECKING:
     from ._cosmos_responses import CosmosDict
 
 
-class ThroughputProperties:
+class ThroughputProperties(_DiagnosticsMixin):
     """Represents the throughput properties in an Azure Cosmos DB SQL API container.
 
     To read and update throughput properties, use the associated methods on the :class:`Container`.
@@ -42,11 +44,18 @@ class ThroughputProperties:
      the increment percent should be greater than or equal to zero.
     """
 
-    def __init__(self, *args, **kwargs) -> None:
-        self.offer_throughput: Optional[int] = args[0] if args else kwargs.get('offer_throughput')
-        self.properties: Optional["CosmosDict"] = args[1] if len(args) > 1 else kwargs.get('properties')
-        self.auto_scale_max_throughput: Optional[int] = kwargs.get('auto_scale_max_throughput')
-        self.auto_scale_increment_percent: Optional[int] = kwargs.get('auto_scale_increment_percent')
+    def __init__(
+        self,
+        offer_throughput: Optional[int] = None,
+        properties: Optional["CosmosDict"] = None,
+        *,
+        auto_scale_max_throughput: Optional[int] = None,
+        auto_scale_increment_percent: Optional[int] = None,
+    ) -> None:
+        self.offer_throughput = offer_throughput
+        self.properties = properties
+        self.auto_scale_max_throughput = auto_scale_max_throughput
+        self.auto_scale_increment_percent = auto_scale_increment_percent
 
     def get_response_headers(self) -> Mapping[str, Any]:
         """Returns a copy of the response headers associated to this response
