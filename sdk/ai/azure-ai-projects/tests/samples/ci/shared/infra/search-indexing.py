@@ -71,7 +71,7 @@ def validate_endpoint(endpoint, suffix):
 def wait_for_indexer(client, name):
     deadline = time.monotonic() + WAIT_LIMIT
     while (remaining := deadline - time.monotonic()) > 0:
-        status = client.get_indexer_status(name, timeout=remaining)
+        status = client.get_indexer_status(name, timeout=min(remaining, WAIT_LIMIT))
         result = status.last_result
         if result is not None:
             state = result.status
