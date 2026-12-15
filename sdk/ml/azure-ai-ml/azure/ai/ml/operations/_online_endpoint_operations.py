@@ -352,8 +352,9 @@ class OnlineEndpointOperations(_ScopeDependentOperations):
             **self._init_kwargs,
         )
         auth_mode = endpoint.properties.auth_mode
-        if auth_mode is not None and auth_mode.lower() == AAD_TOKEN:
+        if not auth_mode or auth_mode.lower() == AAD_TOKEN:
             # Unlike keys and Azure Machine Learning tokens, a Microsoft Entra token isn't limited to this endpoint.
+            # Without an auth mode, _get_online_credentials gets the endpoint again and can return one too.
             # Kubernetes online endpoints, whose scoring URIs are on the customer's cluster, don't support it.
             validate_endpoint_scoring_uri(
                 endpoint.properties.scoring_uri, endpoint_name, self._cloud, ErrorTarget.ONLINE_ENDPOINT

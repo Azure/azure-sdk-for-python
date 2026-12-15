@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Optional
 from unittest.mock import Mock
 
 import pytest
@@ -505,6 +506,38 @@ class TestOnlineEndpointsOperations:
             location="eastus",
             properties=RestOnlineEndpoint(auth_mode="AADToken", scoring_uri=scoring_uri),
         )
+        operations._credentials = Mock()
+        post = mocker.patch.object(operations._requests_pipeline, "post")
+
+        with pytest.raises(ValidationException, match="scoring URI of endpoint 'random-name' is not trusted"):
+            operations.invoke(endpoint_name="random-name", request_file=request_file)
+
+        post.assert_not_called()
+        operations._credentials.get_token.assert_not_called()
+
+    @pytest.mark.parametrize("auth_mode", [None, ""])
+    def test_online_invoke_without_auth_mode_rejects_untrusted_scoring_uri(
+        self,
+        mock_online_endpoint_operations: OnlineEndpointOperations,
+        request_file: str,
+        mocker: MockFixture,
+        auth_mode: Optional[str],
+    ) -> None:
+        # Without an auth mode, the credentials come from getting the endpoint again, which can return aad_token.
+        operations = mock_online_endpoint_operations
+        operations._cloud = AzureEnvironments.ENV_DEFAULT
+        operations._online_operation.get.side_effect = [
+            OnlineEndpointData(
+                name="random-name",
+                location="eastus",
+                properties=RestOnlineEndpoint(auth_mode=auth_mode, scoring_uri="https://untrusted.invalid/score"),
+            ),
+            OnlineEndpointData(
+                name="random-name",
+                location="eastus",
+                properties=RestOnlineEndpoint(auth_mode="AADToken", scoring_uri="https://untrusted.invalid/score"),
+            ),
+        ]
         operations._credentials = Mock()
         post = mocker.patch.object(operations._requests_pipeline, "post")
 
