@@ -57,6 +57,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("azure.ai.agentserver.responses.agentserver")
 
+_TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled", "incomplete"})
+
 
 def _server_error_message(shutdown_reason: str) -> str:
     """Return the canonical user-visible ``error.message`` for a shutdown/crash
@@ -171,6 +173,28 @@ def _model_from_params(params: dict[str, Any]) -> str | None:
         if isinstance(model, str):
             return model
     return None
+
+
+def _persisted_status(response: Any) -> str | None:
+    """Return the status of a persisted response snapshot.
+
+    Store providers return ``ResponseObject`` wire payloads, which are plain
+    dicts at runtime (``getattr(response, "status")`` is always ``None``), so
+    the ``"status"`` key is read first; an attribute (and enum ``.value``) is
+    accepted for custom providers returning model objects.
+
+    :param response: The persisted response snapshot, or ``None``.
+    :type response: Any
+    :returns: The status string, or ``None`` when absent/unreadable.
+    :rtype: str | None
+    """
+    if response is None:
+        return None
+    status = response.get("status") if isinstance(response, dict) else None
+    if status is None:
+        status = getattr(response, "status", None)
+    status = getattr(status, "value", status)
+    return status if isinstance(status, str) else None
 
 
 def _overlay_failed_terminal(
@@ -691,7 +715,9 @@ class ResilientResponseOrchestrator:
         ``pending_input_count``, swaps in the developer metadata facade, exposes
         the task context, and on a recovered entry pre-fetches the persisted
         response. Returns True when the resilient execution should be **dropped**
-        (Spec 026: the response was never resiliently created — definitive not-found).
+        (Spec 026: the response was never resiliently created — definitive
+        not-found), or when the persisted response is already terminal (the
+        handler must never re-run over, and so overwrite, a settled response).
 
         :param ctx: The resilient task context.
         :type ctx: TaskContext[dict[str, Any]]
@@ -741,6 +767,32 @@ class ResilientResponseOrchestrator:
                 exc_info=True,
             )
             context.persisted_response = None
+            return False
+
+        # A terminal response is settled: the crash landed after terminal
+        # persistence, or the task is stale/duplicated. Re-invoking would run
+        # the handler again and overwrite the settled response — drop instead.
+        persisted_status = _persisted_status(context.persisted_response)
+        if persisted_status in _TERMINAL_STATUSES:
+            logger.info(
+                "Recovery dropped for %s: persisted response is already terminal (status=%s); "
+                "abandoning without re-invoking the handler.",
+                context.response_id,
+                persisted_status,
+            )
+            try:
+                await self._settle_recovered_stream(
+                    context.response_id,
+                    context.platform_context.user_id_key,
+                    cast("_generated_models.ResponseObject", context.persisted_response),
+                )
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.debug(
+                    "Replay settle after terminal recovery drop failed for %s",
+                    context.response_id,
+                    exc_info=True,
+                )
+            return True
         return False
 
     def _setup_cancel_bridge(
@@ -1631,8 +1683,6 @@ class ResilientResponseOrchestrator:
             FoundryResourceNotFoundError,
         )  # pylint: disable=import-outside-toplevel
 
-        _TERMINAL_STATUSES = {"completed", "failed", "cancelled", "incomplete"}
-
         # Runtime-only object references never reach the persisted task input
         # (Spec 033 §3.1 — they live in ``RuntimeRefs``), so the platform context is rebuilt
         # from the persisted user_id_key via the single derivation site
@@ -1661,9 +1711,7 @@ class ResilientResponseOrchestrator:
         for _attempt in range(2):
             try:
                 existing = await self._provider.get_response(response_id, context=platform_context)
-                existing_status = getattr(existing, "status", None) or (
-                    existing.get("status") if isinstance(existing, dict) else None
-                )
+                existing_status = _persisted_status(existing)
                 if isinstance(existing_status, str) and existing_status in _TERMINAL_STATUSES:
                     logger.info(
                         "_persist_crash_failed: response %s already terminal "

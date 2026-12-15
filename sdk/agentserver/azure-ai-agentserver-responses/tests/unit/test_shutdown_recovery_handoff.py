@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -33,7 +33,11 @@ def _host(tmp_path: Path, handler: Any) -> ResponsesAgentServerHost:
 
 
 async def _stored_context(
-    host: ResponsesAgentServerHost, provider: LocalFileTaskProvider, *, stream: bool
+    host: ResponsesAgentServerHost,
+    provider: LocalFileTaskProvider,
+    *,
+    stream: bool,
+    status: Literal["completed", "failed", "in_progress", "cancelled", "queued", "incomplete"] = "in_progress",
 ) -> TaskContext[dict[str, Any]]:
     info = await _durable_task(provider, host)
     params = _params()
@@ -41,7 +45,7 @@ async def _stored_context(
     params["response_incarnation_id"] = "a" * 32
     await provider.update(info.id, TaskPatchRequest(payload={"input": params}))
     snapshot = _snapshot()
-    snapshot["status"] = "in_progress"
+    snapshot["status"] = status
     await host._endpoint._provider.create_response(snapshot, [], None, context=PlatformContext(user_id_key="owner"))
     return TaskContext(
         task_id=info.id,
@@ -209,3 +213,53 @@ async def test_recovery_exit_outside_shutdown_keeps_core_misuse_guard(registry, 
     assert not await host._endpoint._runtime_state.is_draining()
     assert host._endpoint._runtime_state._reservations == set()
     assert resilience._RUNTIME_REFS == {}
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("status", ["completed", "failed", "cancelled", "incomplete"])
+async def test_reinvoke_recovery_of_terminal_response_drops_without_handler(
+    registry, task_store, tmp_path, stream, status
+):
+    invocations = []
+
+    async def handler(request, context, cancellation_signal):
+        invocations.append(context.response_id)
+        events = ResponseEventStream(response_id=context.response_id, request=request)
+        yield events.emit_created()
+        yield events.emit_in_progress()
+        yield events.emit_completed()
+
+    host = _host(tmp_path, handler)
+    ctx = await _stored_context(host, task_store, stream=stream, status=status)
+    owner = PlatformContext(user_id_key="owner")
+    before = await host._endpoint._provider.get_response(RESPONSE_ID, context=owner)
+
+    result = await host._endpoint._orchestrator._resilient_orchestrator._execute_in_task(ctx)
+
+    assert result is None
+    assert invocations == []
+    assert await host._endpoint._provider.get_response(RESPONSE_ID, context=owner) == before
+    assert await host._endpoint._runtime_state.get(RESPONSE_ID, "owner") is None
+    assert host._endpoint._runtime_state._reservations == set()
+    assert resilience._RUNTIME_REFS == {}
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress"])
+async def test_reinvoke_recovery_of_non_terminal_response_reinvokes_handler(registry, task_store, tmp_path, status):
+    seen = []
+
+    async def handler(request, context, cancellation_signal):
+        seen.append((context.is_recovery, context.persisted_response["status"]))
+        events = ResponseEventStream(response_id=context.response_id, request=request)
+        yield events.emit_created()
+        yield events.emit_in_progress()
+        yield events.emit_completed()
+
+    host = _host(tmp_path, handler)
+    ctx = await _stored_context(host, task_store, stream=False, status=status)
+
+    await host._endpoint._orchestrator._resilient_orchestrator._execute_in_task(ctx)
+
+    assert seen == [(True, status)]
+    stored = await host._endpoint._provider.get_response(RESPONSE_ID, context=PlatformContext(user_id_key="owner"))
+    assert stored["status"] == "completed"
