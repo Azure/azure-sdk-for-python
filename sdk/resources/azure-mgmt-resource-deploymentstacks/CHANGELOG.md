@@ -1,5 +1,13 @@
 # Release History
 
+## 1.1.0 (2026-12-15)
+
+tool can't generate changelog for this release, please update manually.
+
+### Features Added
+
+  - Package API versions: Microsoft.Resources.DeploymentStacks: `2025-07-01`.
+
 ## 1.0.0 (2026-02-10)
 
 ### Features Added
