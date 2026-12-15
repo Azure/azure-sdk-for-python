@@ -16,6 +16,7 @@ that a bad argument is caught before anything is sent.
 """
 import asyncio
 from concurrent.futures import Future
+from copy import deepcopy
 import inspect
 import json
 from types import SimpleNamespace
@@ -292,53 +293,48 @@ def test_standard_headers_are_sent(point_read, header):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name,option_name,value", [
-    ("retry_total", "retry_total", 0),
-    ("unknown_setting", "unknown_setting", False),
-    ("body", "body", {"id": "ignored"}),
-    ("populate_query_metrics", "populateQueryMetrics", True),
-    ("max_item_count", "maxItemCount", 1),
-    ("indexing_directive", "indexingDirective", 1),
-    ("post_trigger_include", "postTriggerInclude", "auditRead"),
-    ("no_response", "no_response", True),
+@pytest.mark.parametrize("name,value", [
+    ("retry_total", 0),
+    ("unknown_setting", False),
+    ("body", {"id": "ignored"}),
+    ("populate_query_metrics", True),
+    ("max_item_count", 1),
+    ("indexing_directive", 1),
+    ("post_trigger_include", "auditRead"),
+    ("no_response", True),
 ])
 @pytest.mark.parametrize("given", [None, False, "value"])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_unsupported_arguments_fail_before_sending(point_read, name, option_name, value, given, source):
+def test_unsupported_arguments_fail_before_sending(point_read, name, value, given):
     """An argument a read does not use is rejected, even when its value is ``None`` or ``False``.
 
     The error names the argument, the caller's options dictionary is left
     unchanged, and nothing is sent.
     """
     value = value if given == "value" else given
-    key = name if source == "keyword" else option_name
-    options = {key: value}
-    kwargs = options if source == "keyword" else {source: options}
-    with pytest.raises(TypeError, match=key):
-        point_read.call("item", "pk", **kwargs)
-    assert options == {key: value}
+    options = {name: value}
+    with pytest.raises(TypeError, match=name):
+        point_read.call("item", "pk", **options)
+    assert options == {name: value}
     point_read.assert_nothing_sent()
 
 
 @pytest.mark.parametrize("name,value", [("connection_timeout", 5), ("retry_write", None), ("retry_write", 1)])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_write_and_connection_settings_are_rejected(point_read, name, value, source):
+def test_write_and_connection_settings_are_rejected(point_read, name, value):
     """``connection_timeout`` and ``retry_write`` do not apply to a single read, so they are rejected."""
-    kwargs = {name: value} if source == "keyword" else {source: {name: value}}
+    kwargs = {name: value}
     with pytest.raises(TypeError, match=name):
         point_read.call("item", "pk", **kwargs)
     point_read.assert_nothing_sent()
 
 
 @pytest.mark.parametrize("header", ["x-ms-documentdb-query-enablecrosspartition", "X-MS-MAX-ITEM-COUNT"])
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_query_headers_are_not_rejected(point_read, header, source):
+def test_query_headers_are_not_rejected(point_read, header):
     """A read accepts headers that are usually sent with queries, so callers can share one set of headers.
 
     The read sends the header on, wherever the caller passed it.
     """
     options = {header: "true"}
-    kwargs = {"request_options": {"initialHeaders": options}} if source == "nested_headers" else {source: options}
+    kwargs = {"initial_headers": options}
     assert point_read.call("item", "pk", **kwargs)["id"] == "item"
     assert point_read.prepared.headers[header.lower()] == "true"
     assert options == {header: "true"}
@@ -374,25 +370,19 @@ def test_third_positional_argument_fails_before_sending(point_read):
 
 
 # ---------------------------------------------------------------------------
-# Options passed in request_options or feed_options
+# Explicit request settings
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_supported_options_are_used_and_caller_dict_is_not_changed(point_read, source):
-    """Supported settings in ``request_options`` or ``feed_options`` reach the read.
-
-    The ``partitionKey`` entry is ignored because the ``partition_key`` argument
-    always wins, and the caller's dictionary is not changed.
-    """
+def test_supported_options_are_used_and_caller_dict_is_not_changed(point_read):
     options = {
-        "partitionKey": "overridden", "priorityLevel": "Low", "throughputBucket": 7,
-        "maxIntegratedCacheStaleness": 1000, "sessionToken": "0:-1#1",
-        "availabilityStrategy": {"threshold_ms": 100}, "timeout": 5,
-        "if-none-match": '"previous"', "x-ms-custom": "value",
+        "priority": "Low", "throughput_bucket": 7,
+        "max_integrated_cache_staleness_in_ms": 1000, "session_token": "0:-1#1",
+        "availability_strategy": {"threshold_ms": 100}, "timeout": 5,
+        "initial_headers": {"if-none-match": '"previous"', "x-ms-custom": "value"},
     }
-    before = dict(options)
-    assert point_read.call("item", "pk", **{source: options})["id"] == "item"
+    before = json.loads(json.dumps(options))
+    assert point_read.call("item", "pk", **options)["id"] == "item"
     assert options == before
     settings = point_read.prepared.settings
     assert (settings.priority, settings.throughput_bucket, settings.session_token) == ("Low", 7, "0:-1#1")
@@ -463,44 +453,6 @@ def test_client_hedging_setting_reaches_driver(monkeypatch, async_client, value,
     connection.item_client.close()
 
 
-def test_feed_options_reach_read_without_changing_caller_dict(point_read):
-    """Settings in ``feed_options``, including nested headers, reach the read unchanged."""
-    supplied = {
-        "timeout": 2, "partitionKey": "ignored", "sessionToken": "0:-1#42",
-        "maxIntegratedCacheStaleness": 500, "initialHeaders": {"x-customer": "kept"},
-    }
-    expected = {**supplied, "initialHeaders": dict(supplied["initialHeaders"])}
-    point_read.call("item", "pk", feed_options=supplied)
-    assert supplied == expected
-    settings = point_read.prepared.settings
-    assert (settings.session_token, settings.item.max_staleness_ms) == ("0:-1#42", 500)
-    assert point_read.prepared.headers["x-customer"] == "kept"
-    assert _key(point_read.prepared) == ("components", ("pk",))
-    assert point_read.budgets == [2]
-
-
-def test_request_options_none_ignores_feed_options(point_read):
-    """When ``request_options=None`` is passed, the settings in ``feed_options`` are not used."""
-    unused = {"priorityLevel": "Low"}
-    assert point_read.call("item", "pk", request_options=None, feed_options=unused)["id"] == "item"
-    assert unused == {"priorityLevel": "Low"}
-    assert point_read.prepared.settings.priority is None
-
-
-@pytest.mark.parametrize("request_options,expected", [(None, None), ({}, None), ({"timeout": 3}, 3)])
-def test_request_options_win_over_feed_options(point_read, request_options, expected):
-    """If ``request_options`` is passed at all, even empty, ``feed_options`` is ignored."""
-    point_read.call("item", "pk", request_options=request_options, feed_options={"timeout": 2})
-    assert point_read.prepared.settings.timeout_seconds == expected
-
-
-@pytest.mark.parametrize("timeout", [None, 4])
-def test_timeout_argument_wins_over_feed_options(point_read, timeout):
-    """The ``timeout`` argument, even ``None``, replaces the timeout in ``feed_options``."""
-    point_read.call("item", "pk", feed_options={"timeout": 2}, timeout=timeout)
-    assert point_read.prepared.settings.timeout_seconds == timeout
-
-
 # ---------------------------------------------------------------------------
 # etag and match_condition
 # ---------------------------------------------------------------------------
@@ -529,7 +481,7 @@ def test_etag_with_exists_or_missing_condition_fails_before_sending(point_read, 
     """``IfPresent`` and ``IfMissing`` do not take an etag, so passing one raises before anything is sent."""
     options = {"initialHeaders": {"x-customer": "kept"}}
     with pytest.raises(TypeError, match="etag cannot be combined with IfPresent or IfMissing"):
-        point_read.call("item", "pk", etag=etag, match_condition=condition, request_options=options)
+        point_read.call("item", "pk", etag=etag, match_condition=condition, initial_headers=options["initialHeaders"])
     assert options == {"initialHeaders": {"x-customer": "kept"}}
     point_read.assert_nothing_sent()
 
@@ -537,7 +489,7 @@ def test_etag_with_exists_or_missing_condition_fails_before_sending(point_read, 
 @pytest.mark.parametrize("kwargs,value", [
     ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, '"v1"'),
     ({"match_condition": MatchConditions.IfMissing}, "*"),
-    ({"request_options": {"accessCondition": {"type": "IfNoneMatch", "condition": "abc"}}}, "abc"),
+    ({"access_condition": {"type": "IfNoneMatch", "condition": "abc"}}, "abc"),
 ])
 def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
     """``IfModified``, ``IfMissing`` and an ``IfNoneMatch`` access condition all become If-None-Match.
@@ -545,9 +497,9 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
     ``IfMissing`` uses ``*``. The caller's options dictionary is not changed, so
     reusing it for later reads does not carry a condition along.
     """
-    options = kwargs.get("request_options", {"initialHeaders": {"x-customer": "kept"}})
-    before = json.loads(json.dumps(options))
-    result = point_read.call("item", "pk", **{**kwargs, "request_options": options})
+    options = dict(kwargs, initial_headers={"x-customer": "kept"})
+    before = deepcopy(options)
+    result = point_read.call("item", "pk", **options)
     assert result["id"] == "item"
     assert options == before
     assert point_read.prepared.settings.item.if_none_match == value
@@ -558,8 +510,7 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
 @pytest.mark.parametrize("kwargs", [
     {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
     {"match_condition": MatchConditions.IfPresent},
-    {"if_match": '"v1"'},
-    {"request_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}}},
+    {"access_condition": {"type": "IfMatch", "condition": '"v1"'}},
     {"initial_headers": {"If-Match": '"v1"'}},
 ])
 def test_if_match_is_rejected_before_sending(point_read, kwargs):
@@ -656,13 +607,6 @@ def test_unusable_timeout_fails_before_sending(point_read, timeout):
     point_read.assert_nothing_sent()
 
 
-def test_unusable_timeout_in_feed_options_fails_before_sending(point_read):
-    """The same timeout rules apply to a timeout passed in ``feed_options``."""
-    with pytest.raises(ValueError, match="timeout"):
-        point_read.call("item", "pk", feed_options={"timeout": -1})
-    point_read.assert_nothing_sent()
-
-
 @pytest.mark.parametrize("timeout", [0, 0.5])
 def test_timeout_below_one_second_is_raised_to_one_second(point_read, timeout):
     """A timeout of zero or a fraction of a second is used as one second."""
@@ -755,36 +699,33 @@ def test_empty_partition_key_values_keep_their_meaning(point_read, key, expected
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("strategy", [None, "Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
-def test_read_consistency_strategy_reaches_settings(point_read, source, strategy):
+def test_read_consistency_strategy_reaches_settings(point_read, strategy):
     """``read_consistency_strategy`` reaches the request settings and is not sent as a raw header."""
     option = {"read_consistency_strategy": strategy}
-    point_read.call("item", "pk", **(option if source == "keyword" else {source: option}))
+    point_read.call("item", "pk", **option)
     assert point_read.prepared.settings.read_consistency_strategy == strategy
     assert "x-ms-consistency-level" not in point_read.prepared.headers
     assert "x-ms-cosmos-read-consistency-strategy" not in point_read.prepared.headers
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("strategy", ["Strong", "ConsistentPrefix", "BoundedStaleness", "", "session", False])
-def test_unknown_read_consistency_strategy_fails_before_sending(point_read, source, strategy):
+def test_unknown_read_consistency_strategy_fails_before_sending(point_read, strategy):
     """An unknown strategy name raises ``ValueError``; names are case-sensitive. A non-string raises ``TypeError``."""
     option = {"read_consistency_strategy": strategy}
     with pytest.raises(TypeError if strategy is False else ValueError, match="read_consistency_strategy"):
-        point_read.call("item", "pk", **(option if source == "keyword" else {source: option}))
+        point_read.call("item", "pk", **option)
     point_read.assert_nothing_sent()
 
 
-@pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options"])
 @pytest.mark.parametrize("name", ["X-MS-CONSISTENCY-LEVEL", "X-Ms-Cosmos-Read-Consistency-Strategy"])
-def test_raw_consistency_header_is_rejected(point_read, source, name):
+def test_raw_consistency_header_is_rejected(point_read, name):
     """A raw consistency header is rejected, even next to ``read_consistency_strategy``.
 
     The error points the caller to ``read_consistency_strategy`` instead.
     """
     with pytest.raises(TypeError, match="read_consistency_strategy"):
-        point_read.call("item", "pk", read_consistency_strategy="Session", **{source: {name: None}})
+        point_read.call("item", "pk", read_consistency_strategy="Session", initial_headers={name: None})
     point_read.assert_nothing_sent()
 
 

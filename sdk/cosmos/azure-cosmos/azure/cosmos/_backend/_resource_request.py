@@ -271,7 +271,7 @@ class ResourceContext(OperationContext):
 
     def record(self, response):
         if self.metrics is not None:
-            self.metrics.record(self.operation, response)
+            self.metrics.record(response)
         self.connection.last_response_headers = response.headers.copy()
 
 

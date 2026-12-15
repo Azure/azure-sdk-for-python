@@ -55,6 +55,22 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
     assert not case.requests
 
 
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_create_only_settings_do_not_leak_to_lookup(case, kind):
+    case.reply(status=404)
+    case.reply(DATABASE if kind == "database" else CONTAINER, status=201)
+    options = {"offer_enable_ru_per_minute_throughput": True, "disable_ru_per_minute_usage": False}
+    if kind == "database":
+        case.call(case.client.create_database_if_not_exists(DATABASE["id"], **options))
+    else:
+        case.call(case.database.create_container_if_not_exists(CONTAINER["id"], PartitionKey("/pk"), **options))
+    (read, _), (create, _) = case.requests
+    assert read.settings.resource.enable_ru_per_minute is None
+    assert read.settings.resource.disable_ru_per_minute is None
+    assert create.settings.resource.enable_ru_per_minute is True
+    assert create.settings.resource.disable_ru_per_minute is False
+
+
 def test_create_read_and_delete_database(case):
     case.reply(DATABASE, status=201)
     proxy, properties = case.call(case.client.create_database(
@@ -192,11 +208,11 @@ def test_management_timeout_includes_copying_options(case, monkeypatch, operatio
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
 
     class SlowHeaders(dict):
-        def __deepcopy__(self, _memo):
+        def items(self):
             now[0] += 3
-            return dict(self)
+            return super().items()
 
-    options = {"timeout": 1, "request_options": {"initialHeaders": SlowHeaders({"x-custom": "value"})}}
+    options = {"timeout": 1, "initial_headers": SlowHeaders({"x-custom": "value"})}
     case.reply(DATABASE)
     with pytest.raises(CosmosClientTimeoutError):
         case.call(case.client.create_database("sales", **options) if operation == "create_database"
@@ -287,11 +303,11 @@ def test_resource_read_after_the_time_limit_still_times_out(case, monkeypatch):
         case.call(case.database.read(timeout=1))
 
 
-def test_explicit_none_uses_client_timeout_instead_of_nested_timeout(case, monkeypatch):
+def test_explicit_none_uses_client_timeout(case, monkeypatch):
     case = ResourceCase(case.asynchronous, timeout=5)
     _advance_on_setup(case, monkeypatch)
     case.reply(DATABASE)
-    case.call(case.database.read(timeout=None, request_options={"timeout": 12}))
+    case.call(case.database.read(timeout=None))
     (prepared, remaining), = case.requests
     assert prepared.settings.timeout_seconds == 5 and remaining == 4
 
@@ -330,7 +346,7 @@ def test_conditional_container_delete_preserves_etag_and_input_options(case):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         case.call(case.database.delete_container(
-            case.container, request_options=options, etag='"v1"', match_condition=MatchConditions.IfNotModified,
+            case.container, initial_headers=options["initialHeaders"], etag='"v1"', match_condition=MatchConditions.IfNotModified,
         ))
     (prepared, _), = case.requests
     assert prepared.settings.item.if_match == '"v1"'
@@ -357,11 +373,9 @@ def test_empty_container_create_reads_back_properties_without_resending_create_s
 @pytest.mark.parametrize("operation", ["read_database", "delete_database", "read_container", "create_container",
                                        "create_container_if_not_exists", "replace_container", "delete_container"])
 @pytest.mark.parametrize("options,expected", [
-    ({"request_options": {"timeout": 12}}, 12),
-    ({"timeout": 8, "request_options": {"timeout": 12}}, 8),
-    ({"feed_options": {"timeout": 4}}, 4),
+    ({"timeout": 12}, 12),
 ])
-def test_nested_timeout_controls_request_and_remaining_deadline(case, operation, options, expected, monkeypatch):
+def test_timeout_controls_request_and_remaining_deadline(case, operation, options, expected, monkeypatch):
     _advance_on_setup(case, monkeypatch)
     case.reply(DATABASE if operation.endswith("database") else CONTAINER,
                status=204 if operation.startswith("delete") else 200)
@@ -439,15 +453,13 @@ def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch,
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
 
     class SlowHeaders(dict):
-        def __deepcopy__(self, _memo):
+        def items(self):
             now[0] += 3
-            return dict(self)
+            return super().items()
 
     listing, field, row = ((case.client.list_databases, "Databases", DATABASE) if kind == "databases"
                            else (case.database.list_containers, "DocumentCollections", CONTAINER))
-    pages = listing(request_options={
-        "timeout": 1, "timeoutScope": scope, "initialHeaders": SlowHeaders({"x-custom": "value"}),
-    }).by_page()
+    pages = listing(timeout=1, timeout_scope=scope, initial_headers=SlowHeaders({"x-custom": "value"})).by_page()
     case.reply({field: [row]})
     if scope == "operation":
         with pytest.raises(CosmosClientTimeoutError):
@@ -461,9 +473,7 @@ def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch,
 @pytest.mark.parametrize("query", [None, "SELECT * FROM c"])
 @pytest.mark.parametrize("options", [
     {"content_type": None},
-    {"request_options": {"contentType": "text/plain"}},
-    {"feed_options": {"contentType": "text/plain"}},
-    {"request_options": {}, "feed_options": {"content_type": False}},
+    {"content_type": "text/plain"},
 ])
 @pytest.mark.parametrize("kind", ["databases", "containers"])
 def test_resource_query_rejects_content_type_before_iteration(case, query, options, kind):
@@ -474,11 +484,11 @@ def test_resource_query_rejects_content_type_before_iteration(case, query, optio
 
 
 @pytest.mark.parametrize("option", ["availability_strategy", "availabilityStrategy"])
-def test_metadata_feeds_reject_shadowed_availability_strategy(case, option):
+def test_metadata_feeds_reject_availability_strategy(case, option):
     for feed, args in ((case.client.query_databases, (None,)), (case.database.query_containers, ("SELECT * FROM c",)),
                        (case.client.list_databases, ()), (case.database.list_containers, ())):
-        with pytest.raises(TypeError, match="availability_strategy"):
-            feed(*args, request_options={}, feed_options={option: None})
+        with pytest.raises(TypeError, match=option):
+            feed(*args, **{option: None})
     case.backend._acquire.assert_not_called()
 
 
@@ -513,7 +523,7 @@ def test_invalid_metadata_query_rejected_without_fetching_all_rows(case, query, 
 @pytest.mark.parametrize("options,error", [
     ({"max_item_count": True}, TypeError),
     ({"max_item_count": 0}, ValueError),
-    ({"feed_options": {"maxItemCount": -2}}, ValueError),
+    ({"max_item_count": -2}, ValueError),
     ({"initial_headers": {"x-ms-max-item-count": str(2**31)}}, ValueError),
 ])
 def test_invalid_metadata_page_size_is_rejected_before_iteration(case, options, error):
@@ -526,7 +536,7 @@ def test_invalid_metadata_page_size_is_rejected_before_iteration(case, options, 
 def test_metadata_timeout_defaults_to_a_fresh_budget_for_each_page(case, monkeypatch):
     _advance_on_setup(case, monkeypatch)
     options = {"timeout": 3}
-    pages = case.client.list_databases(feed_options=options).by_page()
+    pages = case.client.list_databases(**options).by_page()
     options["timeout"] = 20
     case.reply({"Databases": [DATABASE]}, headers={"x-ms-continuation": "last"})
     case.reply({"Databases": [{"id": "last"}]})
@@ -684,7 +694,7 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
     assert result.offer_throughput == 900 and not result.is_replace_pending
     assert result.get_response_headers()["etag"] == "final"
     assert result.get_response_headers()["x-ms-request-charge"] == "6.25"
-    assert result.diagnostics.count("summary") == 5
+    assert result.diagnostics.request_count == 5
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
     assert all(p.item_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
 
@@ -802,7 +812,7 @@ def test_replacement_error_includes_recovery_cost(case):
     assert caught.value.status_code == 403
     assert caught.value.headers["x-ms-activity-id"] == "last"
     assert caught.value.headers["x-ms-request-charge"] == "5"
-    assert caught.value.response.diagnostics.count("summary") == 5
+    assert caught.value.diagnostics.request_count == 5
 
 
 @pytest.mark.parametrize("status,substatus", [(400, SubStatusCodes.COLLECTION_RID_MISMATCH),
@@ -870,12 +880,13 @@ def test_offer_lookup_timeout_raises_client_timeout(case):
     lookup = getattr(binding, "get_throughput_async" if case.asynchronous else "get_throughput")
     timeout = TimeoutError("offer lookup timed out")
     timeout._cosmos_offer_metrics = ("2.5", 2)
+    timeout._cosmos_request_count = 2
     lookup.side_effect = timeout
     with pytest.raises(CosmosClientTimeoutError) as caught:
         case.call(case.database.get_throughput(timeout=1))
     assert caught.value.__cause__ is timeout
     assert caught.value.headers["x-ms-request-charge"] == "3.75"
-    assert "2 requests" in caught.value.diagnostics
+    assert caught.value.diagnostics.request_count == 3
 
 
 def test_metadata_lock_wait_can_exhaust_throughput_deadline_before_dispatch(case, monkeypatch):
@@ -911,7 +922,7 @@ def test_conflicting_condition_sources_rejected_before_io(case):
     with pytest.raises((TypeError, ValueError)):
         case.call(case.database.delete_container(
             case.container, etag='"v1"', match_condition=MatchConditions.IfNotModified,
-            request_options={"initialHeaders": {"IF-MATCH": '"v2"'}},
+            initial_headers={"IF-MATCH": '"v2"'},
         ))
     case.backend._acquire.assert_not_called()
 
@@ -989,10 +1000,10 @@ def test_metadata_feed_final_driver_error_preserves_token_and_sends_no_second_re
 def test_metadata_query_snapshots_parameters_and_routing_options_before_iteration(case):
     regions = ["West US"]
     parameters = [{"name": "@id", "value": "original"}]
-    options = {"excludedLocations": regions, "priorityLevel": "Low", "read_consistency_strategy": "LatestCommitted"}
+    options = {"excluded_locations": regions, "priority": "Low", "read_consistency_strategy": "LatestCommitted"}
     pages = case.database.query_containers(
         "SELECT * FROM r WHERE r.id = @id", parameters=parameters,
-        feed_options=options,
+        **options,
         initial_headers={"x-trace-id": "caller"},
     ).by_page()
     regions[:] = ["East US"]

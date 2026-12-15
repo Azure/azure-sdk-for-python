@@ -30,7 +30,7 @@ from common.sdk_subprocess import sdk_python_command
         pytest.param({"priority": "Low"}, {"priority": "High"},
                      {"x-ms-cosmos-priority-level": "High"}, id="request-priority"),
         pytest.param({"read_consistency_strategy": "Session"}, {"session_token": "0:-1#1"},
-                     {"x-ms-session-token": "0:-1#1"}, id="explicit-session-token"),
+                     {}, id="single-write-omits-explicit-session-token"),
         pytest.param({}, {}, {}, id="unset"),
     ],
 )

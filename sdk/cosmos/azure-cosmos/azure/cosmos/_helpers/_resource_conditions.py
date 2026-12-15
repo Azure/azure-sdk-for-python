@@ -32,6 +32,7 @@ from typing import Any, Callable, Mapping, TypeVar
 from azure.core import MatchConditions
 
 from .._base import _get_match_headers as get_match_headers
+from ._arguments import call_options
 
 
 def _apply_access_condition(
@@ -309,20 +310,12 @@ def _prepare_call(operation: str, kwargs: dict[str, Any], supported: tuple[str, 
     _keep_one_condition(kwargs, found)
 
 
-def check_conditions(*supported: str, hint: str = "") -> Callable[[_Func], _Func]:
-    """Start a management call's deadline and check its conditions before the method runs.
-
-    Works for plain methods, async methods and methods that return an
-    iterator, so a rejected condition never reaches the service. Condition
-    keywords set to None mean "not set", so they are removed before the method
-    runs.
-
-    :param str supported: Conditions the method supports: ``IF_MATCH``, ``IF_NONE_MATCH`` or neither.
-    :keyword str hint: Extra guidance added to the error for an unsupported condition.
-    :return: A decorator for the method.
-    :rtype: callable
-    """
-    return _condition_decorator(supported, hint, resource_call=True)
+def resource_arguments(operation: str, *supported: str, **options: Any) -> dict[str, Any]:
+    started = time.monotonic()
+    arguments = call_options(**options)
+    _prepare_call(operation, arguments, supported, "")
+    arguments["_resource_started_at"] = started
+    return arguments
 
 
 def reject_item_conditions(*, hint: str = "") -> Callable[[_Func], _Func]:
@@ -332,17 +325,11 @@ def reject_item_conditions(*, hint: str = "") -> Callable[[_Func], _Func]:
     :return: A decorator for the method.
     :rtype: callable
     """
-    return _condition_decorator((), hint, resource_call=False)
-
-
-def _condition_decorator(supported: tuple[str, ...], hint: str, *, resource_call: bool) -> Callable[[_Func], _Func]:
     def decorate(func: _Func) -> _Func:
         operation = func.__name__
 
         def prepare(kwargs: dict[str, Any]) -> None:
-            if resource_call:
-                kwargs["_resource_started_at"] = time.monotonic()
-            _prepare_call(operation, kwargs, supported, hint)
+            _prepare_call(operation, kwargs, (), hint)
 
         if inspect.iscoroutinefunction(func):
             @functools.wraps(func)

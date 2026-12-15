@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 
 from config import clients, settings
+from create_item._routing import THIRD_LOCATION
 from azure.cosmos import _rust
 from _fault_evidence import driver_handle
 from _item_routing import assert_regions, expected_write_region, record_item_regions
@@ -33,7 +34,7 @@ def _require_configured_regions():
     if not L1 or not L2:
         pytest.skip("test setup for excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
                     "regions.")
-L3 = "East US 2"
+L3 = THIRD_LOCATION
 
 CLIENT_ONLY_TEST_DATA = [
     # preferred_locations, client_excluded_locations, excluded_locations_request

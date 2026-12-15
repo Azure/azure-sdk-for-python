@@ -12,7 +12,7 @@ what changes for apps migrating to v5.
 - [Rules shared across APIs](#rules-shared-across-apis)
   - [Options a call doesn't support](#unsupported-settings)
   - [Timeouts](#timeout-settings-are-explicit-about-their-scope)
-  - [Response hook and response headers](#response-hook-rules)
+  - [Response headers and diagnostics](#response-headers-and-diagnostics)
   - [Logging](#logging)
   - [Tracing SDK operations](#request-attempt-spans-retain-customer-tracing-attributes)
   - [Custom headers that the SDK also sets](#sdk-set-headers)
@@ -52,6 +52,7 @@ what changes for apps migrating to v5.
   - [`ContainerProxy.delete_all_items_by_partition_key`](#containerproxydelete_all_items_by_partition_key) - Deleting all orders for one partition key
   - [`ContainerProxy.patch_item`](#containerproxypatch_item) - Patching an order
   - [`ContainerProxy.execute_item_batch`](#containerproxyexecute_item_batch) - Submitting a transactional batch
+  - [`ContainerProxy.semantic_rerank`](#containerproxysemantic_rerank) - Ranking documents by relevance
 - [Throughput management](#throughput-management)
   - [`get_throughput` (database and container)](#databaseproxyget_throughput) - Reading database or container capacity
   - [`replace_throughput` (database and container)](#databaseproxyreplace_throughput) - Changing database or container capacity
@@ -115,8 +116,9 @@ The table covers changes across APIs. For client settings, see
 |---|---|---|
 | An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
 | A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=0` raises `ValueError`. Fix the argument, or catch both. |
-| An `async def` hook or a non-callable value such as `False` raises `TypeError` before the request | Apps that pass either form as `response_hook` | Pass a synchronous callable, or omit the hook. [Details](#response-hook-rules) |
-| Raw request and response hooks are removed, on the client and on each call | Apps that inspect or change raw HTTP traffic | Use `response_hook`, tracing or diagnostics. [Details](#raw-pipeline-hooks-are-removed) |
+| `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
+| Deletes return an empty `CosmosDict` instead of `None` | Apps that check `result is None` | A successful call returns without raising an exception. Use `result.get_response_headers()` for the request charge. |
+| `logging_enable` and per-call `logger` are removed | Apps that configure logging | Set `logger` on the client and use [`enable_diagnostics_logging`](#logging) on the client or operation. |
 | Headers in `initial_headers` are now sent with the request; v4 never sent them | Apps that pass `initial_headers` | Check that each header is one you want the service to receive. `User-Agent`, `x-ms-version` and other headers the SDK sets keep the SDK's values; `Content-Type` keeps it only on queries and patch. [Details](#sdk-set-headers) |
 | An If-Match or If-None-Match condition raises `TypeError` on calls where the service doesn't check it, and when two conditions conflict | Apps that pass a condition the service ignored, for example If-Match on a read | Remove the condition. Conditions keep working where the service checks them. [Details](#conditional-requests) |
 | `read_timeout` is removed, on the client and on each call | Apps that limit how long a read waits for data | Use `timeout` for the whole call. [Details](#timeout-settings-are-explicit-about-their-scope) |
@@ -137,25 +139,24 @@ These rules apply across the API, on both the sync and async clients. API
 sections don't repeat them. The examples use a customer app that stores orders
 in the `orders` container.
 
+In the signatures, `UNSET` means the app omitted the argument. Omitting a
+value can differ from passing `None`. For example, `partition_key=None` on
+the change feed selects items with a null partition key.
+
 <a id="unsupported-settings"></a>
 <a id="options-that-dont-apply"></a>
 
 ### Options a call doesn't support
 
-The customer app passes options to tell the SDK how to run a call. If vNext
-can't do what an option asks on that call, the call raises `TypeError`.
-The message need not name the keyword exactly as the app supplied it. This applies:
+Each method lists the options it accepts. Pass them directly, for example
+`orders.read_item("order-42", partition_key="customer-17", timeout=2)`.
+Neither client accepts `request_options` or `feed_options` as a substitute
+for named arguments.
 
-- to any value, including `None` and `False`;
-- to the option given directly or inside `request_options` or `feed_options`;
-- before any request is sent. Listings and queries raise when they are
-  called, before the first page.
-
-| What changed | Why |
-|---|---|
-| Options that v4 accepted and did nothing with now raise `TypeError`, even as `None` | If the app passes `no_response=True` to `delete_item`, it expects that option to do something. If the SDK did nothing with it, the app would believe the option was in effect when it wasn't. Raising at the call shows the mismatch once, when the app is upgraded |
-| Removed options raise on every call, even as `None` | vNext has no way to do what they asked |
-| An unknown operation keyword, such as `retry_writes`, raises `TypeError` before a request is sent. For listings and queries, the error is raised before the method returns a pager. For async operations that must be awaited, handle it around `await` | v4 could report the keyword from the HTTP library instead, and for listings and queries only when the app read the first page. See the separate rules for [client setup](#cosmosclient-construction) and [feed ranges](#containerproxyread_feed_ranges) |
+An unsupported keyword raises `TypeError` before the request, even when its
+value is `None` or `False`. For example, `delete_item` rejects `no_response`
+because a delete has no response body to suppress. Listings and queries
+reject unsupported keywords before returning a pager.
 
 <a id="options-removed-from-every-call"></a>
 
@@ -169,7 +170,8 @@ The message need not name the keyword exactly as the app supplied it. This appli
 | `connection_timeout` and `read_timeout`. On the client, also `request_timeout` and a `ConnectionPolicy.RequestTimeout` other than the default | Use `timeout` for the whole call. On a runtime, [`ConnectionPoolOptions`](#cosmos-runtime) sets `connection_timeout` for opening a connection and `data_http_request_timeout` for one data request attempt. Nothing replaces v4's `read_timeout` for waiting for data. See [timeouts](#timeout-settings-are-explicit-about-their-scope) |
 | `proxies` | A proxy for the whole process or runtime. See [`CosmosClient(...)`](#cosmosclient-construction) |
 | `stream` | Nothing. The SDK always returns the parsed result |
-| <a id="raw-pipeline-hooks-are-removed"></a>`raw_request_hook`, `raw_response_hook` | To inspect a response, use the result, its headers or [`response_hook`](#response-hook-rules). To investigate requests, use tracing or diagnostics. None of these lets the app change the raw HTTP request or response as the v4 hooks did. |
+| <a id="raw-pipeline-hooks-are-removed"></a>`response_hook`, `raw_request_hook`, `raw_response_hook` | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. |
+| `logging_enable` | Use [`enable_diagnostics_logging`](#logging) for summaries of failed or slow operations. |
 | `user_agent`. v4 added it to the User-Agent header | On the client, `user_agent_suffix`. Nothing per call |
 | `pre_trigger_include`, `post_trigger_include` | Nothing. See [script APIs](#script-apis-removed-in-vnext) |
 | `consistency_level`, `consistencyLevel` in `request_options` or `feed_options`, and an `x-ms-consistency-level` header in `initial_headers`. In v4, only `consistencyLevel` changed a read's consistency for that call; a per-call `consistency_level` raised `TypeError`, and the header was ignored | On a read, `read_consistency_strategy`; an unknown value raises `ValueError`. A consistency level doesn't map one-to-one to a read strategy, so vNext takes the strategy directly. A write, a batch or a throughput call has no read consistency to choose, and rejects `read_consistency_strategy` too. See [read strategy](#read-consistency-strategy) |
@@ -183,6 +185,7 @@ Every other cell raises `TypeError`, on both clients.
 | API | `availability_strategy` | `no_response` | `populate_query_metrics` | `session_token` | `max_item_count` |
 |---|---|---|---|---|---|
 | `list_databases`, `query_databases`, `list_containers`, `query_containers` | | | | | Yes |
+| `DatabaseProxy.read`, `ContainerProxy.read` | Yes | | | | |
 | Other database and container calls, and throughput calls | | | | | |
 | `create_item`, `upsert_item`, `replace_item`, `patch_item`, `execute_item_batch` | | Yes | | Yes | |
 | `read_item` | Yes | | | Yes | |
@@ -193,7 +196,7 @@ Every other cell raises `TypeError`, on both clients.
 
 | Option | Why only these calls accept it |
 |---|---|
-| `availability_strategy` | Only eligible reads can try a second region. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
+| `availability_strategy` | Accepting the option does not guarantee a second request. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
 | `no_response` | Controls whether an item write or transactional batch requests write bodies. The call setting overrides the client setting. |
 | `populate_query_metrics` | Only a query has query metrics. See [below](#removed-session-and-metrics) |
 | `session_token` | Only item calls use a session token. See [below](#removed-session-and-metrics) |
@@ -236,8 +239,7 @@ also surface as 503 after retries: write forbidden (v4: 403/3; vNext: 503/20311)
 and account not found (v4: 403/1008; vNext: 503/20312). The latter requires
 an account-not-found response from the service, not just a failed connection.
 
-Database and container calls reject `session_token` (including `sessionToken`
-in `request_options`); v4 accepted it.
+Database and container management calls reject `session_token`.
 
 `populate_query_metrics` asks the service backend for a query's cost
 breakdown. Only `query_items` keeps it; see the
@@ -302,32 +304,29 @@ for all settings.
 | `database.read(request_options={"timeout": 2})` raises `TypeError` in this preview. In v4 the read ran without applying the two-second limit | To limit the read to two seconds, use `database.read(timeout=2)` |
 
 <a id="create-item-callback-validation"></a>
-<a id="response-hook-rules"></a>
+<a id="response-headers-and-diagnostics"></a>
 
-### Response hook and response headers
+### Response headers and diagnostics
 
-Use `response_hook` to log the request charge of an order write. Both clients
-accept a synchronous function or an object with a synchronous `__call__` method.
-An `async def` hook or a non-callable value such as `False` or `"bad"` raises
-`TypeError` before vNext sends the request.
+To see what an order read cost and how long it took, use the result directly.
+Neither client accepts `response_hook`.
 
-In v4, an `async def` hook was not awaited, so its body never ran. On
-`create_item`, v4 ignored `response_hook=False` and stored the item. With
-`response_hook="bad"`, it stored the item and then raised `TypeError`.
+```python
+order = orders.read_item("order-42", partition_key="customer-17")
+charge = order.get_response_headers().get("x-ms-request-charge")
+if order.diagnostics is not None:
+    elapsed_ms = order.diagnostics.duration_ms
+```
 
-Pass `response_hook` to the operation, not to
-[`CosmosClient(...)`](#cosmosclient-construction).
-
-If a synchronous hook returns a coroutine, vNext raises `TypeError` **after**
-the response arrives. Don't retry a write solely because its hook failed.
+| Result | Where to read the headers and diagnostics |
+|---|---|
+| `CosmosDict`, `CosmosList` or `ThroughputProperties` | `result.get_response_headers()` and `result.diagnostics`. A delete returns an empty `CosmosDict` because there is no response body. |
+| A database or container client returned by a create or replace operation | Pass `return_properties=True` and use the properties in the returned `(client, properties)` pair. |
+| `CosmosItemPaged` or `CosmosAsyncItemPaged` | Use the pager's `get_response_headers()` and `diagnostics` after fetching a page. They describe the most recent page, not the total for the query. |
 
 <a id="success-responses-expose-selected-headers"></a>
 
-**Response headers.**
-
-The customer app reads response headers with `get_response_headers()` or in
-`response_hook`, for example to record `x-ms-request-charge` for each order.
-Lookups ignore case in both versions, so
+**Response headers.** Lookups ignore case, so
 `headers.get("x-ms-global-Committed-lsn")` still works.
 
 | What changed | Why |
@@ -335,23 +334,42 @@ Lookups ignore case in both versions, so
 | Header names are lowercase. For example, `x-ms-global-Committed-lsn` becomes `x-ms-global-committed-lsn` | Lookups ignore case; apps that iterate or compare names see the new spelling |
 | `x-ms-gatewayversion` and `x-ms-serviceversion` are still available when returned. Headers such as `Date`, `Server`, `Content-Type`, `Cache-Control`, `Content-Location`, `Pragma`, `Transfer-Encoding` and `Access-Control-*` are no longer exposed | Don't depend on the result containing every HTTP response header |
 
-Response headers do not contain an SDK-generated diagnostics entry. To see the
-SDK's summary, enable [logging](#logging).
+**Diagnostics.** `diagnostics` is a `CosmosDiagnostics` summary or `None`
+when no summary is available. It is separate from the service headers and
+does not require logging. On a failed service request, read `diagnostics`
+from the `CosmosHttpResponseError` exception.
+
+| Property | Type | Meaning |
+|---|---|---|
+| `operation` | `str` | The operation name, for example `read_item`. |
+| `duration_ms` | `float` | Elapsed time in milliseconds for the operation or page. |
+| `status_code`, `sub_status_code` | `Optional[int]` | HTTP status and Cosmos DB substatus, when available. |
+| `activity_id` | `Optional[str]` | The activity ID returned by the service, when available. |
+| `request_count` | `Optional[int]` | Number of requests reported for the operation or page, not the number of retries. |
 
 <a id="logging"></a>
 
 ### Logging
 
-When logging is enabled, vNext logs one summary per call instead of logging
-client settings and individual HTTP requests and responses as v4 did. For
-example, a `read_item` that retries produces one entry for the read, not one
-per attempt. Listings and queries produce one entry per page. Service errors
-are logged when diagnostics are available.
+Diagnostic logging is off by default. Set `enable_diagnostics_logging=True`
+on `CosmosClient` or `from_connection_string` to log failed operations and
+successful operations that take at least one second. For listings and queries,
+the same rule applies to each page.
 
-Set `enable_diagnostics_logging=True` to log summaries at `INFO`. With only
-`logging_enable=True`, the same summaries are logged at `DEBUG`. The summary
-appears in the log entry's `diagnostics` field. Entries go to the `logger`
-passed to the client, or to `azure.cosmos.diagnostics` by default.
+On an operation, `True` enables logging and `False` disables it for that call.
+Omitting the option or passing `None` uses the client setting.
+
+```python
+client = CosmosClient(endpoint, credential=key, enable_diagnostics_logging=True)
+orders = client.get_database_client("sales").get_container_client("orders")
+order = orders.read_item("order-42", partition_key="customer-17", enable_diagnostics_logging=False)
+```
+
+Summaries are written at `INFO` to `azure.cosmos` or to the `logging.Logger`
+passed as `logger` on the client. Supplying a logger selects the destination;
+it does not enable logging. A read that retries produces at most one summary,
+not one per attempt. Each client logs at most ten summaries per second.
+These limits do not affect `result.diagnostics`.
 
 <a id="request-attempt-spans-retain-customer-tracing-attributes"></a>
 <a id="tracing-span-names"></a>
@@ -456,8 +474,7 @@ If `AZURE_COSMOS_HEDGING_ENABLED` is set, it overrides the on/off choice in code
 
 v4 used `threshold_steps_ms` to delay attempts in third and later regions.
 vNext tries at most one additional region. Setting `threshold_steps_ms` raises
-`TypeError` on the constructor, `from_connection_string` and operation calls,
-including inside `request_options`.
+`TypeError` on the constructor, `from_connection_string` and operation calls.
 
 ## Client setup and navigation
 
@@ -506,7 +523,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | Passing either `enable_endpoint_discovery` or `multiple_write_locations` raises `TypeError`, even for `False` or `None`. Explicitly setting `EnableEndpointDiscovery` or `UseMultipleWriteLocations` on a `ConnectionPolicy` also raises `TypeError` | Omit both settings. The SDK discovers the account's regions and uses its write configuration. `preferred_locations` and `excluded_locations` guide routing; they do not change which regions are writable |
 | `user_agent_overwrite` raises `TypeError` on both clients, even as `None`. The hedging pool settings raise `TypeError` too, even as `None`: `availability_strategy_executor` on the sync client and `availability_strategy_max_concurrency` on the async client. The SDK sends requests to other regions itself. | See [unsupported settings](#unsupported-settings) |
 | A bad `user_agent_suffix`, longer than 25 characters or containing anything other than ASCII letters, digits, `-`, `_`, `.` or `~`, raises `ValueError` during construction. v4 accepted it | The suffix is added to every request's User-Agent, so it is checked once, up front |
-| A constructor `response_hook` raises `TypeError`, even as `None`. v4 sync called the hook once during setup, never for operations. On v4 async, entering `async with` raised `TypeError`; without `async with`, the hook was never called | Pass the [hook](#response-hook-rules) to the operation instead |
+| `logger` selects the destination for diagnostic summaries | Set `enable_diagnostics_logging=True` to [log failed or slow operations](#logging). |
 | Both clients raise `TypeError` for an unknown keyword before contacting the account. v4 sync raised `TypeError` while contacting the account. v4 async raised it on entering `async with` and otherwise ignored the keyword | Correct misspellings such as `preferred_location` instead of `preferred_locations` |
 | New settings: `read_consistency_strategy`, `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share) and `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it). v4 sync raised `TypeError` for them | |
 
@@ -560,7 +577,7 @@ cancel a request already in progress.
 A runtime holds the network connections and their settings. Several clients,
 sync or async, can share one. Both types are new in `azure.cosmos`.
 
-```python
+```text
 ConnectionPoolOptions(*, connection_timeout=None, data_http_request_timeout=None,
                       metadata_http_request_timeout=None, idle_connection_timeout=None,
                       max_idle_connections_per_endpoint=None, proxy_allowed=None)
@@ -627,8 +644,25 @@ def from_connection_string(
     conn_str: str,
     *,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any
-) -> "CosmosClient":
+    runtime: Optional[CosmosRuntime] = None,
+    availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+    connection_policy: Optional[ConnectionPolicy] = None,
+    connection_mode: Optional[Literal['Gateway', 0]] = None,
+    preferred_locations: Union[Sequence[str], None, Unset] = UNSET,
+    excluded_locations: Union[Sequence[str], None, Unset] = UNSET,
+    headers: Optional[Mapping[str, str]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    timeout: Optional[float] = None,
+    retry_throttle_total: Optional[int] = None,
+    throttle_retry_wait_threshold_seconds: Optional[int] = None,
+    no_response_on_write: Optional[bool] = None,
+    enable_compact_utf8_item_writes: bool = False,
+    logger: Optional[logging.Logger] = None,
+    enable_diagnostics_logging: bool = False,
+    user_agent_suffix: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+) -> 'CosmosClient':
     ...
 ```
 
@@ -679,7 +713,7 @@ container ID, the call returned 401, suggesting a credential problem.
 ```python
 def get_database_client(
     self,
-    database: Union[str, DatabaseProxy, Mapping[str, Any]]
+    database: Union[str, DatabaseProxy, Mapping[str, Any]],
 ) -> DatabaseProxy:
     ...
 ```
@@ -726,13 +760,8 @@ client.create_database(
 )
 ```
 
-**Response hook**
-
-| What changed | Why |
-|---|---|
-| The async hook receives `(headers, properties)` | v4 sync already did; v4 async passed only headers |
-
-See the [response-hook rules](#response-hook-rules).
+Use `database, properties = client.create_database("sales", return_properties=True)`
+to read the response headers and diagnostics from `properties`.
 
 **Signature**
 
@@ -741,13 +770,21 @@ def create_database(
     self,
     id: str,
     *,
-    offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
+    offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
     return_properties: bool = False,
-    **kwargs: Any,
-) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+    disable_ru_per_minute_usage: Optional[bool] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
+    ...
 ```
 
 <a id="cosmosclientcreate_database_if_not_exists"></a>
@@ -765,7 +802,6 @@ The [`create_database` argument and throughput rules](#cosmosclientcreate_databa
 |---|---|
 | Invalid arguments raise an error even when the database already exists | v4 checked some arguments only when it had to create the database, so the same bad code passed or failed depending on the account |
 | If another caller creates the database first, the call returns that database | v4 raised `CosmosResourceExistsError`, although the database the caller wanted now existed |
-| On success, the async client calls `response_hook` once with two arguments: the response headers and the database properties, whether it found the database or created it | In v4, the async client passed both arguments when it found the database, but only the headers when it created it |
 
 For example, each of these returned an existing `sales` database in v4,
 and raised an error only when `sales` was missing. vNext raises the error
@@ -783,13 +819,21 @@ def create_database_if_not_exists(
     self,
     id: str,
     *,
-    offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
+    offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
     return_properties: bool = False,
-    **kwargs: Any,
-) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+    disable_ru_per_minute_usage: Optional[bool] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
+    ...
 ```
 
 <a id="cosmosclientlist_databases"></a>
@@ -812,13 +856,6 @@ On the async client, loop with `async for`; don't `await` the call.
 
 **What changed for callers**
 
-<a id="database-list-response-hooks"></a>
-
-| What changed | What this means for your app |
-|---|---|
-| `list_databases` passes the same arguments to `response_hook` as in v4. In v4, the hook ran once, before any results were fetched. In vNext, it runs after each page is fetched, including empty pages, with that page's headers. | To measure the cost of listing databases, add up the request charges from the pages you read. In v4, the hook could report the charge from an earlier call instead. |
-| If your hook raises `StopIteration` or `StopAsyncIteration`, the loop raises `RuntimeError`. | A hook failure is not the end of the list. If you mean to stop reading databases, use `break` in your loop instead. |
-
 <a id="database-list-arguments"></a>
 
 | Arguments: what changed | Why |
@@ -831,7 +868,7 @@ On the async client, loop with `async for`; don't `await` the call.
 whole listing. vNext rejects an invalid `timeout` when you call `list_databases`,
 before you start reading pages.
 
-**Signature** (the async client takes the same arguments and returns `AsyncItemPaged`)
+**Signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
 
 ```python
 def list_databases(
@@ -839,11 +876,19 @@ def list_databases(
     *,
     max_item_count: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any,
-) -> ItemPaged[dict[str, Any]]
+    content_type: Optional[str] = None,
+    continuation: Optional[str] = None,
+    timeout_scope: Literal['page', 'operation'] = 'page',
+    priority: Optional[Literal['High', 'Low']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosItemPaged:
+    ...
 ```
 
 <a id="cosmosclientquery_databases"></a>
@@ -886,12 +931,10 @@ databases = client.query_databases(
 | `enable_cross_partition_query` raises `TypeError`, including `None`, and also as `enableCrossPartitionQuery` in `request_options` | It changed nothing for database queries. v4 sync accepted and ignored it; v4 async failed at the first page with an HTTP-library error |
 | `content_type` raises `TypeError` | v4 sent it as the request's `Content-Type`, and the service rejected the query (400) at the first page |
 
-`query_databases` still passes only the response headers to `response_hook`.
-In v4, the hook ran once, before the first page was fetched. In vNext, it runs
-after each page is fetched, with that page's headers. See [hook errors](#database-list-response-hooks),
+See the shared rules for
 [`max_item_count`](#database-list-arguments) and [timeouts](#database-list-page-timeout).
 
-**Signature** (the async client takes the same arguments and returns `AsyncItemPaged[Any]`)
+**Signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
 
 ```python
 def query_databases(
@@ -901,11 +944,18 @@ def query_databases(
     parameters: Optional[list[dict[str, Any]]] = None,
     max_item_count: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any,
-) -> ItemPaged[Any]
+    continuation: Optional[str] = None,
+    timeout_scope: Literal['page', 'operation'] = 'page',
+    priority: Optional[Literal['High', 'Low']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosItemPaged:
+    ...
 ```
 
 
@@ -913,7 +963,7 @@ def query_databases(
 ### `CosmosClient.delete_database`
 
 Deletes a database and everything in it. `database` can be an ID, a
-`DatabaseProxy`, or a dictionary with an `id`. Success returns `None`.
+`DatabaseProxy`, or a dictionary with an `id`. Success returns an empty `CosmosDict`.
 
 ```python
 await client.delete_database("sales")
@@ -931,10 +981,20 @@ async def delete_database(
     database: Union[str, DatabaseProxy, dict[str, Any]],
     *,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
-    **kwargs: Any,
-) -> None:
+    etag: Optional[str] = None,
+    match_condition: Optional[MatchConditions] = None,
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosDict:
+    ...
 ```
 
 Both clients accept dictionary-like database properties containing `id`.
@@ -963,16 +1023,27 @@ and [`If-Match`](#conditional-requests), which v4 allowed. To set a
 [timeout](#timeout-settings-are-explicit-about-their-scope), pass `timeout=2`
 directly; `request_options={"timeout": 2}` now raises `TypeError`.
 
-<a id="database-read-response-hooks"></a>
-
 ```python
 async def read(
     self,
     *,
     initial_headers: Optional[dict[str, str]] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any,
+    etag: Optional[str] = None,
+    match_condition: Optional[MatchConditions] = None,
+    if_none_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
+    ...
 ```
 
 The sync signature is the same.
@@ -1013,9 +1084,19 @@ async def create_container(
     change_feed_policy: Optional[dict[str, Any]] = None,
     full_text_policy: Optional[dict[str, Any]] = None,
     global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-    return_properties: Literal[False] = False,
-    **kwargs: Any,
-) -> ContainerProxy:
+    return_properties: bool = False,
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+    disable_ru_per_minute_usage: Optional[bool] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
+    ...
 ```
 
 With `return_properties=True` it returns `tuple[ContainerProxy, CosmosDict]`.
@@ -1066,9 +1147,19 @@ async def create_container_if_not_exists(
     change_feed_policy: Optional[dict[str, Any]] = None,
     full_text_policy: Optional[dict[str, Any]] = None,
     global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-    return_properties: Literal[False] = False,
-    **kwargs: Any,
-) -> ContainerProxy:
+    return_properties: bool = False,
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+    disable_ru_per_minute_usage: Optional[bool] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
+    ...
 ```
 
 With `return_properties=True` it returns `tuple[ContainerProxy, CosmosDict]`,
@@ -1091,9 +1182,7 @@ await database.delete_container("orders")
 In vNext, a stale `If-Match` prevents deletion even when passed in `initial_headers`.
 Passing `If-None-Match` raises `TypeError` without deleting the container.
 
-The `response_hook` arguments have not changed. After a successful delete,
-the hook receives two arguments: the response headers and `None`, because
-there is no response body.
+Success returns an empty `CosmosDict` with the response headers and diagnostics.
 
 ```python
 async def delete_container(
@@ -1101,8 +1190,20 @@ async def delete_container(
     container: Union[str, ContainerProxy, Mapping[str, Any]],
     *,
     initial_headers: Optional[dict[str, str]] = None,
-    **kwargs: Any,
-) -> None:
+    etag: Optional[str] = None,
+    match_condition: Optional[MatchConditions] = None,
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosDict:
+    ...
 ```
 
 The sync signature is the same.
@@ -1120,7 +1221,7 @@ The sync signature is the same.
 ```python
 def get_container_client(
     self,
-    container: Union[str, ContainerProxy, Mapping[str, Any]]
+    container: Union[str, ContainerProxy, Mapping[str, Any]],
 ) -> ContainerProxy:
     ...
 ```
@@ -1136,17 +1237,10 @@ Returns one dictionary per container in this database, such as
 
 **What changed for callers**
 
-See the shared rules for [hook errors](#database-list-response-hooks),
+See the shared rules for
 [arguments](#database-list-arguments) and [timeouts](#database-list-page-timeout).
 
-<a id="container-list-response-hooks"></a>
-
-| What changed | Why |
-|---|---|
-| `list_containers` passes the same arguments to `response_hook` as in v4. In v4, the hook ran once, before any results were fetched. In vNext, it runs after each page is fetched, including empty pages. | The hook now receives the headers for the page just fetched. |
-| Looping over the iterator inside the hook raises `RuntimeError`. Read the results in the customer app's own loop | v4 called the hook before returning the iterator. A hook that looped over it used up every container, so the app's own loop got none |
-
-**Signature** (the async client takes the same arguments and returns `AsyncItemPaged`)
+**Signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
 
 ```python
 def list_containers(
@@ -1154,12 +1248,19 @@ def list_containers(
     *,
     max_item_count: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[
-        Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]
-    ] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any,
-) -> ItemPaged[dict[str, Any]]
+    content_type: Optional[str] = None,
+    continuation: Optional[str] = None,
+    timeout_scope: Literal['page', 'operation'] = 'page',
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosItemPaged:
+    ...
 ```
 
 <a id="databaseproxyquery_containers"></a>
@@ -1187,16 +1288,11 @@ containers = database.query_containers(
 | An empty or whitespace-only query raises `ValueError` | v4 failed with a service syntax error when the first page was read |
 | `query=None` with `parameters`, even `[]`, raises `ValueError` | Both v4 clients raised `ValueError` when the first page was read |
 
-`query_containers` still passes the response headers and the results iterator
-to `response_hook`. In v4, the hook ran once, before the first page was fetched.
-In vNext, it runs after each page is fetched, with that page's headers. Read
-the results outside the hook.
-
 See the shared rules for [query text](#database-query-text),
 [parameters](#database-query-parameters), [settings](#database-query-settings),
 [`max_item_count`](#database-list-arguments) and [timeouts](#database-list-page-timeout).
 
-**Signature** (the async client takes the same arguments and returns `AsyncItemPaged[Any]`)
+**Signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
 
 ```python
 def query_containers(
@@ -1206,10 +1302,18 @@ def query_containers(
     parameters: Optional[list[dict[str, Any]]] = None,
     max_item_count: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[Any]], None]] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any,
-) -> ItemPaged[Any]
+    continuation: Optional[str] = None,
+    timeout_scope: Literal['page', 'operation'] = 'page',
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosItemPaged:
+    ...
 ```
 
 <a id="databaseproxyreplace_container"></a>
@@ -1249,10 +1353,22 @@ async def replace_container(
     computed_properties: Optional[list[dict[str, str]]] = None,
     full_text_policy: Optional[dict[str, Any]] = None,
     global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-    return_properties: Literal[False] = False,
+    return_properties: bool = False,
     vector_embedding_policy: Optional[dict[str, Any]] = None,
-    **kwargs: Any,
-) -> ContainerProxy:
+    etag: Optional[str] = None,
+    match_condition: Optional[MatchConditions] = None,
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
+    ...
 ```
 
 With `return_properties=True` it returns `tuple[ContainerProxy, CosmosDict]`.
@@ -1286,12 +1402,23 @@ async def read(
     *,
     populate_partition_key_range_statistics: Optional[bool] = None,
     populate_quota_info: Optional[bool] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any,
+    etag: Optional[str] = None,
+    match_condition: Optional[MatchConditions] = None,
+    if_none_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+    content_type: Optional[str] = None,
+    throughput_bucket: Optional[int] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
+    ...
 ```
 
 The sync signature is the same.
@@ -1328,11 +1455,17 @@ async def create_item(
     indexing_directive: Optional[int] = None,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     no_response: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-    **kwargs: Any
+    partition_key: Union[PartitionKeyType, Unset] = UNSET,
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
 ```
@@ -1372,12 +1505,19 @@ async def read_item(
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     max_integrated_cache_staleness_in_ms: Optional[int] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
     availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any
+    if_none_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
 ```
@@ -1425,11 +1565,16 @@ async def read_items(
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     excluded_locations: Optional[list[str]] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
     max_integrated_cache_staleness_in_ms: Optional[int] = None,
     availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
-    **kwargs: Any
+    max_item_count: Optional[int] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosList:
     ...
 ```
@@ -1468,7 +1613,7 @@ query one customer's items in a container partitioned by customer ID.
 | **More cross-partition aggregates run, but an aggregate can return no row.** vNext supports `GROUP BY` and `SELECT COUNT(1) FROM c` without `VALUE`. For `SELECT VALUE MAX(c.total)` with no matches, v4 returned `[None]`; vNext returns `[]`. The same difference applies to `AVG` over mixed numeric and string values. | Don't assume an aggregate always returns a first row. A count of zero, a row containing `None`, and no row are different results. |
 | **Unordered cross-partition `DISTINCT` needs a total-result limit.** v4 returned every distinct status. In vNext, `SELECT DISTINCT VALUE c.status FROM c` raises `ValueError` (400/20125) during iteration. | To get all statuses, add `ORDER BY c.status`. Use `TOP` or `LIMIT` only if a partial answer is acceptable. A smaller `max_item_count` changes page size, not the total. |
 | **Mixed-type ordering no longer reliably signals bad data.** For a cross-partition `ORDER BY` comparing numbers and strings, v4 raised `ValueError`; vNext returns sorted results without converting the strings to numbers. | If numeric ordering matters, validate the stored values rather than relying on the query to reject them. |
-| **`response_hook` was removed.** | To measure a query's cost, call `get_response_headers()` on the query pager after each page and add up the `x-ms-request-charge` values. |
+| **Read page headers from the pager.** | To measure the cost of a query, read `x-ms-request-charge` from `pager.get_response_headers()` after each page and add the charges. |
 | **A vector or hybrid search across partitions without `TOP` or `LIMIT` has a new error message.** It still raises `ValueError`, but the message now names `ClientBufferedQueryRequiresFiniteWindow` and the 1000-row limit. v4's message warned about RU cost. | Apps that match on the old message text must update it. |
 
 **Saving and resuming progress.** Start a new query after migrating; don't rely
@@ -1484,8 +1629,8 @@ asking for a token raises `ValueError`.
 Removing `DISTINCT` can return duplicates; removing `ORDER BY` loses the
 similarity ranking.
 
-**Sync overload using `partition_key`.** The async client takes the same
-options by name only, after `query`, as in v4, and returns
+**Sync signature.** The async client takes the same
+options by name only after `query` and returns
 `CosmosAsyncItemPaged`.
 
 ```python
@@ -1507,12 +1652,19 @@ def query_items(
     max_integrated_cache_staleness_in_ms: Optional[int] = None,
     populate_index_metrics: Optional[bool] = None,
     populate_query_advice: Optional[bool] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     session_token: Optional[str] = None,
     throughput_bucket: Optional[int] = None,
     availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+    feed_range: Optional[dict[str, Any]] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any
+    continuation: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
 ```
@@ -1538,24 +1690,32 @@ response's `etag` header.
 | **Invalid bookmarks, start times, and page sizes fail at the call.** `continuation=""` now raises `ValueError`; v4 returned no pages. A numeric bookmark raises `TypeError`; v4 raised `AttributeError` during iteration. A `start_time` that isn't a `datetime` or a string, such as `1.2`, raises `TypeError` at the call; v4 raised `AttributeError`. For `max_item_count`, v4 accepted `0` and `"2"`; vNext raises `ValueError` and `TypeError`, respectively. | To start fresh, omit `continuation` and choose a `start_time`. To resume, pass the saved string. Pass `start_time` as a `datetime`, `"Now"`, or `"Beginning"`. Pass a valid integer for page size. |
 | **Omit `availability_strategy` and `content_type`.** v4 accepted these options; both vNext clients reject them with `TypeError`. | Change-feed reads do not support starting an alternate-region read when a poll is slow, and the SDK sets the content type. |
 
-**Keyword options across overloads** (the async client takes the same arguments and returns
-`AsyncItemPaged[dict[str, Any]]`)
+**Sync signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
 
 ```python
 def query_items_change_feed(
     self,
     *,
-    partition_key: PartitionKeyType = ...,         # or feed_range, or neither
-    feed_range: dict[str, Any] = ...,
-    continuation: str = ...,
-    start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
-    mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-    max_item_count: Optional[int] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
     read_consistency_strategy: Optional[str] = None,
-    **kwargs: Any
-) -> ItemPaged[dict[str, Any]]:
+    partition_key: Union[PartitionKeyType, Unset] = UNSET,
+    max_item_count: Optional[int] = None,
+    start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
+    mode: Optional[Literal['LatestVersion', 'AllVersionsAndDeletes']] = None,
+    feed_range: Optional[dict[str, Any]] = None,
+    continuation: Optional[str] = None,
+    partition_key_range_id: Optional[str] = None,
+    is_start_from_beginning: Optional[bool] = None,
+    session_token: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    throughput_bucket: Optional[int] = None,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosItemPaged:
     ...
 ```
 
@@ -1588,11 +1748,19 @@ async def upsert_item(
     initial_headers: Optional[dict[str, str]] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     no_response: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-    **kwargs: Any
+    partition_key: Union[PartitionKeyType, Unset] = UNSET,
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
 ```
@@ -1632,11 +1800,19 @@ async def replace_item(
     initial_headers: Optional[dict[str, str]] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     no_response: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-    **kwargs: Any
+    partition_key: Union[PartitionKeyType, Unset] = UNSET,
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
 ```
@@ -1645,9 +1821,9 @@ async def replace_item(
 
 ### `ContainerProxy.delete_item`
 
-In both v4 and vNext, `delete_item(item, partition_key)` deletes one item.
-Success returns `None`; if the item is missing from that partition, the call
-raises `CosmosResourceNotFoundError` (404).
+`delete_item(item, partition_key)` deletes one item and returns an empty
+`CosmosDict`. If the item is missing from that partition, the call raises
+`CosmosResourceNotFoundError` (404).
 
 The choice of `item` matters if an order is deleted and recreated with the same
 ID and partition key. `delete_item("order-42", pk)` deletes the order that
@@ -1671,18 +1847,25 @@ and keep the order.
 ```python
 async def delete_item(
     self,
-    item: Union[Mapping[str, Any], str],
+    item: Union[str, Mapping[str, Any]],
     partition_key: PartitionKeyType,
     *,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
-    **kwargs: Any
-) -> None:
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosDict:
     ...
 ```
 
@@ -1695,8 +1878,8 @@ requests deletion of every order with that partition key. Orders under other
 keys are unaffected. The account must have partition-key deletion enabled;
 otherwise the call fails with HTTP 400.
 
-A successful call returns `None`. That confirms the service **accepted the
-request**, not that background deletion has finished. `partition_key=None`
+An empty `CosmosDict` confirms the service **accepted the request**, not that
+background deletion has finished. `partition_key=None`
 selects the JSON `null` key; it does not mean all partitions. For a hierarchical
 key, supply every level. Too few or too many values fail with HTTP 400.
 
@@ -1714,9 +1897,14 @@ def delete_all_items_by_partition_key(
     *,
     session_token: Optional[str] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
-    **kwargs: Any,
-) -> None:
+    priority: Optional[Literal['High', 'Low']] = None,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosDict:
     ...
 ```
 
@@ -1766,10 +1954,19 @@ def patch_item(
     session_token: Optional[str] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     no_response: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
-    **kwargs: Any
+    if_match: Optional[str] = None,
+    access_condition: Optional[Mapping[str, str]] = None,
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
 ```
@@ -1821,11 +2018,42 @@ async def execute_item_batch(
     *,
     no_response: Optional[bool] = None,
     session_token: Optional[str] = None,
-    priority: Optional[Literal["High", "Low"]] = None,
+    priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
-    response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = None,
-    **kwargs: Any
+    content_type: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosList:
+    ...
+```
+
+<a id="containerproxysemantic_rerank"></a>
+
+### `ContainerProxy.semantic_rerank`
+
+This provisional API ranks a list of documents by relevance to `context`.
+For example, an app can rank product descriptions against a customer's
+search text. The result is a `CosmosDict` with the ranked results.
+
+Pass `enable_diagnostics_logging` directly on the call, not in `options`.
+Use `options` for ranking settings such as `top_k` and `return_documents`.
+
+**Sync signature** (on the async client, await the call with the same arguments)
+
+```python
+def semantic_rerank(
+    self,
+    *,
+    context: str,
+    documents: list[str],
+    enable_diagnostics_logging: Optional[bool] = None,
+    options: Optional[dict[str, Any]] = None,
+) -> CosmosDict:
     ...
 ```
 
@@ -1865,7 +2093,17 @@ For autoscale, read
 **Async signature** (both proxies; the sync methods take the same arguments)
 
 ```python
-async def get_throughput(self, **kwargs: Any) -> Optional[ThroughputProperties]:
+async def get_throughput(
+    self,
+    *,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    content_type: Optional[str] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> Optional[ThroughputProperties]:
     ...
 ```
 
@@ -1904,7 +2142,14 @@ of submitting the same change a second time.
 async def replace_throughput(
     self,
     throughput: Union[int, ThroughputProperties],
-    **kwargs: Any,
+    *,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    content_type: Optional[str] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> ThroughputProperties:
     ...
 ```
@@ -1955,7 +2200,13 @@ async def begin_replace_throughput(
     throughput: Optional[Union[int, ThroughputProperties]] = None,
     *,
     continuation_token: Optional[str] = None,
-    **kwargs: Any,
+    initial_headers: Optional[dict[str, str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
+    content_type: Optional[str] = None,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> AsyncThroughputPoller:
     ...
 ```
@@ -1982,9 +2233,20 @@ do not depend on its fields. On the sync client, use
 | The app calls `by_page()` again on the same result. | v4 looked up the ranges again; that lookup could use the client cache. | One result represents one discovery. Reading it again returns copies of the original ranges. To request an updated set for the next scan, make a new `read_feed_ranges(force_refresh=True)` call. |
 | The app passes a continuation token to `by_page(token)`. | v4 ignored the token and returned all ranges from the beginning. | Raises `ValueError` when iteration begins, even for `""`. Range discovery returns one page and issues no continuation token. Rejecting the token prevents the caller from mistaking the full list for the remaining ranges. Use `by_page()` without a token. |
 
-The signature is unchanged: `read_feed_ranges(*, force_refresh: bool = False, **kwargs)`.
-The result type is `CosmosItemPaged` or `CosmosAsyncItemPaged`, which are
-subclasses of v4's `ItemPaged` and `AsyncItemPaged`.
+**Sync signature** (the async client returns `CosmosAsyncItemPaged`)
+
+```python
+def read_feed_ranges(
+    self,
+    *,
+    force_refresh: bool = False,
+    timeout: Optional[float] = None,
+    tracing_options: Optional[Mapping[str, Any]] = None,
+    enable_diagnostics_logging: Optional[bool] = None,
+    tracing_attributes: Optional[Mapping[str, Any]] = None,
+) -> CosmosItemPaged:
+    ...
+```
 
 <a id="containerproxyget_latest_session_token"></a>
 
@@ -2018,8 +2280,19 @@ For an `orders` container partitioned by `/customerId`,
 `orders.feed_range_from_partition_key("customer-17")` returns a feed range, not
 the customer's orders. Pass that dictionary unchanged to `query_items(feed_range=...)`.
 Deriving the range can require a lookup of the container's partition-key definition,
-but it does not read any items. The signature is unchanged:
-`feed_range_from_partition_key(partition_key)`. On the async client, `await` the call.
+but it does not read any items. The result is a `CosmosDict`.
+
+**Sync signature** (on the async client, await the call with the same arguments)
+
+```python
+def feed_range_from_partition_key(
+    self,
+    partition_key: PartitionKeyType,
+    *,
+    enable_diagnostics_logging: Optional[bool] = None,
+) -> CosmosDict:
+    ...
+```
 
 | Scenario | v4 behavior | What vNext changes and why |
 |---|---|---|

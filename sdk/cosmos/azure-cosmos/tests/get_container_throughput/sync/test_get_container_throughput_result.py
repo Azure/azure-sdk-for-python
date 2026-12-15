@@ -45,7 +45,7 @@ def test_get_container_throughput_returns_offer_fields_and_headers(database_id, 
         container = client.get_database_client(database_id).get_container_client(kind)
         if warm:
             container.read()
-        result = run_operation(client, lambda: container.get_throughput(request_options=options))
+        result = run_operation(client, lambda: container.get_throughput(initial_headers=options["initialHeaders"]))
 
     assert options == original
     headers = result.get_response_headers()

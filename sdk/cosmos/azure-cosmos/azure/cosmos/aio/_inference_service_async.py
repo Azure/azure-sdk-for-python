@@ -37,7 +37,7 @@ from ._inference_auth_policy_async import AsyncInferenceServiceBearerTokenPolicy
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .. import exceptions
 from .._constants import _Constants as Constants
-from .._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
+from .._diagnostic_logging import record_response
 from .._cosmos_responses import CosmosDict
 from .._response_decoding import decode_response_body_for_status
 from ..http_constants import HttpHeaders
@@ -105,7 +105,7 @@ class _InferenceService:
                                              self.RETRY_BACKOFF_FACTOR)
             )
         elif isinstance(connection_policy.ConnectionRetryConfiguration, int):
-            retry_policy = _ConnectionRetryPolicy(total=connection_policy.ConnectionRetryConfiguration)
+            retry_policy = _ConnectionRetryPolicy(retry_total=connection_policy.ConnectionRetryConfiguration)
         elif isinstance(connection_policy.ConnectionRetryConfiguration, Retry):
             # Convert a urllib3 retry policy to a Pipeline policy
             retry_policy = _ConnectionRetryPolicy(
@@ -131,9 +131,6 @@ class _InferenceService:
             auth_policy,
             NetworkTraceLoggingPolicy(),
             DistributedTracingPolicy(),
-            CosmosHttpLoggingPolicy(
-                enable_diagnostics_logging=self._client_connection._enable_diagnostics_logging,
-            ),
         ]
 
         return AsyncPipelineClient(
@@ -219,6 +216,7 @@ class _InferenceService:
             )
             response = pipeline_response.http_response
             response_headers = cast(CaseInsensitiveDict, response.headers)
+            record_response(response.status_code, None, response_headers, None)
 
             data = response.body()
             if data:

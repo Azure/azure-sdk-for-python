@@ -5,7 +5,6 @@ import asyncio
 from concurrent.futures import Future
 from enum import IntEnum
 import json
-import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -130,8 +129,8 @@ def test_query_and_read_items_share_session_on_classic_gateway(asynchronous):
                             assert list(proxy.query_items("SELECT * FROM c", partition_key=key))
 
     assert sorted(observed["read"]) == [("p", "0:-1#5"), ("pk", "1:-1#5")]
-    # Before range 1 has a token, the gateway uses the container's saved progress.
-    assert observed["query"] == [("p", None), ("pk", "0:-1#5"), ("p", "0:-1#8"), ("pk", "1:-1#8")]
+    # The first query on range 1 must not send range 0's token.
+    assert observed["query"] == [("p", None), ("pk", None), ("p", "0:-1#8"), ("pk", "1:-1#8")]
 
 
 @pytest.mark.parametrize("kwargs,expected", [({}, None), ({"max_fan_out": None}, None),
@@ -215,9 +214,9 @@ def test_recovered_row_does_not_require_the_old_partition_key_path(read):
     ([], {"max_concurrency": None}, TypeError), ([], {"executor": None}, TypeError),
     ([], {"consistency_level": None}, TypeError), ([], {"continuation": "token"}, TypeError),
     ([], {"feed_options": {"responsePayloadOnWriteDisabled": None}}, TypeError),
-    ([], {"request_options": {"maxItemCount": 0}}, ValueError), ([], {"max_item_count": True}, TypeError),
+    ([], {"max_item_count": 0}, ValueError), ([], {"max_item_count": True}, TypeError),
     ([], {"max_integrated_cache_staleness_in_ms": False}, TypeError),
-    ([], {"request_options": {"maxIntegratedCacheStaleness": -1}}, ValueError),
+    ([], {"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ([], {"initial_headers": {"If-None-Match": "version"}}, TypeError),
     ([], {"feed_options": {"initialHeaders": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}}, TypeError),
     ([], {"response_hook": None}, TypeError),
@@ -240,23 +239,22 @@ def test_invalid_input_rejected_before_backend(read, items, kwargs, error):
 
 @pytest.mark.parametrize("options,message", [
     ({"no_response": True}, "no_response"),
-    ({"availabilityStrategy": {"threshold_steps_ms": 10}}, "threshold_steps_ms"),
-    ({"initialHeaders": {"x-ms-documentdb-pre-trigger-include": "trigger"}}, "trigger"),
+    ({"availability_strategy": {"threshold_steps_ms": 10}}, "threshold_steps_ms"),
+    ({"initial_headers": {"x-ms-documentdb-pre-trigger-include": "trigger"}}, "trigger"),
     ({"raw_response_hook": None}, "raw_response_hook"),
 ])
-def test_request_options_cannot_mask_unsupported_feed_options(read, options, message):
-    """Unsupported feed_options are rejected even when request_options is also passed."""
+def test_unsupported_read_options(read, options, message):
     call, send = read
     with pytest.raises(TypeError, match=message):
-        call([], request_options={}, feed_options=options)
+        call([], **options)
     send.assert_not_called()
 
 
 def test_no_response_error_uses_the_public_option_name(read):
     """The error names the public option, not the internal setting behind it."""
     call, _ = read
-    with pytest.raises(TypeError, match="'no_response' option") as caught:
-        call([], feed_options={"responsePayloadOnWriteDisabled": True})
+    with pytest.raises(TypeError, match="'no_response'") as caught:
+        call([], no_response=True)
     assert "responsePayloadOnWriteDisabled" not in str(caught.value)
 
 
@@ -284,11 +282,11 @@ def test_options_reach_all_pages_and_do_not_mutate_input(read):
     """Every page uses the caller's options, and the caller's dictionaries are not changed."""
     call, send = read
     send.side_effect = [page([], cursor=object()), page([])]
-    options = {"sessionToken": "old", "initialHeaders": {"x-test": "yes"}}
-    call([("a", "p")], request_options=options, session_token="new", excluded_locations=["West US"],
+    options = {"x-test": "yes"}
+    call([("a", "p")], initial_headers=options, session_token="new", excluded_locations=["West US"],
          read_consistency_strategy="Eventual", priority="High", throughput_bucket=2, max_item_count=1,
          availability_strategy=False, max_integrated_cache_staleness_in_ms=500, timeout=5)
-    assert options == {"sessionToken": "old", "initialHeaders": {"x-test": "yes"}}
+    assert options == {"x-test": "yes"}
     for entry in send.call_args_list:
         assert 0 < entry.kwargs["timeout_seconds"] <= 5
         prepared = entry.args[1]
@@ -301,7 +299,7 @@ def test_options_reach_all_pages_and_do_not_mutate_input(read):
 
 
 @pytest.mark.parametrize("kwargs,expected", [
-    ({"feed_options": {"maxIntegratedCacheStaleness": 500}}, 500),
+    ({"max_integrated_cache_staleness_in_ms": 500}, 500),
     ({"max_integrated_cache_staleness_in_ms": 0}, None),
     ({"max_integrated_cache_staleness_in_ms": None}, None), ({}, None),
 ])
@@ -434,7 +432,7 @@ async def test_cancellation_and_timeout_release_inflight_page(cancel):
 
     send.side_effect = hang
     task = asyncio.create_task(proxy.read_items(
-        [("a", "p")], _item_operation_deadline=None if cancel else time.monotonic() + 0.05
+        [("a", "p")], timeout=None if cancel else 1
     ))
     await asyncio.wait_for(entered.wait(), 2)
     if cancel:

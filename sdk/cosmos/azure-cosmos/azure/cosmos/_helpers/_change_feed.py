@@ -24,6 +24,7 @@ from .._backend.item_client import _remaining
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
+from .._diagnostic_logging import PageLogging
 from .._response_decoding import decode_response_body
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._feed_options import take_options, validate_feed_options
@@ -195,6 +196,7 @@ class ChangeFeedConfig:
         _reject_unsupported(kwargs, supplied)
         self.container_link = proxy.container_link
         self.connection = proxy.client_connection
+        self.logging = PageLogging()
         self.client = getattr(self.connection, "item_client", None)
         if self.client is None:
             raise RuntimeError(f"{OPERATION} requires a container client created from a CosmosClient.")

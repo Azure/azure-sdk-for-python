@@ -23,14 +23,17 @@
 """
 
 from copy import copy
-from typing import Any, Mapping, Optional, Union, overload, Literal, TYPE_CHECKING, cast
+import logging
+from typing import Any, Sequence, Mapping, Optional, Union, overload, Literal, TYPE_CHECKING, cast
 
+from azure.core import MatchConditions
 from azure.core.credentials import TokenCredential
 from azure.core.pipeline.policies import RetryMode
 from azure.core.tracing.decorator import distributed_trace
 
 from ._utils import id_from_properties
-from ._helpers._resource_conditions import check_conditions, IF_MATCH
+from ._helpers._arguments import call_options, UNSET, Unset
+from ._helpers._resource_conditions import resource_arguments, IF_MATCH
 from ._backend._resource_request import resource_options, request as resource_request
 from ._helpers._resource_paging import resource_pager
 from ._helpers._resource_create import create_if_absent
@@ -41,7 +44,7 @@ from ._backend.item_client import ItemOperationClient
 from ._connection_policy import (
     copy_connection_policy,
     reject_removed_options,
-    reject_unknown_client_keywords,
+    validate_client_keywords,
     reject_unsupported_client_arguments,
     reject_unsupported_connection_options,
     resolve_connection_policy_kwargs,
@@ -62,7 +65,7 @@ from ._helpers._removed_attributes import (
     PAGER_HEADERS,
     PROPERTIES_HEADERS,
     missing_attribute,
-    reject_removed_keywords,
+    validate_operation_keywords,
 )
 
 if TYPE_CHECKING:
@@ -219,8 +222,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
         If all preferred locations were excluded, primary/hub location will be used.
-    :keyword bool enable_diagnostics_logging: Log semantic reranking requests and responses to the
-        ``azure.cosmos`` logger. Other operations are not logged in this version of the SDK.
+    :keyword logging.Logger logger: Destination for diagnostic summaries. Defaults to ``azure.cosmos``.
+    :keyword bool enable_diagnostics_logging: Log failed or slow operations and page fetches at INFO.
+        Off by default. An operation can override this setting without changing the client.
     :keyword bool no_response_on_write: Set to ``True`` to skip item bodies on writes or ``False`` to return them.
         By default, create, upsert, and replace omit the body; patch returns the updated item.
         This also controls transactional batch write bodies. A per-call ``no_response`` overrides this option.
@@ -265,6 +269,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             :caption: Create a new instance of the Cosmos DB client:
     """
 
+    @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
     def __init__(
         self,
         url: str,
@@ -272,25 +277,53 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         read_consistency_strategy: Optional[str] = None,
         runtime: Optional[CosmosRuntime] = None,
-        **kwargs
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        connection_policy: Optional[ConnectionPolicy] = None,
+        connection_mode: Optional[Literal["Gateway", 0]] = None,
+        preferred_locations: Union[Sequence[str], None, Unset] = UNSET,
+        excluded_locations: Union[Sequence[str], None, Unset] = UNSET,
+        headers: Optional[Mapping[str, str]] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        timeout: Optional[float] = None,
+        retry_throttle_total: Optional[int] = None,
+        throttle_retry_wait_threshold_seconds: Optional[int] = None,
+        no_response_on_write: Optional[bool] = None,
+        enable_compact_utf8_item_writes: bool = False,
+        logger: Optional[logging.Logger] = None,
+        enable_diagnostics_logging: bool = False,
+        user_agent_suffix: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
     ) -> None:
         """Instantiate a new CosmosClient.
         """
+        kwargs = call_options(
+            connection_policy=connection_policy, connection_mode=connection_mode, headers=headers,
+            priority=priority, throughput_bucket=throughput_bucket, timeout=timeout,
+            retry_throttle_total=retry_throttle_total,
+            throttle_retry_wait_threshold_seconds=throttle_retry_wait_threshold_seconds,
+            no_response_on_write=no_response_on_write, enable_diagnostics_logging=enable_diagnostics_logging,
+            user_agent_suffix=user_agent_suffix, utf8_decoding_mode=utf8_decoding_mode,
+            _fault_injection_rules=_fault_injection_rules,
+        )
+        if preferred_locations is not UNSET:
+            kwargs["preferred_locations"] = preferred_locations
+        if excluded_locations is not UNSET:
+            kwargs["excluded_locations"] = excluded_locations
         auth = _build_auth(credential)
         reject_removed_options(kwargs)
         kwargs = resolve_connection_policy_kwargs(kwargs)
         reject_unsupported_connection_options(kwargs)
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
-        reject_unsupported_client_arguments(kwargs)
-        reject_unknown_client_keywords(kwargs)
-        availability_strategy = kwargs.pop("availability_strategy", None)
+        reject_unsupported_client_arguments(kwargs, strategy=availability_strategy)
         item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy, runtime)
-        enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
             url_connection=url,
             auth=auth,
             item_client=item_client,
+            logger=logger,
             connection_policy=connection_policy,
             availability_strategy=False if availability_strategy is None else availability_strategy,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
@@ -320,12 +353,31 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         self.__exit__(None, None, None)  # pylint: disable=specify-parameter-names-in-call
 
     @classmethod
+    @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
     def from_connection_string(
         cls,
         conn_str: str,
         *,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        runtime: Optional[CosmosRuntime] = None,
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        connection_policy: Optional[ConnectionPolicy] = None,
+        connection_mode: Optional[Literal["Gateway", 0]] = None,
+        preferred_locations: Union[Sequence[str], None, Unset] = UNSET,
+        excluded_locations: Union[Sequence[str], None, Unset] = UNSET,
+        headers: Optional[Mapping[str, str]] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        timeout: Optional[float] = None,
+        retry_throttle_total: Optional[int] = None,
+        throttle_retry_wait_threshold_seconds: Optional[int] = None,
+        no_response_on_write: Optional[bool] = None,
+        enable_compact_utf8_item_writes: bool = False,
+        logger: Optional[logging.Logger] = None,
+        enable_diagnostics_logging: bool = False,
+        user_agent_suffix: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
     ) -> 'CosmosClient':
         """Create a CosmosClient instance from a connection string.
 
@@ -341,14 +393,29 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :raises ValueError: The connection string is malformed, or a required setting is missing or blank.
         :raises TypeError: The connection string is not a string, or a separate credential is given.
         """
-        if "credential" in kwargs:
-            raise TypeError(_CONNECTION_STRING_CREDENTIAL_ERROR)
         settings = parse_connection_string(conn_str)
         return cls(
             url=settings['AccountEndpoint'],
             credential=settings['AccountKey'],
             read_consistency_strategy=read_consistency_strategy,
-            **kwargs
+            runtime=runtime,
+            availability_strategy=availability_strategy,
+            connection_policy=connection_policy,
+            connection_mode=connection_mode,
+            preferred_locations=preferred_locations,
+            excluded_locations=excluded_locations,
+            headers=headers,
+            priority=priority,
+            throughput_bucket=throughput_bucket,
+            timeout=timeout,
+            retry_throttle_total=retry_throttle_total,
+            throttle_retry_wait_threshold_seconds=throttle_retry_wait_threshold_seconds,
+            no_response_on_write=no_response_on_write,
+            enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
+            logger=logger, enable_diagnostics_logging=enable_diagnostics_logging,
+            user_agent_suffix=user_agent_suffix,
+            utf8_decoding_mode=utf8_decoding_mode,
+            _fault_injection_rules=_fault_injection_rules,
         )
 
     @overload
@@ -360,7 +427,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[False] = False,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> DatabaseProxy:
         """Create a new database with the given ID (name).
 
@@ -395,7 +470,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[True],
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[DatabaseProxy, CosmosDict]:
         """Create a new database with the given ID (name).
 
@@ -430,17 +513,36 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: bool,
-        **kwargs: Any,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
+    @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    @check_conditions()
     def create_database(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
         self,
         id: str,
         *,
         offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
-        **kwargs: Any
+        initial_headers: Optional[dict[str, str]] = None,
+        throughput_bucket: Optional[int] = None,
+        return_properties: bool = False,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
         """Create a new database with the given ID (name).
 
@@ -484,8 +586,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
                 :dedent: 0
                 :caption: Create a database in the Cosmos DB account:
         """
-        reject_removed_keywords(kwargs, "create_database", PROPERTIES_HEADERS)
-        return_properties = kwargs.pop("return_properties", False)
+        kwargs = resource_arguments("create_database",
+            offer_enable_ru_per_minute_throughput=offer_enable_ru_per_minute_throughput,
+            disable_ru_per_minute_usage=disable_ru_per_minute_usage,
+            initial_headers=initial_headers, throughput_bucket=throughput_bucket, content_type=content_type,
+            priority=priority, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        return self._create_database(id, offer_throughput, return_properties, **kwargs)
+
+    def _create_database(self, id, offer_throughput, return_properties, **kwargs):
         request_options = resource_options(kwargs)
         _set_throughput_options(offer=offer_throughput, request_options=request_options)
         result = resource_request(self.client_connection, "create_database", "",
@@ -503,7 +612,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[False] = False,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> DatabaseProxy:
         """
         Create the database if it does not exist already.
@@ -535,7 +652,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             initial_headers: Optional[dict[str, str]] = None,
             throughput_bucket: Optional[int] = None,
             return_properties: Literal[True],
-            **kwargs: Any
+            content_type: Optional[str] = None,
+            priority: Optional[Literal["High", "Low"]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+            disable_ru_per_minute_usage: Optional[bool] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[DatabaseProxy, CosmosDict]:
         """
         Create the database if it does not exist already.
@@ -567,17 +692,36 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: bool,
-        **kwargs: Any,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
+    @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    @check_conditions()
     def create_database_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
         self,
         id: str,
         *,
         offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
-        **kwargs: Any
+        initial_headers: Optional[dict[str, str]] = None,
+        throughput_bucket: Optional[int] = None,
+        return_properties: bool = False,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
         """
         Create the database if it does not exist already.
@@ -631,12 +775,16 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         creation requests no shared database throughput; an existing database's
         allocation is never changed.
         """
-        reject_removed_keywords(kwargs, "create_database_if_not_exists", PROPERTIES_HEADERS)
-        return_properties = kwargs.pop("return_properties", False)
+        kwargs = resource_arguments("create_database_if_not_exists",
+            offer_enable_ru_per_minute_throughput=offer_enable_ru_per_minute_throughput,
+            disable_ru_per_minute_usage=disable_ru_per_minute_usage,
+            initial_headers=initial_headers, throughput_bucket=throughput_bucket, content_type=content_type,
+            priority=priority, excluded_locations=excluded_locations, timeout=timeout,
+        )
         proxy = self.get_database_client(id)
 
         def create():
-            return self.create_database(
+            return self._create_database(
                 id,
                 offer_throughput=offer_throughput,
                 return_properties=True,
@@ -672,8 +820,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             raise ValueError("get_database_client() needs a database ID; got an empty string.")
         return DatabaseProxy(self.client_connection, id_value)
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    @check_conditions()
     def list_databases(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -681,7 +829,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        continuation: Optional[str] = None,
+        timeout_scope: Literal["page", "operation"] = "page",
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """List the databases in a Cosmos DB SQL database account.
 
@@ -712,11 +868,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Page-size headers follow the same range checks; a non-``None``
         ``max_item_count`` takes precedence over the header.
         """
-        reject_removed_keywords(kwargs, "list_databases", PAGER_HEADERS)
+        kwargs = resource_arguments("list_databases",
+            initial_headers=initial_headers, content_type=content_type, continuation=continuation,
+            timeout_scope=timeout_scope, priority=priority, excluded_locations=excluded_locations, timeout=timeout,
+            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if initial_headers is not None:
-            kwargs["initial_headers"] = initial_headers
         if read_consistency_strategy is not None:
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
@@ -724,8 +882,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return resource_pager(self.client_connection, "list_databases", "",
                               None, kwargs)
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    @check_conditions()
     def query_databases(  # pylint:disable=docstring-missing-param
         self,
         query: Optional[Union[str, dict[str, Any]]],
@@ -735,7 +893,14 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        continuation: Optional[str] = None,
+        timeout_scope: Literal["page", "operation"] = "page",
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Query the databases in a Cosmos DB SQL database account.
 
@@ -786,9 +951,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         from the last fully processed page's continuation token.
         Synchronous setup cannot be interrupted and may outlast the timeout.
         """
-        reject_removed_keywords(kwargs, "query_databases", PAGER_HEADERS)
-        if initial_headers is not None:
-            kwargs["initial_headers"] = initial_headers
+        kwargs = resource_arguments("query_databases",
+            initial_headers=initial_headers, continuation=continuation, timeout_scope=timeout_scope,
+            priority=priority, excluded_locations=excluded_locations, timeout=timeout,
+            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket
         if read_consistency_strategy is not None:
@@ -798,15 +965,25 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return resource_pager(self.client_connection, "query_databases", "", query, kwargs,
                               parameters=parameters)
 
+    @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
-    @check_conditions(IF_MATCH)
     def delete_database(  # pylint:disable=docstring-missing-param
         self,
         database: Union[str, DatabaseProxy, Mapping[str, Any]],
         *,
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Delete the database with the given ID (name).
 
@@ -834,11 +1011,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         dictionaries are supplied. Conditional request arguments remain supported
         and are checked before the request is sent. Unsupported options raise ``TypeError``.
         """
-        reject_removed_keywords(kwargs, "delete_database", DELETE_HEADERS)
+        kwargs = resource_arguments("delete_database", IF_MATCH,
+            initial_headers=initial_headers, etag=etag, match_condition=match_condition, if_match=if_match,
+            access_condition=access_condition, content_type=content_type, priority=priority,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket
-        if initial_headers is not None:
-            kwargs["initial_headers"] = initial_headers
         request_options = resource_options(kwargs)
         database_link = _get_database_link(database)
         return resource_request(self.client_connection, "delete_database", database_link,

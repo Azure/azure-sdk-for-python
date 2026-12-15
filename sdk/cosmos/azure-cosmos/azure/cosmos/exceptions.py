@@ -21,7 +21,7 @@
 
 """Service-specific Exceptions in the Azure Cosmos database service.
 """
-from typing import Optional
+from typing import Mapping, Optional
 
 from azure.core.exceptions import (
     AzureError,
@@ -30,8 +30,10 @@ from azure.core.exceptions import (
     ResourceNotFoundError
 )
 from . import http_constants
+from .diagnostics import _DiagnosticsMixin
 
-class CosmosHttpResponseError(HttpResponseError):
+
+class CosmosHttpResponseError(HttpResponseError, _DiagnosticsMixin):
     """An HTTP request to the Azure Cosmos database service has failed."""
 
     patch_tracking_id: Optional[str] = None
@@ -77,7 +79,7 @@ class CosmosAccessConditionFailedError(CosmosHttpResponseError):
     """An HTTP error response with status code 412."""
 
 
-class CosmosBatchOperationError(HttpResponseError):
+class CosmosBatchOperationError(HttpResponseError, _DiagnosticsMixin):
     """A transactional batch request to the Azure Cosmos database service has failed.
 
     :ivar int error_index: Index of operation within the batch that caused the error.
@@ -126,10 +128,11 @@ class CosmosBatchOperationError(HttpResponseError):
         self.status_code = status
 
 
-class CosmosClientTimeoutError(AzureError):
+class CosmosClientTimeoutError(AzureError, _DiagnosticsMixin):
     """An operation failed to complete within the specified timeout."""
 
     patch_tracking_id: Optional[str] = None
+    headers: Mapping[str, str]
 
     def __init__(self, message=None, **kwargs):
         if message is None:

@@ -49,22 +49,17 @@ def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed(conta
     assert orders.read_item(item_id, partition_key="a")["bumped"] is True
 
 
-def test_delete_keeps_feed_options_condition_when_request_options_are_also_given(container):
-    """A condition in feed_options still applies when request_options is also given.
-
-    The item changes after its etag is read, so both deletes fail with 412 and the item stays.
-    The SDK does not change either dictionary the app passed in.
-    """
+def test_delete_rejects_stale_access_condition_and_undeclared_options(container):
     _, orders = container
     order = orders.create_item({"id": "order-42", "pk": "a"}, no_response=False)
     orders.upsert_item({"id": order["id"], "pk": "a", "version": 2})
     feed_options = {"accessCondition": {"type": "IfMatch", "condition": order["_etag"]}}
     with pytest.raises(CosmosAccessConditionFailedError):
-        orders.delete_item(order["id"], partition_key="a", feed_options=feed_options)
+        orders.delete_item(order["id"], partition_key="a", access_condition=feed_options["accessCondition"])
     assert orders.read_item(order["id"], partition_key="a")["version"] == 2
 
     request_options = {}
-    with pytest.raises(CosmosAccessConditionFailedError):
+    with pytest.raises(TypeError, match="request_options"):
         orders.delete_item(order["id"], partition_key="a", request_options=request_options, feed_options=feed_options)
     assert orders.read_item(order["id"], partition_key="a")["version"] == 2
     assert request_options == {}

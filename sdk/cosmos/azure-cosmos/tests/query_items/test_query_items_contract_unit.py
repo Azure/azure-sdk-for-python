@@ -32,7 +32,7 @@ def test_query_max_fan_out_contract(query):
     for value, error in [(True, TypeError), ("2", TypeError), (-1, ValueError), (2**32, ValueError)]:
         with pytest.raises(error, match="max_fan_out"):
             query.proxy.query_items("SELECT * FROM c", max_fan_out=value)
-    with pytest.raises(TypeError, match="max_fan_out as a keyword"):
+    with pytest.raises(TypeError, match="feed_options.*request_options"):
         query.proxy.query_items("SELECT * FROM c", request_options={}, feed_options={"maxFanOut": 1})
     assert not query.calls
     for kwargs, expected in [({}, None), ({"max_fan_out": None}, None), ({"max_fan_out": 0}, None),
@@ -44,12 +44,8 @@ def test_query_max_fan_out_contract(query):
 
 
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_retains_cache_staleness(query, value, expected, source):
-    kwargs = (
-        {"max_integrated_cache_staleness_in_ms": value}
-        if source == "keyword" else {source: {"maxIntegratedCacheStaleness": value}}
-    )
+def test_query_retains_cache_staleness(query, value, expected):
+    kwargs = {"max_integrated_cache_staleness_in_ms": value}
     query.collect(query.proxy.query_items("SELECT * FROM c", **kwargs))
     assert query.calls
     assert all(prepared.settings.item.max_staleness_ms == expected for prepared, _, _ in query.calls)
@@ -82,8 +78,7 @@ def test_query_plan_mode_reaches_each_page(query, mode):
 
 @pytest.mark.parametrize("kwargs,expected", [
     ({}, None), ({"max_buffered_query_window": None}, None), ({"max_buffered_query_window": 0}, 0),
-    ({"request_options": {"maxBufferedQueryWindow": 1100}}, 1100),
-    ({"feed_options": {"maxBufferedQueryWindow": 5}, "max_buffered_query_window": 0}, 0),
+    ({"max_buffered_query_window": 1100}, 1100),
     ({"max_buffered_query_window": 2**64 - 1}, 2**64 - 1),
 ])
 def test_query_window_is_a_plan_setting_not_a_page_size(query, kwargs, expected):
@@ -115,33 +110,26 @@ def test_removed_sync_positional_flag_cannot_be_mistaken_for_page_size(monkeypat
     assert not query.calls
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-@pytest.mark.parametrize("override", [False, True])
-def test_query_option_precedence(query, source, override):
-    nested = {
-        "populateQueryMetrics": True, "populateIndexMetrics": True, "populateQueryAdvice": True,
-        "enableScanInQuery": True, "responseContinuationTokenLimitInKb": 2, "fullTextScoreScope": "Global",
-    }
-    flag = False if override else None
+@pytest.mark.parametrize("flag", [False, True])
+def test_query_options_reach_each_page(query, flag):
     pager = query.proxy.query_items(
-        "SELECT * FROM c", **{source: nested}, populate_query_metrics=flag, populate_index_metrics=flag,
-        populate_query_advice=flag, enable_scan_in_query=flag, continuation_token_limit=0 if override else None,
-        full_text_score_scope="Local" if override else None,
+        "SELECT * FROM c", populate_query_metrics=flag, populate_index_metrics=flag,
+        populate_query_advice=flag, enable_scan_in_query=flag, continuation_token_limit=2 if flag else 0,
+        full_text_score_scope="Global" if flag else "Local",
     )
     query.collect(pager)
     assert query.calls
     for prepared, _, _ in query.calls:
         settings = prepared.settings.query
         assert (settings.populate_query_metrics, settings.populate_index_metrics,
-                settings.populate_query_advice, settings.enable_scan) == ((None if override else True),) * 4
-        assert settings.continuation_limit_kb == (None if override else 2)
-        assert settings.full_text_score_scope == ("Local" if override else "Global")
+                settings.populate_query_advice, settings.enable_scan) == ((True if flag else None),) * 4
+        assert settings.continuation_limit_kb == (2 if flag else None)
+        assert settings.full_text_score_scope == ("Global" if flag else "Local")
 
 
 @pytest.mark.parametrize("scope", [None, "Local", "Global"])
-@pytest.mark.parametrize("nested", [False, True])
-def test_full_text_scope_reaches_retained_query_settings(query, scope, nested):
-    options = {"request_options": {"fullTextScoreScope": scope}} if nested else {"full_text_score_scope": scope}
+def test_full_text_scope_reaches_retained_query_settings(query, scope):
+    options = {"full_text_score_scope": scope}
     pager = query.proxy.query_items(
         "SELECT TOP 10 c.id FROM c ORDER BY RANK FullTextScore(c.text, 'late')",
         **options,
@@ -540,20 +528,17 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch(
     ({"unknown_option": None, "max_itm_count": 10}, TypeError, ["unknown_option", "max_itm_count"]),
     ({"connection_timeout": None}, TypeError, ["connection_timeout"]),
     ({"raw_request_hook": lambda request: request}, TypeError, ["raw_request_hook"]),
-    ({"feed_options": {"connection_timeout": 2}}, TypeError, ["'connection_timeout'"]),
-    ({"request_options": {"populateQueryMetrics": "yes"}}, TypeError, ["request_options['populateQueryMetrics']"]),
-    ({"feed_options": {"populateQueryMetrics": "yes"}}, TypeError, ["feed_options['populateQueryMetrics']"]),
-    ({"populate_query_metrics": "yes", "request_options": {"populateQueryMetrics": True}},
-     TypeError, ["populate_query_metrics"]),
+    ({"feed_options": {"connection_timeout": 2}}, TypeError, ["feed_options"]),
+    ({"request_options": {"populateQueryMetrics": "yes"}}, TypeError, ["request_options"]),
+    ({"populate_query_metrics": "yes"}, TypeError, ["populate_query_metrics"]),
     ({"retry_total": 0}, TypeError, ["retry_total"]),
-    ({"feed_options": {"retry_total": 0}}, TypeError, ["retry_total"]),
     (
         {
             "connection_timeout": 2,
             "request_options": {"partitionKeyRangeId": "private-value"},
         },
         TypeError,
-        ["connection_timeout", "partition_key_range_id"],
+        ["connection_timeout"],
     ),
     (
         {"max_itm_count": 10, "connection_timeout": 2},
@@ -690,59 +675,34 @@ def test_timeout_and_service_error_surface(query):
     assert error.value.status_code == 429
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_rejects_negative_cache_staleness(query, source):
-    kwargs = (
-        {"max_integrated_cache_staleness_in_ms": -1}
-        if source == "keyword" else {source: {"maxIntegratedCacheStaleness": -1}}
-    )
+def test_query_rejects_negative_cache_staleness(query):
+    kwargs = {"max_integrated_cache_staleness_in_ms": -1}
     with pytest.raises(ValueError, match="query_items cache staleness"):
         query.proxy.query_items("SELECT * FROM c", **kwargs)
     assert not query.calls
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_query_validates_effective_cache_staleness(query, source):
-    query.collect(query.proxy.query_items(
-        "SELECT * FROM c",
-        max_integrated_cache_staleness_in_ms=1000,
-        **{source: {"maxIntegratedCacheStaleness": -1}},
-    ))
-    assert query.calls
-    assert all(prepared.settings.item.max_staleness_ms == 1000 for prepared, _, _ in query.calls)
-
-
 @pytest.mark.parametrize("value", [None, True, False])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "shadowed_feed_options"])
-def test_query_rejects_removed_cross_partition_flag(query, source, value):
-    options = {
-        "keyword": {"enable_cross_partition_query": value},
-        "request_options": {"request_options": {"enableCrossPartitionQuery": value}},
-        "shadowed_feed_options": {"request_options": {}, "feed_options": {"enableCrossPartitionQuery": value}},
-    }[source]
+def test_query_rejects_removed_cross_partition_flag(query, value):
     with pytest.raises(TypeError, match="pass partition_key or feed_range"):
-        query.proxy.query_items("SELECT * FROM c", **options)
+        query.proxy.query_items("SELECT * FROM c", enable_cross_partition_query=value)
     assert not query.calls
 
 
 @pytest.mark.parametrize("mapping", ["request_options", "feed_options"])
-@pytest.mark.parametrize("key,expected_key", [(None, "a"), ("b", "b")])
-def test_query_scope_option_precedence(query, mapping, key, expected_key):
-    pager = query.proxy.query_items("SELECT * FROM c", partition_key=key, **{mapping: {"partitionKey": "a"}})
+@pytest.mark.parametrize("nested", [{"partitionKey": "a"}, {"enableCrossPartitionQuery": True},
+                                    {"maxIntegratedCacheStaleness": -1}, {"maxBufferedQueryWindow": 5}])
+def test_query_rejects_nested_options(query, mapping, nested):
+    with pytest.raises(TypeError, match=mapping):
+        query.proxy.query_items("SELECT * FROM c", **{mapping: nested})
+    assert not query.calls
+
+
+def test_query_scope_options(query):
+    expected_key = "b"
+    pager = query.proxy.query_items("SELECT * FROM c", partition_key=expected_key)
     query.collect(pager)
     assert json.loads(partition_key_header_text(query.calls[0][0])) == [expected_key]
-
-
-@pytest.mark.parametrize("request_options,expected", [(None, ("components", '["a"]')), ({}, ("cross_partition", None))])
-def test_query_request_options_none_does_not_hide_feed_options(query, request_options, expected):
-    # None means request_options was not given, so the partition key in feed_options applies.
-    # An empty mapping was given, so it wins and the key in feed_options is not used.
-    query.collect(query.proxy.query_items(
-        "SELECT * FROM c", request_options=request_options, feed_options={"partitionKey": "a"},
-    ))
-    prepared = query.calls[0][0]
-    kind = prepared.partition_key.kind
-    assert (kind, partition_key_header_text(prepared) if kind == "components" else None) == expected
 
 
 def test_query_page_headers_survive_another_operation(query):
@@ -1022,21 +982,22 @@ def test_cursor_dispatch_rejects_an_unregistered_handle(query):
 
 
 @pytest.mark.parametrize("nested,error", [
-    ({"initialHeaders": {"If-Match": "a"}}, TypeError),
-    ({"initialHeaders": {"If-None-Match": "b"}}, TypeError),
+    ({"initial_headers": {"If-Match": "a"}}, TypeError),
+    ({"initial_headers": {"If-None-Match": "b"}}, TypeError),
     ({"read_consistency_strategy": "stronger"}, ValueError),
 ])
-def test_invalid_shadowed_options_fail_before_fetch(query, nested, error):
+def test_invalid_feed_options_fail_before_fetch(query, nested, error):
     with pytest.raises(error):
-        query.proxy.query_items("SELECT * FROM c", request_options={}, feed_options=nested)
+        query.proxy.query_items("SELECT * FROM c", **nested)
     query.backend._acquire.assert_not_called()
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_none_condition_does_not_limit_feed_reads(monkeypatch, async_mode):
+def test_undeclared_condition_is_rejected_even_when_none(monkeypatch, async_mode):
     feed = scripted_feed(async_mode, monkeypatch)
-    assert feed.collect(feed.proxy.query_items("SELECT * FROM c", if_match=None))
-    assert all("if-match" not in request.headers for request, _, _ in feed.calls)
+    with pytest.raises(TypeError, match="if_match"):
+        feed.proxy.query_items("SELECT * FROM c", if_match=None)
+    assert not feed.calls
 
 
 def test_missing_item_client_is_rejected_before_fetch(query):
@@ -1075,8 +1036,8 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("options,expected", [
-    ({"request_options": {"timeout": 3}}, 3),
-    ({"timeout": None, "request_options": {"timeout": 3}}, 10),
+    ({"timeout": 3}, 3),
+    ({"timeout": None}, 10),
     ({"timeout": 0.5}, 1),
     ({"timeout": 0}, 1),
 ])

@@ -22,17 +22,18 @@
 """Interact with databases in the Azure Cosmos DB SQL API service.
 """
 
-from typing import Any, Mapping, Optional, Union, overload, Literal, TYPE_CHECKING
+from typing import Any, Sequence, Mapping, Optional, Union, overload, Literal, TYPE_CHECKING
 
 import warnings
+from azure.core import MatchConditions
 from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.tracing.decorator import distributed_trace
 
 from .._utils import id_from_properties
-from .._helpers._resource_conditions import check_conditions, IF_MATCH, IF_NONE_MATCH
+from .._helpers._resource_conditions import resource_arguments, IF_MATCH, IF_NONE_MATCH
 from .._backend._resource_request import resource_options, request_async as resource_request, nested_options, prepare
 from .._helpers._resource_paging import resource_pager
-from .._helpers._resource_create import create_if_absent_async as create_if_absent, parse_container_create_args
+from .._helpers._resource_create import create_if_absent_async as create_if_absent
 from .._helpers._resource_throughput import AsyncThroughputPoller, throughput_operation_async as throughput_operation
 from ._cosmos_client_connection_async import CosmosClientConnection
 from .._base import _set_throughput_options
@@ -49,7 +50,7 @@ from .._helpers._removed_attributes import (
     PROPERTIES_HEADERS,
     RESULT_HEADERS,
     missing_attribute,
-    reject_removed_keywords,
+    validate_operation_keywords,
 )
 
 
@@ -132,14 +133,26 @@ class DatabaseProxy(object):
             self._properties = await self.read()
         return self._properties
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions(IF_NONE_MATCH)
     async def read(
         self,
         *,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_none_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Fetch the database properties and refresh this proxy's stored properties.
 
@@ -162,12 +175,18 @@ class DatabaseProxy(object):
         :returns: A dict representing the database properties
         :rtype: ~azure.cosmos.CosmosDict
         """
-        reject_removed_keywords(kwargs, "read", RESULT_HEADERS)
-        database_link = _get_database_link(self)
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
+        kwargs = resource_arguments("read", IF_NONE_MATCH,
+            initial_headers=initial_headers, etag=etag, match_condition=match_condition,
+            if_none_match=if_none_match, access_condition=access_condition,
+            availability_strategy=availability_strategy, content_type=content_type, priority=priority,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
+        )
         if read_consistency_strategy is not None:
-            kwargs['read_consistency_strategy'] = read_consistency_strategy
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
+        return await self._read(**kwargs)
+
+    async def _read(self, **kwargs):
+        database_link = _get_database_link(self)
         request_options = resource_options(kwargs)
         properties = await resource_request(self.client_connection, "read_database", database_link,
                                   None, request_options, kwargs)
@@ -194,7 +213,16 @@ class DatabaseProxy(object):
         full_text_policy: Optional[dict[str, Any]] = None,
         global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
         return_properties: Literal[False] = False,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ContainerProxy:
         """Create a new container with the given ID (name).
 
@@ -279,7 +307,16 @@ class DatabaseProxy(object):
         full_text_policy: Optional[dict[str, Any]] = None,
         global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
         return_properties: Literal[True],
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Create a new container with the given ID (name).
 
@@ -345,18 +382,41 @@ class DatabaseProxy(object):
         """
         ...
 
+    @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def create_container( # pylint:disable=docstring-should-be-keyword, too-many-statements
         self,
-        *args: Any,
-        **kwargs: Any
+        id: str,
+        partition_key: PartitionKey,
+        *,
+        indexing_policy: Optional[dict[str, Any]] = None,
+        default_ttl: Optional[int] = None,
+        offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
+        unique_key_policy: Optional[dict[str, Any]] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        computed_properties: Optional[list[dict[str, str]]] = None,
+        analytical_storage_ttl: Optional[int] = None,
+        vector_embedding_policy: Optional[dict[str, Any]] = None,
+        change_feed_policy: Optional[dict[str, Any]] = None,
+        full_text_policy: Optional[dict[str, Any]] = None,
+        global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
+        return_properties: bool = False,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Create a new container with the given ID (name).
 
         If a container with the given ID already exists, a CosmosResourceExistsError is raised.
 
-        :param Any args: Optional positional values for ``id`` and ``partition_key`` only.
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
@@ -430,10 +490,20 @@ class DatabaseProxy(object):
                 :caption: Create a container with specific settings; in this case, a custom partition key:
                 :name: create_container_with_settings
         """
-        reject_removed_keywords(kwargs, "create_container", PROPERTIES_HEADERS)
-        id, partition_key = parse_container_create_args(
-            args, kwargs, method_name="create_container", target_parameter="id"
+        kwargs = resource_arguments("create_container",
+            offer_enable_ru_per_minute_throughput=offer_enable_ru_per_minute_throughput,
+            disable_ru_per_minute_usage=disable_ru_per_minute_usage,
+            indexing_policy=indexing_policy, default_ttl=default_ttl, offer_throughput=offer_throughput,
+            unique_key_policy=unique_key_policy, conflict_resolution_policy=conflict_resolution_policy,
+            initial_headers=initial_headers, computed_properties=computed_properties,
+            analytical_storage_ttl=analytical_storage_ttl, vector_embedding_policy=vector_embedding_policy,
+            change_feed_policy=change_feed_policy, full_text_policy=full_text_policy,
+            global_secondary_index=global_secondary_index, content_type=content_type, priority=priority,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
         )
+        return await self._create_container(id, partition_key, return_properties, **kwargs)
+
+    async def _create_container(self, id, partition_key, return_properties, **kwargs):
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         offer_throughput = kwargs.pop('offer_throughput', None)
@@ -445,7 +515,6 @@ class DatabaseProxy(object):
         change_feed_policy = kwargs.pop('change_feed_policy', None)
         full_text_policy = kwargs.pop('full_text_policy', None)
         global_secondary_index = kwargs.pop('global_secondary_index', None)
-        return_properties = kwargs.pop('return_properties', False)
         nested = nested_options(self.client_connection, kwargs)
         kwargs["_resource_deadline"] = nested["_resource_deadline"]
         definition: dict[str, Any] = {"id": id}
@@ -488,7 +557,7 @@ class DatabaseProxy(object):
                                properties=data or None)
         if not return_properties:
             return proxy
-        return proxy, data or await proxy.read(**nested)
+        return proxy, data or await proxy._read(**nested)
 
     @overload
     async def create_container_if_not_exists(
@@ -509,7 +578,16 @@ class DatabaseProxy(object):
         full_text_policy: Optional[dict[str, Any]] = None,
         global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
         return_properties: Literal[False] = False,
-        **kwargs: Any,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ContainerProxy:
         """Create a container if it does not exist already.
 
@@ -609,7 +687,16 @@ class DatabaseProxy(object):
         full_text_policy: Optional[dict[str, Any]] = None,
         global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
         return_properties: Literal[True],
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Create a container if it does not exist already.
 
@@ -691,12 +778,36 @@ class DatabaseProxy(object):
         """
         ...
 
+    @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def create_container_if_not_exists( # pylint:disable=docstring-should-be-keyword
         self,
-        *args: Any,
-        **kwargs: Any
+        id: str,
+        partition_key: PartitionKey,
+        *,
+        indexing_policy: Optional[dict[str, Any]] = None,
+        default_ttl: Optional[int] = None,
+        offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
+        unique_key_policy: Optional[dict[str, Any]] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        computed_properties: Optional[list[dict[str, str]]] = None,
+        analytical_storage_ttl: Optional[int] = None,
+        vector_embedding_policy: Optional[dict[str, Any]] = None,
+        change_feed_policy: Optional[dict[str, Any]] = None,
+        full_text_policy: Optional[dict[str, Any]] = None,
+        global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
+        return_properties: bool = False,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
+        disable_ru_per_minute_usage: Optional[bool] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Create a container if it does not exist already.
 
@@ -727,7 +838,6 @@ class DatabaseProxy(object):
         in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
         A 304 existence read returns empty properties without fetching them again.
 
-        :param Any args: The positional ``id`` and ``partition_key`` values.
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
@@ -777,29 +887,16 @@ class DatabaseProxy(object):
             and a CosmosDict with the container properties.
         :rtype: ~azure.cosmos.aio.ContainerProxy or tuple[~azure.cosmos.aio.ContainerProxy, ~azure.cosmos.CosmosDict]
         """
-        reject_removed_keywords(kwargs, "create_container_if_not_exists", PROPERTIES_HEADERS)
-        id, partition_key = parse_container_create_args(
-            args, kwargs, method_name="create_container_if_not_exists", target_parameter="id"
+        kwargs = resource_arguments("create_container_if_not_exists",
+            offer_enable_ru_per_minute_throughput=offer_enable_ru_per_minute_throughput,
+            disable_ru_per_minute_usage=disable_ru_per_minute_usage,
+            initial_headers=initial_headers, content_type=content_type, priority=priority,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
         )
-        indexing_policy = kwargs.pop('indexing_policy', None)
-        default_ttl = kwargs.pop('default_ttl', None)
-        offer_throughput = kwargs.pop('offer_throughput', None)
-        unique_key_policy = kwargs.pop('unique_key_policy', None)
-        conflict_resolution_policy = kwargs.pop('conflict_resolution_policy', None)
-        initial_headers = kwargs.pop('initial_headers', None)
-        analytical_storage_ttl = kwargs.pop('analytical_storage_ttl', None)
-        vector_embedding_policy = kwargs.pop('vector_embedding_policy', None)
-        computed_properties = kwargs.pop('computed_properties', None)
-        change_feed_policy = kwargs.pop('change_feed_policy', None)
-        full_text_policy = kwargs.pop('full_text_policy', None)
-        global_secondary_index = kwargs.pop('global_secondary_index', None)
-        return_properties = kwargs.pop('return_properties', False)
-        if initial_headers is not None:
-            kwargs["initial_headers"] = initial_headers
         proxy = self.get_container_client(id)
 
         def create():
-            return self.create_container(
+            return self._create_container(
                 id=id,
                 partition_key=partition_key,
                 indexing_policy=indexing_policy,
@@ -881,19 +978,28 @@ class DatabaseProxy(object):
         if not gsi_dict.get("sourceCollectionRid"):
             source_container_id = gsi_dict.get("sourceCollectionId")
             if source_container_id:
-                source_properties = await self.get_container_client(source_container_id).read(**read_options)
+                source_properties = await self.get_container_client(source_container_id)._read(**read_options)
                 gsi_dict["sourceCollectionRid"] = source_properties["_rid"]
         return gsi_dict
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    @check_conditions()
     def list_containers(
         self,
         *,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        continuation: Optional[str] = None,
+        timeout_scope: Literal["page", "operation"] = "page",
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """List the containers in the database.
 
@@ -938,9 +1044,12 @@ class DatabaseProxy(object):
                 :caption: List all containers in the database:
                 :name: list_containers
         """
-        reject_removed_keywords(kwargs, "list_containers", PAGER_HEADERS)
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
+        kwargs = resource_arguments("list_containers",
+            initial_headers=initial_headers, content_type=content_type, continuation=continuation,
+            timeout_scope=timeout_scope, priority=priority, throughput_bucket=throughput_bucket,
+            excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,
+            tracing_attributes=tracing_attributes,
+        )
         if read_consistency_strategy is not None:
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
@@ -948,8 +1057,8 @@ class DatabaseProxy(object):
         return resource_pager(self.client_connection, "list_containers", self.database_link,
                               None, kwargs, asynchronous=True)
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    @check_conditions()
     def query_containers(
         self,
         query: Optional[Union[str, dict[str, Any]]],
@@ -958,7 +1067,15 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        continuation: Optional[str] = None,
+        timeout_scope: Literal["page", "operation"] = "page",
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Query container properties in the current database, not the items inside them.
 
@@ -1004,9 +1121,11 @@ class DatabaseProxy(object):
         cancelled fetch, resume a new pager from the last fully processed page's
         continuation token.
         """
-        reject_removed_keywords(kwargs, "query_containers", PAGER_HEADERS)
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
+        kwargs = resource_arguments("query_containers",
+            initial_headers=initial_headers, continuation=continuation, timeout_scope=timeout_scope,
+            priority=priority, throughput_bucket=throughput_bucket, excluded_locations=excluded_locations,
+            timeout=timeout, tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         if read_consistency_strategy is not None:
             kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
@@ -1030,7 +1149,18 @@ class DatabaseProxy(object):
         global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
         return_properties: Literal[False] = False,
         vector_embedding_policy: Optional[dict[str, Any]] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ContainerProxy:
         """Reset the properties of the container.
 
@@ -1095,7 +1225,18 @@ class DatabaseProxy(object):
         global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
         return_properties: Literal[True],
         vector_embedding_policy: Optional[dict[str, Any]] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Reset the properties of the container.
 
@@ -1145,12 +1286,35 @@ class DatabaseProxy(object):
         """
         ...
 
+    @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    @check_conditions(IF_MATCH)
     async def replace_container( # pylint:disable=docstring-should-be-keyword
         self,
-        *args: Any,
-        **kwargs: Any
+        container: Union[str, ContainerProxy, Mapping[str, Any]],
+        partition_key: PartitionKey,
+        *,
+        indexing_policy: Optional[dict[str, Any]] = None,
+        default_ttl: Optional[int] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        analytical_storage_ttl: Optional[int] = None,
+        computed_properties: Optional[list[dict[str, str]]] = None,
+        full_text_policy: Optional[dict[str, Any]] = None,
+        global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
+        return_properties: bool = False,
+        vector_embedding_policy: Optional[dict[str, Any]] = None,
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Reset the properties of the container.
 
@@ -1165,7 +1329,6 @@ class DatabaseProxy(object):
         the container's properties. ``max_item_count`` raises ``TypeError``, because this
         call returns no pages. Other unsupported options raise ``TypeError``.
 
-        :param Any args: The positional ``container`` and ``partition_key`` values.
         :param container: The ID (name), dict representing the properties or
             :class:`ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, dict[str, Any], ~azure.cosmos.aio.ContainerProxy]
@@ -1212,9 +1375,14 @@ class DatabaseProxy(object):
                 :caption: Reset the TTL property on a container, and display the updated properties:
                 :name: reset_container_properties
         """
-        reject_removed_keywords(kwargs, "replace_container", PROPERTIES_HEADERS)
-        container, partition_key = parse_container_create_args(
-            args, kwargs, method_name="replace_container", target_parameter="container"
+        kwargs = resource_arguments("replace_container", IF_MATCH,
+            indexing_policy=indexing_policy, default_ttl=default_ttl,
+            conflict_resolution_policy=conflict_resolution_policy, initial_headers=initial_headers,
+            analytical_storage_ttl=analytical_storage_ttl, computed_properties=computed_properties,
+            full_text_policy=full_text_policy, global_secondary_index=global_secondary_index,
+            vector_embedding_policy=vector_embedding_policy, etag=etag, match_condition=match_condition,
+            if_match=if_match, access_condition=access_condition, content_type=content_type, priority=priority,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
         )
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
@@ -1224,7 +1392,6 @@ class DatabaseProxy(object):
         computed_properties = kwargs.pop('computed_properties', None)
         full_text_policy = kwargs.pop('full_text_policy', None)
         global_secondary_index = kwargs.pop('global_secondary_index', None)
-        return_properties = kwargs.pop('return_properties', False)
         vector_embedding_policy = kwargs.pop('vector_embedding_policy', None)
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
@@ -1265,14 +1432,25 @@ class DatabaseProxy(object):
             container_properties["id"],
             properties=container_properties), container_properties
 
+    @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async
-    @check_conditions(IF_MATCH)
     async def delete_container(
         self,
         container: Union[str, ContainerProxy, Mapping[str, Any]],
         *,
         initial_headers: Optional[dict[str, str]] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        priority: Optional[Literal["High", "Low"]] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Delete a container and its contents.
 
@@ -1304,19 +1482,29 @@ class DatabaseProxy(object):
             Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        reject_removed_keywords(kwargs, "delete_container", DELETE_HEADERS)
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
+        kwargs = resource_arguments("delete_container", IF_MATCH,
+            initial_headers=initial_headers, etag=etag, match_condition=match_condition, if_match=if_match,
+            access_condition=access_condition, content_type=content_type, priority=priority,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
+        )
         request_options = resource_options(kwargs)
         collection_link = self._get_container_link(container)
         return await resource_request(self.client_connection, "delete_container", collection_link,
                                   None, request_options, kwargs)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def get_throughput(
             self,
-            **kwargs: Any) -> Optional[ThroughputProperties]:
+            *,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            content_type: Optional[str] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            enable_diagnostics_logging: Optional[bool] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> Optional[ThroughputProperties]:
         """Read the throughput shared by the containers in this database.
 
         A database without shared throughput can still have containers with their
@@ -1333,17 +1521,26 @@ class DatabaseProxy(object):
         :raises TypeError: An unsupported option was supplied or an options dictionary is invalid.
         :raises ValueError: The timeout is invalid.
         """
-        reject_removed_keywords(kwargs, "get_throughput", RESULT_HEADERS)
+        kwargs = resource_arguments("get_throughput",
+            content_type=content_type,
+            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await throughput_operation(self, None, kwargs)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def begin_replace_throughput(
         self,
         throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,
         continuation_token: Optional[str] = None,
-        **kwargs: Any
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        content_type: Optional[str] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> AsyncThroughputPoller:
         """Start a change to shared database throughput or resume tracking an earlier change.
 
@@ -1365,17 +1562,25 @@ class DatabaseProxy(object):
         :raises ValueError: The token or throughput settings are invalid, or both were supplied.
         :raises TypeError: The throughput type or a request option is unsupported.
         """
-        reject_removed_keywords(kwargs, "begin_replace_throughput", RESULT_HEADERS)
+        kwargs = resource_arguments("replace_throughput", content_type=content_type,
+                                    initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout)
         return await throughput_operation(
             self, throughput, kwargs, replace=True, begin=True, continuation_token=continuation_token,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    @check_conditions()
     async def replace_throughput(
         self,
         throughput: Union[int, ThroughputProperties],
-        **kwargs: Any
+        *,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        content_type: Optional[str] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        enable_diagnostics_logging: Optional[bool] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Change the existing shared database throughput without switching modes.
 
@@ -1396,5 +1601,8 @@ class DatabaseProxy(object):
         :raises ValueError: Manual and autoscale settings were combined or do not match the existing
             mode, or neither a manual value nor an autoscale maximum was supplied.
         """
-        reject_removed_keywords(kwargs, "replace_throughput", RESULT_HEADERS)
+        kwargs = resource_arguments("replace_throughput",
+            content_type=content_type,
+            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await throughput_operation(self, throughput, kwargs, replace=True)

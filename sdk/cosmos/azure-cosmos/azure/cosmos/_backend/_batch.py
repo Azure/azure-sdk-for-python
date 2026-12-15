@@ -17,9 +17,6 @@ from ._write_request import PreparedWrite, resolve_no_response, take_request_opt
 def prepare_batch(container, operations, partition_key, kwargs, default_timeout, client_headers=None):
     started = time.monotonic()
     op = "execute_item_batch"
-    for key in ("etag", "match_condition"):
-        if kwargs.pop(key, None) is not None:
-            raise TypeError(f"{op}() does not support batch-wide {key}; set a condition on an individual entry.")
     validate_write_options(op, kwargs)
     options = take_request_options(kwargs, default_timeout)
     connection = container.client_connection

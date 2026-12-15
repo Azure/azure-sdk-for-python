@@ -63,8 +63,7 @@ def test_wheel_targets_and_build_settings():
 
 
 def test_driver_library_is_pinned_with_expected_features():
-    """The compiled module is built from one fixed commit of the
-    azure_data_cosmos_driver library, and Cargo.lock records that same commit.
+    """The compiled module uses the exact driver release recorded in Cargo.lock.
     Customer builds turn on only the expected features. The test-only features
     (fault injection and an in-memory test service) are used only when running
     the compiled module's own tests (cargo test). A test build with the
@@ -74,7 +73,6 @@ def test_driver_library_is_pinned_with_expected_features():
     workspace = _read_toml(PACKAGE_ROOT / "Cargo.toml")
     binding = _read_toml(PACKAGE_ROOT / "azure_cosmos_rust" / "Cargo.toml")
     driver = workspace["workspace"]["dependencies"]["azure_data_cosmos_driver"]
-    assert set(driver) == {"git", "rev"}
     for group in ("dependencies", "dev-dependencies"):
         dependency = binding[group]["azure_data_cosmos_driver"]
         assert dependency["workspace"] is True
@@ -98,7 +96,14 @@ def test_driver_library_is_pinned_with_expected_features():
     lock = _read_toml(PACKAGE_ROOT / "Cargo.lock")
     locked_drivers = [package for package in lock["package"] if package["name"] == "azure_data_cosmos_driver"]
     assert len(locked_drivers) == 1
-    assert locked_drivers[0]["source"] == f"git+{driver['git']}?rev={driver['rev']}#{driver['rev']}"
+    assert driver == f"={locked_drivers[0]['version']}"
+    # Every crate, including the driver, comes from crates.io. Only the
+    # package's own crate has no source.
+    not_from_crates_io = {
+        package["name"] for package in lock["package"]
+        if package.get("source") != "registry+https://github.com/rust-lang/crates.io-index"
+    }
+    assert not_from_crates_io == {"azure_cosmos_rust"}
 
 
 def test_minimum_compiler_version_matches_toolchain():
@@ -182,7 +187,7 @@ def test_wheel_leaves_out_shared_azure_namespace_file():
 
 def test_type_stub_matches_extension_exports():
     """The type stub ``_rust.pyi`` declares exactly the names the compiled extension
-    exports, including the two commit labels. Editors and type checkers read the
+    exports, including the two build labels. Editors and type checkers read the
     stub, so a name missing from either side would only show up when called.
     Skipped when the extension is not built.
     """
@@ -195,8 +200,8 @@ def test_type_stub_matches_extension_exports():
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
     }
     exported = {name for name in vars(extension) if not name.startswith("__")}
-    exported |= {name for name in ("__python_commit__", "__driver_commit__") if hasattr(extension, name)}
-    assert {"__python_commit__", "__driver_commit__"} <= exported
+    exported |= {name for name in ("__python_commit__", "__driver_version__") if hasattr(extension, name)}
+    assert {"__python_commit__", "__driver_version__"} <= exported
     probes = {
         "_AsyncOperationProbe",
         "_create_in_memory_emulator_runtime",
@@ -210,5 +215,5 @@ def test_type_stub_matches_extension_exports():
     assert not declared.intersection(probes), "Test-only exports must not be in the customer stub"
     assert exported - declared in (set(), probes)
     assert sorted(declared - exported) == []
-    for label in ("__python_commit__", "__driver_commit__"):
+    for label in ("__python_commit__", "__driver_version__"):
         assert isinstance(getattr(extension, label), str) and getattr(extension, label)

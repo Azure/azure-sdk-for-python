@@ -7,8 +7,10 @@ from azure.core.async_paging import AsyncItemPaged
 from azure.core.paging import ItemPaged
 from azure.core.utils import CaseInsensitiveDict
 
+from .diagnostics import _DiagnosticsMixin
 
-class CosmosItemPaged(ItemPaged[dict[str, Any]]):
+
+class CosmosItemPaged(ItemPaged[dict[str, Any]], _DiagnosticsMixin):
     """An item pager that also provides the response headers from the most recent page."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -25,7 +27,7 @@ class CosmosItemPaged(ItemPaged[dict[str, Any]]):
         return self._response_headers.copy()
 
 
-class CosmosAsyncItemPaged(AsyncItemPaged[dict[str, Any]]):
+class CosmosAsyncItemPaged(AsyncItemPaged[dict[str, Any]], _DiagnosticsMixin):
     """An async item pager that also provides the response headers from the most recent page."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -42,7 +44,7 @@ class CosmosAsyncItemPaged(AsyncItemPaged[dict[str, Any]]):
         return self._response_headers.copy()
 
 
-class CosmosDict(dict[str, Any]):
+class CosmosDict(dict[str, Any], _DiagnosticsMixin):
     def __init__(self, original_dict: Optional[Mapping[str, Any]], /, *, response_headers: CaseInsensitiveDict,
                  patch_tracking_id: Optional[str] = None) -> None:
         if original_dict is None:
@@ -64,7 +66,7 @@ class CosmosDict(dict[str, Any]):
         return self._response_headers.copy()
 
 
-class CosmosList(list[dict[str, Any]]):
+class CosmosList(list[dict[str, Any]], _DiagnosticsMixin):
     def __init__(self, original_list: Optional[Iterable[dict[str, Any]]], /, *,
                  response_headers: CaseInsensitiveDict) -> None:
         if original_list is None:

@@ -19,6 +19,7 @@ from .._backend._resource_request import (
     nested_options, prepare, request, request_async, resource_options,
 )
 from .._cosmos_responses import CosmosDict
+from ..diagnostics import CosmosDiagnostics
 from ..exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
 from ..offer import ThroughputProperties
@@ -30,15 +31,26 @@ _CHARGE = "x-ms-request-charge"
 class _OfferMetrics:
     def __init__(self):
         self.charge = None
-        self.summaries = []
+        self.started = time.monotonic()
+        self.requests = None
+        self.status = None
+        self.sub_status = None
         self.headers = CaseInsensitiveDict()
 
-    def record(self, operation, response):
+    def record(self, response):
         self.headers = response.headers.copy()
         if _CHARGE in self.headers:
             self.add_charge(self.headers[_CHARGE])
-        summary = response.diagnostics or f"HTTP {response.status_code}, RU={self.headers.get(_CHARGE, 'unknown')}"
-        self.summaries.append(f"{operation}: {summary}")
+        self.status = response.status_code
+        self.sub_status = response.sub_status
+        if response.request_count is not None:
+            self.requests = (self.requests or 0) + response.request_count
+
+    def polling_diagnostics(self):
+        return CosmosDiagnostics(
+            "begin_replace_throughput", round((time.monotonic() - self.started) * 1000, 2),
+            self.status, self.sub_status, self.headers.get("x-ms-activity-id"), self.requests,
+        )
 
     def add_charge(self, charge):
         self.charge = (self.charge or Decimal(0)) + Decimal(charge)
@@ -54,7 +66,8 @@ class _OfferMetrics:
 
 
 class OfferOperation:
-    def __init__(self, proxy, throughput, kwargs, *, replace, resume=False):
+    def __init__(self, proxy, throughput, kwargs, *, replace, resume=False, polling=False):
+        self.polling = polling
         self.connection = proxy.client_connection
         self.container = hasattr(proxy, "container_link")
         self.link = proxy.container_link if self.container else proxy.database_link
@@ -90,18 +103,13 @@ class OfferOperation:
             if partial is not None:
                 charge, requests = partial
                 self.metrics.add_charge(charge)
-                self.metrics.summaries.append(f"get_throughput: {requests} requests, RU={charge}")
+                self.metrics.requests = (self.metrics.requests or 0) + requests
             if not hasattr(error, "headers"):
                 error.headers = CaseInsensitiveDict()
             self.metrics.apply(error.headers)
-            if self.metrics.summaries:
-                error.diagnostics = "\n".join(self.metrics.summaries)
-                response = getattr(error, "response", None)
-                if response is not None:
-                    response.diagnostics = error.diagnostics
             raise
         finally:
-            if self.metrics.summaries:
+            if self.metrics.status is not None or self.metrics.charge is not None:
                 self.connection.last_response_headers = self.metrics.snapshot()
 
     def cached(self, proxy):
@@ -144,7 +152,8 @@ class OfferOperation:
                 raise ValueError("The completed throughput response did not contain offer settings.")
             result = _deserialize_throughput([CosmosDict(offer, response_headers=headers)])
             result.is_replace_pending = headers.get("x-ms-offer-replace-pending", "").lower() == "true"
-        result.diagnostics = "\n".join(self.metrics.summaries)
+        if self.polling:
+            result._diagnostics = self.metrics.polling_diagnostics()  # pylint: disable=protected-access
         return result
 
     def recoverable(self, error):
@@ -198,7 +207,7 @@ class _OfferPolling:
             )
             error.continuation_token = self.get_continuation_token()
             error.headers = self.operation.metrics.snapshot()
-            error.diagnostics = "\n".join(self.operation.metrics.summaries)
+            error._diagnostics = self.operation.metrics.polling_diagnostics()  # pylint: disable=protected-access
             raise error
         return self._result
 
@@ -365,7 +374,7 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
 
 
 def throughput_operation(proxy, throughput, kwargs, *, replace=False, begin=False, continuation_token=None):
-    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None)
+    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None, polling=begin)
     if continuation_token is not None:
         return ThroughputPoller.from_continuation_token(_SyncOfferPolling(), continuation_token, operation=op)
     with op.reporting():
@@ -376,7 +385,7 @@ def throughput_operation(proxy, throughput, kwargs, *, replace=False, begin=Fals
 def _start(proxy, op):
     cached = op.cached(proxy)
     properties = cached or (
-        proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
+        proxy._get_properties(**op.nested) if op.container else proxy._read(**op.nested)  # pylint: disable=protected-access
     )
     for attempt in range(2):
         stale = None
@@ -394,7 +403,7 @@ def _start(proxy, op):
                 return op.finish(request(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
-        refreshed = proxy.read(**op.nested)
+        refreshed = proxy._read(**op.nested)
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale
@@ -404,7 +413,7 @@ def _start(proxy, op):
 
 
 async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False, begin=False, continuation_token=None):
-    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None)
+    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None, polling=begin)
     if continuation_token is not None:
         return AsyncThroughputPoller.from_continuation_token(_AsyncOfferPolling(), continuation_token, operation=op)
     with op.reporting():
@@ -415,7 +424,7 @@ async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False
 async def _start_async(proxy, op):
     cached = op.cached(proxy)
     properties = cached or await (
-        proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
+        proxy._get_properties(**op.nested) if op.container else proxy._read(**op.nested)  # pylint: disable=protected-access
     )
     for attempt in range(2):
         stale = None
@@ -433,7 +442,7 @@ async def _start_async(proxy, op):
                 return op.finish(await request_async(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
-        refreshed = await proxy.read(**op.nested)
+        refreshed = await proxy._read(**op.nested)
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale

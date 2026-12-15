@@ -53,7 +53,7 @@ class ResourceCase:
 
     def reply(self, body=None, *, status=200, headers=None, substatus=0):
         self.replies.append((status, substatus, {"etag": '"v1"', **(headers or {})},
-                             b"" if body is None else json.dumps(body).encode(), "summary"))
+                             b"" if body is None else json.dumps(body).encode(), (1, "summary")))
 
     def _dispatch(self, handle, prepared, *, timeout_seconds=None):
         self.requests.append((prepared, timeout_seconds))

@@ -114,7 +114,7 @@ def _next(case, pages):
 
 def test_strategy_snapshot_reaches_every_metadata_page(metadata_case):
     options = {"read_consistency_strategy": "LatestCommitted"}
-    pages = metadata_case.listing(request_options=options).by_page()
+    pages = metadata_case.listing(**options).by_page()
     assert _next(metadata_case, pages) == [{"id": "c1"}]
     options["read_consistency_strategy"] = "Default"
     assert _next(metadata_case, pages) == [{"id": "c2"}]

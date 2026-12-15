@@ -8,6 +8,7 @@ import pytest
 
 from _item_routing import assert_regions, record_item_regions
 from config import clients, settings
+from create_item._routing import THIRD_LOCATION
 
 CONFIG = settings.TestSettings()
 DATABASE_ID = CONFIG.TEST_DATABASE_ID
@@ -31,7 +32,7 @@ def _require_configured_regions():
     if not L1 or not L2:
         pytest.skip("environment-gap: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
                     "regions.")
-L3 = "East US 2"
+L3 = THIRD_LOCATION
 
 CLIENT_ONLY_TEST_DATA = [
     # preferred_locations, client_excluded_locations, excluded_locations_request

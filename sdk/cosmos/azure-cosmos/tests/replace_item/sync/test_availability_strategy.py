@@ -258,7 +258,7 @@ def _get_operation_type(test_operation_type: str) -> str:
     if test_operation_type == PATCH:
         return OperationType.Patch
     if test_operation_type == BATCH:
-        return OperationType.Batch
+        return "Batch"
     if test_operation_type == QUERY:
         return OperationType.SqlQuery
     if test_operation_type == QUERY_PK:

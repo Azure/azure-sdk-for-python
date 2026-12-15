@@ -68,7 +68,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         item = await self._create_sample_item()
         new_body = {"id": item["id"], "pk": item["pk"], "value": 999}
         # Trigger options are rejected even when set to None.
-        with self.assertRaisesRegex(TypeError, "pre_trigger_include is not supported"):
+        with self.assertRaisesRegex(TypeError, "pre_trigger_include"):
             await self.container.replace_item(
                 item["id"],
                 new_body,

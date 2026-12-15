@@ -31,7 +31,7 @@ def database_id():
 def test_replace_container_throughput_returns_and_persists_fields(database_id, autoscale, warm):
     """Manual 500 or autoscale 6000 (0 increment) is returned and stored exactly.
 
-    request_options is left unchanged, and the result carries the response headers.
+    The headers dictionary is left unchanged, and the result carries the response headers.
     """
     container_id = "throughput_" + uuid.uuid4().hex
     with _key_client() as admin:
@@ -57,7 +57,7 @@ def test_replace_container_throughput_returns_and_persists_fields(database_id, a
             if warm:
                 container.read(timeout=30)
             result = run_operation(client, lambda: container.replace_throughput(
-                throughput, request_options=options, timeout=30,
+                throughput, initial_headers=options["initialHeaders"], timeout=30,
             ))
 
             assert options == original

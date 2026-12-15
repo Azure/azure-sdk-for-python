@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 from azure.core import MatchConditions
 
 from ._constants import _Constants as Constants
+from ._cosmos_responses import CosmosDict
 from .offer import ThroughputProperties
 
 
@@ -181,7 +182,7 @@ def _set_throughput_options(
             raise TypeError("offer_throughput must be int or ThroughputProperties")
 
 
-def _deserialize_throughput(throughput: list[dict[str, dict[str, Any]]]) -> ThroughputProperties:
+def _deserialize_throughput(throughput: list[CosmosDict]) -> ThroughputProperties:
     properties = throughput[0]
     offer_autopilot: Optional[dict[str, Any]] = properties['content'].get('offerAutopilotSettings')
     if offer_autopilot and 'autoUpgradePolicy' in offer_autopilot:

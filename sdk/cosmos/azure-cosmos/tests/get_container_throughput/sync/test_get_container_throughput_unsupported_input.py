@@ -12,7 +12,6 @@ from config.diagnostics import _binding_operation_count
 pytestmark = [pytest.mark.cosmosEmulator]
 
 
-@pytest.mark.skip(reason="driver-gap: get_throughput accepts availability_strategy and ignores it instead of raising TypeError before any request.")
 def test_get_container_throughput_unsupported_input_raises_type_error(monkeypatch):
     """availability_strategy raises TypeError before the read.
 
@@ -25,9 +24,9 @@ def test_get_container_throughput_unsupported_input_raises_type_error(monkeypatc
             pytest.fail("unsupported input reached container metadata")
 
         monkeypatch.setattr(container, "_get_properties", forbidden)
-        monkeypatch.setattr(container, "read", forbidden)
+        monkeypatch.setattr(container, "_read", forbidden)
 
         before = _binding_operation_count()
-        with pytest.raises(TypeError, match="availability_strategy is supported only on read_item"):
+        with pytest.raises(TypeError, match="unexpected keyword arguments: 'availability_strategy'"):
             container.get_throughput(availability_strategy=True)
         assert _binding_operation_count() == before

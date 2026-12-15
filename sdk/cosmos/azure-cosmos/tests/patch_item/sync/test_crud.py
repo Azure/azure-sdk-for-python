@@ -15,6 +15,7 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
 from config.clients import create_data_client
 from config.settings import TestSettings
+from routing.regional_seed import wait_for_regional_seed
 
 
 class _PatchSetup(unittest.TestCase):
@@ -62,6 +63,11 @@ class TestCRUDOperations(_PatchSetup):
             "company": "Microsoft",
             "number": 3}
         created_container.create_item(item)
+        if self.configs.WRITE_LOCATION:
+            regions = [self.configs.WRITE_LOCATION, self.configs.READ_LOCATION]
+            for target in regions:
+                wait_for_regional_seed(self.configs.TEST_DATABASE_ID, created_container.id, item["id"], pkValue,
+                                       regions=regions, target=target)
         # Define and run patch operations
         operations = [
             {"op": "add", "path": "/color", "value": "yellow"},

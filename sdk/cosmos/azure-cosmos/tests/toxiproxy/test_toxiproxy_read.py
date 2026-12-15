@@ -31,6 +31,7 @@ from toxiproxy._toxiproxy import (
     large_receipt,
 )
 from toxiproxy._tcp_observer import (
+    CANCEL_MAX_BYTES,
     assert_cutoff_connection,
     assert_persistent_cutoffs,
     assert_reset_connection,
@@ -324,11 +325,23 @@ async def exercise_bandwidth(
         )
         after = proxy.observer.snapshot()
         sdk_after = proxy.sdk_observer.snapshot()
-        source = assert_response_exchange(before, after, identity, started, finished)
-        progress = forwarding_progress(sdk_before, sdk_after, sdk_identity, started, finished)
+        timed_out = rate_kbps == 16 and isinstance(error, exceptions.CosmosClientTimeoutError)
+        source = assert_response_exchange(
+            before, after, identity, started, finished, allow_late_response=timed_out
+        )
+        progress = forwarding_progress(
+            sdk_before, sdk_after, sdk_identity, started, finished, allow_late_response=timed_out
+        )
+        # The SDK observer can record the cancellation before the proxy forwards it to the source.
+        sdk_bytes = progress["request_bytes"] + progress["late_request_bytes"]
+        missing = sdk_bytes - source["request_bytes"] - source["late_request_bytes"]
+        if timed_out and 0 < missing <= CANCEL_MAX_BYTES:
+            proxy.observer.wait_for_request_bytes(before, identity, sdk_bytes)
+            after = proxy.observer.snapshot()
+            source = assert_response_exchange(before, after, identity, started, finished, allow_late_response=True)
         assert source["first_response_after_start"] < 0.5
         assert source["first_response_after_start"] <= progress["first_response_after_start"]
-        assert source["request_bytes"] == progress["request_bytes"]
+        assert source["request_bytes"] + source["late_request_bytes"] == sdk_bytes
         assert source["response_bytes"] >= progress["response_bytes"]
         observed_rate = assert_bandwidth_outcome(error, elapsed, progress, baseline_bytes, rate_kbps, records)
         if rate_kbps != 16:
@@ -360,7 +373,10 @@ async def exercise_latency(read, proxy, identity, delay_ms, asynchronous, record
             must_fail=delay_ms > READ_TIMEOUT * 1000,
         )
         after = proxy.observer.snapshot()
-        exchange = assert_response_exchange(before, after, identity, started, finished)
+        timed_out = delay_ms > READ_TIMEOUT * 1000 and isinstance(error, exceptions.CosmosClientTimeoutError)
+        exchange = assert_response_exchange(
+            before, after, identity, started, finished, allow_late_response=timed_out
+        )
         if delay_ms <= READ_TIMEOUT * 1000:
             assert set(after) == set(before), "Successful delay case opened another connection"
             assert after[identity]["closed_at"] is None, "Successful read connection closed"
@@ -443,7 +459,10 @@ async def exercise_stall(read, proxy, connection, inject_fault, asynchronous, wa
             after=connections_after,
         )
         observed_after = proxy.observer.snapshot()
-        evidence = assert_response_exchange(observed_before, observed_after, connection, started, finished)
+        timed_out = inject_fault and isinstance(error, exceptions.CosmosClientTimeoutError)
+        evidence = assert_response_exchange(
+            observed_before, observed_after, connection, started, finished, allow_late_response=timed_out
+        )
         emit(
             "proxy_connection_evidence",
             name=proxy.name,

@@ -10,6 +10,7 @@ import traceback
 import unittest
 from contextlib import contextmanager
 
+from azure.cosmos._session_token_helpers import parse_session_token
 from azure.cosmos.http_constants import HttpHeaders
 
 
@@ -26,6 +27,19 @@ _CONTEXT_FIELDS = (
     "lsn_not_regressed",
     "expected_range_present",
 )
+
+
+def assert_physical_session_progress(before, target_write, latest, diagnostics):
+    parent_id, parent = parse_session_token(before)
+    child_id, child = parse_session_token(target_write)
+    assert child_id != parent_id, "The target write still reports the parent partition"
+    # The merged token can include other ranges. Only the target child's progress counts.
+    segments = [parse_session_token(segment) for segment in latest.split(",")]
+    matches = [value for range_id, value in segments if range_id == child_id]
+    diagnostics["expected_range_present"] = bool(matches)
+    assert len(matches) == 1, "Expected one token for the target child partition"
+    diagnostics["lsn_not_regressed"] = matches[0].global_lsn >= max(parent.global_lsn, child.global_lsn)
+    assert diagnostics["lsn_not_regressed"], "The target child lost session progress"
 
 
 def real_split_enabled():

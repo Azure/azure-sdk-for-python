@@ -4,7 +4,6 @@
 
 import asyncio  # pylint: disable=do-not-import-asyncio
 import time
-from typing import Any
 
 from .._base import _set_throughput_options
 from .._backend._resource_request import budget, prepare, resource_options
@@ -32,12 +31,8 @@ def _options(proxy, kwargs, throughput):
     _set_throughput_options(throughput, options)
     prepare(proxy.client_connection, op, link, {"id": proxy.id}, options, working)
     read = dict(kwargs)
-    for key in ("request_options", "feed_options"):
-        if key in read:
-            read[key] = {k: v for k, v in (read[key] or {}).items() if k not in (
-                "offerThroughput", "autoUpgradePolicy", "offerType", "offerEnableRUPerMinuteThroughput",
-                "disableRUPerMinuteUsage",
-            )}
+    read.pop("offer_enable_ru_per_minute_throughput", None)
+    read.pop("disable_ru_per_minute_usage", None)
     return deadline, read
 
 
@@ -52,7 +47,7 @@ def create_if_absent(proxy, create, kwargs, return_properties, throughput):
 
 def _create(proxy, create, read, deadline, return_properties):
     try:
-        properties = proxy.read(**read)
+        properties = proxy._read(**read)
     except CosmosResourceNotFoundError:
         try:
             proxy, properties = create()
@@ -60,7 +55,7 @@ def _create(proxy, create, read, deadline, return_properties):
             count = 0
             while True:
                 try:
-                    properties = proxy.read(**read)
+                    properties = proxy._read(**read)
                     break
                 except CosmosResourceNotFoundError as error:
                     time.sleep(_delay(error, count, deadline, hasattr(proxy, "container_link")))
@@ -75,7 +70,7 @@ async def create_if_absent_async(proxy, create, kwargs, return_properties, throu
 
 async def _create_async(proxy, create, read, deadline, return_properties):
     try:
-        properties = await proxy.read(**read)
+        properties = await proxy._read(**read)
     except CosmosResourceNotFoundError:
         try:
             proxy, properties = await create()
@@ -83,49 +78,9 @@ async def _create_async(proxy, create, read, deadline, return_properties):
             count = 0
             while True:
                 try:
-                    properties = await proxy.read(**read)
+                    properties = await proxy._read(**read)
                     break
                 except CosmosResourceNotFoundError as error:
                     await asyncio.sleep(_delay(error, count, deadline, hasattr(proxy, "container_link")))
                     count += 1
     return _finish(proxy, properties, return_properties)
-
-
-def parse_container_create_args(
-    args: tuple[Any, ...],
-    kwargs: dict[str, Any],
-    *,
-    method_name: str = "create_container",
-    target_parameter: str = "id",
-) -> tuple[Any, Any]:
-    """Return the container target and partition key.
-
-    Callers may pass both by position or by keyword. The errors match the ones
-    Python raises for a normal function: too many positional arguments, a value
-    given twice, or a missing argument.
-
-    :param tuple args: Positional target and partition key supplied by the caller.
-    :param dict kwargs: Keyword arguments; bound required arguments are removed.
-    :keyword str method_name: Operation name used in argument errors.
-    :keyword str target_parameter: Name of the required container target argument.
-    :return: The container target and partition key.
-    :rtype: tuple
-    """
-    required = (target_parameter, "partition_key")
-    if len(args) > len(required):
-        raise TypeError(
-            "Unexpected positional parameters for {}(): only '{}' and "
-            "'partition_key' may be positional; pass optional settings by keyword.".format(
-                method_name, target_parameter
-            )
-        )
-    for name in required[:len(args)]:
-        if name in kwargs:
-            raise TypeError("{}() got multiple values for argument '{}'".format(method_name, name))
-    for name in required[len(args):]:
-        if name not in kwargs:
-            raise TypeError("{}() missing required argument: '{}'".format(method_name, name))
-    return (
-        args[0] if args else kwargs.pop(target_parameter),
-        args[1] if len(args) > 1 else kwargs.pop("partition_key"),
-    )

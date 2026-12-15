@@ -23,6 +23,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict, CosmosList
+from .._diagnostic_logging import record_response, record_transport_failure
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
@@ -165,7 +166,7 @@ class _RequestEntityTooLargeFormat(ODataV4Format):
 
 
 class _Response:
-    def __init__(self, raw, *, patch=False):
+    def __init__(self, raw, *, patch=False, cursor_page=False):
         self.patch_tracking_id = None
         if patch and isinstance(raw, tuple) and len(raw) == 6:
             raw, self.patch_tracking_id = raw[:5], raw[5]
@@ -175,7 +176,11 @@ class _Response:
         self._body = bytes(body or b"")
         self.headers = CaseInsensitiveDict(headers or {})
         self.reason = ""
-        self.diagnostics = None if diagnostics is None else str(diagnostics)
+        count = diagnostics[0] if isinstance(diagnostics, tuple) else None
+        self.request_count = count
+        # An exhausted cursor can return an empty envelope without a service request.
+        if not cursor_page or self.headers or count is not None or self.status_code != 200:
+            record_response(self.status_code, self.sub_status, self.headers, count)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -230,6 +235,7 @@ def _map_errors(binding, deadline, context):
     try:
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+        record_transport_failure(getattr(exc, "_cosmos_request_count", None))
         cls = ServiceRequestError if getattr(exc, "_cosmos_request_not_sent", False) is True else ServiceResponseError
         error = cls(message=str(exc))
         if context.operation == "patch_item":
@@ -247,6 +253,7 @@ def _map_errors(binding, deadline, context):
             deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
         ):
             raise
+        record_transport_failure(attributes.get("_cosmos_request_count"))
         error = _timeout_error(exc, attributes)
         error.patch_tracking_id = attributes.get("patch_tracking_id")
         raise error from exc
@@ -592,7 +599,7 @@ class ItemOperationClient:
 
     @staticmethod
     def _feed_response(raw, context, state):
-        response = _Response(raw)
+        response = _Response(raw, cursor_page=True)
         context.record(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()

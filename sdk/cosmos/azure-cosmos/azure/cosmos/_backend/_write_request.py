@@ -87,9 +87,6 @@ def validate_write_options(op, kwargs):
         if not isinstance(opts, Mapping):
             raise TypeError(f"{op}() options must be a mapping.")
         for key in opts:
-            if op == "create_item" and key == "enable_automatic_id_generation":
-                raise TypeError("create_item() no longer accepts enable_automatic_id_generation; "
-                                "supply a non-empty 'id' in the item body.")
             reject_trigger_option(key)
             if key in _UNSUPPORTED or (
                 op in _DELETES and key in ("no_response", "responsePayloadOnWriteDisabled")
@@ -199,7 +196,7 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
         link = target["_self"]
         if not isinstance(link, str):
             raise TypeError(f"{op} target _self must be a string.")
-    pk = kwargs.pop("partition_key") if op in ("patch_item", *_DELETES) else options.pop("partitionKey", _EXTRACT)
+    pk = kwargs.pop("partition_key", _EXTRACT)
     pk = normalized_key(pk)
     key = BindingPartitionKey("extract") if pk is _EXTRACT else binding_partition_key(pk)
     indexing = None

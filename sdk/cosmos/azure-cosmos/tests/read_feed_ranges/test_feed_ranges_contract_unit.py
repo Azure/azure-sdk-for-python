@@ -100,6 +100,7 @@ def test_read_feed_ranges_is_lazy_and_reads_once(service):
     assert prepared.container_link == "dbs/db/colls/orders"
     assert json.loads(prepared.body_bytes) == {"forceRefresh": False}
     assert pager.get_response_headers()["x-ms-activity-id"] == "1"
+    assert pager.diagnostics.activity_id == "1"
 
 
 def test_by_page_again_returns_copies_without_another_request(service):
@@ -201,7 +202,7 @@ def test_force_refresh_must_be_a_bool(service, force_refresh):
     "session_token", "partition_key", "max_item_count", "priority",
 ])
 def test_read_feed_ranges_rejects_unsupported_options(service, name):
-    with pytest.raises(TypeError, match=f"does not support option '{name}'"):
+    with pytest.raises(TypeError, match=f"unexpected keyword arguments: '{name}'"):
         service.proxy.read_feed_ranges(**{name: "x"})
 
 
@@ -300,6 +301,7 @@ def test_partition_key_conversion(value, expected):
 
 def test_feed_range_from_partition_key_returns_upper_case_bounds(service):
     result = service.run(service.proxy.feed_range_from_partition_key("p1"))
+    assert result.diagnostics.operation == "feed_range_from_partition_key"
     assert result == {"Range": {"min": "0A", "max": "0B", "isMinInclusive": True, "isMaxInclusive": False}}
     [(prepared, _)] = service.sent
     assert prepared.op == "feed_range_from_partition_key"

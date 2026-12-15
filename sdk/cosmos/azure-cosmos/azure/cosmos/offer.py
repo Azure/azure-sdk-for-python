@@ -23,11 +23,13 @@
 
 from typing import Optional, Any, Mapping, TYPE_CHECKING
 
+from .diagnostics import _DiagnosticsMixin
+
 if TYPE_CHECKING:
     from ._cosmos_responses import CosmosDict
 
 
-class ThroughputProperties:
+class ThroughputProperties(_DiagnosticsMixin):
     """Manual or autoscale throughput settings for a database or container.
 
     If ``replace_throughput()`` returns ``is_replace_pending=True``, the service has
@@ -47,12 +49,18 @@ class ThroughputProperties:
     :ivar bool is_replace_pending: Whether the service reported a pending throughput change.
     """
 
-    def __init__(self, *args, **kwargs) -> None:
-        self.offer_throughput: Optional[int] = args[0] if args else kwargs.get('offer_throughput')
-        self.properties: Optional["CosmosDict"] = args[1] if len(args) > 1 else kwargs.get('properties')
-        self.auto_scale_max_throughput: Optional[int] = kwargs.get('auto_scale_max_throughput')
-        self.auto_scale_increment_percent: Optional[int] = kwargs.get('auto_scale_increment_percent')
-        self.diagnostics: Optional[str] = None
+    def __init__(
+        self,
+        offer_throughput: Optional[int] = None,
+        properties: Optional["CosmosDict"] = None,
+        *,
+        auto_scale_max_throughput: Optional[int] = None,
+        auto_scale_increment_percent: Optional[int] = None,
+    ) -> None:
+        self.offer_throughput = offer_throughput
+        self.properties = properties
+        self.auto_scale_max_throughput = auto_scale_max_throughput
+        self.auto_scale_increment_percent = auto_scale_increment_percent
         self.is_replace_pending = False
 
     def get_response_headers(self) -> Mapping[str, Any]:

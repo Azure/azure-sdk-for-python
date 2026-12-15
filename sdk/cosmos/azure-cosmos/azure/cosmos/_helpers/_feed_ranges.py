@@ -21,7 +21,8 @@ from .._backend._item_request import binding_partition_key, normalize_key_compon
 from .._backend._resource_request import budget
 from .._backend.item_client import OperationContext, _remaining, _Response
 from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
-from .._cosmos_responses import CosmosItemPaged
+from .._cosmos_responses import CosmosDict, CosmosItemPaged
+from .._diagnostic_logging import PageLogging
 from ..partition_key import NonePartitionKeyValue, _Empty, _Undefined
 
 READ_FEED_RANGES = "read_feed_ranges"
@@ -204,6 +205,7 @@ class FeedRangesResult:
         self.ranges: Any = None
         self.headers = CaseInsensitiveDict()
         self._lock = threading.Lock()
+        self.logging = PageLogging()
 
     @contextmanager
     def fetch(self, continuation_token: Any):
@@ -212,7 +214,8 @@ class FeedRangesResult:
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("read_feed_ranges does not support fetching from one result in parallel.")
         try:
-            yield
+            with self.logging.fetch():
+                yield
         # A StopIteration here would silently end the caller's loop with no ranges.
         except (StopIteration, StopAsyncIteration) as error:
             raise RuntimeError("read_feed_ranges ended without returning any ranges.") from error
@@ -248,9 +251,10 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
     return CosmosItemPaged(get_next, extract_data, response_headers=result.headers)
 
 
-def feed_range_from_partition_key(container, partition_key: Any) -> dict[str, Any]:
+def feed_range_from_partition_key(container, partition_key: Any) -> CosmosDict:
     connection = container.client_connection
     prepared = prepare_from_partition_key(container.container_link, partition_key)
     context = OperationContext(prepared.op)
     raw = connection.item_client._send_raw(connection, prepared, None, context)  # pylint: disable=protected-access
-    return finish(raw, prepared, None, context, connection)[1]
+    response, result = finish(raw, prepared, None, context, connection)
+    return CosmosDict(result, response_headers=response.headers)

@@ -192,12 +192,11 @@ class TestMultiOrderBy(unittest.TestCase):
             ]
         }
 
-        options = {'offerThroughput': 25100}
         created_container_ref = self.key_database.create_container(
             id='multi_orderby_container' + str(uuid.uuid4()),
             indexing_policy=indexingPolicy,
             partition_key=PartitionKey(path='/pk'),
-            request_options=options
+            offer_throughput=25100,
         )
         created_container = self.database.get_container_client(created_container_ref.id)
 

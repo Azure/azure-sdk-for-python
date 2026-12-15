@@ -19,7 +19,7 @@ class TestConditionalCreation(SyncCreationCase):
         container_id = "conditional_" + uuid.uuid4().hex
         # A fresh client for the database, because the shared one also checks that every call reaches the service.
         database = self.client.get_database_client(self._database_id)
-        with pytest.raises(TypeError, match=r"create_container\(\) does not support If-None-Match conditions"):
+        with pytest.raises(TypeError, match=r"create_container\(\) got unexpected keyword arguments: 'match_condition'"):
             database.create_container(
                 container_id,
                 PartitionKey("/pk"),
