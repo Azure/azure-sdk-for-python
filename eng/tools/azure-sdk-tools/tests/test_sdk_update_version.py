@@ -1,10 +1,35 @@
 import pytest
 import tempfile
 import shutil
-import time
 from pathlib import Path
 
-from packaging_tools.sdk_update_version import main as update_version_main
+from packaging_tools.sdk_update_version import (
+    is_valid_date_format,
+    is_valid_release_date,
+    main as update_version_main,
+)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("Current", True),
+        ("2025-05-01", True),
+        ("current", False),
+        ("CURRENT", False),
+        ("Unreleased", False),
+        ("UnReleased", False),
+        ("13-2025-11", False),
+        ("", False),
+    ],
+)
+def test_is_valid_release_date(value, expected):
+    assert is_valid_release_date(value) is expected
+
+
+def test_is_valid_date_format_rejects_current_marker():
+    assert is_valid_date_format("2025-05-01") is True
+    assert is_valid_date_format("Current") is False
 
 
 @pytest.fixture
@@ -52,75 +77,75 @@ def test_preview_to_stable_version_update(temp_package):
 
     # changelog first line updated
     first_line = changelog.read_text().splitlines()[0]
-    assert first_line.startswith("## 1.0.0 (")
+    assert first_line == "## 1.0.0 (Current)"
 
 
 def test_initial_version_generated(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
-    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Unreleased)\n\n### Features\n")
+    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Current)\n\n### Features\n")
     package_result = {"version": "", "tagIsStable": False, "changelog": {"content": "### Features"}}
     update_version_main(pkg, package_result=package_result)
     assert 'VERSION = "1.0.0b1"' in (pkg / "_version.py").read_text()
-    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0].startswith("## 1.0.0b1 (")
+    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0] == "## 1.0.0b1 (Current)"
 
 
 def test_bugfix_increments_patch_beta(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "1.0.0"\n')
-    (pkg / "CHANGELOG.md").write_text("## 1.0.0 (Unreleased)\n\n### Bugs Fixed\n- Fix\n")
+    (pkg / "CHANGELOG.md").write_text("## 1.0.0 (Current)\n\n### Bugs Fixed\n- Fix\n")
     package_result = {"version": "1.0.0", "tagIsStable": False, "changelog": {"content": "### Bugs Fixed"}}
     update_version_main(pkg, package_result=package_result)
     assert 'VERSION = "1.0.1b1"' in (pkg / "_version.py").read_text()
-    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0].startswith("## 1.0.1b1 (")
+    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0] == "## 1.0.1b1 (Current)"
 
 
 def test_preview_increments_beta_counter(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "1.2.0b3"\n')
-    (pkg / "CHANGELOG.md").write_text("## 1.2.0b3 (Unreleased)\n\n### Features\n")
+    (pkg / "CHANGELOG.md").write_text("## 1.2.0b3 (Current)\n\n### Features\n")
     package_result = {"version": "1.2.0b3", "tagIsStable": False, "changelog": {"content": "### Features"}}
     update_version_main(pkg, package_result=package_result)
     assert 'VERSION = "1.2.0b4"' in (pkg / "_version.py").read_text()
-    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0].startswith("## 1.2.0b4 (")
+    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0] == "## 1.2.0b4 (Current)"
 
 
 def test_breaking_change_increments_major_beta(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "1.4.2"\n')
-    (pkg / "CHANGELOG.md").write_text("## 1.4.2 (Unreleased)\n\n### Breaking Changes\n- Remove X\n")
+    (pkg / "CHANGELOG.md").write_text("## 1.4.2 (Current)\n\n### Breaking Changes\n- Remove X\n")
     package_result = {"version": "1.4.2", "tagIsStable": False, "changelog": {"content": "### Breaking Changes"}}
     update_version_main(pkg, package_result=package_result)
     assert 'VERSION = "2.0.0b1"' in (pkg / "_version.py").read_text()
-    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0].startswith("## 2.0.0b1 (")
+    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0] == "## 2.0.0b1 (Current)"
 
 
 def test_feature_change_increments_minor_beta(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "1.4.2"\n')
-    (pkg / "CHANGELOG.md").write_text("## 1.4.2 (Unreleased)\n\n### Features\n- Add Y\n")
+    (pkg / "CHANGELOG.md").write_text("## 1.4.2 (Current)\n\n### Features\n- Add Y\n")
     package_result = {"version": "1.4.2", "tagIsStable": False, "changelog": {"content": "### Features"}}
     update_version_main(pkg, package_result=package_result)
     assert 'VERSION = "1.5.0b1"' in (pkg / "_version.py").read_text()
-    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0].startswith("## 1.5.0b1 (")
+    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0] == "## 1.5.0b1 (Current)"
 
 
 def test_initial_version_generated_without_package_result(temp_package):
     # Ensure code path works when package_result is None (falsy)
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
-    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Unreleased)\n\n### Features\n")
+    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Current)\n\n### Features\n")
     # Call without a package_result dict to exercise else branch logic
     update_version_main(pkg)  # type: ignore[arg-type]
     # Should compute first preview version
     assert 'VERSION = "1.0.0b1"' in (pkg / "_version.py").read_text()
-    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0].startswith("## 1.0.0b1 (")
+    assert (pkg / "CHANGELOG.md").read_text().splitlines()[0] == "## 1.0.0b1 (Current)"
 
 
 def test_explicit_version_and_release_date_used(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
-    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Unreleased)\n\n### Features\n")
+    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Current)\n\n### Features\n")
     desired_version = "2.3.4b5"
     desired_date = "2025-02-15"
     update_version_main(pkg, version=desired_version, release_date=desired_date, release_type="beta")
@@ -129,15 +154,26 @@ def test_explicit_version_and_release_date_used(temp_package):
     assert first_line == f"## {desired_version} ({desired_date})"  # exact match
 
 
+def test_explicit_current_release_status_used(temp_package):
+    pkg = temp_package
+    (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
+    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Current)\n\n### Features\n")
+    desired_version = "2.3.4"
+    update_version_main(pkg, version=desired_version, release_date="Current", release_type="stable")
+    assert f'VERSION = "{desired_version}"' in (pkg / "_version.py").read_text()
+    first_line = (pkg / "CHANGELOG.md").read_text().splitlines()[0]
+    assert first_line == f"## {desired_version} (Current)"
+
+
 def test_invalid_version_format_fallbacks_to_calculated(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
-    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Unreleased)\n\n### Features\n")
+    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Current)\n\n### Features\n")
     # Provide invalid version string; should be ignored and computed as 1.0.0b1
     update_version_main(pkg, version="v1.0.0", release_type="beta")
     assert 'VERSION = "1.0.0b1"' in (pkg / "_version.py").read_text()
     first_line = (pkg / "CHANGELOG.md").read_text().splitlines()[0]
-    assert first_line.startswith("## 1.0.0b1 (")
+    assert first_line == "## 1.0.0b1 (Current)"
 
 
 def test_invalid_release_type_defaults_to_beta_flow(temp_package):
@@ -148,21 +184,43 @@ def test_invalid_release_type_defaults_to_beta_flow(temp_package):
     update_version_main(pkg, release_type="foo")
     assert 'VERSION = "1.0.0b1"' in (pkg / "_version.py").read_text()
     lines = (pkg / "CHANGELOG.md").read_text()
-    assert lines.splitlines()[0].startswith("## 1.0.0b1 (")
-    # Unreleased should be replaced with date
+    assert lines.splitlines()[0] == "## 1.0.0b1 (Current)"
+    # Unreleased should be replaced with Current
     assert "## 0.0.0 (Unreleased)" not in "".join(lines)
 
 
-def test_invalid_release_date_uses_current_date(temp_package):
+def test_invalid_release_date_uses_current_marker(temp_package):
     pkg = temp_package
     (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
     (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Unreleased)\n\n### Features\n")
-    today = time.strftime("%Y-%m-%d", time.localtime())
-    # Provide invalid release_date; should fall back to today's date
+    # Provide invalid release_date; should fall back to (Current)
     update_version_main(pkg, release_date="13-2025-11")
     first_line = (pkg / "CHANGELOG.md").read_text().splitlines()[0]
-    assert first_line.startswith("## 1.0.0b1 ("), "Expected computed version line"
-    assert today in first_line, f"Expected fallback date {today} in changelog line"
+    assert first_line == "## 1.0.0b1 (Current)"
+
+
+@pytest.mark.parametrize(
+    "target_release_date, expected_marker",
+    [
+        ("2025-10-08", "2025-10-08"),
+        ("Current", "Current"),
+        ("", "Current"),
+        ("not-a-date", "Current"),
+    ],
+)
+def test_target_release_date_in_package_result(temp_package, target_release_date, expected_marker):
+    pkg = temp_package
+    (pkg / "_version.py").write_text('VERSION = "0.0.0"\n')
+    (pkg / "CHANGELOG.md").write_text("## 0.0.0 (Current)\n\n### Features\n")
+    package_result = {
+        "version": "",
+        "tagIsStable": False,
+        "targetReleaseDate": target_release_date,
+        "changelog": {"content": "### Features"},
+    }
+    update_version_main(pkg, package_result=package_result)
+    first_line = (pkg / "CHANGELOG.md").read_text().splitlines()[0]
+    assert first_line == f"## 1.0.0b1 ({expected_marker})"
 
 
 def test_invalid_changelog_warning_log_for_arm_sdk(monkeypatch, temp_arm_package):
@@ -278,7 +336,7 @@ def test_duplicate_version_section_removed(temp_package):
     changelog_content = (
         "# Release History\n"
         "\n"
-        "## 0.0.0 (UnReleased)\n"
+        "## 0.0.0 (Current)\n"
         "\n"
         "### Features Added\n"
         "\n"
@@ -288,7 +346,7 @@ def test_duplicate_version_section_removed(temp_package):
         "\n"
         "  - Model `StorageProperties` deleted property `iops`\n"
         "\n"
-        "## 1.1.0b2 (2025-10-08)\n"
+        "## 1.1.0b2 (Current)\n"
         "\n"
         "### Features Added\n"
         "\n"
@@ -307,9 +365,8 @@ def test_duplicate_version_section_removed(temp_package):
     (pkg / "CHANGELOG.md").write_text(changelog_content)
 
     package_result = {
-        "version": "1.1.0b2",
+        "version": "1.1.0b1",
         "tagIsStable": False,
-        "targetReleaseDate": "2025-10-08",
         "changelog": {"content": "### Features Added\n\n  - Model `Client` added parameter `setting`"},
     }
     update_version_main(pkg, package_result=package_result)
@@ -317,6 +374,7 @@ def test_duplicate_version_section_removed(temp_package):
     result = (pkg / "CHANGELOG.md").read_text()
     # The duplicate '## 1.1.0b2' section should be removed
     assert result.count("## 1.1.0b2") == 1, f"Expected exactly one '## 1.1.0b2' section, got:\n{result}"
+    assert "## 1.1.0b2 (Current)" in result
     # The older version section should still be present
     assert "## 1.1.0b1 (2025-09-01)" in result
     assert "  - Initial version" in result
@@ -330,7 +388,7 @@ def test_no_duplicate_version_left_intact(temp_package):
     changelog_content = (
         "# Release History\n"
         "\n"
-        "## 0.0.0 (UnReleased)\n"
+        "## 0.0.0 (Current)\n"
         "\n"
         "### Features Added\n"
         "\n"
@@ -347,13 +405,12 @@ def test_no_duplicate_version_left_intact(temp_package):
     package_result = {
         "version": "1.0.0b1",
         "tagIsStable": False,
-        "targetReleaseDate": "2025-10-08",
         "changelog": {"content": "### Features Added\n\n  - New feature"},
     }
     update_version_main(pkg, package_result=package_result)
 
     result = (pkg / "CHANGELOG.md").read_text()
-    # Version should be updated to b2
-    assert "## 1.0.0b2" in result
+    # Version should be updated to b2 with (Current) marker
+    assert "## 1.0.0b2 (Current)" in result
     # Old b1 section should still exist (it's a different version, not a duplicate)
     assert "## 1.0.0b1 (2025-09-01)" in result

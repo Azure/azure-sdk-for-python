@@ -434,7 +434,7 @@ def test_api_version_disclosure_uses_final_metadata_before_build(tmp_path, io_pa
     def generate_changelog(path, *, package_result, **kwargs):
         events.append("changelog")
         assert kwargs["enable_changelog"] is enable_changelog
-        changelog.write_text("# Release History\n\n## 0.0.0 (Unreleased)\n\n" + diff)
+        changelog.write_text("# Release History\n\n## 0.0.0 (Current)\n\n" + diff)
         package_result["changelog"] = {"content": diff, "hasBreakingChange": False, "breakingChangeItems": []}
         package_result["version"] = "1.0.0"
 
