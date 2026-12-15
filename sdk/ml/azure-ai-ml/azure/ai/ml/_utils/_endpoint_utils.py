@@ -12,6 +12,13 @@ from concurrent.futures import Future
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Union
 
+from azure.ai.ml._azure_environments import (
+    _get_aml_api_domain,
+    _get_aml_inference_domain,
+    _get_https_url_host,
+    _get_url_host_text,
+    _is_trusted_aml_scoring_url,
+)
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
 from azure.ai.ml._utils._logger_utils import initialize_logger_info
 from azure.ai.ml._utils._path_containment import propagate_spec_root, upload_spec_root
@@ -199,6 +206,84 @@ def validate_response(response: HttpResponse) -> None:
         }
         map_error(status_code=response.status_code, response=response, error_map=error_map)
         raise HttpResponseError(response=response, message=failure_msg, error_format=ARMErrorFormat)
+
+
+def validate_endpoint_scoring_uri(scoring_uri: Any, endpoint_name: str, cloud_name: Optional[str], target: str) -> str:
+    """Check that an endpoint's scoring URI is trusted before a Microsoft Entra token is sent to it.
+
+    The scoring URI comes from the service, and a Microsoft Entra token isn't limited to the endpoint. So the scoring
+    URI must be an HTTPS URL on the Azure Machine Learning inference or API domain of the client's cloud.
+
+    :param scoring_uri: The scoring URI of the endpoint
+    :type scoring_uri: Any
+    :param str endpoint_name: The name of the endpoint
+    :param cloud_name: The cloud of the client
+    :type cloud_name: Optional[str]
+    :param str target: The error target
+    :return: The scoring URI
+    :rtype: str
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the scoring URI is missing or not trusted.
+    """
+    if not scoring_uri:
+        raise ValidationException(
+            message=(
+                f"Endpoint '{endpoint_name}' doesn't have a scoring URI yet. Make sure that it was created "
+                "successfully, then try again."
+            ),
+            no_personal_data_message="The endpoint doesn't have a scoring URI yet.",
+            target=target,
+            error_category=ErrorCategory.USER_ERROR,
+            error_type=ValidationErrorType.MISSING_FIELD,
+        )
+    if not _is_trusted_aml_scoring_url(scoring_uri, cloud_name):
+        domains = " or ".join(
+            f"'{domain}'"
+            for domain in (_get_aml_inference_domain(cloud_name), _get_aml_api_domain(cloud_name))
+            if domain
+        )
+        raise ValidationException(
+            message=(
+                f"The scoring URI of endpoint '{endpoint_name}' is not trusted{_get_url_host_text(scoring_uri)}. Azure "
+                f"Machine Learning only sends Microsoft Entra tokens to HTTPS URLs under {domains} for this cloud."
+            ),
+            no_personal_data_message="The endpoint scoring URI is not trusted for this cloud.",
+            target=target,
+            error_category=ErrorCategory.USER_ERROR,
+            error_type=ValidationErrorType.INVALID_VALUE,
+        )
+    return scoring_uri
+
+
+def get_trusted_next_link(next_link: Any, first_page_url: str, target: str) -> Optional[str]:
+    """Get the link to the next page of a list response, after checking that it's on the host of the first page.
+
+    The list requests send a Microsoft Entra token, and the URL of the first page comes from the workspace discovery
+    service, which is checked. So a next page link must be an HTTPS URL on the same host.
+
+    :param next_link: The ``nextLink`` of the response
+    :type next_link: Any
+    :param str first_page_url: The URL of the first page
+    :param str target: The error target
+    :return: The next page link, or None if there are no more pages
+    :rtype: Optional[str]
+    :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the next page link isn't an HTTPS URL on the host of
+        the first page.
+    """
+    if not next_link:
+        return None
+    host = _get_https_url_host(next_link)
+    if host is None or host != _get_https_url_host(first_page_url):
+        raise ValidationException(
+            message=(
+                f"The next page link of the list is not trusted{_get_url_host_text(next_link)}. Azure Machine Learning "
+                "only follows HTTPS next page links on the host of the first page."
+            ),
+            no_personal_data_message="The next page link of the list is not trusted.",
+            target=target,
+            error_category=ErrorCategory.USER_ERROR,
+            error_type=ValidationErrorType.INVALID_VALUE,
+        )
+    return next_link
 
 
 def upload_dependencies(

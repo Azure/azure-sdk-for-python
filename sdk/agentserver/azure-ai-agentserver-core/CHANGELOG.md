@@ -1,21 +1,28 @@
 # Release History
 
-## 2.4.0b2 (Unreleased)
+## 2.4.0 (2026-12-14)
+
+### Features Added
+
+- Defer enabled resilient tasks during memory snapshot capture when
+  `FOUNDRY_MEMORY_SNAPSHOT_ENABLED=true`. Allow submissions from
+  `after_restore_handler` and start automatic recovery after the callback.
+  Cold startup and protocol-specific opt-out are unchanged.
 
 ### Bugs Fixed
 
-- Propagate the platform's public session name in request-scoped telemetry:
-  `TraceContextMiddleware` applies a valid `x-agent-session-id` header into
-  `azure.ai.agentserver.session_id` baggage for HTTP requests and applies a
-  session-only baggage overlay (header, then upgrade baggage) for WebSocket
-  requests without changing trace parenting.
-- Persist the creating request's telemetry session baggage in a reserved
-  `telemetry_session_id` task payload slot and restore it across resumed and
-  recovered durable task executions (including lease renewal, watchdogs, and
-  task-lifecycle logs). Recovered executions prefer the persisted slot; live
-  request-driven fresh/resumed turns prefer the driving request's session and
-  refresh the slot. Process-level logs, handler-visible session IDs, response
-  headers, and durable task keys are unchanged.
+- Report the platform's public session name in HTTP and WebSocket telemetry.
+  Preserve it across resumed and recovered durable tasks without changing
+  handler-visible session IDs, response headers, or durable task keys.
+- Preserve recoverable work across restore retries and shutdown, and prevent
+  duplicate task execution during concurrent recovery and submission.
+- Omit exception details from invocation telemetry when sensitive-data capture
+  is disabled, and preserve explicit Agent Card identity on A2A spans.
+
+### Other Changes
+
+- Stable release of the 2.4.0 preview series. See the preview entries below
+  for more details on the memory snapshot and task recovery changes.
 
 ## 2.4.0b1 (2026-12-02)
 

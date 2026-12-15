@@ -10,7 +10,6 @@
 import json
 import logging
 from typing import Optional, Tuple
-from urllib.parse import urlsplit
 
 from typing_extensions import Literal
 
@@ -18,6 +17,7 @@ from azure.ai.ml._azure_environments import (
     _get_aml_resource_provider_domains,
     _get_default_cloud_name,
     _get_registry_discovery_endpoint_from_metadata,
+    _get_url_host_text,
     _is_trusted_aml_resource_provider_url,
 )
 from azure.ai.ml._restclient.arm_ml_service import MachineLearningServicesMgmtClient
@@ -695,17 +695,12 @@ def _check_region_fqdn(workspace_region, response):
 
 
 def _get_untrusted_registry_url_error(registry_name: str, url: str, cloud_name: Optional[str]) -> ValidationException:
-    try:
-        host = urlsplit(url).hostname
-    except ValueError:
-        host = None
-    host_text = f" (host {host!r})" if host else ""
     domains = ", ".join(f"'{domain}'" for domain in _get_aml_resource_provider_domains(cloud_name))
     return ValidationException(
         message=(
             f"The resource provider URL that registry discovery returned for registry '{registry_name}' is not "
-            f"trusted{host_text}. Azure Machine Learning only uses HTTPS URLs under {domains} for registries in this "
-            "cloud."
+            f"trusted{_get_url_host_text(url)}. Azure Machine Learning only uses HTTPS URLs under {domains} for "
+            "registries in this cloud."
         ),
         no_personal_data_message="The registry resource provider URL is not trusted for this cloud.",
         target=ErrorTarget.REGISTRY,

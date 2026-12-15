@@ -612,6 +612,7 @@ class MLClient:
             self._local_endpoint_helper,
             self._credential,
             requests_pipeline=self._requests_pipeline,
+            cloud=self._cloud,
             **ops_kwargs,  # type: ignore[arg-type]
         )
         self._batch_endpoints = BatchEndpointOperations(
