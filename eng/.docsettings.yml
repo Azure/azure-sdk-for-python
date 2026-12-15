@@ -19,6 +19,7 @@ omitted_paths:
   - sdk/ai/azure-ai-inference/tests/*
   - sdk/ai/azure-ai-projects/tests/*
   - sdk/storage/azure-storage-extensions/*
+  - sdk/storage/azure-storage-extensionstransfer/*
 
 language: python
 root_check_enabled: True

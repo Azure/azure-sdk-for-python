@@ -6,24 +6,25 @@ This document lists all public methods available on `AIProjectClient` and its su
 
 ## Summary
 
-There are a total of 213 unique public methods:
+There are a total of 217 unique public methods:
 
 - 5 stable methods on the client
-- 130 stable methods on top-level sub-clients
-- 78 beta methods on nested beta sub-clients
+- 145 stable methods on top-level sub-clients
+- 67 beta methods on nested beta sub-clients
 
 ### Top-level sub-clients (stable operations)
 
 | Subclient | Class Name | Methods Count |
 | --- | --- | --- |
 | `agent_insight_monitors` | AgentInsightMonitorsOperations | 13 |
-| `agents` | AgentsOperations | 37 |
+| `agents` | AgentsOperations | 41 |
 | `connections` | ConnectionsOperations | 3 |
 | `datasets` | DatasetsOperations | 14 |
 | `deployments` | DeploymentsOperations | 2 |
 | `evaluation_rules` | EvaluationRulesOperations | 4 |
 | `evaluators` | EvaluatorsOperations | 11 |
 | `indexes` | IndexesOperations | 5 |
+| `skills` | SkillsOperations | 11 |
 | `telemetry` | TelemetryOperations | 1 |
 | `toolboxes` | ToolboxesOperations | 9 |
 | `voice_agents.conversations` | VoiceAgentsConversationsOperations | 14 |
@@ -42,7 +43,6 @@ There are a total of 213 unique public methods:
 | `beta.red_teams` | BetaRedTeamsOperations | 3 |
 | `beta.routines` | BetaRoutinesOperations | 8 |
 | `beta.schedules` | BetaSchedulesOperations | 6 |
-| `beta.skills` | BetaSkillsOperations | 11 |
 | `beta.voice_agents.live` | BetaLive | 1 |
 | `beta.voice_agents.live_conversations` | BetaVoiceAgentsLiveConversationsOperations | 9 |
 | `beta.voice_agents.telephony` | BetaVoiceAgentsTelephonyOperations | 7 |
@@ -97,6 +97,7 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .agents.enable
 .agents.estimate_optimization_job
 .agents.get
+.agents.get_authorization
 .agents.get_microsoft365_package
 .agents.get_microsoft365_publish_defaults
 .agents.get_optimization_candidate
@@ -104,6 +105,7 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .agents.get_session
 .agents.get_session_log_stream
 .agents.get_version
+.agents.grant_authorization
 .agents.list
 .agents.list_optimization_candidates
 .agents.list_optimization_jobs
@@ -112,7 +114,9 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .agents.list_versions
 .agents.promote_optimization_candidate
 .agents.publish_to_microsoft365
+.agents.revoke_authorization
 .agents.stop_session
+.agents.unpublish_from_microsoft365
 .agents.update_details
 .agents.upload_session_file
 
@@ -160,6 +164,18 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .indexes.get
 .indexes.list
 .indexes.list_versions
+
+.skills.create
+.skills.create_from_files
+.skills.delete
+.skills.delete_version
+.skills.download
+.skills.download_version
+.skills.get
+.skills.get_version
+.skills.list
+.skills.list_versions
+.skills.update
 
 .telemetry.get_application_insights_connection_string*
 
@@ -270,18 +286,6 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .beta.schedules.get_run
 .beta.schedules.list
 .beta.schedules.list_runs
-
-.beta.skills.create
-.beta.skills.create_from_files
-.beta.skills.delete
-.beta.skills.delete_version
-.beta.skills.download
-.beta.skills.download_version
-.beta.skills.get
-.beta.skills.get_version
-.beta.skills.list
-.beta.skills.list_versions
-.beta.skills.update
 
 .beta.voice_agents.live.connect*
 

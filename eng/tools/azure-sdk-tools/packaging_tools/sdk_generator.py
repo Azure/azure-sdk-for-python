@@ -11,6 +11,7 @@ import shutil
 import re
 import os
 import multiprocessing
+from urllib.parse import urlsplit
 
 try:
     # py 311 adds this library natively
@@ -34,8 +35,8 @@ from .generate_utils import (
     del_outdated_generated_files,
     sanitize_generated_docstrings,
 )
-from .package_utils import create_package, check_file
-from .sdk_changelog import main as sdk_changelog_generate
+from .package_utils import CheckFile, create_package, check_file
+from .sdk_changelog import main as sdk_changelog_generate, update_api_versions_in_changelog
 from .sdk_update_version import main as sdk_update_version
 from .sdk_update_metadata import main as sdk_update_metadata
 
@@ -160,6 +161,42 @@ def del_outdated_files(readme: str):
             _LOGGER.info(f"sample folder does not exist: {sample_folder}")
     else:
         _LOGGER.info(f"do not find valid sdk_folder in readme.python.md")
+
+
+def is_public_spec_repo(repo_url: str) -> bool:
+    try:
+        parsed = urlsplit(repo_url)
+        repo_path = parsed.path.lower().rstrip("/").removesuffix(".git")
+        return (
+            parsed.scheme == "https"
+            and parsed.netloc.lower() == "github.com"
+            and repo_path == "/azure/azure-rest-api-specs"
+        )
+    except ValueError:
+        return False
+
+
+def check_client_name(package_path: Path, typespec_project: str) -> str:
+    client_name = CheckFile(package_path).extract_client_title_from_init
+    if re.fullmatch(r".+(?:Mgmt|Management)Client", client_name):
+        return ""
+
+    expected = "'<Service>MgmtClient' or '<Service>ManagementClient'"
+    reason = (
+        f"Client name '{client_name}' does not match {expected}."
+        if client_name
+        else f"Cannot extract the client name from the generated package's __init__.py. Expected {expected}."
+    )
+    return (
+        f"[CLIENT-NAME] Validation failed for {package_path.name} 1.0.0b1: {reason}\n"
+        f"Choose <Service> to match '{package_path.name.removeprefix('azure-mgmt-')}' in the SDK name. "
+        "Use PascalCase with meaningful word boundaries and acronym casing; do not just capitalize the lowercase name.\n"
+        f"Create or update client.tsp beside main.tsp in '{typespec_project}' with the code below. "
+        "Replace YourServiceNamespace with the service namespace in main.tsp and <Service> with your chosen name:\n"
+        'import "./main.tsp"; import "@azure-tools/typespec-client-generator-core"; using Azure.ClientGenerator.Core; '
+        '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");\n'
+        'Ensure main.tsp contains: import "./client.tsp"; Commit the customization to the spec PR.'
+    )
 
 
 def main(generate_input, generate_output):
@@ -311,6 +348,20 @@ def main(generate_input, generate_output):
 
             # Run optional post-emitter script provided by the service team
             run_post_emitter_script(sdk_code_path)
+
+            if (
+                input_type == "relatedTypeSpecProjectFolder"
+                and data.get("runMode") == "spec-pull-request"
+                and is_public_spec_repo(data.get("repoHttpsUrl", ""))
+                and package_name.startswith("azure-mgmt-")
+                and result[package_name].get("version") == "1.0.0b1"
+            ):
+                error_message = check_client_name(Path(sdk_code_path).absolute(), readme_or_tsp)
+                if error_message:
+                    for line in error_message.splitlines():
+                        _LOGGER.error(line)
+
+            update_api_versions_in_changelog(Path(sdk_code_path).absolute(), result[package_name].get("version", ""))
 
             # Generate ApiView
             if data.get("runMode") in ["spec-pull-request", "release"]:

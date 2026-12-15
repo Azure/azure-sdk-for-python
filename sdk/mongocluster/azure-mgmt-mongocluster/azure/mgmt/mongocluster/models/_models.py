@@ -948,6 +948,9 @@ class MongoClusterProperties(_Model):  # pylint: disable=docstring-keyword-shoul
      allows the Azure Cosmos DB service to bypass network restrictions. Known values are: "None" and
      "AzureCosmosDB".
     :vartype network_bypass_mode: str or ~azure.mgmt.mongocluster.models.NetworkBypassMode
+    :ivar service_managed_failover: The service-managed failover configuration for the cluster.
+    :vartype service_managed_failover:
+     ~azure.mgmt.mongocluster.models.ServiceManagedFailoverProperties
     """
 
     create_mode: Optional[Union[str, "_models.CreateMode"]] = rest_field(
@@ -1037,6 +1040,10 @@ class MongoClusterProperties(_Model):  # pylint: disable=docstring-keyword-shoul
     )
     """The network bypass mode for the cluster. Setting to 'AzureCosmosDB' allows the Azure Cosmos DB
      service to bypass network restrictions. Known values are: \"None\" and \"AzureCosmosDB\"."""
+    service_managed_failover: Optional["_models.ServiceManagedFailoverProperties"] = rest_field(
+        name="serviceManagedFailover", visibility=["read", "create", "update"]
+    )
+    """The service-managed failover configuration for the cluster."""
 
     @overload
     def __init__(
@@ -1058,6 +1065,7 @@ class MongoClusterProperties(_Model):  # pylint: disable=docstring-keyword-shoul
         auth_config: Optional["_models.AuthConfigProperties"] = None,
         encryption: Optional["_models.EncryptionProperties"] = None,
         network_bypass_mode: Optional[Union[str, "_models.NetworkBypassMode"]] = None,
+        service_managed_failover: Optional["_models.ServiceManagedFailoverProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -1219,6 +1227,9 @@ class MongoClusterUpdateProperties(_Model):  # pylint: disable=docstring-keyword
      allows the Azure Cosmos DB service to bypass network restrictions. Known values are: "None" and
      "AzureCosmosDB".
     :vartype network_bypass_mode: str or ~azure.mgmt.mongocluster.models.NetworkBypassMode
+    :ivar service_managed_failover: The service-managed failover configuration for the cluster.
+    :vartype service_managed_failover:
+     ~azure.mgmt.mongocluster.models.ServiceManagedFailoverProperties
     """
 
     administrator: Optional["_models.AdministratorProperties"] = rest_field(
@@ -1275,6 +1286,10 @@ class MongoClusterUpdateProperties(_Model):  # pylint: disable=docstring-keyword
     )
     """The network bypass mode for the cluster. Setting to 'AzureCosmosDB' allows the Azure Cosmos DB
      service to bypass network restrictions. Known values are: \"None\" and \"AzureCosmosDB\"."""
+    service_managed_failover: Optional["_models.ServiceManagedFailoverProperties"] = rest_field(
+        name="serviceManagedFailover", visibility=["read", "create", "update"]
+    )
+    """The service-managed failover configuration for the cluster."""
 
     @overload
     def __init__(
@@ -1293,6 +1308,7 @@ class MongoClusterUpdateProperties(_Model):  # pylint: disable=docstring-keyword
         auth_config: Optional["_models.AuthConfigProperties"] = None,
         encryption: Optional["_models.EncryptionProperties"] = None,
         network_bypass_mode: Optional[Union[str, "_models.NetworkBypassMode"]] = None,
+        service_managed_failover: Optional["_models.ServiceManagedFailoverProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -1772,6 +1788,38 @@ class ReplicationProperties(_Model):
     )
     """The replication link state of the replica cluster. Known values are: \"Active\", \"Catchup\",
      \"Provisioning\", \"Updating\", \"Broken\", and \"Reconfiguring\"."""
+
+
+class ServiceManagedFailoverProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Configuration for automatic failover to a cross-region replica during a regional outage.
+
+    :ivar mode: Whether service-managed failover is enabled for the cluster. Known values are:
+     "Enabled" and "Disabled".
+    :vartype mode: str or ~azure.mgmt.mongocluster.models.ServiceManagedFailoverMode
+    """
+
+    mode: Optional[Union[str, "_models.ServiceManagedFailoverMode"]] = rest_field(
+        visibility=["read", "create", "update"]
+    )
+    """Whether service-managed failover is enabled for the cluster. Known values are: \"Enabled\" and
+     \"Disabled\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        mode: Optional[Union[str, "_models.ServiceManagedFailoverMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class ShardingProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only

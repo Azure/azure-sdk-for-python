@@ -6,13 +6,9 @@ import errno
 import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import PureWindowsPath
 from threading import Event
 
 import pytest
-
-from azure.ai.ml._utils._artifact_utils import ArtifactCache
-from azure.ai.ml.entities._component._additional_includes import AdditionalIncludes
 from test_utilities.artifact_fixtures import (
     _MODULE,
     _PARAMETERS,
@@ -21,6 +17,8 @@ from test_utilities.artifact_fixtures import (
     download,
 )
 
+from azure.ai.ml._utils._artifact_utils import ArtifactCache, _is_reserved_windows_name
+from azure.ai.ml.entities._component._additional_includes import AdditionalIncludes
 
 pytestmark = [pytest.mark.unittest, pytest.mark.core_sdk_test]
 
@@ -240,10 +238,10 @@ def test_version_selectors_have_safe_distinct_cache_keys(artifact_cache, downloa
     "version, cache_name", [("*", "%2A"), ("1.*", "1.%2A"), ("1.2.*", "1.2.%2A"), ("%2A", "%252A")]
 )
 def test_reserved_filename_check_uses_encoded_cache_component(mocker, version, cache_name):
-    windows_path = mocker.patch(f"{_MODULE}.PureWindowsPath", wraps=PureWindowsPath)
+    reserved_check = mocker.patch(f"{_MODULE}._is_reserved_windows_name", wraps=_is_reserved_windows_name)
 
     assert ArtifactCache._cache_path_component(version, "version") == cache_name
-    windows_path.assert_called_once_with(cache_name)
+    reserved_check.assert_called_once_with(cache_name)
 
 
 def test_cache_preserves_project_spaces_and_unicode(artifact_cache, download):
@@ -282,6 +280,54 @@ def test_constructor_reports_missing_azure_cli(tmp_path, monkeypatch, mocker):
 
     run.assert_not_called()
     assert not cache_directory.exists()
+
+
+def test_constructor_rejects_cache_root_other_users_can_access(tmp_path, monkeypatch, mocker):
+    cache_root = tmp_path / "azure-ai-ml"
+    monkeypatch.setattr(ArtifactCache, "_instance", None)
+    monkeypatch.setattr(ArtifactCache, "DEFAULT_DISK_CACHE_DIRECTORY", cache_root / "components" / "artifacts")
+    mocker.patch.object(ArtifactCache, "check_artifact_extension")
+    mocker.patch(f"{_MODULE}.get_base_directory_for_cache", return_value=cache_root)
+    mocker.patch(f"{_MODULE}.ensure_private_directory", return_value=False)
+
+    with pytest.raises(RuntimeError, match="only the current user can access") as error:
+        ArtifactCache()
+    assert cache_root.as_posix() in str(error.value)
+    assert ("LOCALAPPDATA" if os.name == "nt" else "TMPDIR") in str(error.value)
+    assert not (cache_root / "components").exists()
+
+
+def test_constructor_checks_cache_root_the_default_directory_was_built_from(tmp_path, monkeypatch, mocker):
+    default_root = tmp_path / "default"
+    monkeypatch.setattr(ArtifactCache, "_instance", None)
+    monkeypatch.setattr(ArtifactCache, "_DEFAULT_CACHE_ROOT", default_root)
+    monkeypatch.setattr(ArtifactCache, "DEFAULT_DISK_CACHE_DIRECTORY", default_root / "components" / "artifacts")
+    mocker.patch.object(ArtifactCache, "check_artifact_extension")
+    # The base directory changed after import, for example because the temporary directory changed.
+    mocker.patch(f"{_MODULE}.get_base_directory_for_cache", return_value=tmp_path / "current")
+    ensure_private_directory = mocker.patch(f"{_MODULE}.ensure_private_directory", return_value=False)
+
+    with pytest.raises(RuntimeError, match="only the current user can access"):
+        ArtifactCache()
+    ensure_private_directory.assert_called_once_with(default_root)
+    assert not (default_root / "components").exists()
+
+
+def test_constructor_rejects_cache_directory_redirected_outside_cache_root(tmp_path, monkeypatch, mocker):
+    cache_root = tmp_path / "azure-ai-ml"
+    shared_directory = tmp_path / "shared"
+    cache_root.mkdir()
+    shared_directory.mkdir()
+    _directory_link(cache_root / "components", shared_directory)
+    monkeypatch.setattr(ArtifactCache, "_instance", None)
+    monkeypatch.setattr(ArtifactCache, "DEFAULT_DISK_CACHE_DIRECTORY", cache_root / "components" / "artifacts")
+    mocker.patch.object(ArtifactCache, "check_artifact_extension")
+    mocker.patch(f"{_MODULE}.get_base_directory_for_cache", return_value=cache_root)
+    mocker.patch(f"{_MODULE}.ensure_private_directory", return_value=True)
+
+    with pytest.raises(RuntimeError, match="only the current user can access"):
+        ArtifactCache()
+    assert not list(shared_directory.iterdir())
 
 
 def test_constructor_retries_extension_check_after_failure(tmp_path, monkeypatch, mocker):

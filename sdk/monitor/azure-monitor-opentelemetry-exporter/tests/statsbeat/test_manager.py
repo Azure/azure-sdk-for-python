@@ -14,7 +14,10 @@ from azure.monitor.opentelemetry.exporter._connection_string_parser import Conne
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import TelemetryItem, TrackResponse
 from azure.monitor.opentelemetry.exporter.export._base import BaseExporter, ExportResult
 from azure.monitor.opentelemetry.exporter.statsbeat._manager import StatsbeatConfig, StatsbeatManager
-from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat import get_statsbeat_configuration_callback
+from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat import (
+    get_statsbeat_configuration_callback,
+    shutdown_statsbeat_metrics,
+)
 from azure.monitor.opentelemetry.exporter.statsbeat._state import (
     _REQUESTS_MAP,
     _STATSBEAT_STATE,
@@ -211,6 +214,37 @@ class TestStatsbeatConfig(unittest.TestCase):
         result = StatsbeatConfig.from_config(base_config, {})
         self.assertIsNone(result)
 
+    def test_from_config_requires_its_own_key_and_endpoint(self):
+        """OneSettings destinations missing a key or a valid ingestion endpoint use the built-in destination.
+
+        The customer's environment connection string must not fill in the missing values.
+        """
+        key = "4321abcd-5678-4efa-8abc-1234567890ab"
+        invalid_destinations = (
+            "invalid-connection-string",
+            f"InstrumentationKey={key}",
+            f"InstrumentationKey={key};IngestionEndpoint=",
+            f"InstrumentationKey={key};IngestionEndpoint=not-a-url",
+            f"InstrumentationKey={key};IngestionEndpoint=https://",
+            "IngestionEndpoint=https://custom.example",
+        )
+        base_config = StatsbeatConfig(
+            endpoint="https://westeurope-5.in.applicationinsights.azure.com",
+            region="westeurope",
+            instrumentation_key=key,
+        )
+        with patch.dict(
+            os.environ,
+            {
+                "APPLICATIONINSIGHTS_CONNECTION_STRING": f"InstrumentationKey={key};IngestionEndpoint=https://customer.example",
+                _APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME: "",
+            },
+        ):
+            for destination in invalid_destinations:
+                with self.subTest(destination=destination):
+                    config = StatsbeatConfig.from_config(base_config, {"DEFAULT_STATS_CONNECTION_STRING": destination})
+                    self.assertEqual(config.connection_string, _DEFAULT_EU_STATS_CONNECTION_STRING)
+
     def test_from_config_unknown_region_uses_default_or_preserves_destination(self):
         custom = "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;IngestionEndpoint=https://custom.example"
         with patch.dict(os.environ, {_APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME: ""}):
@@ -405,6 +439,24 @@ class TestStatsbeatManager(unittest.TestCase):
         self.assertFalse(result)
         self.assertFalse(self.manager._initialized)
 
+    @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.time.monotonic")
+    @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.threading.Timer")
+    def test_initial_export_delay_includes_onesettings_wait(self, timer, monotonic):
+        """Time spent waiting for OneSettings counts toward the 15-second initial export delay.
+
+        A 5-second wait leaves 10 seconds; a 20-second wait exports immediately.
+        """
+        self.manager._start_time = 100
+        self.manager._initialized = True
+        self.manager._meter_provider = Mock()
+        for elapsed, expected_delay in ((5, 10), (20, 0)):
+            with self.subTest(elapsed=elapsed):
+                monotonic.return_value = 100 + elapsed
+                self.manager._schedule_initial_export_flush()
+                self.assertEqual(timer.call_args.args[0], expected_delay)
+                timer.call_args.args[1]()
+        self.assertEqual(self.manager._meter_provider.force_flush.call_count, 2)
+
     @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.MeterProvider")
     @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager._StatsbeatMetricReader")
     @patch("azure.monitor.opentelemetry.exporter.export.metrics._exporter.AzureMonitorMetricExporter")
@@ -492,7 +544,8 @@ class TestStatsbeatManager(unittest.TestCase):
 
         self.assertTrue(result)
         mock_timer_class.assert_called_once()
-        self.assertEqual(mock_timer_class.call_args[0][0], 15)
+        self.assertGreater(mock_timer_class.call_args[0][0], 14)
+        self.assertLessEqual(mock_timer_class.call_args[0][0], 15)
         mock_timer.start.assert_called_once()
         mock_meter_provider.force_flush.assert_not_called()
 
@@ -842,13 +895,36 @@ class TestStatsbeatManager(unittest.TestCase):
             self.assertEqual(self.manager.get_current_config().connection_string, custom)
             get_statsbeat_configuration_callback({"FEATURE_SDK_STATS": '{"default": "disabled"}'})
             self.assertFalse(self.manager.is_initialized())
+            # Disabling running SDKStats pauses request counting; re-enabling resumes it.
+            self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
             get_statsbeat_configuration_callback(enabled)
         self.assertTrue(self.manager.is_initialized())
+        self.assertFalse(_STATSBEAT_STATE["SHUTDOWN"])
         self.assertIsNone(self.manager.get_current_config().region)
         self.assertEqual(self.manager.get_current_config().connection_string, custom)
         track.reset_mock()
         self.manager._meter_provider.force_flush()
         track.assert_called_once()
+
+    def test_permanent_shutdown_blocks_restart_unlike_onesettings_disable(self):
+        """After an invalid customer key shuts SDKStats down permanently, nothing can restart it.
+
+        Unlike a OneSettings disable (see the test above), neither initialize() nor a OneSettings enable
+        change starts SDKStats again.
+        """
+        self._initialize_routing()
+        config = self.manager.get_current_config()
+        enabled = {"FEATURE_SDK_STATS": '{"default": "enabled"}'}
+        with patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_statsbeat_manager",
+            return_value=self.manager,
+        ):
+            self.assertTrue(shutdown_statsbeat_metrics(permanent=True))
+            self.assertFalse(self.manager.is_initialized())
+            self.assertFalse(self.manager.initialize(config))
+            get_statsbeat_configuration_callback(enabled)
+        self.assertFalse(self.manager.is_initialized())
+        self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
 
     def test_redirect_preserves_collection_and_routes_all_metrics_to_eu(self):
         track = self._initialize_routing()

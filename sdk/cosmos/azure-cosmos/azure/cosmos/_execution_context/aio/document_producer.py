@@ -65,7 +65,8 @@ class _DocumentProducer(object):
                                                 response_hook=response_hook, raw_response_hook=raw_response_hook)
 
         self._ex_context = _DefaultQueryExecutionContext(client, self._options, fetch_fn,
-                                                         resource_link=collection_link)
+                                                         resource_link=collection_link,
+                                                         retry_on_partition_split=False)
 
     def __aiter__(self):
         return self
@@ -91,6 +92,14 @@ class _DocumentProducer(object):
             :rtype: dict
         """
         return self._partition_key_target_range
+
+    def get_continuation(self):
+        """Return the backend continuation after the last successfully fetched page.
+
+        :returns: The continuation to use when replacing this producer after a split.
+        :rtype: str or None
+        """
+        return self._ex_context._continuation
 
     async def peek(self):
         """

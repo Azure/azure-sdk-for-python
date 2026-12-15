@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         PublicNetworkAccess,
         ReplicationRole,
         ReplicationState,
+        ServiceManagedFailoverMode,
         StorageType,
         UserRole,
     )
@@ -446,6 +447,8 @@ class MongoClusterProperties(TypedDict, total=False):
      allows the Azure Cosmos DB service to bypass network restrictions. Known values are: "None" and
      "AzureCosmosDB".
     :vartype networkBypassMode: Union[str, "NetworkBypassMode"]
+    :ivar serviceManagedFailover: The service-managed failover configuration for the cluster.
+    :vartype serviceManagedFailover: "ServiceManagedFailoverProperties"
     """
 
     createMode: Union[str, "CreateMode"]
@@ -497,6 +500,8 @@ class MongoClusterProperties(TypedDict, total=False):
     networkBypassMode: Union[str, "NetworkBypassMode"]
     """The network bypass mode for the cluster. Setting to 'AzureCosmosDB' allows the Azure Cosmos DB
      service to bypass network restrictions. Known values are: \"None\" and \"AzureCosmosDB\"."""
+    serviceManagedFailover: "ServiceManagedFailoverProperties"
+    """The service-managed failover configuration for the cluster."""
 
 
 class MongoClusterReplicaParameters(TypedDict, total=False):
@@ -582,6 +587,8 @@ class MongoClusterUpdateProperties(TypedDict, total=False):
      allows the Azure Cosmos DB service to bypass network restrictions. Known values are: "None" and
      "AzureCosmosDB".
     :vartype networkBypassMode: Union[str, "NetworkBypassMode"]
+    :ivar serviceManagedFailover: The service-managed failover configuration for the cluster.
+    :vartype serviceManagedFailover: "ServiceManagedFailoverProperties"
     """
 
     administrator: "AdministratorProperties"
@@ -612,6 +619,8 @@ class MongoClusterUpdateProperties(TypedDict, total=False):
     networkBypassMode: Union[str, "NetworkBypassMode"]
     """The network bypass mode for the cluster. Setting to 'AzureCosmosDB' allows the Azure Cosmos DB
      service to bypass network restrictions. Known values are: \"None\" and \"AzureCosmosDB\"."""
+    serviceManagedFailover: "ServiceManagedFailoverProperties"
+    """The service-managed failover configuration for the cluster."""
 
 
 class PrivateEndpoint(TypedDict, total=False):
@@ -760,6 +769,19 @@ class ReplicationProperties(TypedDict, total=False):
     replicationState: Union[str, "ReplicationState"]
     """The replication link state of the replica cluster. Known values are: \"Active\", \"Catchup\",
      \"Provisioning\", \"Updating\", \"Broken\", and \"Reconfiguring\"."""
+
+
+class ServiceManagedFailoverProperties(TypedDict, total=False):
+    """Configuration for automatic failover to a cross-region replica during a regional outage.
+
+    :ivar mode: Whether service-managed failover is enabled for the cluster. Known values are:
+     "Enabled" and "Disabled".
+    :vartype mode: Union[str, "ServiceManagedFailoverMode"]
+    """
+
+    mode: Union[str, "ServiceManagedFailoverMode"]
+    """Whether service-managed failover is enabled for the cluster. Known values are: \"Enabled\" and
+     \"Disabled\"."""
 
 
 class ShardingProperties(TypedDict, total=False):

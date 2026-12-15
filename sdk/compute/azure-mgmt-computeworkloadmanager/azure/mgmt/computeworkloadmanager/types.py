@@ -15,13 +15,42 @@ from .models._enums import ExecutionIdentityProvisioningMode, RuntimeBindingProv
 if TYPE_CHECKING:
     from .models import (
         CapabilityKind,
+        CapabilityState,
         CreatedByType,
+        DependencyState,
         EgressMode,
         ExecutionIdentityScope,
         ProvisioningState,
         RuntimeBindingKind,
+        RuntimeOwnership,
+        RuntimeState,
+        SystemAssignedServiceIdentityType,
         VersionPolicy,
+        WorkloadSpaceState,
     )
+
+
+class AggregateOperationStatus(TypedDict, total=False):
+    """Aggregate status across workload-space dependencies.
+
+    :ivar kubernetesBinding: The summarized status of Kubernetes runtime bindings.
+    :vartype kubernetesBinding: "DependencyStatus"
+    :ivar serverlessBinding: The summarized status of serverless container runtime bindings.
+    :vartype serverlessBinding: "DependencyStatus"
+    :ivar runtimeLink: The summarized status of runtime links.
+    :vartype runtimeLink: "DependencyStatus"
+    :ivar capabilities: Dependency status for each capability, identified by its resource name.
+    :vartype capabilities: list["CapabilityDependencyStatus"]
+    """
+
+    kubernetesBinding: "DependencyStatus"
+    """The summarized status of Kubernetes runtime bindings."""
+    serverlessBinding: "DependencyStatus"
+    """The summarized status of serverless container runtime bindings."""
+    runtimeLink: "DependencyStatus"
+    """The summarized status of runtime links."""
+    capabilities: list["CapabilityDependencyStatus"]
+    """Dependency status for each capability, identified by its resource name."""
 
 
 class Resource(TypedDict, total=False):
@@ -52,8 +81,8 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):
-    """Tracked Resource.
+class ProxyResource(Resource):
+    """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
      /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
@@ -66,19 +95,10 @@ class TrackedResource(Resource):
     :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype systemData: "SystemData"
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
     """
 
-    tags: dict[str, str]
-    """Resource tags."""
-    location: Required[str]
-    """The geo-location where the resource lives. Required."""
 
-
-class Capability(TrackedResource):
+class Capability(ProxyResource):
     """A capability enabled for a workload space.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -92,59 +112,96 @@ class Capability(TrackedResource):
     :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype systemData: "SystemData"
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
+    :ivar properties: The resource-specific properties for this resource. Required.
     :vartype properties: "CapabilityProperties"
-    :ivar kind: Metadata used by portal/tooling/etc to render different UX experiences for
-     resources of the same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported,
-     the resource provider must validate and persist this value. "AgentSandbox"
+    :ivar kind: The capability to enable, fixed when the capability is created. Required. Known
+     values are: "AgentSandbox" and "PodSnapshotRestore".
     :vartype kind: Union[str, "CapabilityKind"]
     """
 
-    properties: "CapabilityProperties"
-    """The resource-specific properties for this resource."""
-    kind: Union[str, "CapabilityKind"]
-    """Metadata used by portal/tooling/etc to render different UX experiences for resources of the
-     same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported, the resource
-     provider must validate and persist this value. \"AgentSandbox\""""
+    properties: Required["CapabilityProperties"]
+    """The resource-specific properties for this resource. Required."""
+    kind: Required[Union[str, "CapabilityKind"]]
+    """The capability to enable, fixed when the capability is created. Required. Known values are:
+     \"AgentSandbox\" and \"PodSnapshotRestore\"."""
+
+
+class CapabilityDependencyStatus(TypedDict, total=False):
+    """The status of an individual capability within a workload space.
+
+    :ivar name: The capability resource name. Required.
+    :vartype name: str
+    :ivar state: The current dependency state. Required. Known values are: "NotRequested",
+     "Pending", "InProgress", "Succeeded", and "Failed".
+    :vartype state: Union[str, "DependencyState"]
+    :ivar message: Actionable detail when the dependency is not ready.
+    :vartype message: str
+    """
+
+    name: Required[str]
+    """The capability resource name. Required."""
+    state: Required[Union[str, "DependencyState"]]
+    """The current dependency state. Required. Known values are: \"NotRequested\", \"Pending\",
+     \"InProgress\", \"Succeeded\", and \"Failed\"."""
+    message: str
+    """Actionable detail when the dependency is not ready."""
 
 
 class CapabilityProperties(TypedDict, total=False):
     """Properties of a capability enabled for a workload space.
 
-    :ivar versionPolicy: The version selection policy for the capability. Required.
-     "ServiceManaged"
+    :ivar versionPolicy: The version selection policy for the capability. "ServiceManaged"
     :vartype versionPolicy: Union[str, "VersionPolicy"]
-    :ivar effectiveVersion: The effective capability version selected by the service.
-    :vartype effectiveVersion: str
+    :ivar settings: Capability-specific configuration entries. AKS core capabilities require this
+     collection to be empty or omitted.
+    :vartype settings: list["CapabilitySetting"]
     :ivar provisioningState: The provisioning state of the capability. Known values are:
      "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", "Updating", and "Deleting".
     :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar state: Capability readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Ready", and "Failed".
+    :vartype state: Union[str, "CapabilityState"]
+    :ivar message: Actionable detail when the capability is not ready.
+    :vartype message: str
     """
 
-    versionPolicy: Required[Union[str, "VersionPolicy"]]
-    """The version selection policy for the capability. Required. \"ServiceManaged\""""
-    effectiveVersion: str
-    """The effective capability version selected by the service."""
+    versionPolicy: Union[str, "VersionPolicy"]
+    """The version selection policy for the capability. \"ServiceManaged\""""
+    settings: list["CapabilitySetting"]
+    """Capability-specific configuration entries. AKS core capabilities require this collection to be
+     empty or omitted."""
     provisioningState: Union[str, "ProvisioningState"]
     """The provisioning state of the capability. Known values are: \"Succeeded\", \"Failed\",
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
+    state: Union[str, "CapabilityState"]
+    """Capability readiness, independent of the most recent write operation. Known values are:
+     \"Pending\", \"Ready\", and \"Failed\"."""
+    message: str
+    """Actionable detail when the capability is not ready."""
+
+
+class CapabilitySetting(TypedDict, total=False):
+    """A named capability-specific configuration value.
+
+    :ivar name: The name of the capability-specific setting. Required.
+    :vartype name: str
+    :ivar value: The string value of the capability-specific setting. Required.
+    :vartype value: str
+    """
+
+    name: Required[str]
+    """The name of the capability-specific setting. Required."""
+    value: Required[str]
+    """The string value of the capability-specific setting. Required."""
 
 
 class CapabilityUpdate(TypedDict, total=False):
     """Mutable properties of a capability.
 
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: "CapabilityUpdateProperties"
     """
 
-    tags: dict[str, str]
-    """Resource tags."""
     properties: "CapabilityUpdateProperties"
     """The resource-specific properties for this resource."""
 
@@ -154,10 +211,16 @@ class CapabilityUpdateProperties(TypedDict, total=False):
 
     :ivar versionPolicy: The version selection policy for the capability. "ServiceManaged"
     :vartype versionPolicy: Union[str, "VersionPolicy"]
+    :ivar settings: Capability-specific configuration entries. AKS core capabilities require this
+     collection to be empty or omitted.
+    :vartype settings: list["CapabilitySetting"]
     """
 
     versionPolicy: Union[str, "VersionPolicy"]
     """The version selection policy for the capability. \"ServiceManaged\""""
+    settings: list["CapabilitySetting"]
+    """Capability-specific configuration entries. AKS core capabilities require this collection to be
+     empty or omitted."""
 
 
 class CapacityProfile(TypedDict, total=False):
@@ -190,6 +253,27 @@ class CapacityProfileUpdate(TypedDict, total=False):
     """The maximum number of execution nodes."""
 
 
+class DependencyStatus(TypedDict, total=False):
+    """The provisioning and readiness status of a workload-space dependency.
+
+    :ivar state: The current dependency state. Required. Known values are: "NotRequested",
+     "Pending", "InProgress", "Succeeded", and "Failed".
+    :vartype state: Union[str, "DependencyState"]
+    :ivar providerResourceId: The provider resource realizing the dependency.
+    :vartype providerResourceId: str
+    :ivar message: Actionable detail when the dependency is not ready.
+    :vartype message: str
+    """
+
+    state: Required[Union[str, "DependencyState"]]
+    """The current dependency state. Required. Known values are: \"NotRequested\", \"Pending\",
+     \"InProgress\", \"Succeeded\", and \"Failed\"."""
+    providerResourceId: str
+    """The provider resource realizing the dependency."""
+    message: str
+    """Actionable detail when the dependency is not ready."""
+
+
 class ExecutionIdentityUpdate(TypedDict, total=False):
     """Execution identity configuration that may be updated.
 
@@ -209,6 +293,14 @@ class ManagedRuntimeBindingProperties(TypedDict, total=False):
     :vartype provisioningState: Union[str, "ProvisioningState"]
     :ivar providerResourceId: The provider resource created or referenced by the binding.
     :vartype providerResourceId: str
+    :ivar state: Runtime readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: Union[str, "RuntimeState"]
+    :ivar ownership: The ownership of the provider resource. Known values are: "Created" and
+     "Referenced".
+    :vartype ownership: Union[str, "RuntimeOwnership"]
+    :ivar message: Actionable detail when the binding is not ready.
+    :vartype message: str
     :ivar identityProfile: The runtime identity configuration for a managed runtime.
     :vartype identityProfile: "RuntimeIdentityProfile"
     :ivar networkProfile: The runtime network configuration for a managed runtime.
@@ -225,6 +317,13 @@ class ManagedRuntimeBindingProperties(TypedDict, total=False):
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
     providerResourceId: str
     """The provider resource created or referenced by the binding."""
+    state: Union[str, "RuntimeState"]
+    """Runtime readiness, independent of the most recent write operation. Known values are:
+     \"Pending\", \"Provisioning\", \"Ready\", and \"Failed\"."""
+    ownership: Union[str, "RuntimeOwnership"]
+    """The ownership of the provider resource. Known values are: \"Created\" and \"Referenced\"."""
+    message: str
+    """Actionable detail when the binding is not ready."""
     identityProfile: "RuntimeIdentityProfile"
     """The runtime identity configuration for a managed runtime."""
     networkProfile: "RuntimeNetworkProfile"
@@ -280,6 +379,14 @@ class ReferencedRuntimeBindingProperties(TypedDict, total=False):
     :vartype provisioningState: Union[str, "ProvisioningState"]
     :ivar providerResourceId: The provider resource created or referenced by the binding.
     :vartype providerResourceId: str
+    :ivar state: Runtime readiness, independent of the most recent write operation. Known values
+     are: "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: Union[str, "RuntimeState"]
+    :ivar ownership: The ownership of the provider resource. Known values are: "Created" and
+     "Referenced".
+    :vartype ownership: Union[str, "RuntimeOwnership"]
+    :ivar message: Actionable detail when the binding is not ready.
+    :vartype message: str
     :ivar identityProfile: The runtime identity configuration for a managed runtime.
     :vartype identityProfile: "RuntimeIdentityProfile"
     :ivar networkProfile: The runtime network configuration for a managed runtime.
@@ -296,6 +403,13 @@ class ReferencedRuntimeBindingProperties(TypedDict, total=False):
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
     providerResourceId: str
     """The provider resource created or referenced by the binding."""
+    state: Union[str, "RuntimeState"]
+    """Runtime readiness, independent of the most recent write operation. Known values are:
+     \"Pending\", \"Provisioning\", \"Ready\", and \"Failed\"."""
+    ownership: Union[str, "RuntimeOwnership"]
+    """The ownership of the provider resource. Known values are: \"Created\" and \"Referenced\"."""
+    message: str
+    """Actionable detail when the binding is not ready."""
     identityProfile: "RuntimeIdentityProfile"
     """The runtime identity configuration for a managed runtime."""
     networkProfile: "RuntimeNetworkProfile"
@@ -307,7 +421,7 @@ class ReferencedRuntimeBindingProperties(TypedDict, total=False):
     """The existing customer-owned runtime resource. Required."""
 
 
-class RuntimeBinding(TrackedResource):
+class RuntimeBinding(ProxyResource):
     """A runtime participant in a workload space.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -321,39 +435,27 @@ class RuntimeBinding(TrackedResource):
     :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype systemData: "SystemData"
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
+    :ivar properties: The resource-specific properties for this resource. Required.
     :vartype properties: "RuntimeBindingProperties"
-    :ivar kind: Metadata used by portal/tooling/etc to render different UX experiences for
-     resources of the same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported,
-     the resource provider must validate and persist this value. Known values are: "Kubernetes" and
-     "ServerlessContainers".
+    :ivar kind: The runtime technology, fixed when the binding is created. Required. Known values
+     are: "Kubernetes" and "ServerlessContainers".
     :vartype kind: Union[str, "RuntimeBindingKind"]
     """
 
-    properties: "RuntimeBindingProperties"
-    """The resource-specific properties for this resource."""
-    kind: Union[str, "RuntimeBindingKind"]
-    """Metadata used by portal/tooling/etc to render different UX experiences for resources of the
-     same type; e.g. ApiApps are a kind of Microsoft.Web/sites type.  If supported, the resource
-     provider must validate and persist this value. Known values are: \"Kubernetes\" and
-     \"ServerlessContainers\"."""
+    properties: Required["RuntimeBindingProperties"]
+    """The resource-specific properties for this resource. Required."""
+    kind: Required[Union[str, "RuntimeBindingKind"]]
+    """The runtime technology, fixed when the binding is created. Required. Known values are:
+     \"Kubernetes\" and \"ServerlessContainers\"."""
 
 
 class RuntimeBindingUpdate(TypedDict, total=False):
     """Mutable properties of a runtime binding.
 
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: "RuntimeBindingUpdateProperties"
     """
 
-    tags: dict[str, str]
-    """Resource tags."""
     properties: "RuntimeBindingUpdateProperties"
     """The resource-specific properties for this resource."""
 
@@ -376,12 +478,12 @@ class RuntimeBindingUpdateProperties(TypedDict, total=False):
 class RuntimeIdentityProfile(TypedDict, total=False):
     """Identity configuration for a managed runtime.
 
-    :ivar executionIdentity: The identity made available to the execution runtime.
+    :ivar executionIdentity: The identity made available to the execution runtime. Required.
     :vartype executionIdentity: "ExecutionIdentity"
     """
 
-    executionIdentity: "ExecutionIdentity"
-    """The identity made available to the execution runtime."""
+    executionIdentity: Required["ExecutionIdentity"]
+    """The identity made available to the execution runtime. Required."""
 
 
 class RuntimeIdentityProfileUpdate(TypedDict, total=False):
@@ -395,7 +497,7 @@ class RuntimeIdentityProfileUpdate(TypedDict, total=False):
     """The identity made available to the execution runtime."""
 
 
-class RuntimeLink(TrackedResource):
+class RuntimeLink(ProxyResource):
     """A relationship between an orchestrator runtime and an optional execution runtime.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -409,16 +511,12 @@ class RuntimeLink(TrackedResource):
     :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
      information.
     :vartype systemData: "SystemData"
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
+    :ivar properties: The resource-specific properties for this resource. Required.
     :vartype properties: "RuntimeLinkProperties"
     """
 
-    properties: "RuntimeLinkProperties"
-    """The resource-specific properties for this resource."""
+    properties: Required["RuntimeLinkProperties"]
+    """The resource-specific properties for this resource. Required."""
 
 
 class RuntimeLinkIntegrationProfile(TypedDict, total=False):
@@ -440,43 +538,57 @@ class RuntimeLinkProperties(TypedDict, total=False):
     :vartype orchestratorBindingResourceId: str
     :ivar executionBindingResourceId: The optional sibling runtime binding that provides execution.
     :vartype executionBindingResourceId: str
+    :ivar subnetResourceId: The dedicated managed virtual node pool subnet in the bindings' shared
+     virtual network. Required for customer networks; otherwise uses the space-owned subnet.
+     Immutable after creation.
+    :vartype subnetResourceId: str
     :ivar integrationProfile: The provider integration identity configuration.
     :vartype integrationProfile: "RuntimeLinkIntegrationProfile"
-    :ivar capacityProfile: The mutable capacity policy for the runtime composition.
+    :ivar capacityProfile: Accepted capacity intent only.
     :vartype capacityProfile: "CapacityProfile"
     :ivar provisioningState: The provisioning state of the runtime link. Known values are:
      "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", "Updating", and "Deleting".
     :vartype provisioningState: Union[str, "ProvisioningState"]
     :ivar providerResourceId: The provider resource that realizes the runtime composition.
     :vartype providerResourceId: str
+    :ivar state: Runtime-link readiness, independent of provisioning success. Known values are:
+     "Pending", "Provisioning", "Ready", and "Failed".
+    :vartype state: Union[str, "RuntimeState"]
+    :ivar message: Actionable detail when the link is not ready.
+    :vartype message: str
     """
 
     orchestratorBindingResourceId: Required[str]
     """The sibling runtime binding that provides orchestration. Required."""
     executionBindingResourceId: str
     """The optional sibling runtime binding that provides execution."""
+    subnetResourceId: str
+    """The dedicated managed virtual node pool subnet in the bindings' shared virtual network.
+     Required for customer networks; otherwise uses the space-owned subnet. Immutable after
+     creation."""
     integrationProfile: "RuntimeLinkIntegrationProfile"
     """The provider integration identity configuration."""
     capacityProfile: "CapacityProfile"
-    """The mutable capacity policy for the runtime composition."""
+    """Accepted capacity intent only."""
     provisioningState: Union[str, "ProvisioningState"]
     """The provisioning state of the runtime link. Known values are: \"Succeeded\", \"Failed\",
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
     providerResourceId: str
     """The provider resource that realizes the runtime composition."""
+    state: Union[str, "RuntimeState"]
+    """Runtime-link readiness, independent of provisioning success. Known values are: \"Pending\",
+     \"Provisioning\", \"Ready\", and \"Failed\"."""
+    message: str
+    """Actionable detail when the link is not ready."""
 
 
 class RuntimeLinkUpdate(TypedDict, total=False):
     """Mutable properties of a runtime link.
 
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: "RuntimeLinkUpdateProperties"
     """
 
-    tags: dict[str, str]
-    """Resource tags."""
     properties: "RuntimeLinkUpdateProperties"
     """The resource-specific properties for this resource."""
 
@@ -497,14 +609,16 @@ class RuntimeNetworkProfile(TypedDict, total=False):
 
     :ivar subnetResourceId: The customer-provided subnet used by the runtime.
     :vartype subnetResourceId: str
-    :ivar egressMode: Indicates who manages runtime egress. "CustomerManaged"
+    :ivar egressMode: Indicates who manages runtime egress. Known values are: "ServiceManaged" and
+     "CustomerManaged".
     :vartype egressMode: Union[str, "EgressMode"]
     """
 
     subnetResourceId: str
     """The customer-provided subnet used by the runtime."""
     egressMode: Union[str, "EgressMode"]
-    """Indicates who manages runtime egress. \"CustomerManaged\""""
+    """Indicates who manages runtime egress. Known values are: \"ServiceManaged\" and
+     \"CustomerManaged\"."""
 
 
 class ServiceManagedExecutionIdentity(TypedDict, total=False):
@@ -527,6 +641,31 @@ class ServiceManagedExecutionIdentity(TypedDict, total=False):
      creates and owns the identity."""
     userAssignedIdentityResourceId: str
     """The service-created user-assigned identity."""
+
+
+class SystemAssignedServiceIdentity(TypedDict, total=False):
+    """Managed service identity (either system assigned, or none).
+
+    :ivar principalId: The service principal ID of the system assigned identity. This property will
+     only be provided for a system assigned identity.
+    :vartype principalId: str
+    :ivar tenantId: The tenant ID of the system assigned identity. This property will only be
+     provided for a system assigned identity.
+    :vartype tenantId: str
+    :ivar type: The type of managed identity assigned to this resource. Required. Known values are:
+     "None" and "SystemAssigned".
+    :vartype type: Union[str, "SystemAssignedServiceIdentityType"]
+    """
+
+    principalId: str
+    """The service principal ID of the system assigned identity. This property will only be provided
+     for a system assigned identity."""
+    tenantId: str
+    """The tenant ID of the system assigned identity. This property will only be provided for a system
+     assigned identity."""
+    type: Required[Union[str, "SystemAssignedServiceIdentityType"]]
+    """The type of managed identity assigned to this resource. Required. Known values are: \"None\"
+     and \"SystemAssigned\"."""
 
 
 class SystemData(TypedDict, total=False):
@@ -564,6 +703,32 @@ class SystemData(TypedDict, total=False):
     """The timestamp of resource last modification (UTC)."""
 
 
+class TrackedResource(Resource):
+    """Tracked Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: The geo-location where the resource lives. Required.
+    :vartype location: str
+    """
+
+    tags: dict[str, str]
+    """Resource tags."""
+    location: Required[str]
+    """The geo-location where the resource lives. Required."""
+
+
 class WorkloadSpace(TrackedResource):
     """A regional governance and lifecycle boundary for composed runtimes.
 
@@ -584,10 +749,14 @@ class WorkloadSpace(TrackedResource):
     :vartype location: str
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: "WorkloadSpaceProperties"
+    :ivar identity: The managed service identities assigned to this resource.
+    :vartype identity: "SystemAssignedServiceIdentity"
     """
 
     properties: "WorkloadSpaceProperties"
     """The resource-specific properties for this resource."""
+    identity: "SystemAssignedServiceIdentity"
+    """The managed service identities assigned to this resource."""
 
 
 class WorkloadSpaceProperties(TypedDict, total=False):
@@ -596,20 +765,34 @@ class WorkloadSpaceProperties(TypedDict, total=False):
     :ivar provisioningState: The provisioning state of the workload space. Known values are:
      "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", "Updating", and "Deleting".
     :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar state: The readiness of the composed runtime environment. Known values are:
+     "PendingConfiguration", "Ready", "Failed", and "Deleting".
+    :vartype state: Union[str, "WorkloadSpaceState"]
+    :ivar operationStatus: Aggregate status across children and dependencies.
+    :vartype operationStatus: "AggregateOperationStatus"
     """
 
     provisioningState: Union[str, "ProvisioningState"]
     """The provisioning state of the workload space. Known values are: \"Succeeded\", \"Failed\",
      \"Canceled\", \"Accepted\", \"Provisioning\", \"Updating\", and \"Deleting\"."""
+    state: Union[str, "WorkloadSpaceState"]
+    """The readiness of the composed runtime environment. Known values are: \"PendingConfiguration\",
+     \"Ready\", \"Failed\", and \"Deleting\"."""
+    operationStatus: "AggregateOperationStatus"
+    """Aggregate status across children and dependencies."""
 
 
 class WorkloadSpaceUpdate(TypedDict, total=False):
     """Mutable properties of a workload space.
 
+    :ivar identity: The managed service identities assigned to this resource.
+    :vartype identity: "SystemAssignedServiceIdentity"
     :ivar tags: Resource tags.
     :vartype tags: dict[str, str]
     """
 
+    identity: "SystemAssignedServiceIdentity"
+    """The managed service identities assigned to this resource."""
     tags: dict[str, str]
     """Resource tags."""
 

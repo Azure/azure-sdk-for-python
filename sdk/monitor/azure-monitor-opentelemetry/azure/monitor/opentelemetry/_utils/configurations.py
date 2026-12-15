@@ -186,6 +186,8 @@ def _default_sampling_ratio(configurations):
     default_value = 1.0
     default_value_for_rate_limited_sampler = 5.0
     sampler_type = environ.get(OTEL_TRACES_SAMPLER)
+    if sampler_type is not None:
+        sampler_type = sampler_type.lower().strip()
     sampler_arg = environ.get(OTEL_TRACES_SAMPLER_ARG)
 
     # Handle rate-limited sampler
@@ -237,7 +239,7 @@ def _default_sampling_ratio(configurations):
         configurations[SAMPLER_TYPE] = ALWAYS_OFF_SAMPLER
 
     # Handle trace_id_ratio sampler
-    elif sampler_type == TRACE_ID_RATIO_SAMPLER:
+    elif sampler_type in TRACE_ID_RATIO_SAMPLER:
         try:
             sampler_value = float(sampler_arg) if sampler_arg is not None else default_value
             if sampler_value < 0.0 or sampler_value > 1.0:
@@ -254,7 +256,7 @@ def _default_sampling_ratio(configurations):
                 e,
             )
             configurations[SAMPLING_ARG] = default_value
-        configurations[SAMPLER_TYPE] = TRACE_ID_RATIO_SAMPLER
+        configurations[SAMPLER_TYPE] = sampler_type
 
     # Handle parentbased_always_on sampler
     elif sampler_type == PARENT_BASED_ALWAYS_ON_SAMPLER:
@@ -267,7 +269,7 @@ def _default_sampling_ratio(configurations):
         configurations[SAMPLER_TYPE] = PARENT_BASED_ALWAYS_OFF_SAMPLER
 
     # Handle parentbased_trace_id_ratio sampler
-    elif sampler_type == PARENT_BASED_TRACE_ID_RATIO_SAMPLER:
+    elif sampler_type in PARENT_BASED_TRACE_ID_RATIO_SAMPLER:
         try:
             sampler_value = float(sampler_arg) if sampler_arg is not None else default_value
             if sampler_value < 0.0 or sampler_value > 1.0:
@@ -284,7 +286,7 @@ def _default_sampling_ratio(configurations):
                 e,
             )
             configurations[SAMPLING_ARG] = default_value
-        configurations[SAMPLER_TYPE] = PARENT_BASED_TRACE_ID_RATIO_SAMPLER
+        configurations[SAMPLER_TYPE] = sampler_type
 
     # Handle all other cases (no sampler type specified or unsupported sampler type)
     else:
@@ -383,12 +385,12 @@ def _get_sampler_from_name(sampler_type, sampler_arg):
         return ALWAYS_ON
     if sampler_type == ALWAYS_OFF_SAMPLER:
         return ALWAYS_OFF
-    if sampler_type == TRACE_ID_RATIO_SAMPLER:
+    if sampler_type in TRACE_ID_RATIO_SAMPLER:
         ratio = float(sampler_arg) if sampler_arg is not None else 1.0
         return TraceIdRatioBased(ratio)
     if sampler_type == PARENT_BASED_ALWAYS_OFF_SAMPLER:
         return ParentBased(ALWAYS_OFF)
-    if sampler_type == PARENT_BASED_TRACE_ID_RATIO_SAMPLER:
+    if sampler_type in PARENT_BASED_TRACE_ID_RATIO_SAMPLER:
         ratio = float(sampler_arg) if sampler_arg is not None else 1.0
         return ParentBased(TraceIdRatioBased(ratio))
     return ParentBased(ALWAYS_ON)

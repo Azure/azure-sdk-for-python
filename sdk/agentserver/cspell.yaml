@@ -54,7 +54,6 @@ words:
   - funcs
   - genai
   - getpgid
-  - ghcopilot
   - globalns
   - hdrs
   - hypercorn

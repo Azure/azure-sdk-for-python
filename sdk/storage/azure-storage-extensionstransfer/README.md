@@ -21,8 +21,10 @@ This ensures you get compatible versions of both the SDK and the extensions pack
 > ⚠️ Installing `azure-storage-extensionstransfer` directly is not recommended. Use the extras syntax above to ensure compatibility.
 
 ### Prerequisites
-* Python 3.10 or later is required.
-* A Rust toolchain is required to build from source. Pre-built wheels are provided for common platforms.
+* Python 3.11 or later is required.
+* A Rust toolchain is required to build from source. Pre-built `cp311-abi3` wheels
+  are provided for common platforms and tested on CPython 3.11-3.14.
+  Free-threaded CPython 3.14 uses separate `cp314-cp314t` wheels.
 
 ## What it accelerates
 
@@ -77,6 +79,13 @@ ranged responses must include a valid `Content-Range` total; the response
 
 ## Extension development
 
+### Package version
+
+`azure/storage/extensions/transfer/_version.py` defines the version used by
+`__version__` and the SDK repository tooling. Keep it synchronized with
+`[package].version` in `Cargo.toml`, which Maturin uses for distribution metadata.
+The installed-wheel smoke test checks that these versions agree.
+
 ### Rust source layout
 
 - `src/lib.rs`: Python module registration, PID-owned runtime/transport/cache state, client construction, and transfer defaults.
@@ -89,7 +98,7 @@ ranged responses must include a valid `Content-Range` total; the response
 
 The automated Rust tests run offline without an Azure account, Azurite, or an
 installed extension. They embed Python through PyO3 and use a fake HTTP transport
-to exercise transfer requests and responses. A Python 3.10+ installation and the
+to exercise transfer requests and responses. A Python 3.11+ installation and the
 Rust toolchain are required.
 
 From this package directory, run:
@@ -122,3 +131,10 @@ python -m maturin build --interpreter python
 
 Maturin enables the PyO3 extension-module feature through `pyproject.toml`;
 ordinary Cargo tests leave it disabled so the embedded interpreter can link.
+PyO3's `abi3-py311` feature in `Cargo.toml` limits regular CPython builds to the
+stable API available since Python 3.11. cibuildwheel builds one `cp311-abi3` wheel per
+platform and architecture, then reuses that wheel for the installed-wheel smoke
+tests on CPython 3.12-3.14 rather than rebuilding it.
+For free-threaded CPython 3.14, PyO3 and Maturin automatically use the
+version-specific ABI instead, and cibuildwheel builds and tests a separate
+`cp314-cp314t` wheel.

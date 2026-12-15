@@ -279,7 +279,13 @@ class MongoClustersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-02-01-preview", "2026-06-01", "2026-06-15-preview", "2026-09-01"],
+        api_versions_list=[
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+            "2026-10-15-preview",
+        ],
     )
     async def _create_or_update_initial(
         self,
@@ -455,7 +461,13 @@ class MongoClustersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-02-01-preview", "2026-06-01", "2026-06-15-preview", "2026-09-01"],
+        api_versions_list=[
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+            "2026-10-15-preview",
+        ],
     )
     async def begin_create_or_update(
         self,
@@ -1332,6 +1344,7 @@ class MongoClustersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def _promote_initial(
@@ -1513,6 +1526,7 @@ class MongoClustersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def begin_promote(
@@ -2901,6 +2915,7 @@ class ReplicasOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     def list_by_parent(
@@ -3044,6 +3059,7 @@ class UsersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def get(
@@ -3142,6 +3158,7 @@ class UsersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def _create_or_update_initial(
@@ -3336,6 +3353,7 @@ class UsersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def begin_create_or_update(
@@ -3437,6 +3455,7 @@ class UsersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def _delete_initial(
@@ -3522,6 +3541,7 @@ class UsersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     async def begin_delete(
@@ -3606,6 +3626,7 @@ class UsersOperations:  # pylint: disable=docstring-missing-param
             "2026-06-01",
             "2026-06-15-preview",
             "2026-09-01",
+            "2026-10-15-preview",
         ],
     )
     def list_by_mongo_cluster(

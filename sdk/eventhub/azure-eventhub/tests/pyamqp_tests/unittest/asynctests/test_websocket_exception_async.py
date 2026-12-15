@@ -30,6 +30,31 @@ async def test_websocket_aiohttp_exception_async():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "hostname, expected_url",
+    [
+        ("127.0.0.1", "http://127.0.0.1:3128"),
+        ("proxy.example.com", "http://proxy.example.com:3128"),
+        ("::1", "http://[::1]:3128"),
+        ("[::1]", "http://[::1]:3128"),
+        ("http://proxy.example.com", "http://proxy.example.com:3128"),
+        ("https://proxy.example.com", "https://proxy.example.com:3128"),
+    ],
+)
+async def test_connect_proxy_url(hostname, expected_url):
+    transport = WebSocketTransportAsync(
+        "example.servicebus.windows.net",
+        http_proxy={"proxy_hostname": hostname, "proxy_port": 3128},
+    )
+
+    with patch("aiohttp.ClientSession.ws_connect", new_callable=AsyncMock) as ws_connect:
+        await transport.connect()
+        await transport.close()
+
+    assert ws_connect.await_args.kwargs["proxy"] == expected_url
+
+
+@pytest.mark.asyncio
 async def test_connect_closes_session_on_client_connector_error():
     transport = WebSocketTransportAsync("example.servicebus.windows.net")
     session = _session_with_connect_error(_client_connector_error())

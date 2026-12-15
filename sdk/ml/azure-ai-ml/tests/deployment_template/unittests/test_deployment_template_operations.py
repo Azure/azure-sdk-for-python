@@ -852,6 +852,26 @@ class TestDeploymentTemplateOperations:
         assert isinstance(result, str)
         assert result.startswith("https://")
 
+    @pytest.mark.parametrize(
+        "region, expected_endpoint",
+        [
+            ("westus2", "https://westus2.api.azureml.ms"),
+            ("untrusted.invalid/", "https://eastus.api.azureml.ms"),
+            ("user@untrusted.invalid#", "https://eastus.api.azureml.ms"),
+            ("untrusted.invalid:443?", "https://eastus.api.azureml.ms"),
+            ("east us", "https://eastus.api.azureml.ms"),
+        ],
+    )
+    def test_get_registry_endpoint_uses_only_valid_region_names(
+        self, deployment_template_ops, region, expected_endpoint
+    ):
+        """Test that _get_registry_endpoint only builds the endpoint from a valid region name."""
+        with patch("azure.ai.ml._restclient.registry_discovery.RegistryDiscoveryClient") as discovery_client:
+            operations = discovery_client.return_value.registry_management_non_workspace
+            operations.get_registry_management_non_workspace.return_value = Mock(primary_region=region)
+
+            assert deployment_template_ops._get_registry_endpoint() == expected_endpoint
+
     def test_list_with_filters(self, deployment_template_ops):
         """Test list operation with various filter parameters."""
         # Create sample templates

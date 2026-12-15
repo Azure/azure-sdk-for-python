@@ -10,6 +10,7 @@ import base64
 import binascii
 import datetime
 import difflib
+import http.client
 import json
 import os
 import re
@@ -19,12 +20,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from mgmt_sdk_review_routing import DEFAULT_REF, authorized_request
 from mgmt_sdk_review_evidence import (
     MAX_SNAPSHOT_BYTES,
+    SUPPRESSION_REPOSITORY,
     allowed_sdk_file,
     deterministic_checks,
     normalize_api_versions,
     source_record,
+    suppression_location,
 )
 
 
@@ -53,6 +57,59 @@ PROVENANCE_PATHS = (
     "TempTypeSpecFiles/package-lock.json",
 )
 MAX_PACKAGE_API_REQUESTS = 4 * len(PROVENANCE_PATHS) + 2 + 2
+
+
+class NoSpecificationRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def read_public_specification_file(repository, revision, path):
+    """Read pinned public content without credentials or REST API rate-limit usage."""
+    url = f"https://raw.githubusercontent.com/{repository}/{revision}/" + urllib.parse.quote(path, safe="/")
+    request = urllib.request.Request(url, headers={"User-Agent": "azure-sdk-python-mgmt-review"})
+    record = {"path": path, "revision": revision, "status": "unverified"}
+    try:
+        # A fresh opener cannot inherit a global authenticated opener. Redirects
+        # are rejected rather than following a new host or mutable destination.
+        opener = urllib.request.build_opener(NoSpecificationRedirects())
+        with opener.open(request, timeout=API_TIMEOUT_SECONDS) as response:
+            declared_size = response.headers.get("Content-Length")
+            declared_size = int(declared_size) if declared_size is not None else None
+            if declared_size is not None and declared_size < 0:
+                raise ValueError("negative Content-Length")
+            if declared_size is not None and declared_size > MAX_TEXT_FILE_BYTES:
+                return {
+                    **record,
+                    "status": "truncated",
+                    "error": f"Public specification exceeded the {MAX_TEXT_FILE_BYTES}-byte evidence limit.",
+                }
+            content = response.read(MAX_TEXT_FILE_BYTES + 1)
+            if len(content) > MAX_TEXT_FILE_BYTES:
+                return {
+                    **record,
+                    "status": "truncated",
+                    "error": f"Public specification exceeded the {MAX_TEXT_FILE_BYTES}-byte evidence limit.",
+                }
+            if declared_size is not None and len(content) != declared_size:
+                raise ValueError("Content-Length does not match received content")
+            return {**record, "status": "available", "content": content.decode("utf-8"), "error": ""}
+    except urllib.error.HTTPError as error:
+        error.close()
+        return {
+            **record,
+            "status": "missing" if error.code == 404 else "unverified",
+            "httpStatus": error.code,
+            "error": (
+                f"Public specification read returned HTTP {error.code} for {path} at {revision}. "
+                "Only public, immutable GitHub content is supported; no authenticated fallback is attempted."
+            ),
+        }
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        return {
+            **record,
+            "error": f"Could not read public specification {path} at {revision}: {error}",
+        }
 
 
 class GitHubApiError(RuntimeError):
@@ -173,6 +230,54 @@ class GitHubClient:
                 "revision": revision,
                 "error": f"Could not read {path} at {revision}: {error}",
             }
+
+
+class SuppressionAuthority:
+    """Only commits merged into the official specification main can approve skips."""
+
+    def __init__(self, client):
+        self.client = client
+        self.main_revision = None
+        self.decisions = {}
+
+    def get(self, path):
+        if self.client.request_count >= MAX_API_REQUESTS - 1:
+            raise GitHubApiError("Suppression authority request budget exhausted.")
+        return self.client.get(path)
+
+    def approve(self, repository, revision, main_revision=None):
+        if repository.lower() != SUPPRESSION_REPOSITORY.lower() or not SHA_PATTERN.fullmatch(revision):
+            return None
+        try:
+            if main_revision is None:
+                if self.main_revision is None:
+                    ref = self.get(f"/repos/{SUPPRESSION_REPOSITORY}/git/ref/heads/main")
+                    if ref.get("object", {}).get("type") != "commit":
+                        return None
+                    self.main_revision = ref["object"]["sha"]
+                main_revision = self.main_revision
+            if not isinstance(main_revision, str) or not SHA_PATTERN.fullmatch(main_revision):
+                return None
+            key = (revision, main_revision)
+            if key not in self.decisions:
+                # Page two omits the potentially large changed-files list.
+                comparison = self.get(
+                    f"/repos/{SUPPRESSION_REPOSITORY}/compare/{revision}...{main_revision}?per_page=1&page=2"
+                )
+                self.decisions[key] = (
+                    comparison.get("merge_base_commit", {}).get("sha") == revision
+                    and comparison.get("base_commit", {}).get("sha") == revision
+                    and comparison.get("status") in {"ahead", "identical"}
+                )
+            if self.decisions[key]:
+                return {
+                    "repository": SUPPRESSION_REPOSITORY,
+                    "revision": revision,
+                    "mainRevision": main_revision,
+                }
+        except (GitHubApiError, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+            pass
+        return None
 
 
 def parse_breaking_changes(content):
@@ -507,13 +612,15 @@ def validated_source_reference(provenance):
 
 
 def authorize_manual_run(repository, event_name, actor, triggering_actor, ref):
-    if event_name == "workflow_dispatch":
-        if repository.casefold() != "azure/azure-sdk-for-python":
-            raise GitHubApiError("manual_repository_forbidden: Run manual reviews in Azure/azure-sdk-for-python.")
-        if actor.casefold() != "msyyc" or triggering_actor.casefold() != "msyyc":
-            raise GitHubApiError("manual_actor_forbidden: Only msyyc may dispatch or rerun a manual review.")
-        if not ref.startswith("refs/heads/") or not ref.removeprefix("refs/heads/"):
-            raise GitHubApiError("manual_ref_forbidden: Select a maintainer-controlled branch, not a tag.")
+    if event_name != "workflow_dispatch":
+        return
+    if repository.casefold() != "azure/azure-sdk-for-python":
+        raise GitHubApiError("manual_repository_forbidden: Run reviews in Azure/azure-sdk-for-python.")
+    automated = actor == "github-actions[bot]" and triggering_actor in ("github-actions[bot]", "msyyc")
+    if not automated and (actor.casefold() != "msyyc" or triggering_actor.casefold() != "msyyc"):
+        raise GitHubApiError("manual_actor_forbidden: Only msyyc may dispatch or rerun a manual review.")
+    if ref != DEFAULT_REF:
+        raise GitHubApiError("manual_ref_forbidden: Reviews must run from the upstream default branch.")
 
 
 def authorize_current_run():
@@ -524,26 +631,49 @@ def authorize_current_run():
         os.environ.get("GITHUB_TRIGGERING_ACTOR", ""),
         os.environ.get("GITHUB_REF", ""),
     )
+    if os.environ.get("GITHUB_ACTOR") == "github-actions[bot]":
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+            event = json.load(source)
+        target = resolve_review_target(
+            GitHubClient(os.environ["GH_REPOSITORY"], os.environ["GH_TOKEN"]),
+            event,
+            os.environ["GITHUB_EVENT_NAME"],
+            os.environ["GITHUB_ACTOR"],
+            os.environ["GITHUB_TRIGGERING_ACTOR"],
+            os.environ["GITHUB_REF"],
+        )
+        if (
+            target["pr_number"] != os.environ["PR_NUMBER"]
+            or target["head_sha"] != os.environ["REVIEW_HEAD_SHA"]
+        ):
+            raise GitHubApiError("wrong_review_target: The current request does not match the reused PR or head.")
 
 
 def resolve_review_target(client, event, event_name, actor, triggering_actor, ref):
     """Resolve a fixed review target before exposing any evidence to the agent."""
     repository = client.repository
+    if event_name != "workflow_dispatch":
+        raise GitHubApiError("invalid_trigger: Expected workflow_dispatch.")
     authorize_manual_run(repository, event_name, actor, triggering_actor, ref)
-    manual = event_name == "workflow_dispatch"
-    if manual:
-        number = event.get("inputs", {}).get("pr_number")
-        if not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", number):
-            raise GitHubApiError("invalid_pr_number: pr_number must be a positive decimal PR number.")
-        pr_number = int(number)
-    elif event_name == "pull_request_target" and event.get("action") == "labeled":
-        if event.get("label", {}).get("name") != "mgmt-review-needed":
-            raise GitHubApiError("invalid_trigger: Expected the mgmt-review-needed label.")
-        pr_number = event.get("pull_request", {}).get("number")
-        if type(pr_number) is not int or pr_number <= 0:
-            raise GitHubApiError("invalid_pr_number: The label event must identify a pull request.")
-    else:
-        raise GitHubApiError("invalid_trigger: Expected workflow_dispatch or a pull_request_target labeled event.")
+    inputs = event.get("inputs", {})
+    number = inputs.get("pr_number")
+    if not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", number):
+        raise GitHubApiError("invalid_pr_number: pr_number must be a positive decimal PR number.")
+    pr_number = int(number)
+    if actor == "github-actions[bot]":
+        try:
+            request = authorized_request(
+                client,
+                inputs.get("request_run_id"),
+                inputs.get("request_event_id"),
+                number,
+                inputs.get("head_sha"),
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise GitHubApiError(f"invalid_review_request: {error}") from error
+        if not request or not inputs.get("request_event_id"):
+            raise GitHubApiError("invalid_review_request: The label request is missing, stale or withdrawn.")
+        return {"pr_number": request["pr_number"], "head_sha": request["head_sha"]}
 
     pull = client.get(f"/repos/{repository}/pulls/{pr_number}")
     if (
@@ -555,17 +685,14 @@ def resolve_review_target(client, event, event_name, actor, triggering_actor, re
     head_sha = head.get("sha")
     if not isinstance(head_sha, str) or not SHA_PATTERN.fullmatch(head_sha):
         raise GitHubApiError("invalid_head_revision: The PR must have an immutable head SHA.")
-    if manual:
-        head_repository = head.get("repo") or {}
-        owner = head_repository.get("owner") or {}
-        if (
-            owner.get("login", "").casefold() != "azure"
-            or owner.get("type") != "Organization"
-            or not head_repository.get("full_name", "").casefold().startswith("azure/")
-        ):
-            raise GitHubApiError("manual_source_forbidden: The SDK PR source repository must belong to Azure.")
-    elif head_sha != event.get("pull_request", {}).get("head", {}).get("sha"):
-        raise GitHubApiError("stale_event_head: The PR changed since the label event; trigger a fresh review.")
+    head_repository = head.get("repo") or {}
+    owner = head_repository.get("owner") or {}
+    if (
+        owner.get("login", "").casefold() != "azure"
+        or owner.get("type") != "Organization"
+        or not head_repository.get("full_name", "").casefold().startswith("azure/")
+    ):
+        raise GitHubApiError("manual_source_forbidden: The SDK PR source repository must belong to Azure.")
     return {"pr_number": str(pr_number), "head_sha": head_sha}
 
 
@@ -902,6 +1029,7 @@ def collect():
         },
     }
     collect_review_sources(client, context)
+    collect_suppression_sources(context, SuppressionAuthority(client))
     if expected_head:
         current = client.get(f"/repos/{repository}/pulls/{pr_number}")
         if (
@@ -915,6 +1043,33 @@ def collect():
     with open("review-context.json", "w", encoding="utf-8") as output:
         json.dump(context, output, indent=2)
         output.write("\n")
+
+
+def collect_suppression_sources(context, authority):
+    byte_count = sum(len(record["content"].encode()) for record in context["sources"])
+    for breaking in context["breakingChangeContext"]:
+        location = suppression_location(breaking)
+        if not breaking["introducedEntries"] or location is None:
+            continue
+        repository, revision, path = location
+        if MAX_SNAPSHOT_BYTES - byte_count < MAX_TEXT_FILE_BYTES:
+            context.setdefault("sourceCollectionIssues", []).append(
+                f"{breaking['packagePath']}: Insufficient snapshot text budget for suppression lookup."
+            )
+            continue
+        approval = authority.approve(repository, revision)
+        if approval is None:
+            context.setdefault("sourceCollectionIssues", []).append(
+                f"{breaking['packagePath']}: Suppression approval authority is unverified; "
+                "breaking changes remain reviewable."
+            )
+            continue
+        record = read_public_specification_file(repository, revision, path)
+        source = source_record(repository, record, breaking["packagePath"], "specification")
+        source["roles"].append("suppression")
+        source["suppressionApproval"] = approval
+        context["sources"].append(source)
+        byte_count += len(source["content"].encode())
 
 
 def collect_review_sources(client, context):

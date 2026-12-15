@@ -325,6 +325,8 @@ class NetAppResourceQuotaLimitsAccountOperations:  # pylint: disable=docstring-m
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def get(
@@ -427,6 +429,8 @@ class NetAppResourceQuotaLimitsAccountOperations:  # pylint: disable=docstring-m
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     def list(self, resource_group_name: str, account_name: str, **kwargs: Any) -> AsyncItemPaged["_models.QuotaItem"]:
@@ -3964,6 +3968,8 @@ class VolumesOperations:  # pylint: disable=docstring-missing-param,too-many-pub
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _list_get_group_id_list_for_ldap_user_initial(  # pylint: disable=name-too-long
@@ -4188,6 +4194,8 @@ class VolumesOperations:  # pylint: disable=docstring-missing-param,too-many-pub
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_list_get_group_id_list_for_ldap_user(  # pylint: disable=name-too-long
@@ -5006,6 +5014,8 @@ class VolumesOperations:  # pylint: disable=docstring-missing-param,too-many-pub
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     def list_replications(
@@ -7269,6 +7279,8 @@ class VolumesOperations:  # pylint: disable=docstring-missing-param,too-many-pub
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _list_quota_report_initial(
@@ -7492,6 +7504,8 @@ class VolumesOperations:  # pylint: disable=docstring-missing-param,too-many-pub
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_list_quota_report(
@@ -11400,6 +11414,8 @@ class RansomwareReportsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def get(
@@ -11524,6 +11540,8 @@ class RansomwareReportsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     def list(
@@ -11670,6 +11688,8 @@ class RansomwareReportsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _clear_suspects_initial(
@@ -11905,6 +11925,8 @@ class RansomwareReportsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_clear_suspects(
@@ -12863,6 +12885,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def get(
@@ -12984,6 +13008,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _create_or_update_initial(
@@ -13219,6 +13245,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_create_or_update(
@@ -13340,6 +13368,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _update_initial(
@@ -13573,6 +13603,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_update(
@@ -13692,6 +13724,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _delete_initial(
@@ -13798,6 +13832,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_delete(
@@ -13904,6 +13940,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     def list(
@@ -14164,6 +14202,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def generate_credentials(
@@ -14300,6 +14340,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _generate_akv_credentials_initial(
@@ -14528,6 +14570,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_generate_akv_credentials(
@@ -14642,6 +14686,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _refresh_certificate_initial(
@@ -14747,6 +14793,8 @@ class BucketsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_refresh_certificate(
@@ -14872,6 +14920,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def get(
@@ -14982,6 +15032,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _create_or_update_initial(
@@ -15199,6 +15251,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_create_or_update(
@@ -15313,6 +15367,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _update_initial(
@@ -15531,6 +15587,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_update(
@@ -15645,6 +15703,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _delete_initial(
@@ -15740,6 +15800,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_delete(
@@ -15835,6 +15897,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     def list(
@@ -15972,6 +16036,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def list_peering_passphrases(
@@ -16083,6 +16149,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _pool_change_initial(
@@ -16298,6 +16366,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_pool_change(
@@ -16413,6 +16483,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _reset_smb_password_initial(
@@ -16509,6 +16581,8 @@ class CachesOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_reset_smb_password(
@@ -17293,6 +17367,8 @@ class AccountsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _update_initial(
@@ -17479,6 +17555,8 @@ class AccountsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_update(
@@ -18614,6 +18692,8 @@ class AccountsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def _refresh_ldap_bind_password_initial(
@@ -18694,6 +18774,8 @@ class AccountsOperations:  # pylint: disable=docstring-missing-param
             "2026-08-01",
             "2026-08-15-preview",
             "2026-09-01",
+            "2026-09-15-preview",
+            "2026-10-01",
         ],
     )
     async def begin_refresh_ldap_bind_password(

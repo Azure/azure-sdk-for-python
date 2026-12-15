@@ -3,7 +3,9 @@
 import logging
 import os
 import threading
+import time
 from typing import Callable, Iterable, List, Optional, Any, Dict, TYPE_CHECKING
+from urllib.parse import urlparse
 
 from opentelemetry.metrics import CallbackOptions, Observation
 from opentelemetry.sdk.metrics import MeterProvider, MetricsTimeoutError
@@ -21,6 +23,7 @@ from azure.monitor.opentelemetry.exporter._constants import _APPLICATIONINSIGHTS
 from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat_metrics import _StatsbeatMetrics
 from azure.monitor.opentelemetry.exporter.statsbeat._state import (
     is_statsbeat_enabled,
+    is_statsbeat_permanently_disabled,
     set_statsbeat_shutdown,  # Add this import
 )
 from azure.monitor.opentelemetry.exporter.statsbeat._utils import (
@@ -147,8 +150,15 @@ class StatsbeatConfig:
         # Use provided connection_string or generate from endpoint
         if connection_string:
             try:
-                # Validate connection string
-                ConnectionStringParser(connection_string)
+                parser = ConnectionStringParser(connection_string)
+                values = parser._parse_connection_string(connection_string)  # pylint: disable=protected-access
+                stats_endpoint = urlparse(values.get("ingestionendpoint") or "")
+                if (
+                    not values.get("instrumentationkey")
+                    or stats_endpoint.scheme not in ("http", "https")
+                    or not stats_endpoint.hostname
+                ):
+                    raise ValueError("SDKStats configuration must provide an instrumentation key and endpoint.")
                 self.connection_string = connection_string
             except Exception:  # pylint: disable=broad-except
                 logger.error("Invalid connection string obtained from config. Reverting to default.")
@@ -245,6 +255,7 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
         self._metrics: Optional[_StatsbeatMetrics] = None  # type: ignore
         self._meter_provider: Optional[MeterProvider] = None  # type: ignore
         self._warmup_timer: Optional[threading.Timer] = None
+        self._start_time = time.monotonic()
         self._exporter: Optional[_StatsbeatExporter] = None
         self._redirected = False
 
@@ -312,7 +323,9 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
             return False
 
         with self._lock:
-            if self._shutdown_in_progress:
+            # Check under the lock that shutdown() also takes, so a permanent shutdown that runs while
+            # SDKStats is still waiting for OneSettings cannot be followed by a fresh initialization.
+            if self._shutdown_in_progress or is_statsbeat_permanently_disabled():
                 return False
             if self._initialized:
                 # Another telemetry exporter may still have the original
@@ -382,12 +395,16 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
                 config.distro_version,
             )
 
-            # Schedule initial statsbeat flush after warmup delay to allow feature bits to settle.
-            self._schedule_initial_export_flush()
             self._metrics.init_non_initial_metrics()
 
             self._config = config
             self._initialized = True
+            # Resume request counting paused by an earlier shutdown, such as a OneSettings disable followed
+            # by an enable. A permanent shutdown (invalid customer key) keeps counting off.
+            if not is_statsbeat_permanently_disabled():
+                set_statsbeat_shutdown(False)
+            # A completed warmup can schedule an immediate flush on another thread.
+            self._schedule_initial_export_flush()
             return True
 
         except Exception as e:  # pylint: disable=broad-except
@@ -451,7 +468,8 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
                     "Failed to force flush statsbeat after warmup: %s", e
                 )
 
-        timer = threading.Timer(_STATSBEAT_INITIAL_EXPORT_WARMUP_SECONDS, _flush)
+        delay = max(0, _STATSBEAT_INITIAL_EXPORT_WARMUP_SECONDS - (time.monotonic() - self._start_time))
+        timer = threading.Timer(delay, _flush)
         timer.daemon = True
         self._warmup_timer = timer
         timer.start()
@@ -477,6 +495,11 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
         with self._lock:
             self._shutdown_generation += 1
             if not self._initialized:
+                # Nothing is running yet, for example when the first OneSettings response disables SDKStats
+                # before it starts. Still set SHUTDOWN so exporters stop counting requests that would never
+                # be sent, matching a shutdown of running SDKStats. _do_initialize resumes counting if
+                # SDKStats is started later.
+                set_statsbeat_shutdown(True)
                 return False
             self._shutdown_in_progress = True
             meter_provider = self._meter_provider
