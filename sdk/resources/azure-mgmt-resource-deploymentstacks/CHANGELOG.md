@@ -1,5 +1,11 @@
 # Release History
 
+## 1.0.1 (2026-12-15)
+
+### Bugs Fixed
+
+  - Fixed `SyntaxWarning` caused by an invalid escape sequence (`\/`) in the `DenySettings.excluded_actions` docstring.
+
 ## 1.0.0 (2026-02-10)
 
 ### Features Added
