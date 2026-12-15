@@ -572,11 +572,13 @@ def test_indirect_blob_selection_adds_its_native_build_dependency(tmp_path):
     shutil.copyfile(REPO_ROOT / "eng" / "scripts" / select.name, select)
     save = tmp_path / "common" / "scripts" / "Save-Package-Properties.ps1"
     save.parent.mkdir(parents=True)
-    save.write_text("""
+    save.write_text(
+        """
         param($ServiceDirectory, $OutDirectory, [array] $ArtifactList)
         if ($ServiceDirectory -ne 'storage' -or ($ArtifactList -join ',') -ne 'azure-storage-extensions') { exit 1 }
         Set-Content (Join-Path $OutDirectory 'azure-storage-extensions.json') '{}'
-        """)
+        """
+    )
     info = tmp_path / "PackageInfo"
     info.mkdir()
     (info / "azure-storage-blob.json").write_text(
@@ -620,7 +622,8 @@ def test_readme_verification_accepts_a_wheel_only_build(tmp_path):
             Write-Output ($args -join '|')
             $global:LASTEXITCODE = 0
         }
-        """ + verify,
+        """
+        + verify,
         ARTIFACT_DIRECTORY=str(tmp_path),
     )
     assert result.returncode == 0, result.stderr
