@@ -27,7 +27,6 @@ from devtools_testutils import (
     add_remove_header_sanitizer,
 )
 from devtools_testutils.proxy_startup import test_proxy
-from agent_insights.sanitizers import add_agent_insights_sanitizers
 from test_base import servicePreparer
 
 _SERVICE_PREPARER_DEFAULTS = servicePreparer.keywords or {}
@@ -151,6 +150,29 @@ def sanitizer_configuration():
     return add_sanitizers.__wrapped__
 
 
+def add_agent_insights_sanitizers() -> None:
+    add_general_regex_sanitizer(
+        regex=r"\bmonitor_[0-9a-f-]{32,36}\b",
+        value="monitor_00000000000000000000000000000000",
+    )
+    add_general_regex_sanitizer(
+        regex=r"\brun_[0-9a-f-]{32,36}\b",
+        value="run_00000000000000000000000000000000",
+    )
+    add_general_regex_sanitizer(
+        regex=r"\binsight_[0-9a-f]{24,64}\b",
+        value="insight_000000000000000000000000",
+    )
+    add_body_key_sanitizer(
+        json_path="$..trace_id",
+        value="00000000000000000000000000000000",
+    )
+    add_general_regex_sanitizer(
+        regex=r"https://(?:agent-insights|Sanitized)\.[a-z0-9-]+\.hyena\.infra\.ai\.azure\.com",
+        value="https://sanitized-agent-insights.azure.com",
+    )
+
+
 @pytest.fixture(scope="session", autouse=True)
 def add_sanitizers(test_proxy, sanitized_values):
 
@@ -203,6 +225,14 @@ def add_sanitizers(test_proxy, sanitized_values):
     # Sanitize checkpoint IDs in URLs and response bodies
     add_general_regex_sanitizer(regex=r"ftchkpt-[a-f0-9]+", value="sanitized-checkpoint-id")
 
+    # Shared by Agent Insights and Voice Agents. Campaign tests sanitize IDs separately
+    # to keep the response header and follow-up GET URL in sync.
+    add_header_regex_sanitizer(
+        key="Operation-Id",
+        regex=r".+",
+        value="00000000-0000-0000-0000-000000000000",
+        condition={"uriRegex": r"^(?!.*?/telephony_campaigns(?:[/?]|$))"},
+    )
     add_agent_insights_sanitizers()
 
     # Sanitize eval dataset names with timestamps (e.g., eval-data-2026-01-19_040648_UTC)

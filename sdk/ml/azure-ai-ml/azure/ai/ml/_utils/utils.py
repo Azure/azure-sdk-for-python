@@ -718,20 +718,15 @@ def _get_base_urls_from_discovery_service(
     :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the discovery URL or the ``api`` URL is not trusted.
     """
     # These imports can't be placed at the top of the file because they cause a circular import
-    from azure.ai.ml._azure_environments import _get_aml_api_domain, _is_trusted_aml_api_url
+    from azure.ai.ml._azure_environments import _get_aml_api_domain, _get_url_host_text, _is_trusted_aml_api_url
     from azure.ai.ml.exceptions import ErrorCategory, ErrorTarget, ValidationErrorType, ValidationException
 
     def _validate_url(url: Any, url_name: str) -> str:
         if not _is_trusted_aml_api_url(url, cloud_name):
-            try:
-                host = urlparse(url).hostname if isinstance(url, str) else None
-            except ValueError:
-                host = None
-            host_text = f" (host {host!r})" if host else ""
             raise ValidationException(
                 message=(
-                    f"The {url_name} for workspace '{workspace_name}' is not trusted{host_text}. Azure Machine "
-                    f"Learning only uses HTTPS URLs under '{_get_aml_api_domain(cloud_name)}' for this cloud."
+                    f"The {url_name} for workspace '{workspace_name}' is not trusted{_get_url_host_text(url)}. Azure "
+                    f"Machine Learning only uses HTTPS URLs under '{_get_aml_api_domain(cloud_name)}' for this cloud."
                 ),
                 no_personal_data_message=f"The workspace {url_name} is not trusted for this cloud.",
                 target=ErrorTarget.WORKSPACE,

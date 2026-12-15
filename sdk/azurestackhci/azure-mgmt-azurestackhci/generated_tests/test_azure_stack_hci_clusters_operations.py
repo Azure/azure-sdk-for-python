@@ -62,6 +62,11 @@ class TestAzureStackHCIClustersOperations(AzureMgmtRecordedTestCase):
                     "cloudId": "str",
                     "cloudManagementEndpoint": "str",
                     "clusterPattern": "str",
+                    "confidentialVmProperties": {
+                        "confidentialVmIntent": "str",
+                        "confidentialVmStatus": "str",
+                        "confidentialVmStatusSummary": "str",
+                    },
                     "connectivityStatus": "str",
                     "desiredProperties": {"diagnosticLevel": "str", "windowsServerSubscription": "str"},
                     "identityProvider": "str",
@@ -130,6 +135,7 @@ class TestAzureStackHCIClustersOperations(AzureMgmtRecordedTestCase):
                         "hardwareClass": "str",
                         "imdsAttestation": "str",
                         "lastUpdated": "2020-02-20 00:00:00",
+                        "localAvailabilityZoneCount": 0,
                         "manufacturer": "str",
                         "msiExpirationTimeStamp": "2020-02-20 00:00:00",
                         "nodes": [
@@ -142,6 +148,7 @@ class TestAzureStackHCIClustersOperations(AzureMgmtRecordedTestCase):
                                 "memoryInGiB": 0.0,
                                 "model": "str",
                                 "name": "str",
+                                "nodeState": "str",
                                 "nodeType": "str",
                                 "oemActivation": "str",
                                 "osDisplayVersion": "str",
@@ -171,6 +178,7 @@ class TestAzureStackHCIClustersOperations(AzureMgmtRecordedTestCase):
                     "status": "str",
                     "storageType": "str",
                     "trialDaysRemaining": 0.0,
+                    "useManagedIdentityForWitness": bool,
                 },
                 "systemData": {
                     "createdAt": "2020-02-20 00:00:00",
