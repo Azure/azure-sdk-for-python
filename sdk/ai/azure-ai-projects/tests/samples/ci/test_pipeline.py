@@ -320,7 +320,8 @@ def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipe
     assert job["dependsOn"] == "AdmitTestQueues"
     assert job["strategy"]["maxParallel"] == 4
     assert job["MaxParallel"] == 4
-    assert job["CheckEnv"] == "samples"
+    assert job["CheckEnv"] == "whl"
+    assert job["CancelTimeoutInMinutes"] == 30
     assert job["CloudConfig"]["ServiceConnection"] == "${{ variables.azureServiceConnection }}"
     assert "azure-sdk-tests-public" not in str(job)
     assert job["strategy"]["matrix"] == "stageDependencies.Plan.Plan.outputs['Plan.WorkerMatrix']"
