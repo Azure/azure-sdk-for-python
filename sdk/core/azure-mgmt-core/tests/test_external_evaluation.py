@@ -726,7 +726,7 @@ def test_generated_async_user_example(builtin, caplog):
 
 @pytest.fixture(params=["sync", "async"])
 def builtin_flow(request):
-    def run(http_request, responses=None, *, enabled=None, api_version="2026-07-01", logging=False):
+    def run(http_request, responses=None, *, disabled=None, api_version="2026-07-01", logging=False):
         events = []
 
         class Probe(SansIOHTTPPolicy):
@@ -742,8 +742,8 @@ def builtin_flow(request):
             "external_evaluation_api_version": api_version,
             "per_call_policies": [Probe("upstream")],
         }
-        if enabled is not None:
-            common["external_evaluation"] = enabled
+        if disabled is not None:
+            common["disable_external_evaluation"] = disabled
         if request.param == "sync":
             transport = MemoryTransport(responses)
             policies = [
@@ -876,6 +876,7 @@ def test_builtin_acquisition_and_replay_reuse_retry_without_logging_tokens(built
     )
     assert response.status_code == 200
     assert [call[0] for call in calls] == ["PUT", "POST", "POST", "PUT", "PUT"]
+    assert "/providers/Microsoft.Authorization/acquirePolicyToken" in caplog.text
     assert TOKEN not in caplog.text
 
 
@@ -906,7 +907,7 @@ def test_builtin_acquisition_redirect_does_not_forward_operation(builtin_flow):
 
 
 def test_builtin_is_default_enabled_with_opt_out(builtin_flow):
-    calls, _, response = builtin_flow(HttpRequest("DELETE", URI), responses=[(403, DENIAL)], enabled=False)
+    calls, _, response = builtin_flow(HttpRequest("DELETE", URI), responses=[(403, DENIAL)], disabled=True)
     assert response.status_code == 403
     assert len(calls) == 1
 
@@ -918,13 +919,13 @@ def test_builtin_handles_opaque_pipeline_and_explicit_policy(client_type):
     assert client._pipeline is opaque
 
     with pytest.raises(ValueError, match="opaque pipeline"):
-        client_type("https://management.azure.com", pipeline=opaque, external_evaluation=True)
+        client_type("https://management.azure.com", pipeline=opaque, disable_external_evaluation=False)
 
     explicit_policy = (
         AsyncExternalEvaluationPolicy() if client_type is AsyncARMPipelineClient else ExternalEvaluationPolicy()
     )
     with pytest.raises(ValueError, match="explicit external-evaluation policy"):
-        client_type("https://management.azure.com", policies=[explicit_policy], external_evaluation=True)
+        client_type("https://management.azure.com", policies=[explicit_policy], disable_external_evaluation=False)
 
     client_with_explicit = client_type("https://management.azure.com", policies=[explicit_policy])
     assert client_with_explicit._pipeline._impl_policies == [explicit_policy]
@@ -934,7 +935,7 @@ def test_builtin_handles_opaque_pipeline_and_explicit_policy(client_type):
         client_with_explicit.close()
 
     with pytest.raises(TypeError, match="must be a bool"):
-        client_type("https://management.azure.com", external_evaluation="true")
+        client_type("https://management.azure.com", disable_external_evaluation="true")
 
 
 def test_valid_token_is_authoritative(run_flow):
@@ -990,7 +991,7 @@ def test_concurrent_async_builtin_requests_do_not_share_tokens():
             "https://management.azure.com",
             policies=[AsyncRetryPolicy()],
             transport=ConcurrentTransport([]),
-            external_evaluation=True,
+            disable_external_evaluation=False,
         ) as client:
             requests_to_send = [
                 HttpRequest(

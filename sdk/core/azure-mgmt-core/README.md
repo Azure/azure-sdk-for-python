@@ -10,7 +10,7 @@ As an end user, you don't need to manually install azure-mgmt-core because it wi
 ## Experimental ARM external evaluation
 
 This design-review prototype enables external evaluation **by default** on
-SDK-built ARM clients, with a client-level opt-out (`external_evaluation=False`).
+SDK-built ARM clients, with a client-level opt-out (`disable_external_evaluation=True`).
 Existing generated clients do not need regeneration, and caller-supplied
 pipelines remain unchanged unless the caller explicitly installs the policy.
 The proposed API is not finalized; see
@@ -28,10 +28,10 @@ not create a Policy client, and there is no dependency on
 `azure-mgmt-resource-policy`.
 
 The shared ARM client enables external evaluation automatically, including when
-generated clients supply explicit policy lists. Pass `external_evaluation=False`
+generated clients supply explicit policy lists. Pass `disable_external_evaluation=True`
 to opt out. No generated service source is changed. For manual policy insertion
 on a custom pipeline, provide `acquisition_pipeline` (which may be the same
-pipeline) or a custom provider. Do not combine `external_evaluation=True` with
+pipeline) or a custom provider. Do not combine `disable_external_evaluation=False` with
 an explicit external-evaluation policy.
 
 Install `azure-mgmt-storage` and `azure-identity`. Set `AZURE_SUBSCRIPTION_ID`,
@@ -147,11 +147,13 @@ passed verbatim. A new policy instance should be used for each client pipeline.
   acquisition itself uses ordinary retry but never restarts orchestration.
   A shared end-to-end deadline across acquisition and
   replay is not implemented in this prototype.
-- Token-bearing replay deliberately disables redirects and raw HTTP debug
-  logging. Built-in acquisition also disables raw body logging and redirects.
-  Custom policies, telemetry,
-  and test recordings must not expose
-  tokens. Do not add this header to logging allowlists.
+- Standard `ARMHttpLoggingPolicy` (`HttpLoggingPolicy`) logging stays enabled for
+  both acquisition and replay (logging URL, method, status, and allowlisted headers
+  while redacting the token header and omitting bodies). Token-bearing replay and
+  built-in acquisition deliberately disable redirects and raw
+  `NetworkTraceLoggingPolicy` debug logging (`logging_enable=False`) so plaintext
+  tokens are not dumped to logs. Custom policies, telemetry, and test recordings
+  must not expose tokens. Do not add this header to logging allowlists.
 - Caller-supplied opaque pipelines cannot be modified by the client flag.
   They remain unchanged when the flag is absent. Manual insertion with an
   explicitly supplied acquisition pipeline remains possible.

@@ -14,16 +14,16 @@ from .policies import (
 def configure_external_evaluation(
     kwargs: dict[str, Any], *, asynchronous: bool = False
 ) -> Optional[Callable[[Any], None]]:
-    explicit = "external_evaluation" in kwargs
-    enabled = kwargs.pop("external_evaluation", True)
+    explicit = "disable_external_evaluation" in kwargs
+    disabled = kwargs.pop("disable_external_evaluation", False)
     api_version = kwargs.pop("external_evaluation_api_version", "2026-07-01")
-    if not isinstance(enabled, bool):
-        raise TypeError("external_evaluation must be a bool.")
-    if not enabled:
+    if not isinstance(disabled, bool):
+        raise TypeError("disable_external_evaluation must be a bool.")
+    if disabled:
         return None
     if kwargs.get("pipeline") is not None:
         if explicit:
-            raise ValueError("external_evaluation cannot modify a caller-supplied opaque pipeline.")
+            raise ValueError("disable_external_evaluation cannot modify a caller-supplied opaque pipeline.")
         return None
     per_call = kwargs.get("per_call_policies") or []
     per_call = list(per_call) if isinstance(per_call, Iterable) else [per_call]
@@ -34,7 +34,9 @@ def configure_external_evaluation(
         isinstance(policy, (ExternalEvaluationPolicy, AsyncExternalEvaluationPolicy)) for policy in per_call + policies
     ):
         if explicit:
-            raise ValueError("Do not combine external_evaluation=True with an explicit external-evaluation policy.")
+            raise ValueError(
+                "Do not combine disable_external_evaluation=False with an explicit external-evaluation policy."
+            )
         return None
 
     pipeline_ref: list[weakref.ReferenceType[Any]] = []

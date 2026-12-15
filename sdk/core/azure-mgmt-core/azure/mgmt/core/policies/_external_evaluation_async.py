@@ -32,7 +32,7 @@ AsyncHTTPResponseType = Union[LegacyAsyncHttpResponse, AsyncHttpResponse]
 class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPResponseType]):
     """Orchestrate asynchronous ARM external evaluation by re-entering the ARM pipeline.
 
-    Enabled by default on SDK-built ARM clients; pass ``external_evaluation=False``
+    Enabled by default on SDK-built ARM clients; pass ``disable_external_evaluation=True``
     to opt out. Manual insertion requires an ``acquisition_pipeline`` or an optional
     provider. Streaming bodies and automatic ChangeSafety integration are not supported.
 

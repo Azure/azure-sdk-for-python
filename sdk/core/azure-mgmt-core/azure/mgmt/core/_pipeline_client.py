@@ -44,8 +44,8 @@ class ARMPipelineClient(PipelineClient[HTTPRequestType, HTTPResponseType]):
     :keyword per_retry_policies: If specified, the policies will be added into the policy list after RetryPolicy
     :paramtype per_retry_policies: Union[HTTPPolicy, SansIOHTTPPolicy, list[HTTPPolicy], list[SansIOHTTPPolicy]]
     :keyword HttpTransport transport: If omitted, RequestsTransport is used for synchronous transport.
-    :keyword bool external_evaluation: Enable experimental policy-token acquisition and replay.
-        Defaults to True for SDK-built pipelines; pass False to opt out.
+    :keyword bool disable_external_evaluation: Disable experimental policy-token acquisition and replay.
+        Defaults to False (enabled) for SDK-built pipelines; pass True to opt out.
     :keyword str external_evaluation_api_version: Policy acquisition API version. Default is "2026-07-01".
     """
 

@@ -279,7 +279,7 @@ def _replay_request(request: HTTPRequestType, context: PolicyTokenRequestContext
 class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
     """Orchestrate ARM external evaluation by re-entering the ARM pipeline.
 
-    Enabled by default on SDK-built ARM clients; pass ``external_evaluation=False``
+    Enabled by default on SDK-built ARM clients; pass ``disable_external_evaluation=True``
     to opt out. Manual insertion requires an ``acquisition_pipeline`` or an optional
     provider. Only in-memory JSON and bodyless write requests are supported.
     ChangeSafety is not automated.
