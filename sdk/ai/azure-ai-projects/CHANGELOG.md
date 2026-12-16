@@ -1,16 +1,11 @@
 # Release History
 
-## 2.13.0 (Unreleased)
-
-### Bugs Fixed
-
-* Fixed synchronous and asynchronous Realtime Voice Agents to accept read-only Python mappings for structured prompt inputs and raw events.
-
 ## 2.12.1 (Unreleased)
 
 ### Bugs Fixed
 
 * Fixed a security issue in the voice agent WebSocket clients.
+* Fixed synchronous and asynchronous Realtime Voice Agents to accept read-only Python mappings for structured prompt inputs and raw events.
 
 ## 2.12.0 (2026-12-11)
 
