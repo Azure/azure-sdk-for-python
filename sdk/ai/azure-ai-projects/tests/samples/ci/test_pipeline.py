@@ -132,6 +132,16 @@ def test_failed_runner_still_fails_before_always_run_cleanup(pipeline):
     assert any(step.get("condition") == "always()" for step in params["PostSteps"])
 
 
+def test_shared_live_job_publishes_sample_log_attachments(pipeline):
+    options = worker(pipeline)["EnvVars"]["PYTEST_ADDOPTS"].split()
+    assert options[options.index("-p") + 1] == "sample_ci_attachments"
+    assert "--sample-attachments-dir=$(Pipeline.Workspace)/sample-results/$(QueueName)/attachments" in options
+    assert "junit_logging=system-out" in options
+    assert "junit_log_passing_tests=true" in options
+    assert "--capture=fd" in options
+    assert "-s" not in options
+
+
 def test_external_validator_is_env_only_and_checked_before_provisioning(pipeline):
     parameters = {parameter["name"] for parameter in pipeline["parameters"]}
     assert {

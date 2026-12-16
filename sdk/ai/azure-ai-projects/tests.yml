@@ -200,7 +200,11 @@ extends:
                 AZURE_TEST_RUN_LIVE: 'true'
                 AZURE_SKIP_LIVE_RECORDING: 'true'
                 PYTHON_DOTENV_DISABLED: 'true'
-                PYTEST_ADDOPTS: ''
+                # The shared whl check owns the pytest command; these options restore the sanitized API/print log attachments.
+                PYTEST_ADDOPTS: >-
+                  -p sample_ci_attachments
+                  --sample-attachments-dir=$(Pipeline.Workspace)/sample-results/$(QueueName)/attachments
+                  -o junit_logging=system-out -o junit_log_passing_tests=true -o log_cli=false --capture=fd
                 AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
                 AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                 LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
