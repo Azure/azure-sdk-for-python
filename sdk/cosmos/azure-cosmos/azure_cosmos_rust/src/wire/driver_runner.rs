@@ -128,6 +128,20 @@ where
     // response is converted on a different task, possibly on another thread.
     let capture = driver_handle.capture_log_diagnostics(py)?;
     let join = runtime_ctx.tokio_rt.spawn(run_timed(capture, future));
+    #[cfg(unix)]
+    let join = if super::batched_completion::enabled() {
+        match super::batched_completion::try_future_into_py(
+            py,
+            runtime_ctx.tokio_rt,
+            join,
+            move |py, result| convert_timed(py, result, convert_response),
+        )? {
+            Ok(awaitable) => return Ok(awaitable),
+            Err(join) => join,
+        }
+    } else {
+        join
+    };
     let abort_guard = AbortOnDrop(join.abort_handle());
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;

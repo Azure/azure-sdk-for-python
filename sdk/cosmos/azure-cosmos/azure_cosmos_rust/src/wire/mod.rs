@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 
 pub(crate) mod batch;
+#[cfg(unix)]
+mod batched_completion;
 mod container_metadata;
 mod containers;
 mod databases;
