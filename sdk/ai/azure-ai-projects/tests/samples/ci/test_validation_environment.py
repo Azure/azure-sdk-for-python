@@ -48,6 +48,9 @@ def load_cli_environment_hooks():
             "llm_validation_project_endpoint": "https://sanitized.services.ai.azure.com/api/projects/sanitized",
             "foundry_model_name": "sanitized-model",
         },
+        "_LIVE_TEST_STATE_PATH": None,
+        "_LIVE_TEST_NODES": set(),
+        "_LIVE_TEST_PASSED": set(),
     }
     exec(compile(ast.Module(body=hooks, type_ignores=[]), str(path), "exec"), namespace)
     return namespace
