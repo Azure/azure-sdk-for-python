@@ -3,6 +3,7 @@
 
 import copy
 
+from azure.core.pipeline.policies import HttpLoggingPolicy
 from azure.core.utils._utils import CaseInsensitiveSet
 
 
@@ -40,3 +41,14 @@ def test_shallow_copy_keeps_case_insensitive_lookup():
     original.clear()
     assert "ONE" in clone
     assert set(clone) == {"One"}
+
+
+def test_logging_policy_redacts_after_filtering_copied_allowlist():
+    original = HttpLoggingPolicy()
+    filtered = HttpLoggingPolicy()
+    filtered.allowed_header_names = original.allowed_header_names.copy()
+    filtered.allowed_header_names.difference_update({"User-Agent"})
+
+    assert filtered._redact_header("user-agent", "sample-value") == filtered.REDACTED_PLACEHOLDER
+    assert filtered._redact_header("content-type", "text/plain") == "text/plain"
+    assert original._redact_header("user-agent", "sample-value") == "sample-value"
