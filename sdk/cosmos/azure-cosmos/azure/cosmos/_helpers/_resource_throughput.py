@@ -420,7 +420,7 @@ def _start(proxy, op):
                 return op.finish(request(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
-        refreshed = proxy._read(**op.nested)
+        refreshed = proxy._read(**op.nested)  # pylint: disable=protected-access
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale
@@ -459,7 +459,7 @@ async def _start_async(proxy, op):
                 return op.finish(await request_async(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
-        refreshed = await proxy._read(**op.nested)
+        refreshed = await proxy._read(**op.nested)  # pylint: disable=protected-access
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale

@@ -193,7 +193,14 @@ def _check_user_agent_suffix(suffix: Any) -> None:
 
 
 def validate_client_keywords(*, is_async: bool, credential_error: str) -> Callable[[_Func], _Func]:
-    """Preserve migration guidance for retired settings before Python binds the arguments."""
+    """Preserve migration guidance for retired settings before Python binds the arguments.
+
+    :keyword bool is_async: Whether the decorated method belongs to the async client.
+    :keyword str credential_error: The error message raised when ``credential`` is passed to a method
+        that does not accept it.
+    :returns: A decorator that checks the keywords passed to the client.
+    :rtype: Callable
+    """
     def decorate(method: _Func) -> _Func:
         parameters = signature(method).parameters
 

@@ -103,33 +103,6 @@ def _wait_for_handle(future, deadline):
     return future.result(0)
 
 
-def _snapshot_fault_rules(rules):
-    """Copy the test-only fault rules now, so later changes by the caller have no effect.
-
-    :param rules: The fault rules passed to the client.
-    :type rules: list[Mapping[str, Any]]
-    :return: The rules as a JSON string.
-    :rtype: str
-    """
-    if os.environ.get("COSMOS_ENABLE_FAULT_INJECTION") != "1":
-        raise TypeError("_fault_injection_rules requires COSMOS_ENABLE_FAULT_INJECTION=1.")
-    from .. import _rust
-
-    if not callable(getattr(_rust, "_debug_fault_injection_rule_hit_count", None)):
-        raise TypeError("_fault_injection_rules requires a test-probes build.")
-    if not isinstance(rules, (list, tuple)) or not all(isinstance(rule, Mapping) for rule in rules):
-        raise ValueError("_fault_injection_rules must be a sequence of rule mappings.")
-    snapshot = []
-    for fields in rules:
-        rule = dict(fields)
-        if "response_body" in rule:
-            if not isinstance(rule["response_body"], bytes):
-                raise ValueError("fault rule response_body must be bytes.")
-            rule["response_body"] = list(rule["response_body"])
-        snapshot.append(rule)
-    return json.dumps(snapshot, allow_nan=False)
-
-
 _PARTITIONLESS_DELETE = (
     "NonePartitionKeyValue is not supported. This SDK does not support partitionless containers "
     "(containers created without a partition key)."
@@ -238,7 +211,11 @@ class OperationContext:
         self.operation = operation
 
     def record(self, response):
-        """Keep details from a response. Item operations keep nothing here; subclasses can."""
+        """Keep details from a response. Item operations keep nothing here; subclasses can.
+
+        :param response: The response returned for the operation.
+        :type response: Any
+        """
 
 
 @contextmanager
@@ -325,9 +302,6 @@ class ItemOperationClient:
             "aad_scope_override": os.environ.get(_Constants.AAD_SCOPE_OVERRIDE) or None,
         }
         self._throttle_count = options.get("retry_throttle_total")
-        rules = options.pop("_fault_injection_rules", None)
-        if rules is not None:
-            self._config["fault_injection_rules"] = _snapshot_fault_rules(rules)
         self._throttle_wait = options.pop("throttle_retry_wait_threshold_seconds", None)
         # Reject unsupported settings on the first item operation rather than silently ignoring them.
         self._custom_transport = next(

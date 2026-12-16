@@ -56,7 +56,7 @@ async def fault_client(asynchronous, observer, monkeypatch):
         async def make(rules=(), **kwargs):
             factory = clients.create_data_client_async if asynchronous else clients.create_data_client
             if rules:
-                kwargs["_fault_injection_rules"] = rules
+                kwargs["fault_rules"] = rules
                 kwargs["retry_throttle_total"] = 0
             client = factory(read_consistency_strategy="Session", timeout=30, **kwargs)
             if asynchronous:

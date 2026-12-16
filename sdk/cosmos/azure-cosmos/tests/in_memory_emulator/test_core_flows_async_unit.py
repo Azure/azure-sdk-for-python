@@ -23,6 +23,8 @@ from azure.cosmos.exceptions import (
     CosmosResourceExistsError,
     CosmosResourceNotFoundError,
 )
+from config.clients import create_test_client
+from fault_injection._throttle_retry import throttle_rule
 from in_memory_emulator._emulator import (
     ENDPOINT, KEY, batch_response_modes, create_runtime, requires_emulator, write_response_modes,
 )
@@ -41,6 +43,19 @@ async def client(request):
 async def container(client):
     database = await client.create_database("db")
     return await database.create_container("orders", PartitionKey(path="/pk"))
+
+
+async def test_fault_rules_are_copied_before_first_async_request(monkeypatch):
+    monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
+    rule = throttle_rule("one-retry", "orders", True)
+    rule.update(hit_limit=1, response_headers={"x-ms-retry-after-ms": "10"})
+    async with create_test_client(CosmosClient, ENDPOINT, KEY, runtime=create_runtime(), fault_rules=[rule]) as cl:
+        rule.clear()
+        database = await cl.create_database("db")
+        orders = await database.create_container("orders", PartitionKey(path="/pk"))
+        await orders.create_item({"id": "1", "pk": "a"})
+        result = await orders.read_item("1", "a")
+        assert result.diagnostics.request_count == 2
 
 
 async def _ids(pager):

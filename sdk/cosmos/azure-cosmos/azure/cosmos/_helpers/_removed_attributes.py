@@ -87,7 +87,12 @@ PAGER_HEADERS = (
 
 
 def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
-    """Validate before tracing and condition decorators can consume undeclared keywords."""
+    """Validate before tracing and condition decorators can consume undeclared keywords.
+
+    :param str replacement: How to read the response headers instead, shown when a removed keyword is passed.
+    :returns: A decorator that checks the keywords passed to the method.
+    :rtype: Callable
+    """
     def decorate(method: _Func) -> _Func:
         parameters = signature(method).parameters
         positional = tuple(

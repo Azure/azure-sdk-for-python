@@ -176,6 +176,7 @@ async def query_items_cross_partition_with_pagination(container):
     
     query_iterable = container.query_items(
         query="SELECT * FROM c ORDER BY c._ts",  # Order by timestamp across all partitions
+        max_fan_out=150,
         max_item_count=max_items_per_page
     )
     
@@ -272,7 +273,7 @@ async def conditional_patch_item(container, doc_id):
         {"op": "remove", "path": "/ttl"},
         {"op": "replace", "path": "/tax_amount", "value": 14},
         {"op": "set", "path": "/items/0/discount", "value": 20.0512},
-        {"op": "incr", "path": "/total_due", "value": 5},
+        {"op": "incr", "path": "/total_due", "value": 5.25},
         {"op": "move", "from": "/freight", "path": "/service_addition"}
     ]
     filter_predicate = "from c where c.tax_amount = 10"
@@ -295,7 +296,7 @@ async def patch_item(container, doc_id):
         {"op": "remove", "path": "/ttl"},
         {"op": "replace", "path": "/tax_amount", "value": 14},
         {"op": "set", "path": "/items/0/discount", "value": 20.0512},
-        {"op": "incr", "path": "/total_due", "value": 5},
+        {"op": "incr", "path": "/total_due", "value": 5.25},
         {"op": "move", "from": "/freight", "path": "/service_addition"}
     ]
 
@@ -449,7 +450,7 @@ async def patch_mh_item(container, doc_id, pk):
         {"op": "remove", "path": "/ttl"},
         {"op": "replace", "path": "/tax_amount", "value": 14},
         {"op": "set", "path": "/items/0/discount", "value": 20.0512},
-        {"op": "incr", "path": "/total_due", "value": 5},
+        {"op": "incr", "path": "/total_due", "value": 5.25},
         {"op": "move", "from": "/freight", "path": "/service_addition"}
     ]
 

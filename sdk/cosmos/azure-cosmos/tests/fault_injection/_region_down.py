@@ -12,6 +12,7 @@ import pytest
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import assert_fields, capture_attempts, driver_handle
@@ -113,7 +114,8 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             await CosmosRuntime.create_async(connection_pool=pool)
             if asynchronous else CosmosRuntime.create(connection_pool=pool)
         )
-    client = client_type(
+    client = create_test_client(
+        client_type,
         write_endpoint,
         os.environ["ACCOUNT_KEY"],
         runtime=runtime,
@@ -123,7 +125,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
         # With hedging on, a second copy of the read may be sent, so the SDK cannot
         # report that the request was never sent. Turn it off for these checks.
         availability_strategy=False,
-        _fault_injection_rules=configured,
+        fault_rules=configured,
     )
 
     async def invoke(function, *args, **kwargs):

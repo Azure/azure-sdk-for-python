@@ -3,7 +3,7 @@
 # cspell:ignore msrust msrustup
 #
 # Builds a test-only wheel that can inject faults and report which regions a request used.
-# Live tests that pass _fault_injection_rules need this wheel; the normal wheel rejects them.
+# Live tests that inject faults need this wheel; the normal wheel rejects fault rules.
 parameters:
   - name: ToolchainFeed
     type: string

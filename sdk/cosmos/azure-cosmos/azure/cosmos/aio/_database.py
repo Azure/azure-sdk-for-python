@@ -135,7 +135,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    async def read(
+    async def read(  # pylint: disable=unused-argument
         self,
         *,
         initial_headers: Optional[dict[str, str]] = None,
@@ -195,7 +195,7 @@ class DatabaseProxy(object):
         return properties
 
     @overload
-    async def create_container(
+    async def create_container(  # pylint: disable=too-many-locals
         self,
         id: str,
         partition_key: PartitionKey,
@@ -288,7 +288,7 @@ class DatabaseProxy(object):
         ...
 
     @overload
-    async def create_container( # pylint: disable=too-many-statements
+    async def create_container( # pylint: disable=too-many-statements, too-many-locals
         self,
         id: str,
         partition_key: PartitionKey,
@@ -382,7 +382,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    async def create_container( # pylint:disable=docstring-should-be-keyword, too-many-statements
+    async def create_container( # pylint: disable=docstring-should-be-keyword, too-many-statements, unused-argument, too-many-locals
         self,
         id: str,
         partition_key: PartitionKey,
@@ -558,7 +558,7 @@ class DatabaseProxy(object):
         return proxy, data or await proxy._read(**nested)
 
     @overload
-    async def create_container_if_not_exists(
+    async def create_container_if_not_exists(  # pylint: disable=too-many-locals
         self,
         id: str,
         partition_key: PartitionKey,
@@ -667,7 +667,7 @@ class DatabaseProxy(object):
         ...
 
     @overload
-    async def create_container_if_not_exists(
+    async def create_container_if_not_exists(  # pylint: disable=too-many-locals
         self,
         id: str,
         partition_key: PartitionKey,
@@ -778,7 +778,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    async def create_container_if_not_exists( # pylint:disable=docstring-should-be-keyword
+    async def create_container_if_not_exists( # pylint: disable=docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         id: str,
         partition_key: PartitionKey,
@@ -982,7 +982,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def list_containers(
+    def list_containers(  # pylint: disable=unused-argument
         self,
         *,
         max_item_count: Optional[int] = None,
@@ -1057,7 +1057,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def query_containers(
+    def query_containers(  # pylint: disable=unused-argument
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
@@ -1284,7 +1284,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    async def replace_container( # pylint:disable=docstring-should-be-keyword
+    async def replace_container( # pylint: disable=docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         container: Union[str, ContainerProxy, Mapping[str, Any]],
         partition_key: PartitionKey,
@@ -1430,7 +1430,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async
-    async def delete_container(
+    async def delete_container(  # pylint: disable=unused-argument
         self,
         container: Union[str, ContainerProxy, Mapping[str, Any]],
         *,
@@ -1491,7 +1491,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    async def get_throughput(
+    async def get_throughput(  # pylint: disable=unused-argument
             self,
             *,
             initial_headers: Optional[dict[str, str]] = None,
@@ -1525,7 +1525,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    async def begin_replace_throughput(
+    async def begin_replace_throughput(  # pylint: disable=unused-argument
         self,
         throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,

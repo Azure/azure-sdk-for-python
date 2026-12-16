@@ -128,8 +128,9 @@ def operation_timeout(timeout, name="timeout", *, client_default=False):
     :param timeout: The timeout in seconds, or None for no timeout.
     :type timeout: float or int or None
     :param str name: The option name to use in error messages.
-    :param bool client_default: Whether the value sets the client's default timeout.
+    :keyword bool client_default: Whether the value sets the client's default timeout.
     :return: The initial time limit in seconds, or None.
+    :rtype: float or int or None
     :raises TypeError: The timeout is not a number.
     :raises ValueError: The timeout is out of range.
     """

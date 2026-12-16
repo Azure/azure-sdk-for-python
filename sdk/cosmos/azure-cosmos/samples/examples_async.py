@@ -30,8 +30,10 @@ async def examples_async():
         # if a database with the given ID already exists.
         # [START create_database]
         database_name = "testDatabase"
+        created_database = False
         try:
             database = await client.create_database(id=database_name)
+            created_database = True
         except exceptions.CosmosResourceExistsError:
             database = client.get_database_client(database=database_name)
         # [END create_database]
@@ -202,17 +204,10 @@ async def examples_async():
 
         # Retrieve the properties of a container
         # [START get_container_properties]
-        # Get properties will return a cache of two container properties: RID and the Partition Key Definition (This will not consume RUs)
-        properties = await container._get_properties()
-
-        # Print _rid and partitionKey
-        print("Resource ID: ", properties.get('_rid'))
-        print("Partition Key: ", properties.get('partitionKey'))
-
-        # Read the container to get the latests of all the Container Properties. (This will make a backend requests and will consume RUs)
         container_properties = await container.read()
 
-        # Print each property one by one if they are currently in the container properties
+        print("Resource ID: ", container_properties.get('_rid'))
+        print("Partition Key: ", container_properties.get('partitionKey'))
         print("indexingPolicy: ", container_properties.get("indexingPolicy"))
         print("etag: ", container_properties.get('_etag'))
         print("lastModified: ", container_properties.get('lastModified'))
@@ -242,8 +237,7 @@ async def examples_async():
         print("New container TTL: {}".format(json.dumps(container_props['defaultTtl'])))
         # [END reset_container_properties]
 
-        # delete all items in a given partition key
-        # insert items in a subpartitioned container
+        # Insert items in a subpartitioned container.
         # [START create_container]
         location_container_name = "locations"
         try:
@@ -336,26 +330,27 @@ async def examples_async():
             print(json.dumps(queried_item, indent=True))
         # [END query_items_change_feed_from_beginning]
 
-        await client.delete_database(database_name)
-        print("Sample done running!")
-
         # configure availability strategy config on request level
         # [START read_item_with_availability_strategy]
         strategy = {'threshold_ms':500}
         await container.read_item(
-            item="id1",
-            partition_key="pk1",
+            item="item1",
+            partition_key=["WA", "Redmond", 98052],
             availability_strategy=strategy)
         # [END read_item_with_availability_strategy]
 
         # disable availability strategy config on request level
         # [START read_item_with_disabled_availability_strategy]
         await container.read_item(
-            item="id1",
-            partition_key="pk1",
+            item="item1",
+            partition_key=["WA", "Redmond", 98052],
             availability_strategy=False
         )
         # [END read_item_with_disabled_availability_strategy]
+
+        if created_database:
+            await client.delete_database(database_name)
+        print("Sample done running!")
 
 if __name__ == "__main__":
     asyncio.run(examples_async())

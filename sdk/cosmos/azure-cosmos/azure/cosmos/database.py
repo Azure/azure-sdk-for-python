@@ -130,7 +130,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def read(  # pylint:disable=docstring-missing-param
+    def read(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         *,
         initial_headers: Optional[dict[str, str]] = None,
@@ -190,7 +190,7 @@ class DatabaseProxy(object):
         return properties
 
     @overload
-    def create_container(  # pylint:disable=docstring-missing-param
+    def create_container(  # pylint: disable=docstring-missing-param, too-many-locals
             self,
             id: str,
             partition_key: "PartitionKey",
@@ -279,7 +279,7 @@ class DatabaseProxy(object):
         ...
 
     @overload
-    def create_container(  # pylint:disable=docstring-missing-param
+    def create_container(  # pylint: disable=docstring-missing-param, too-many-locals
             self,
             id: str,
             partition_key: "PartitionKey",
@@ -369,7 +369,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    def create_container(  # pylint:disable=docstring-missing-param, too-many-statements, docstring-should-be-keyword
+    def create_container(  # pylint: disable=docstring-missing-param, too-many-statements, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         id: str,
         partition_key: 'PartitionKey',
@@ -541,7 +541,7 @@ class DatabaseProxy(object):
         return proxy, result or proxy._read(**nested)
 
     @overload
-    def create_container_if_not_exists(  # pylint:disable=docstring-missing-param
+    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, too-many-locals
         self,
         id: str,
         partition_key: "PartitionKey",
@@ -648,7 +648,7 @@ class DatabaseProxy(object):
         ...
 
     @overload
-    def create_container_if_not_exists(  # pylint:disable=docstring-missing-param
+    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, too-many-locals
             self,
             id: str,
             partition_key: "PartitionKey",
@@ -757,7 +757,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    def create_container_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
+    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         id: str,
         partition_key: 'PartitionKey',
@@ -893,7 +893,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
-    def delete_container(  # pylint:disable=docstring-missing-param
+    def delete_container(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         container: Union[str, ContainerProxy, Mapping[str, Any]],
         *,
@@ -1018,7 +1018,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def list_containers(  # pylint:disable=docstring-missing-param
+    def list_containers(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         *,
         max_item_count: Optional[int] = None,
@@ -1090,7 +1090,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def query_containers(   # pylint:disable=docstring-missing-param
+    def query_containers(   # pylint: disable=docstring-missing-param, unused-argument
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
@@ -1315,7 +1315,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    def replace_container(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
+    def replace_container(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         container: Union[str, 'ContainerProxy', Mapping[str, Any]],
         partition_key: 'PartitionKey',
@@ -1460,7 +1460,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def get_throughput(
+    def get_throughput(  # pylint: disable=unused-argument
             self,
             *,
             initial_headers: Optional[dict[str, str]] = None,
@@ -1494,7 +1494,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def begin_replace_throughput(
+    def begin_replace_throughput(  # pylint: disable=unused-argument
         self,
         throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,

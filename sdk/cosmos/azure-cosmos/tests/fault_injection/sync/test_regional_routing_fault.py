@@ -14,6 +14,7 @@ import pytest
 
 from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import CosmosClient, exceptions
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import assert_fields, capture_attempts, driver_handle
@@ -39,10 +40,11 @@ def test_swr_mrr_succeeds(request, regional_target, monkeypatch, case):
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "sample document", "key": "value"}
     records = []
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         write_endpoint, key, read_consistency_strategy="Session",
         preferred_locations=[READ_REGION, WRITE_REGION], timeout=TIMEOUT,
-        _fault_injection_rules=rules(rule_id, observer.id, account, case != "guard-disabled"),
+        fault_rules=rules(rule_id, observer.id, account, case != "guard-disabled"),
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)
         # One call creates the connection whose item requests are recorded.

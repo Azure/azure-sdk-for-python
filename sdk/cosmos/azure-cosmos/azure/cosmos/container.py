@@ -127,7 +127,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def read(  # pylint:disable=docstring-missing-param
+    def read(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         *,
         populate_partition_key_range_statistics: Optional[bool] = None,
@@ -210,7 +210,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def read_item(  # pylint:disable=docstring-missing-param
+    def read_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         item: Union[str, Mapping[str, Any]],
         partition_key: PartitionKeyType,
@@ -292,7 +292,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def read_items(
+    def read_items(  # pylint: disable=unused-argument
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
             *,
@@ -576,7 +576,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @reject_item_conditions(
         hint="To resume a change feed, use continuation with a token returned by query_items_change_feed."
     )
-    def query_items_change_feed(
+    def query_items_change_feed(  # pylint: disable=unused-argument
             self,
             *,
             read_consistency_strategy: Optional[str] = None,
@@ -653,7 +653,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         return change_feed_pager(self, kwargs)
 
     @overload
-    def query_items(
+    def query_items(  # pylint: disable=too-many-locals
             self,
             query: str,
             parameters: Optional[list[dict[str, object]]] = None,
@@ -770,7 +770,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         ...
 
     @overload
-    def query_items(
+    def query_items(  # pylint: disable=too-many-locals
             self,
             query: str,
             *,
@@ -885,7 +885,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def query_items(  # pylint:disable=docstring-missing-param,too-many-statements
+    def query_items(  # pylint: disable=docstring-missing-param, too-many-statements, unused-argument, too-many-locals
         self,
         query: str,
         parameters: Optional[list[dict[str, object]]] = None,
@@ -1031,7 +1031,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def semantic_rerank(
+    def semantic_rerank(  # pylint: disable=unused-argument
         self,
         *,
         context: str,
@@ -1077,7 +1077,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def replace_item(  # pylint:disable=docstring-missing-param
+    def replace_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         item: Union[str, Mapping[str, Any]],
         body: Union[Mapping[str, Any], str, bytes, bytearray],
@@ -1149,7 +1149,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def upsert_item(  # pylint:disable=docstring-missing-param
+    def upsert_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         body: Mapping[str, Any],
         *,
@@ -1216,7 +1216,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def create_item(  # pylint:disable=docstring-missing-param
+    def create_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         body: Mapping[str, Any],
         *,
@@ -1290,7 +1290,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def patch_item(
+    def patch_item(  # pylint: disable=unused-argument
         self,
         item: Union[str, dict[str, Any]],
         partition_key: PartitionKeyType,
@@ -1403,7 +1403,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def execute_item_batch(
+    def execute_item_batch(  # pylint: disable=unused-argument
         self,
         batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
         partition_key: PartitionKeyType,
@@ -1468,7 +1468,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
-    def delete_item(  # pylint:disable=docstring-missing-param
+    def delete_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         item: Union[Mapping[str, Any], str],
         partition_key: PartitionKeyType,
@@ -1531,7 +1531,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def get_throughput(
+    def get_throughput(  # pylint: disable=unused-argument
             self,
             *,
             initial_headers: Optional[dict[str, str]] = None,
@@ -1567,7 +1567,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def begin_replace_throughput(
+    def begin_replace_throughput(  # pylint: disable=unused-argument
         self,
         throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,
@@ -1608,7 +1608,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
     @reject_item_conditions()
-    def delete_all_items_by_partition_key(
+    def delete_all_items_by_partition_key(  # pylint: disable=unused-argument
         self,
         partition_key: PartitionKeyType,
         *,
@@ -1655,7 +1655,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def read_feed_ranges(
+    def read_feed_ranges(  # pylint: disable=unused-argument
             self,
             *,
             force_refresh: bool = False,

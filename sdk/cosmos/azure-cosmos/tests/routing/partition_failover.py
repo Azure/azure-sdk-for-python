@@ -15,6 +15,7 @@ from _account_discovery import read_account
 from _fault_evidence import data_plane_attempts
 from test_config import TestConfig
 from routing.regional_seed import wait_for_regional_seed
+from config.clients import create_test_client
 
 
 def _capture_attempts(monkeypatch, records, asynchronous, handle, operation):
@@ -120,9 +121,10 @@ async def exercise(monkeypatch, *, asynchronous, policy, operation, multi_write=
             monkeypatch.setenv("AZURE_COSMOS_PPCB_FAILBACK_SWEEP_INTERVAL_MS", "1000")
         factory = TestConfig.create_data_client_async if asynchronous else TestConfig.create_data_client
         runtime = await CosmosRuntime.create_async() if asynchronous else CosmosRuntime.create()
-        client = factory(runtime=runtime, preferred_locations=[primary, secondary],
-                         **({"excluded_locations": [secondary]} if exclude_secondary else {}),
-                         _fault_injection_rules=config)
+        client = create_test_client(
+            factory, runtime=runtime, preferred_locations=[primary, secondary], fault_rules=config,
+            **({"excluded_locations": [secondary]} if exclude_secondary else {}),
+        )
 
         async def call(function, *args, **kwargs):
             return await function(*args, **kwargs) if asynchronous else function(*args, **kwargs)

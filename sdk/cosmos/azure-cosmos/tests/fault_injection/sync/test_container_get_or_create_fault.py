@@ -9,6 +9,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, PartitionKey, exceptions
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, emit, fault_rule_hit_count
 from fault_injection._container_create import (
     OPERATION_TIMEOUT,
@@ -48,11 +49,12 @@ def test_container_get_or_create_fault(
     container_id = "get_or_create_" + uuid.uuid4().hex
     original = prepare_target(database_id, container_id, existing)
     rule_id = "container-get-or-create-" + uuid.uuid4().hex
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
         retry_throttle_total=retry_limit,
-        _fault_injection_rules=[creation_fault_rule(rule_id, fault, hit_limit, inject)],
+        fault_rules=[creation_fault_rule(rule_id, fault, hit_limit, inject)],
     ) as client:
         database = client.get_database_client(database_id)
         database.read(timeout=30)

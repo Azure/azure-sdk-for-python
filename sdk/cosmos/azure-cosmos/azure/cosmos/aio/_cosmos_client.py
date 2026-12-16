@@ -252,7 +252,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     """
 
     @validate_client_keywords(is_async=True, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
-    def __init__(
+    def __init__(  # pylint: disable=missing-client-constructor-parameter-kwargs
         self,
         url: str,
         credential: Union[str, dict[str, str], AsyncTokenCredential],
@@ -276,7 +276,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
         user_agent_suffix: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
-        _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
     ) -> None:
         """Instantiate a new CosmosClient."""
         kwargs = call_options(
@@ -286,7 +285,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             throttle_retry_wait_threshold_seconds=throttle_retry_wait_threshold_seconds,
             no_response_on_write=no_response_on_write,
             user_agent_suffix=user_agent_suffix, utf8_decoding_mode=utf8_decoding_mode,
-            _fault_injection_rules=_fault_injection_rules,
         )
         if preferred_locations is not UNSET:
             kwargs["preferred_locations"] = preferred_locations
@@ -355,7 +353,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
         user_agent_suffix: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
-        _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
     ) -> 'CosmosClient':
         """Create a CosmosClient instance from a connection string.
 
@@ -398,7 +395,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             logger=logger, diagnostics_handler=diagnostics_handler,
             user_agent_suffix=user_agent_suffix,
             utf8_decoding_mode=utf8_decoding_mode,
-            _fault_injection_rules=_fault_injection_rules,
         )
 
     @overload
@@ -510,7 +506,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    async def create_database( # pylint:disable=docstring-should-be-keyword
+    async def create_database( # pylint: disable=docstring-should-be-keyword, unused-argument, client-method-missing-kwargs
         self,
         id: str,
         *,
@@ -689,7 +685,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace_async
-    async def create_database_if_not_exists( # pylint:disable=docstring-should-be-keyword
+    async def create_database_if_not_exists( # pylint: disable=docstring-should-be-keyword, unused-argument, client-method-missing-kwargs
         self,
         id: str,
         *,
@@ -807,7 +803,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def list_databases(
+    def list_databases(  # pylint: disable=unused-argument, client-method-missing-kwargs
         self,
         *,
         max_item_count: Optional[int] = None,
@@ -870,7 +866,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def query_databases(
+    def query_databases(  # pylint: disable=unused-argument, client-method-missing-kwargs
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
@@ -957,7 +953,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async
-    async def delete_database(
+    async def delete_database(  # pylint: disable=unused-argument, client-method-missing-kwargs
         self,
         database: Union[str, DatabaseProxy, dict[str, Any]],
         *,

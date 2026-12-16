@@ -7,6 +7,7 @@ import uuid
 from azure.cosmos import CosmosClient, CosmosRuntime
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from _fault_evidence import assert_fields, capture_attempts, driver_handle, set_rule_enabled
+from config.clients import create_test_client
 from config.settings import TestSettings
 from fault_injection._regional_routing import (
     assert_destination, emulator_endpoints, mock_account,
@@ -26,7 +27,7 @@ async def exercise(monkeypatch, *, asynchronous):
     monkeypatch.setenv("AZURE_COSMOS_E2E_BACKGROUND_ACCOUNT_REFRESH_INTERVAL_MS", "1000")
     runtime = await CosmosRuntime.create_async() if asynchronous else CosmosRuntime.create()
     client_type = AsyncCosmosClient if asynchronous else CosmosClient
-    client = client_type(east, TestSettings.masterKey, runtime=runtime, _fault_injection_rules=[before, after])
+    client = create_test_client(client_type, east, TestSettings.masterKey, runtime=runtime, fault_rules=[before, after])
 
     async def call(function, *args, **kwargs):
         return await function(*args, **kwargs) if asynchronous else function(*args, **kwargs)

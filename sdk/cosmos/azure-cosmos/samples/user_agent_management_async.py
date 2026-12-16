@@ -48,14 +48,12 @@ async def create_client_with_default_user_agent():
     Create an async Cosmos DB client with the default user agent.
     
     The default user agent includes information about the SDK version and Python version.
-    Example: "azsdk-python-cosmos/4.5.0 Python/3.11.0 (Windows-10-10.0.22621-SP0)"
     """
     print('\n1. Creating async client with default user agent')
     
-    async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+    async with CosmosClient(HOST, {'masterKey': MASTER_KEY}):
         print('Async client created with default user agent')
         print('The default user agent includes SDK version, Python version, and platform information')
-        return client
 
 
 async def create_client_with_custom_user_agent():
@@ -74,10 +72,9 @@ async def create_client_with_custom_user_agent():
         HOST,
         {'masterKey': MASTER_KEY},
         user_agent_suffix=custom_user_agent
-    ) as client:
+    ):
         print(f'Async client created with custom user agent: {custom_user_agent}')
         print('This will appear as: [default-user-agent] {}'.format(custom_user_agent))
-        return client
 
 
 async def create_client_with_detailed_user_agent():
@@ -101,10 +98,9 @@ async def create_client_with_detailed_user_agent():
         HOST,
         {'masterKey': MASTER_KEY},
         user_agent_suffix=detailed_user_agent
-    ) as client:
+    ):
         print(f'Async client created with detailed user agent: {detailed_user_agent}')
         print('The User-Agent header identifies the application and environment')
-        return client
 
 
 async def create_multiple_clients_with_different_user_agents():

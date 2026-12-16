@@ -2,9 +2,9 @@
 
 <!-- cspell:ignore vnext updsert -->
 
-This document describes the customer-facing API for **v5 (vNext)** of the
+This document describes the customer-facing API for **vNext** of the
 Azure Cosmos DB Python SDK. Comparisons with **v4 (legacy Python)** explain
-what changes for apps migrating to v5.
+what changes for apps migrating to vNext.
 
 ## Contents
 
@@ -123,7 +123,7 @@ The table covers changes across APIs. For client settings, see
 | An If-Match or If-None-Match condition raises `TypeError` on calls where the service doesn't check it, and when two conditions conflict | Apps that pass a condition the service ignored, for example If-Match on a read | Remove the condition. Conditions keep working where the service checks them. [Details](#conditional-requests) |
 | `read_timeout` is removed, on the client and on each call | Apps that limit how long a read waits for data | Use `timeout` for the whole call. [Details](#timeout-settings-are-explicit-about-their-scope) |
 | `threshold_steps_ms` in `availability_strategy` is rejected | Apps that set a different delay for each extra region | Use one `threshold_ms` delay. [Details](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
-| v5 (vNext) enables hedging by default for eligible reads when at least two regions can serve them. v4 (legacy Python) normally left it off, except on accounts with per-partition automatic failover. | Apps using more than one region. A slow read can send a second request and consume additional request units (RUs). | No change is required. To disable hedging, pass `availability_strategy=False`. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
+| vNext enables hedging by default for eligible reads when at least two regions can serve them. v4 (legacy Python) normally left it off, except on accounts with per-partition automatic failover. | Apps using more than one region. A slow read can send a second request and consume additional request units (RUs). | No change is required. To disable hedging, pass `availability_strategy=False`. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 | Response header names are lowercase, and standard HTTP headers such as `Date`, `Server` and `Content-Type` are no longer returned | Apps that loop over header names, compare them exactly, or check them against an allowlist | Look headers up by name (lookups ignore case). See [response headers](#success-responses-expose-selected-headers). |
 | After retries, three service errors now surface as 503 instead of v4's 404 or 403: the session is unavailable, the write is forbidden, or the service reports that the account was not found | Apps that catch `CosmosResourceNotFoundError`, check for 403, or retry on 503 | Check `sub_status` to distinguish the three cases. [Status codes](#removed-session-and-metrics) |
 | Partitionless containers (very old containers created without a partition key) are not supported | Apps using such containers | Stay on v4 for that container, or move its items to a container with a partition key. [Details](#older-containers-need-their-existing-partition-key-representation) |
@@ -201,7 +201,7 @@ Every other cell raises `TypeError`, on both clients.
 | `session_token` | Only item calls use a session token. See [below](#removed-session-and-metrics) |
 | `max_item_count` | It sets a page size, and only these calls return pages |
 
-In v4, create, upsert, and replace returned the saved item by default. In v5
+In v4, create, upsert, and replace returned the saved item by default. In vNext
 they return an empty `CosmosDict` unless you request the item. For example,
 use `container.create_item(order, no_response=False)` if you need the saved
 order. If you only need its ETag, leave the body off and use
@@ -224,7 +224,7 @@ order. On the async client, pass everything after `query` by name.
 #### `session_token` and `populate_query_metrics`
 
 A session token records how far a client has seen changes in a partition.
-For a point read with `read_item` and Session consistency, v5 Python uses the
+For a point read with `read_item` and Session consistency, vNext uses the
 saved session token for the partition when one is available. If you pass a
 token that applies to that partition, the read uses it instead. With
 `read_consistency_strategy="Eventual"`, the point read sends neither the
@@ -400,7 +400,7 @@ To limit memory use, save only the properties you need.
 
 ### Tracing SDK operations
 
-With tracing enabled, v5 records the SDK operation as one entry in the trace
+With tracing enabled, vNext records the SDK operation as one entry in the trace
 (a *span*). For example, a `read_item` call that retries in another region still
 produces one operation span. Python does not create a separate span for each
 HTTP attempt.
@@ -411,7 +411,7 @@ operation span; it does not rename it.
 
 If your v4 app used `network_span_namer` to name HTTP request spans, remove it
 from client creation (including `from_connection_string`) and individual calls.
-In v5, passing it raises `TypeError`, even if its value is `None`.
+In vNext, passing it raises `TypeError`, even if its value is `None`.
 
 <a id="sdk-set-headers"></a>
 
@@ -478,7 +478,7 @@ An empty ETag on a supported condition raises `ValueError`.
 ### Hedging: one extra region, one delay
 
 Hedging means sending the same read to a second region if the first region hasn't
-answered in time. In v5 (vNext), hedging is on by default for the eligible reads
+answered in time. In vNext, hedging is on by default for the eligible reads
 in the table below when at least two regions can serve them. A read that
 finishes before the delay does not send a second request.
 
@@ -535,7 +535,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 
 | What changed | Why |
 |---|---|
-| In v4, the sync client contacted Cosmos DB during construction, and the async client did so when entering `async with`. In v5, neither step contacts Cosmos DB. | If your app needs to check access at startup, read a database or container it uses before accepting traffic. |
+| In v4, the sync client contacted Cosmos DB during construction, and the async client did so when entering `async with`. In vNext, neither step contacts Cosmos DB. | If your app needs to check access at startup, read a database or container it uses before accepting traffic. |
 | Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
 | If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
@@ -1524,7 +1524,7 @@ exist, both versions raise `CosmosResourceNotFoundError` (404).
 | **Drop `populate_query_metrics`.** v4 sync accepted `read_item(id, pk, False)` but warned that query metrics did not apply. v4 async already rejected a third positional argument. Neither vNext client accepts the option, even by name. | Use `read_item(id, pk)`. Reading one known item does not run a query. |
 | **`If-None-Match` is now honored in `initial_headers`.** When the supplied ETag matched, v4 ignored the header and returned the item; vNext returns an empty result (304 Not Modified). Passing `etag` with `MatchConditions.IfModified` already worked in v4. | Keep the cached item when the result is empty. Do not use `If-Match` on a read: v4 returned the item even for a stale value; vNext raises `TypeError`. See [conditional requests](#conditional-requests). |
 | **Invalid item addresses produce different errors.** An empty string ID produced HTTP 401 in v4; vNext returns HTTP 400. If the item is a dictionary and its `_self` value is not a string, vNext raises `TypeError` instead of v4's `AttributeError`. | Pass a non-empty ID or an item dictionary with a valid `_self` link. An empty ID is not a credential error. |
-| **Hedging is on by default for eligible point reads.** v5 (vNext) can try one additional region. It rejects `threshold_steps_ms`, which v4 (legacy Python) accepted. | Use `threshold_ms` to change the delay, not to enable hedging. Use `False` to turn it off. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
+| **Hedging is on by default for eligible point reads.** vNext can try one additional region. It rejects `threshold_steps_ms`, which v4 (legacy Python) accepted. | Use `threshold_ms` to change the delay, not to enable hedging. Use `False` to turn it off. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 
 <a id="older-containers-need-their-existing-partition-key-representation"></a>
 
@@ -1727,7 +1727,7 @@ def query_items(
 
 ### `ContainerProxy.query_items_change_feed`
 
-In legacy Python v4, `LatestVersion` returned the item itself. In v5 Python,
+In legacy Python v4, `LatestVersion` returned the item itself. In vNext,
 it returns a change record. Replace `item["id"]` with `change["current"]["id"]`.
 
 Direct iteration skips empty pages and stops once all ranges in the requested
@@ -1956,7 +1956,7 @@ key, supply every level. Too few or too many values fail with HTTP 400.
 | What changed from v4 | What callers should do |
 |---|---|
 | **An ETag cannot protect a partition-wide delete.** v4 accepted `etag` with `MatchConditions.IfNotModified` and deleted the selected items even when the ETag did not match. vNext raises `TypeError` and leaves the items in place. | Use this call only when the intent is to delete the whole key's contents regardless of item version. To delete only the version of an item you read, use [`delete_item`](#containerproxydelete_item) with its ETag. |
-| **Options that don't apply are rejected.** vNext raises `TypeError` for `no_response`, `content_type` and `utf8_decoding_mode`, and for headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. | Remove the option. The `partition_key` argument alone selects what is deleted. |
+| **Options that don't apply are rejected.** vNext raises `TypeError` for `no_response`, `content_type` and `utf8_decoding_mode`, and for headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. | Remove these options and headers. The `partition_key` argument alone selects what is deleted. |
 | **The trigger keywords were removed.** v4 accepted `pre_trigger_include` and `post_trigger_include` as arguments. vNext rejects either keyword with `TypeError`, even when set to `None`. | Omit the keyword rather than setting it to `None`. See [removed trigger options](#script-apis-removed-in-vnext). |
 
 **Sync signature** (on the async client, await the call with the same arguments)
@@ -2158,7 +2158,7 @@ For autoscale, read
 
 <a id="missing-throughput"></a>
 
-| Scenario | v4 behavior | What v5 changes and why |
+| Scenario | v4 behavior | What vNext changes and why |
 |---|---|---|
 | The app reads database or container throughput. | The declared return type was `ThroughputProperties`. | The return type is `Optional[ThroughputProperties]`. Check for `None` before reading capacity or response headers. |
 | An existing database has no shared throughput. | Raised `AttributeError` in emulator checks. | `database.get_throughput()` returns `None`. A missing database still raises `CosmosResourceNotFoundError` (404). |
@@ -2345,6 +2345,10 @@ For an `orders` container partitioned by `/customerId`,
 the customer's orders. Pass that dictionary unchanged to `query_items(feed_range=...)`.
 Deriving the range can require a lookup of the container's partition-key definition,
 but it does not read any items. The result is a `CosmosDict`.
+
+If the container is partitioned by `/customerId` alone, pass `"customer-17"`.
+Passing `["customer-17", "order-42"]` raises `ValueError` because the container
+has only one partition-key path.
 
 **Sync signature** (on the async client, await the call with the same arguments)
 

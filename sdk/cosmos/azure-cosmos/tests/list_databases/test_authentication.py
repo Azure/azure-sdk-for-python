@@ -11,6 +11,7 @@ import pytest
 from azure.cosmos import CosmosClient, _rust
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
+from config.clients import create_test_client
 from config.diagnostics import _client_handle
 from config.settings import TestSettings
 
@@ -89,8 +90,9 @@ async def test_listing_response_preserves_401_after_initialization(monkeypatch, 
         "response_headers": {"x-ms-activity-id": activity_id},
         "enabled": False,
     }
-    client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        endpoint, TestSettings.masterKey, _fault_injection_rules=[rule]
+    client = create_test_client(
+        AsyncCosmosClient if asynchronous else CosmosClient,
+        endpoint, TestSettings.masterKey, fault_rules=[rule]
     )
     handle = None
     calls = []

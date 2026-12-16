@@ -9,6 +9,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, exceptions
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, emit, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route
 from _fault_evidence import set_rule_enabled
@@ -34,11 +35,12 @@ def test_container_delete_fault(
     properties, proof = seed_target(setup_container)
     rule_id = "container-delete-" + uuid.uuid4().hex
     rules = deletion_fault_rules(rule_id, phase, fault, hit_limit, inject)
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
         retry_throttle_total=retry_limit,
-        _fault_injection_rules=rules,
+        fault_rules=rules,
     ) as client:
         database = client.get_database_client(database_id)
         database.read(timeout=30)

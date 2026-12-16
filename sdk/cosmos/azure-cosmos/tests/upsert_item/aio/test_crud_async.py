@@ -214,7 +214,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def test_read_collection_only_once_async(self):
         name = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
         rule = {"id": "lookup", "operation_type": "MetadataReadContainer", "container_id": name, "delay_ms": 50}
-        async with create_data_client_async(runtime=await CosmosRuntime.create_async(), _fault_injection_rules=[rule]) as client:
+        async with create_data_client_async(runtime=await CosmosRuntime.create_async(), fault_rules=[rule]) as client:
             container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(name)
             await self._assert_concurrent_upserts(container)
             self.assertEqual(await fault_rule_hit_count_async(client, "lookup"), 1)

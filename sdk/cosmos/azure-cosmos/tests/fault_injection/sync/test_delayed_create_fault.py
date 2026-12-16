@@ -12,6 +12,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, exceptions
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import OPERATION_TIMEOUT, assert_control, assert_failure, assert_route, create_rule, emit
 
@@ -25,10 +26,11 @@ def test_throws_injected_error(owned_target, inject):
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "sample document", "key": "value"}
     rule_id = "create-502-" + uuid.uuid4().hex
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
         read_consistency_strategy="Session",
-        _fault_injection_rules=[create_rule(rule_id, owned_container.id, inject)],
+        fault_rules=[create_rule(rule_id, owned_container.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(owned_container.id)
         container.read()
@@ -70,11 +72,12 @@ def test_create_item_502_fault_rule(owned_target):
     """A create matched by a plain 502 fault rule fails with that status."""
     database_id, owned_container = owned_target
     rule_id = "create-item-502-" + uuid.uuid4().hex
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
         read_consistency_strategy="Session",
-        _fault_injection_rules=[
+        fault_rules=[
             {
                 "id": rule_id,
                 "operation_type": "CreateItem",

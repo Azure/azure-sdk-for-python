@@ -210,17 +210,10 @@ print(json.dumps(read_properties, indent=True))
 
 # Retrieve the properties of a container
 # [START get_container_properties]
-# Get properties will return a cache of two container properties: RID and the Partition Key Definition (This will not consume RUs)
-properties = container._get_properties()
-
-# Print _rid and partitionKey
-print("Resource ID: ", properties.get('_rid'))
-print("Partition Key: ", properties.get('partitionKey'))
-
-# Read the container to get the latests of all the Container Properties. (This will make a backend requests and will consume RUs)
 container_properties = container.read()
 
-# Print each property one by one if they are currently in the container properties
+print("Resource ID: ", container_properties.get('_rid'))
+print("Partition Key: ", container_properties.get('partitionKey'))
 print("indexingPolicy: ", container_properties.get("indexingPolicy"))
 print("etag: ", container_properties.get('_etag'))
 print("lastModified: ", container_properties.get('lastModified'))
@@ -257,7 +250,7 @@ try:
         id=location_container_name, partition_key=PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash")
     )
 except exceptions.CosmosResourceExistsError:
-    container = database.get_container_client(container_name)
+    container = database.get_container_client(location_container_name)
 # [END create_container]
 
 # insert items in a subpartitioned container
@@ -331,16 +324,16 @@ for queried_item in container.query_items_change_feed(feed_range=feed_ranges[0],
 # [START read_item_with_availability_strategy]
 strategy = {'threshold_ms':500}
 container.read_item(
-    item="id1",
-    partition_key="pk1",
+    item="item1",
+    partition_key=["WA", "Redmond", 98052],
     availability_strategy=strategy)
 # [END read_item_with_availability_strategy]
 
 # disable availability strategy config on request level
 # [START read_item_with_disabled_availability_strategy]
 container.read_item(
-    item="id1",
-    partition_key="pk1",
+    item="item1",
+    partition_key=["WA", "Redmond", 98052],
     availability_strategy=False
 )
 # [END read_item_with_disabled_availability_strategy]

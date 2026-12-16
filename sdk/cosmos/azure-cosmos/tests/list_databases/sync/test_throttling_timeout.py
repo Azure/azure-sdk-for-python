@@ -26,7 +26,7 @@ class TestCRUDOperations(unittest.TestCase):
         rule = delayed_throttling_rule()
         with clients.create_data_client(
             read_consistency_strategy="Session",
-            _fault_injection_rules=[rule],
+            fault_rules=[rule],
         ) as client:
             # A first listing with the rule off connects the client and shows the account is reachable.
             run_operation(client, lambda: list(client.list_databases(timeout=10)))

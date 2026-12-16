@@ -13,6 +13,7 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
+from config.clients import create_test_client
 
 
 def _host():
@@ -72,7 +73,7 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
         await self.created_collection.create_item(body=document_definition)
 
         rule_id = "query-429-" + uuid.uuid4().hex
-        client = CosmosClient(_host(), _key(), _fault_injection_rules=[{
+        client = create_test_client(CosmosClient, _host(), _key(), fault_rules=[{
             "id": rule_id,
             "operation_type": "QueryItem",
             "container_id": self.TEST_CONTAINER_SINGLE_PARTITION_ID,

@@ -9,6 +9,7 @@ import uuid
 import pytest
 
 from azure.cosmos.aio import CosmosClient
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
 from fault_injection._delayed_create import assert_route, emit
 from fault_injection._async_cancellation import (
@@ -28,10 +29,11 @@ async def test_cancelled_read_stops_and_client_recovers(owned_target, monkeypatc
     item = {"id": item_id, "pk": item_id, "name": "order-17", "state": "confirmed"}
     await asyncio.to_thread(observer.create_item, item)
     rule_id = "cancel-read-" + uuid.uuid4().hex
-    async with CosmosClient(
+    async with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
         read_consistency_strategy="Session",
-        _fault_injection_rules=[cancellation_rule(rule_id, observer.id, inject)],
+        fault_rules=[cancellation_rule(rule_id, observer.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)
         await container.read(timeout=30)

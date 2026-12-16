@@ -701,7 +701,8 @@ def use_vector_embedding_policy(db):
         query = "SELECT TOP 5 c.id,VectorDistance(c.embeddings, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embeddings, [{}])".format(get_embeddings(1),
                                                                                             get_embeddings(1))
-        query_documents_with_custom_query(created_container, query)
+        for result in created_container.query_items(query, max_buffered_query_window=5):
+            print(result)
 
         # Run vector similarity search queries using VectorDistance with specifications
         query = "SELECT TOP 5 c.id,VectorDistance(c.embeddings, [{}], true, {{'dataType': 'float32' ," \
