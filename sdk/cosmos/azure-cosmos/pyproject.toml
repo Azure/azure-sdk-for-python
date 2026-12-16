@@ -126,6 +126,7 @@ include = [
     { path = "samples/**/*.md", format = "sdist" },
     { path = "tests/**/*.py", format = "sdist" },
     { path = "doc/**/*.rst", format = "sdist" },
+    { path = "docs/migration-guide.md", format = "sdist" },
     { path = "*.md", format = "sdist" },
 ]
 
