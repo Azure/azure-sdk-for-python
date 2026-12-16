@@ -40,6 +40,7 @@ def run_powershell(script, **environment):
     return subprocess.run(
         [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
         env={**os.environ, **environment},
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=30,
