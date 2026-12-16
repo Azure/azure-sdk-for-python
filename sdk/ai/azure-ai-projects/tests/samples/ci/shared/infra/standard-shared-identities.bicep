@@ -92,7 +92,7 @@ resource aiSearch 'Microsoft.Search/searchServices@2024-06-01-preview' = {
     }
   }
   sku: {
-    name: 'standard'
+    name: 'basic'
   }
   properties: {
     disableLocalAuth: false
