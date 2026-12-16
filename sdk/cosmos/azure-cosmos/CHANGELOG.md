@@ -2,11 +2,7 @@
 > [!IMPORTANT]
 > We strongly recommend that customers use at least version 4.16.3 of `azure-cosmos`.
 
-### 4.17.2 (Unreleased)
-
-#### Features Added
-
-#### Breaking Changes
+### 4.17.2 (2026-12-15)
 
 #### Bugs Fixed
 
@@ -18,8 +14,6 @@
 * Fixed hybrid-search reciprocal rank fusion (RRF) results being ranked incorrectly when component scores are tied.
   Each result now receives a unique ordinal rank, with deterministic tie-breaking based on the decoded document ID
   portion of `_rid`. See [PR 49623](https://github.com/Azure/azure-sdk-for-python/pull/49623).
-
-#### Other Changes
 
 ### 4.17.1 (2026-09-16)
 
