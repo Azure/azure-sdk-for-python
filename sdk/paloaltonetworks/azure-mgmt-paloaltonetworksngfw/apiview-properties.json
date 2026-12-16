@@ -3,13 +3,6 @@
     "CrossLanguageDefinitionId": {
         "azure.mgmt.paloaltonetworksngfw.models.AdvSecurityObjectListResponse": "PaloAltoNetworks.Cloudngfw.AdvSecurityObjectListResponse",
         "azure.mgmt.paloaltonetworksngfw.models.AdvSecurityObjectModel": "PaloAltoNetworks.Cloudngfw.AdvSecurityObjectModel",
-        "azure.mgmt.paloaltonetworksngfw.models.AiGatewayConfig": "PaloAltoNetworks.Cloudngfw.AiGatewayConfig",
-        "azure.mgmt.paloaltonetworksngfw.models.AiGatewayConfigUpdate": "PaloAltoNetworks.Cloudngfw.AiGatewayConfigUpdate",
-        "azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsProperties": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsProperties",
-        "azure.mgmt.paloaltonetworksngfw.models.Resource": "Azure.ResourceManager.CommonTypes.Resource",
-        "azure.mgmt.paloaltonetworksngfw.models.ProxyResource": "Azure.ResourceManager.CommonTypes.ProxyResource",
-        "azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsResource": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResource",
-        "azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogStorageAccount": "PaloAltoNetworks.Cloudngfw.AiGatewayLogStorageAccount",
         "azure.mgmt.paloaltonetworksngfw.models.ApplicationInsights": "PaloAltoNetworks.Cloudngfw.ApplicationInsights",
         "azure.mgmt.paloaltonetworksngfw.models.AppSeenData": "PaloAltoNetworks.Cloudngfw.AppSeenData",
         "azure.mgmt.paloaltonetworksngfw.models.AppSeenInfo": "PaloAltoNetworks.Cloudngfw.AppSeenInfo",
@@ -17,6 +10,8 @@
         "azure.mgmt.paloaltonetworksngfw.models.AzureResourceManagerUserAssignedIdentity": "PaloAltoNetworks.Cloudngfw.AzureResourceManagerUserAssignedIdentity",
         "azure.mgmt.paloaltonetworksngfw.models.Category": "PaloAltoNetworks.Cloudngfw.Category",
         "azure.mgmt.paloaltonetworksngfw.models.CertificateObject": "PaloAltoNetworks.Cloudngfw.CertificateObject",
+        "azure.mgmt.paloaltonetworksngfw.models.Resource": "Azure.ResourceManager.CommonTypes.Resource",
+        "azure.mgmt.paloaltonetworksngfw.models.ProxyResource": "Azure.ResourceManager.CommonTypes.ProxyResource",
         "azure.mgmt.paloaltonetworksngfw.models.CertificateObjectGlobalRulestackResource": "PaloAltoNetworks.Cloudngfw.CertificateObjectGlobalRulestackResource",
         "azure.mgmt.paloaltonetworksngfw.models.CertificateObjectLocalRulestackResource": "PaloAltoNetworks.Cloudngfw.CertificateObjectLocalRulestackResource",
         "azure.mgmt.paloaltonetworksngfw.models.Changelog": "PaloAltoNetworks.Cloudngfw.Changelog",
@@ -113,7 +108,6 @@
         "azure.mgmt.paloaltonetworksngfw.models.CustomCaptureConfigurationsStatus": "PaloAltoNetworks.Cloudngfw.CustomCaptureConfigurationsStatus",
         "azure.mgmt.paloaltonetworksngfw.models.LogType": "PaloAltoNetworks.Cloudngfw.LogType",
         "azure.mgmt.paloaltonetworksngfw.models.LogOption": "PaloAltoNetworks.Cloudngfw.LogOption",
-        "azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogTargetType": "PaloAltoNetworks.Cloudngfw.AiGatewayLogTargetType",
         "azure.mgmt.paloaltonetworksngfw.models.FirewallMode": "PaloAltoNetworks.Cloudngfw.FirewallMode",
         "azure.mgmt.paloaltonetworksngfw.models.ScopeType": "PaloAltoNetworks.Cloudngfw.ScopeType",
         "azure.mgmt.paloaltonetworksngfw.models.DefaultMode": "PaloAltoNetworks.Cloudngfw.DefaultMode",
@@ -159,14 +153,6 @@
         "azure.mgmt.paloaltonetworksngfw.aio.operations.LogIngestionSettingsResourcesOperations.delete": "PaloAltoNetworks.Cloudngfw.LogIngestionSettingsResources.delete",
         "azure.mgmt.paloaltonetworksngfw.operations.LogIngestionSettingsResourcesOperations.list_by_firewall": "PaloAltoNetworks.Cloudngfw.LogIngestionSettingsResources.listByFirewall",
         "azure.mgmt.paloaltonetworksngfw.aio.operations.LogIngestionSettingsResourcesOperations.list_by_firewall": "PaloAltoNetworks.Cloudngfw.LogIngestionSettingsResources.listByFirewall",
-        "azure.mgmt.paloaltonetworksngfw.operations.AiGatewayLogSettingsResourcesOperations.get": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.get",
-        "azure.mgmt.paloaltonetworksngfw.aio.operations.AiGatewayLogSettingsResourcesOperations.get": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.get",
-        "azure.mgmt.paloaltonetworksngfw.operations.AiGatewayLogSettingsResourcesOperations.create_or_update": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.createOrUpdate",
-        "azure.mgmt.paloaltonetworksngfw.aio.operations.AiGatewayLogSettingsResourcesOperations.create_or_update": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.createOrUpdate",
-        "azure.mgmt.paloaltonetworksngfw.operations.AiGatewayLogSettingsResourcesOperations.delete": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.delete",
-        "azure.mgmt.paloaltonetworksngfw.aio.operations.AiGatewayLogSettingsResourcesOperations.delete": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.delete",
-        "azure.mgmt.paloaltonetworksngfw.operations.AiGatewayLogSettingsResourcesOperations.list_by_firewall": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.listByFirewall",
-        "azure.mgmt.paloaltonetworksngfw.aio.operations.AiGatewayLogSettingsResourcesOperations.list_by_firewall": "PaloAltoNetworks.Cloudngfw.AiGatewayLogSettingsResources.listByFirewall",
         "azure.mgmt.paloaltonetworksngfw.operations.PaloAltoNetworksCloudngfwOperationsOperationGroupOperations.resolve_strata_cloud_manager": "PaloAltoNetworks.Cloudngfw.PaloAltoNetworksCloudngfwOperationsOperationGroup.resolveStrataCloudManager",
         "azure.mgmt.paloaltonetworksngfw.aio.operations.PaloAltoNetworksCloudngfwOperationsOperationGroupOperations.resolve_strata_cloud_manager": "PaloAltoNetworks.Cloudngfw.PaloAltoNetworksCloudngfwOperationsOperationGroup.resolveStrataCloudManager",
         "azure.mgmt.paloaltonetworksngfw.operations.MarketplaceOffersOperations.get": "PaloAltoNetworks.Cloudngfw.MarketplaceOffers.get",
@@ -364,5 +350,5 @@
         "azure.mgmt.paloaltonetworksngfw.operations.PaloAltoNetworksCloudngfwOperationsOperations.list_support_info": "PaloAltoNetworks.Cloudngfw.PaloAltoNetworksCloudngfwOperationsOperationGroup.listSupportInfo",
         "azure.mgmt.paloaltonetworksngfw.aio.operations.PaloAltoNetworksCloudngfwOperationsOperations.list_support_info": "PaloAltoNetworks.Cloudngfw.PaloAltoNetworksCloudngfwOperationsOperationGroup.listSupportInfo"
     },
-    "CrossLanguageVersion": "08e052f55755"
+    "CrossLanguageVersion": "9dcb1acaa04b"
 }

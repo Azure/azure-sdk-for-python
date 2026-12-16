@@ -35,6 +35,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-11-27-preview/PaloAltoNetworksCloudngfwOperations_listProductSerialNumberStatus_MaximumSet_Gen.json
+# x-ms-original-file: 2026-09-25-preview/PaloAltoNetworksCloudngfwOperations_listProductSerialNumberStatus_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

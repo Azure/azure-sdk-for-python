@@ -80,12 +80,6 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperationsAsync(AzureMgmtRecordedTest
                             "effectiveDate": "2020-02-20 00:00:00",
                             "usageType": "str",
                         },
-                        "aigwConfig": {
-                            "fqdnPrefix": "str",
-                            "name": "str",
-                            "publicIp": {"address": "str", "resourceId": "str"},
-                            "port": 0,
-                        },
                         "associatedRulestack": {"location": "str", "resourceId": "str", "rulestackId": "str"},
                         "firewallMode": "str",
                         "firewallSku": "str",
@@ -162,12 +156,6 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperationsAsync(AzureMgmtRecordedTest
                     "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
                 },
                 "properties": {
-                    "aigwConfig": {
-                        "fqdnPrefix": "str",
-                        "name": "str",
-                        "port": 0,
-                        "publicIp": {"address": "str", "resourceId": "str"},
-                    },
                     "associatedRulestack": {"location": "str", "resourceId": "str", "rulestackId": "str"},
                     "dnsSettings": {
                         "dnsServers": [{"address": "str", "resourceId": "str"}],

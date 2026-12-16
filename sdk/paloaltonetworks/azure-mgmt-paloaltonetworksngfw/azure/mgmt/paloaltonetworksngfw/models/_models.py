@@ -85,258 +85,6 @@ class AdvSecurityObjectModel(_Model):  # pylint: disable=docstring-keyword-shoul
         super().__init__(*args, **kwargs)
 
 
-class AiGatewayConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """AI Gateway configuration for an AIRSM firewall. If the port is omitted from a create or replace
-    request, the service uses its default.
-
-    :ivar name: AI Gateway name. Required.
-    :vartype name: str
-    :ivar fqdn_prefix: Prefix of the AI Gateway fully qualified domain name. Required.
-    :vartype fqdn_prefix: str
-    :ivar public_ip: Public IP address the AI Gateway is exposed on. Required.
-    :vartype public_ip: ~azure.mgmt.paloaltonetworksngfw.models.IPAddress
-    :ivar port: Port the AI Gateway listens on.
-    :vartype port: int
-    """
-
-    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """AI Gateway name. Required."""
-    fqdn_prefix: str = rest_field(name="fqdnPrefix", visibility=["read", "create", "update", "delete", "query"])
-    """Prefix of the AI Gateway fully qualified domain name. Required."""
-    public_ip: "_models.IPAddress" = rest_field(
-        name="publicIp", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Public IP address the AI Gateway is exposed on. Required."""
-    port: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Port the AI Gateway listens on."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        name: str,
-        fqdn_prefix: str,
-        public_ip: "_models.IPAddress",
-        port: Optional[int] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AiGatewayConfigUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """AI Gateway configuration properties to update.
-
-    :ivar name: AI Gateway name.
-    :vartype name: str
-    :ivar fqdn_prefix: Prefix of the AI Gateway fully qualified domain name.
-    :vartype fqdn_prefix: str
-    :ivar public_ip: Public IP address the AI Gateway is exposed on.
-    :vartype public_ip: ~azure.mgmt.paloaltonetworksngfw.models.IPAddress
-    :ivar port: Port the AI Gateway listens on.
-    :vartype port: int
-    """
-
-    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """AI Gateway name."""
-    fqdn_prefix: Optional[str] = rest_field(
-        name="fqdnPrefix", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Prefix of the AI Gateway fully qualified domain name."""
-    public_ip: Optional["_models.IPAddress"] = rest_field(
-        name="publicIp", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Public IP address the AI Gateway is exposed on."""
-    port: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Port the AI Gateway listens on."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        name: Optional[str] = None,
-        fqdn_prefix: Optional[str] = None,
-        public_ip: Optional["_models.IPAddress"] = None,
-        port: Optional[int] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AiGatewayLogSettingsProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """AI Gateway log settings for an AIRSM firewall.
-
-    :ivar target_type: Log destination type. Required. "STORAGE_ACCOUNT"
-    :vartype target_type: str or ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogTargetType
-    :ivar storage_account: Storage account destination for the logs. Required.
-    :vartype storage_account: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogStorageAccount
-    """
-
-    target_type: Union[str, "_models.AiGatewayLogTargetType"] = rest_field(
-        name="targetType", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Log destination type. Required. \"STORAGE_ACCOUNT\""""
-    storage_account: "_models.AiGatewayLogStorageAccount" = rest_field(
-        name="storageAccount", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Storage account destination for the logs. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        target_type: Union[str, "_models.AiGatewayLogTargetType"],
-        storage_account: "_models.AiGatewayLogStorageAccount",
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class Resource(_Model):
-    """Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.paloaltonetworksngfw.models.SystemData
-    """
-
-    id: Optional[str] = rest_field(visibility=["read"])
-    """Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
-    name: Optional[str] = rest_field(visibility=["read"])
-    """The name of the resource."""
-    type: Optional[str] = rest_field(visibility=["read"])
-    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
-     \"Microsoft.Storage/storageAccounts\"."""
-    system_data: Optional["_models.SystemData"] = rest_field(name="systemData", visibility=["read"])
-    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
-
-
-class ProxyResource(Resource):
-    """Proxy Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.paloaltonetworksngfw.models.SystemData
-    """
-
-
-class AiGatewayLogSettingsResource(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """AI Gateway log settings on an AIRSM firewall (singleton — the name is always 'default'). The
-    firewall must be in AIRSM mode and have a user-assigned managed identity. Synchronous child
-    resource — create or update waits for the partner to apply the settings; failures are returned
-    as an error response.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.paloaltonetworksngfw.models.SystemData
-    :ivar properties: The resource-specific properties for this resource. Required.
-    :vartype properties: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayLogSettingsProperties
-    """
-
-    properties: "_models.AiGatewayLogSettingsProperties" = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The resource-specific properties for this resource. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: "_models.AiGatewayLogSettingsProperties",
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AiGatewayLogStorageAccount(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Storage account destination for AI Gateway logs.
-
-    :ivar arm_id: Resource ID of the storage account. Required.
-    :vartype arm_id: str
-    :ivar container_name: Name of the blob container the logs are written to. Required.
-    :vartype container_name: str
-    """
-
-    arm_id: str = rest_field(name="armId", visibility=["read", "create", "update", "delete", "query"])
-    """Resource ID of the storage account. Required."""
-    container_name: str = rest_field(name="containerName", visibility=["read", "create", "update", "delete", "query"])
-    """Name of the blob container the logs are written to. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        arm_id: str,
-        container_name: str,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
 class ApplicationInsights(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Application Insights key.
 
@@ -644,6 +392,51 @@ class CertificateObject(_Model):  # pylint: disable=docstring-keyword-should-mat
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class Resource(_Model):
+    """Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.paloaltonetworksngfw.models.SystemData
+    """
+
+    id: Optional[str] = rest_field(visibility=["read"])
+    """Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
+    name: Optional[str] = rest_field(visibility=["read"])
+    """The name of the resource."""
+    type: Optional[str] = rest_field(visibility=["read"])
+    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
+     \"Microsoft.Storage/storageAccounts\"."""
+    system_data: Optional["_models.SystemData"] = rest_field(name="systemData", visibility=["read"])
+    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
+
+
+class ProxyResource(Resource):
+    """Proxy Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.paloaltonetworksngfw.models.SystemData
+    """
 
 
 class CertificateObjectGlobalRulestackResource(
@@ -1410,9 +1203,6 @@ class FirewallDeploymentProperties(_Model):  # pylint: disable=docstring-keyword
      property was introduced, and a reader must treat an absent value as CNGFW. Known values are:
      "CNGFW" and "AIRSM".
     :vartype firewall_mode: str or ~azure.mgmt.paloaltonetworksngfw.models.FirewallMode
-    :ivar aigw_config: AI Gateway configuration. Required when firewallMode is AIRSM; must be
-     absent for CNGFW firewalls.
-    :vartype aigw_config: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayConfig
     :ivar associated_rulestack: Associated Rulestack.
     :vartype associated_rulestack: ~azure.mgmt.paloaltonetworksngfw.models.RulestackDetails
     :ivar dns_settings: DNS settings for Firewall. Required.
@@ -1468,11 +1258,6 @@ class FirewallDeploymentProperties(_Model):  # pylint: disable=docstring-keyword
      This property is read-only: any caller-supplied value is discarded and replaced with the mode
      derived from the plan. It is absent on firewalls stored before this property was introduced,
      and a reader must treat an absent value as CNGFW. Known values are: \"CNGFW\" and \"AIRSM\"."""
-    aigw_config: Optional["_models.AiGatewayConfig"] = rest_field(
-        name="aigwConfig", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """AI Gateway configuration. Required when firewallMode is AIRSM; must be absent for CNGFW
-     firewalls."""
     associated_rulestack: Optional["_models.RulestackDetails"] = rest_field(
         name="associatedRulestack", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -1514,7 +1299,6 @@ class FirewallDeploymentProperties(_Model):  # pylint: disable=docstring-keyword
         is_strata_cloud_managed: Optional[Union[str, "_models.BooleanEnum"]] = None,
         panorama_config: Optional["_models.PanoramaConfig"] = None,
         strata_cloud_manager_config: Optional["_models.StrataCloudManagerConfig"] = None,
-        aigw_config: Optional["_models.AiGatewayConfig"] = None,
         associated_rulestack: Optional["_models.RulestackDetails"] = None,
         front_end_settings: Optional[list["_models.FrontendSetting"]] = None,
     ) -> None: ...
@@ -1616,7 +1400,6 @@ class FirewallResource(TrackedResource):  # pylint: disable=docstring-keyword-sh
         "panorama_config",
         "strata_cloud_manager_config",
         "firewall_mode",
-        "aigw_config",
         "associated_rulestack",
         "dns_settings",
         "front_end_settings",
@@ -1736,8 +1519,6 @@ class FirewallResourceUpdateProperties(_Model):  # pylint: disable=docstring-key
     :vartype plan_data: ~azure.mgmt.paloaltonetworksngfw.models.PlanData
     :ivar marketplace_details: Marketplace details.
     :vartype marketplace_details: ~azure.mgmt.paloaltonetworksngfw.models.MarketplaceDetails
-    :ivar aigw_config: AI Gateway configuration updates for an AIRSM firewall.
-    :vartype aigw_config: ~azure.mgmt.paloaltonetworksngfw.models.AiGatewayConfigUpdate
     """
 
     pan_etag: Optional[str] = rest_field(name="panEtag", visibility=["read", "create", "update", "delete", "query"])
@@ -1784,10 +1565,6 @@ class FirewallResourceUpdateProperties(_Model):  # pylint: disable=docstring-key
         name="marketplaceDetails", visibility=["read", "create", "update", "delete", "query"]
     )
     """Marketplace details."""
-    aigw_config: Optional["_models.AiGatewayConfigUpdate"] = rest_field(
-        name="aigwConfig", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """AI Gateway configuration updates for an AIRSM firewall."""
 
     @overload
     def __init__(
@@ -1804,7 +1581,6 @@ class FirewallResourceUpdateProperties(_Model):  # pylint: disable=docstring-key
         front_end_settings: Optional[list["_models.FrontendSetting"]] = None,
         plan_data: Optional["_models.PlanData"] = None,
         marketplace_details: Optional["_models.MarketplaceDetails"] = None,
-        aigw_config: Optional["_models.AiGatewayConfigUpdate"] = None,
     ) -> None: ...
 
     @overload

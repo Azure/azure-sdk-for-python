@@ -151,6 +151,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-11-27-preview/Firewalls_CreateOrUpdate_MaximumSet_Gen.json
+# x-ms-original-file: 2026-09-25-preview/Firewalls_CreateOrUpdate_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

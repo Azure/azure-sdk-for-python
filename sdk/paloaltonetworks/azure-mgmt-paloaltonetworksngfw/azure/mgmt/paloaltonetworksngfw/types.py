@@ -13,7 +13,6 @@ from typing_extensions import Required, TypedDict
 if TYPE_CHECKING:
     from .models import (
         ActionEnum,
-        AiGatewayLogTargetType,
         BillingCycle,
         BooleanEnum,
         CreatedByType,
@@ -39,153 +38,6 @@ if TYPE_CHECKING:
         TcpReset,
         UsageType,
     )
-
-
-class AiGatewayConfig(TypedDict, total=False):
-    """AI Gateway configuration for an AIRSM firewall. If the port is omitted from a create or replace
-    request, the service uses its default.
-
-    :ivar name: AI Gateway name. Required.
-    :vartype name: str
-    :ivar fqdnPrefix: Prefix of the AI Gateway fully qualified domain name. Required.
-    :vartype fqdnPrefix: str
-    :ivar publicIp: Public IP address the AI Gateway is exposed on. Required.
-    :vartype publicIp: "IPAddress"
-    :ivar port: Port the AI Gateway listens on.
-    :vartype port: int
-    """
-
-    name: Required[str]
-    """AI Gateway name. Required."""
-    fqdnPrefix: Required[str]
-    """Prefix of the AI Gateway fully qualified domain name. Required."""
-    publicIp: Required["IPAddress"]
-    """Public IP address the AI Gateway is exposed on. Required."""
-    port: int
-    """Port the AI Gateway listens on."""
-
-
-class AiGatewayConfigUpdate(TypedDict, total=False):
-    """AI Gateway configuration properties to update.
-
-    :ivar name: AI Gateway name.
-    :vartype name: str
-    :ivar fqdnPrefix: Prefix of the AI Gateway fully qualified domain name.
-    :vartype fqdnPrefix: str
-    :ivar publicIp: Public IP address the AI Gateway is exposed on.
-    :vartype publicIp: "IPAddress"
-    :ivar port: Port the AI Gateway listens on.
-    :vartype port: int
-    """
-
-    name: str
-    """AI Gateway name."""
-    fqdnPrefix: str
-    """Prefix of the AI Gateway fully qualified domain name."""
-    publicIp: "IPAddress"
-    """Public IP address the AI Gateway is exposed on."""
-    port: int
-    """Port the AI Gateway listens on."""
-
-
-class AiGatewayLogSettingsProperties(TypedDict, total=False):
-    """AI Gateway log settings for an AIRSM firewall.
-
-    :ivar targetType: Log destination type. Required. "STORAGE_ACCOUNT"
-    :vartype targetType: Union[str, "AiGatewayLogTargetType"]
-    :ivar storageAccount: Storage account destination for the logs. Required.
-    :vartype storageAccount: "AiGatewayLogStorageAccount"
-    """
-
-    targetType: Required[Union[str, "AiGatewayLogTargetType"]]
-    """Log destination type. Required. \"STORAGE_ACCOUNT\""""
-    storageAccount: Required["AiGatewayLogStorageAccount"]
-    """Storage account destination for the logs. Required."""
-
-
-class Resource(TypedDict, total=False):
-    """Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    """
-
-    id: str
-    """Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
-    name: str
-    """The name of the resource."""
-    type: str
-    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
-     \"Microsoft.Storage/storageAccounts\"."""
-    systemData: "SystemData"
-    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
-
-
-class ProxyResource(Resource, total=False):
-    """Proxy Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    """
-
-
-class AiGatewayLogSettingsResource(ProxyResource, total=False):
-    """AI Gateway log settings on an AIRSM firewall (singleton — the name is always 'default'). The
-    firewall must be in AIRSM mode and have a user-assigned managed identity. Synchronous child
-    resource — create or update waits for the partner to apply the settings; failures are returned
-    as an error response.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar properties: The resource-specific properties for this resource. Required.
-    :vartype properties: "AiGatewayLogSettingsProperties"
-    """
-
-    properties: Required["AiGatewayLogSettingsProperties"]
-    """The resource-specific properties for this resource. Required."""
-
-
-class AiGatewayLogStorageAccount(TypedDict, total=False):
-    """Storage account destination for AI Gateway logs.
-
-    :ivar armId: Resource ID of the storage account. Required.
-    :vartype armId: str
-    :ivar containerName: Name of the blob container the logs are written to. Required.
-    :vartype containerName: str
-    """
-
-    armId: Required[str]
-    """Resource ID of the storage account. Required."""
-    containerName: Required[str]
-    """Name of the blob container the logs are written to. Required."""
 
 
 class ApplicationInsights(TypedDict, total=False):
@@ -292,6 +144,51 @@ class CertificateObject(TypedDict, total=False):
     provisioningState: Union[str, "ProvisioningState"]
     """Provisioning state of the resource. Known values are: \"Accepted\", \"Creating\", \"Updating\",
      \"Deleting\", \"Succeeded\", \"Failed\", \"Canceled\", \"Deleted\", and \"NotSpecified\"."""
+
+
+class Resource(TypedDict, total=False):
+    """Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    """
+
+    id: str
+    """Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
+    name: str
+    """The name of the resource."""
+    type: str
+    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
+     \"Microsoft.Storage/storageAccounts\"."""
+    systemData: "SystemData"
+    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
+
+
+class ProxyResource(Resource, total=False):
+    """Proxy Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    """
 
 
 class CertificateObjectGlobalRulestackResource(ProxyResource, total=False):
@@ -577,9 +474,6 @@ class FirewallDeploymentProperties(TypedDict, total=False):
      property was introduced, and a reader must treat an absent value as CNGFW. Known values are:
      "CNGFW" and "AIRSM".
     :vartype firewallMode: Union[str, "FirewallMode"]
-    :ivar aigwConfig: AI Gateway configuration. Required when firewallMode is AIRSM; must be absent
-     for CNGFW firewalls.
-    :vartype aigwConfig: "AiGatewayConfig"
     :ivar associatedRulestack: Associated Rulestack.
     :vartype associatedRulestack: "RulestackDetails"
     :ivar dnsSettings: DNS settings for Firewall. Required.
@@ -621,9 +515,6 @@ class FirewallDeploymentProperties(TypedDict, total=False):
      This property is read-only: any caller-supplied value is discarded and replaced with the mode
      derived from the plan. It is absent on firewalls stored before this property was introduced,
      and a reader must treat an absent value as CNGFW. Known values are: \"CNGFW\" and \"AIRSM\"."""
-    aigwConfig: "AiGatewayConfig"
-    """AI Gateway configuration. Required when firewallMode is AIRSM; must be absent for CNGFW
-     firewalls."""
     associatedRulestack: "RulestackDetails"
     """Associated Rulestack."""
     dnsSettings: Required["DNSSettings"]
@@ -742,8 +633,6 @@ class FirewallResourceUpdateProperties(TypedDict, total=False):
     :vartype planData: "PlanData"
     :ivar marketplaceDetails: Marketplace details.
     :vartype marketplaceDetails: "MarketplaceDetails"
-    :ivar aigwConfig: AI Gateway configuration updates for an AIRSM firewall.
-    :vartype aigwConfig: "AiGatewayConfigUpdate"
     """
 
     panEtag: str
@@ -770,8 +659,6 @@ class FirewallResourceUpdateProperties(TypedDict, total=False):
     """Billing plan information."""
     marketplaceDetails: "MarketplaceDetails"
     """Marketplace details."""
-    aigwConfig: "AiGatewayConfigUpdate"
-    """AI Gateway configuration updates for an AIRSM firewall."""
 
 
 class FqdnListGlobalRulestackResource(ProxyResource, total=False):

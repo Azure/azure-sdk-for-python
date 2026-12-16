@@ -21,7 +21,6 @@ from azure.mgmt.core.tools import get_arm_endpoints
 from .._utils.serialization import Deserializer, Serializer
 from ._configuration import PaloAltoNetworksNgfwMgmtClientConfiguration
 from .operations import (
-    AiGatewayLogSettingsResourcesOperations,
     CertificateObjectGlobalRulestackOperations,
     CertificateObjectLocalRulestackOperations,
     CustomCaptureConfigurationsFirewallResourcesOperations,
@@ -66,9 +65,6 @@ class PaloAltoNetworksNgfwMgmtClient:  # pylint: disable=too-many-instance-attri
     :ivar log_ingestion_settings_resources: LogIngestionSettingsResourcesOperations operations
     :vartype log_ingestion_settings_resources:
      azure.mgmt.paloaltonetworksngfw.aio.operations.LogIngestionSettingsResourcesOperations
-    :ivar ai_gateway_log_settings_resources: AiGatewayLogSettingsResourcesOperations operations
-    :vartype ai_gateway_log_settings_resources:
-     azure.mgmt.paloaltonetworksngfw.aio.operations.AiGatewayLogSettingsResourcesOperations
     :ivar palo_alto_networks_cloudngfw_operations_operation_group:
      PaloAltoNetworksCloudngfwOperationsOperationGroupOperations operations
     :vartype palo_alto_networks_cloudngfw_operations_operation_group:
@@ -129,7 +125,7 @@ class PaloAltoNetworksNgfwMgmtClient:  # pylint: disable=too-many-instance-attri
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-11-27-preview" and None. Default value is None. If not set, the operation's default API
+     "2026-09-25-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -191,9 +187,6 @@ class PaloAltoNetworksNgfwMgmtClient:  # pylint: disable=too-many-instance-attri
             self._client, self._config, self._serialize, self._deserialize
         )
         self.log_ingestion_settings_resources = LogIngestionSettingsResourcesOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
-        self.ai_gateway_log_settings_resources = AiGatewayLogSettingsResourcesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
         self.palo_alto_networks_cloudngfw_operations_operation_group = (

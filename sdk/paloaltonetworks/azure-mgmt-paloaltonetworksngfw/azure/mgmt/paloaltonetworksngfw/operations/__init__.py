@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 from ._operations import Operations  # type: ignore
 from ._operations import CustomCaptureConfigurationsFirewallResourcesOperations  # type: ignore
 from ._operations import LogIngestionSettingsResourcesOperations  # type: ignore
-from ._operations import AiGatewayLogSettingsResourcesOperations  # type: ignore
 from ._operations import PaloAltoNetworksCloudngfwOperationsOperationGroupOperations  # type: ignore
 from ._operations import MarketplaceOffersOperations  # type: ignore
 from ._operations import GlobalRulestackOperations  # type: ignore
@@ -42,7 +41,6 @@ __all__ = [
     "Operations",
     "CustomCaptureConfigurationsFirewallResourcesOperations",
     "LogIngestionSettingsResourcesOperations",
-    "AiGatewayLogSettingsResourcesOperations",
     "PaloAltoNetworksCloudngfwOperationsOperationGroupOperations",
     "MarketplaceOffersOperations",
     "GlobalRulestackOperations",

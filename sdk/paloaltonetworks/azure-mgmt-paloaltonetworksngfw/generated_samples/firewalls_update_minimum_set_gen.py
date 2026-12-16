@@ -41,12 +41,6 @@ def main():
                 "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
             },
             "properties": {
-                "aigwConfig": {
-                    "fqdnPrefix": "str",
-                    "name": "str",
-                    "port": 0,
-                    "publicIp": {"address": "str", "resourceId": "str"},
-                },
                 "associatedRulestack": {"location": "str", "resourceId": "str", "rulestackId": "str"},
                 "dnsSettings": {
                     "dnsServers": [{"address": "str", "resourceId": "str"}],
@@ -120,6 +114,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-11-27-preview/Firewalls_Update_MinimumSet_Gen.json
+# x-ms-original-file: 2026-09-25-preview/Firewalls_Update_MinimumSet_Gen.json
 if __name__ == "__main__":
     main()

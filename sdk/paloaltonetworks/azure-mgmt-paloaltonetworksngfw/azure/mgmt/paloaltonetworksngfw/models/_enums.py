@@ -41,13 +41,6 @@ class AdvSecurityObjectTypeEnum(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """FEEDS."""
 
 
-class AiGatewayLogTargetType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Destination type for AI Gateway logs."""
-
-    STORAGE_ACCOUNT = "STORAGE_ACCOUNT"
-    """Logs are written to an Azure Storage account blob container."""
-
-
 class BillingCycle(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Billing cycle."""
 
