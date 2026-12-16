@@ -178,6 +178,9 @@ def test_get_challenge_parameter_unquoted():
         'Bearer error=insufficient_claims, claims="abc"',
         'Bearer error=insufficient_claims,claims="abc"',
         'Bearer claims="abc", error=insufficient_claims, realm=""',
+        'Bearer error=\t"insufficient_claims", claims=\t"abc"',
+        'Bearer error= \t"insufficient_claims", claims="abc"',
+        'Bearer error=insufficient_claims\t, claims="abc"',
     ):
         headers = {"WWW-Authenticate": header}
         assert get_challenge_parameter(headers, "Bearer", "error") == "insufficient_claims"
