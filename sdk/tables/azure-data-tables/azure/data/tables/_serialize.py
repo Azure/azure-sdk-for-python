@@ -36,7 +36,13 @@ def _parameter_filter_substitution(parameters: Optional[Dict[str, str]], query_f
     """
     if parameters:
         filter_strings = query_filter.split(" ")
+        in_literal = False
         for index, word in enumerate(filter_strings):
+            # Words inside a quoted string literal are left as is; an escaped quote ('') toggles twice
+            starts_in_literal = in_literal
+            in_literal ^= word.count("'") % 2 == 1
+            if starts_in_literal:
+                continue
             # A parameter can be wrapped in parentheses, e.g. "(PartitionKey eq @pk)"
             name = word.lstrip("(")
             if name.startswith("@"):

@@ -14,3 +14,17 @@ def test_parameter_filter_substitution_in_parentheses():
 def test_parameter_filter_substitution_repeated_spaces():
     query_filter = _parameter_filter_substitution({"pk": "a"}, "PartitionKey eq @pk  and RowKey ne ''")
     assert query_filter == "PartitionKey eq 'a'  and RowKey ne ''"
+
+
+def test_parameter_filter_substitution_ignores_string_literals():
+    parameters = {"pk": "a", "admin": "x"}
+    for query_filter in (
+        "Note eq 'contact (@admin) now'",
+        "Note eq 'contact @admin now'",
+        "Note eq 'it''s (@admin) now'",
+        "Note eq 'a '' @admin '' b'",
+    ):
+        expected = "PartitionKey eq 'a' and " + query_filter
+        assert _parameter_filter_substitution(parameters, "PartitionKey eq @pk and " + query_filter) == expected
+    query_filter = _parameter_filter_substitution({"pk": "a"}, "Note eq 'contact (@admin) now' and PartitionKey eq @pk")
+    assert query_filter == "Note eq 'contact (@admin) now' and PartitionKey eq 'a'"
