@@ -5,6 +5,7 @@
 import errno
 import os
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
@@ -17,7 +18,7 @@ from test_utilities.artifact_fixtures import (
     download,
 )
 
-from azure.ai.ml._utils._artifact_utils import ArtifactCache, _is_reserved_windows_name
+from azure.ai.ml._utils._artifact_utils import ArtifactCache, _is_reserved_windows_name, _run_azure_cli
 from azure.ai.ml.entities._component._additional_includes import AdditionalIncludes
 
 pytestmark = [pytest.mark.unittest, pytest.mark.core_sdk_test]
@@ -269,11 +270,35 @@ def test_windows_download_uses_cli_python(
     assert download.call_args.kwargs["env"]["AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH"] == "test-tool"
 
 
-@pytest.mark.parametrize("directory, launcher", [("wbin", "az.cmd"), ("Scripts", "az.bat"), ("shims", "az.cmd")])
+def test_cli_runner_preserves_exit_code_and_diagnostics_with_non_utf8_output():
+    command = [sys.executable, "-c", "import sys; sys.stderr.buffer.write(b'CLI error: \\xe9'); sys.exit(7)"]
+    result = _run_azure_cli(command, encoding="utf-8")
+
+    assert result.returncode == 7
+    assert result.stderr == "CLI error: \ufffd"
+
+
+@pytest.mark.parametrize(
+    "directory, launcher, cli_path",
+    [
+        ("wbin", "az.cmd", None),
+        ("Scripts", "az.bat", None),
+        ("shims", "az.cmd", None),
+        ("shims", "az.cmd", "bin"),
+        ("shims", "az.cmd", "wbin"),
+    ],
+)
 def test_windows_download_rejects_unusable_batch_launcher(
-    artifact_cache, download, tmp_path, monkeypatch, mocker, directory, launcher
+    artifact_cache, download, tmp_path, monkeypatch, mocker, directory, launcher, cli_path
 ):
     monkeypatch.delenv("AZURE_CLI_PATH", raising=False)
+    if cli_path:
+        monkeypatch.chdir(tmp_path)
+        candidate = tmp_path / cli_path
+        candidate.mkdir()
+        (candidate / "az.cmd").touch()
+        (tmp_path / "python.exe").touch()
+        monkeypatch.setenv("AZURE_CLI_PATH", cli_path if cli_path == "bin" else str(candidate))
     mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
     launcher_path = tmp_path / directory / launcher
     mocker.patch(f"{_MODULE}.shutil.which", return_value=str(launcher_path))
@@ -417,7 +442,11 @@ def test_constructor_rejects_cache_directory_redirected_outside_cache_root(tmp_p
 def test_extension_check_retries_failure_and_remembers_success(artifact_cache, tmp_path, mocker):
     mocker.stop(artifact_cache.check_artifact_extension)
     launcher = str(tmp_path / "az.exe")
-    run = mocker.patch(f"{_MODULE}.subprocess.run", side_effect=[mocker.Mock(returncode=1), mocker.Mock(returncode=0)])
+    alternate_launcher = str(tmp_path / "alternate" / "az.exe")
+    run = mocker.patch(
+        f"{_MODULE}.subprocess.run",
+        side_effect=[mocker.Mock(returncode=1), mocker.Mock(returncode=0), mocker.Mock(returncode=0)],
+    )
 
     with pytest.raises(RuntimeError, match="Auto-installation failed"):
         artifact_cache.check_artifact_extension(launcher)
@@ -425,8 +454,15 @@ def test_extension_check_retries_failure_and_remembers_success(artifact_cache, t
     artifact_cache.check_artifact_extension(launcher)
     artifact_cache.check_artifact_extension(launcher)
     assert run.call_count == 2
+    artifact_cache.check_artifact_extension(alternate_launcher)
+    assert run.call_count == 3
     run.assert_called_with(
-        [launcher, "artifacts", "--help", "--yes"], capture_output=True, encoding=None, check=False, env=None
+        [alternate_launcher, "artifacts", "--help", "--yes"],
+        capture_output=True,
+        encoding=None,
+        errors=None,
+        check=False,
+        env=None,
     )
 
 

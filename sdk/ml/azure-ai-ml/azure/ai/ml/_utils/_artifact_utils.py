@@ -18,7 +18,7 @@ from collections import defaultdict
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
 from threading import Lock
-from typing import List, Optional, Sequence, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 from typing_extensions import Literal
 
@@ -49,10 +49,12 @@ def _run_azure_cli(command: Sequence[str], *, encoding: Optional[str] = None) ->
             prefix, installer = _windows_azure_cli_python(launcher)
             command = [*prefix, *command[1:]]
             env = {**os.environ, "AZ_INSTALLER": installer}
-    return subprocess.run(command, capture_output=True, encoding=encoding, check=False, env=env)
+    return subprocess.run(
+        command, capture_output=True, encoding=encoding, errors="replace" if encoding else None, check=False, env=env
+    )
 
 
-def _windows_azure_cli_python(launcher: Path) -> tuple[list[str], str]:
+def _windows_azure_cli_python(launcher: Path) -> Tuple[List[str], str]:
     name = launcher.name.lower()
     directory = launcher.parent
     if name == "az.cmd" and directory.name.lower() == "shims":
