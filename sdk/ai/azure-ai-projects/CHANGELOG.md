@@ -1,11 +1,17 @@
 # Release History
 
+## 2.12.2 (Unreleased)
+
+### Bugs Fixed
+
+* Fixed synchronous and asynchronous Realtime Voice Agents to accept read-only Python mappings for structured prompt inputs and raw events.
+* Fixed async Realtime and GPT-Live event iteration to end normally when the server closes the WebSocket without sending a status code. Abnormal disconnects still raise `ConnectionResetError`.
+
 ## 2.12.1 (2026-12-16)
 
 ### Bugs Fixed
 
 * Fixed a security issue in the voice agent WebSocket clients.
-* Fixed async Realtime and GPT-Live event iteration to end normally when the server closes the WebSocket without sending a status code. Abnormal disconnects still raise `ConnectionResetError`.
 
 ## 2.12.0 (2026-12-11)
 
