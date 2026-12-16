@@ -201,6 +201,8 @@ impl QueryRequest {
     /// queries, where it fails later with 500/20302, so the same 400/20101 is
     /// returned here.
     fn partition_key_error(&self, container: &ContainerReference) -> Option<CosmosError> {
+        // TODO: Remove this check only when the driver refreshes stale paths for queries
+        // and still returns 400/20101 if the key is too long for the current container.
         let key = self.partition_key.as_ref()?;
         (self.feed_range.is_none()
             && key.len() > container.partition_key_definition().paths().len())

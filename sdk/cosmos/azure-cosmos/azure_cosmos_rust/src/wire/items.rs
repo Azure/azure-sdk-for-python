@@ -393,6 +393,8 @@ fn execute_item_on_driver(
         );
         options.patch_strategy = modifiers.patch_strategy;
 
+        // TODO: When the driver refreshes stale key paths, test point read, patch, and
+        // delete with a key that fits the recreated container but not the old one.
         let result = driver
             .execute_singleton_operation(op, options.clone())
             .await;

@@ -114,7 +114,7 @@ The table covers changes across APIs. For client settings, see
 | Change | Who is affected | What to do instead |
 |---|---|---|
 | An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
-| A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=0` raises `ValueError`. Fix the argument, or catch both. |
+| A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=-1` raises `ValueError`. Fix the argument, or catch both. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
 | `create_item`, `upsert_item` and `replace_item` return an empty `CosmosDict` by default instead of the saved item | Apps that read fields such as `result["id"]` after a successful write | Pass `no_response=False` to get the saved item. See [write response options](#options-only-some-calls-accept). |
 | Deletes return an empty `CosmosDict` instead of `None` | Apps that check `result is None` | A successful call returns without raising an exception. Use `result.get_response_headers()` for the request charge. |
@@ -297,7 +297,7 @@ for all settings.
 
 | What changed | Why |
 |---|---|
-| `timeout` below 1 second raises `ValueError`. v4 accepted `0.5` | A subsecond limit cannot be expressed in vNext |
+| On a call, `timeout=0` and positive values below one second give the call one second. On the client constructor, a value below one second still raises `ValueError`. Negative values raise `ValueError` in both places. | The minimum applies when the call starts. If only half a second remains before a retry, the retry does not get a fresh second. |
 | `timeout=True` or `timeout=False` raises `TypeError`. v4 accepted `True`, and treated `False` as zero, so the call failed at once with `CosmosClientTimeoutError` | A timeout is a number of seconds |
 | When one call sends more than one request, `timeout` covers all of them together. Examples: `create_container_if_not_exists` (read, create, any reread) and `create_container` with a global secondary index (GSI) whose source container is given by id (source read, create). A timeout doesn't undo a create the service already received: the container may exist. Calling `create_container_if_not_exists` again returns it | v4 gave the get-or-create read and create their own `timeout` each, and didn't apply it to the GSI source read at all. A v4 call could take longer than asked, and could succeed where vNext now times out |
 | `database.read(request_options={"timeout": 2})` raises `TypeError` in this preview. In v4 the read ran without applying the two-second limit | To limit the read to two seconds, use `database.read(timeout=2)` |
@@ -1956,6 +1956,7 @@ key, supply every level. Too few or too many values fail with HTTP 400.
 | What changed from v4 | What callers should do |
 |---|---|
 | **An ETag cannot protect a partition-wide delete.** v4 accepted `etag` with `MatchConditions.IfNotModified` and deleted the selected items even when the ETag did not match. vNext raises `TypeError` and leaves the items in place. | Use this call only when the intent is to delete the whole key's contents regardless of item version. To delete only the version of an item you read, use [`delete_item`](#containerproxydelete_item) with its ETag. |
+| **Options that don't apply are rejected.** vNext raises `TypeError` for `no_response`, `content_type` and `utf8_decoding_mode`, and for headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. | Remove the option. The `partition_key` argument alone selects what is deleted. |
 | **The trigger keywords were removed.** v4 accepted `pre_trigger_include` and `post_trigger_include` as arguments. vNext rejects either keyword with `TypeError`, even when set to `None`. | Omit the keyword rather than setting it to `None`. See [removed trigger options](#script-apis-removed-in-vnext). |
 
 **Sync signature** (on the async client, await the call with the same arguments)

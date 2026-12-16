@@ -511,6 +511,16 @@ def test_metadata_feeds_reject_availability_strategy(case, option):
     case.backend._acquire.assert_not_called()
 
 
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_resource_read_and_listing_use_one_second_minimum(case, monkeypatch, timeout):
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    case.reply(DATABASE)
+    case.call(case.database.read(timeout=timeout))
+    case.reply({"Databases": [DATABASE]})
+    case.page(case.client.list_databases(timeout=timeout).by_page())
+    assert [remaining for _, remaining in case.requests] == [1, 1]
+
+
 def test_metadata_query_rejects_timeout_that_rounds_up_to_limit(case):
     for query_resources in (case.client.query_databases, case.database.query_containers):
         with pytest.raises(ValueError, match="timeout"):

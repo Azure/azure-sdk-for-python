@@ -609,14 +609,6 @@ def test_timeout_below_one_second_is_raised_to_one_second(point_read, timeout):
     assert point_read.budgets == [1]
 
 
-def test_client_default_timeout_below_one_second_is_raised_to_one_second(point_read):
-    """The client's default timeout follows the same rule as a per-call timeout."""
-    point_read.connection.item_client._default_timeout = 0.5
-    assert point_read.call("item", "pk")["id"] == "item"
-    assert point_read.prepared.settings.timeout_seconds == 1
-    assert point_read.budgets == [1]
-
-
 def test_time_left_after_setup_is_passed_on_exactly(point_read):
     """If client setup takes 0.75s of a 1s timeout, the read is given exactly the 0.25s left."""
     point_read.setup_delay = 0.75

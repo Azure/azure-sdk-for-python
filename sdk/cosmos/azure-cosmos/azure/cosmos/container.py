@@ -1550,7 +1550,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             container read if needed. ``None`` uses the client default. The value must be
-            at least 1 and less than 2**64.
+            non-negative and less than 2**64. Values below one second round up to one second.
         :returns: The configured manual or autoscale throughput, or ``None`` if the
             container exists but has no dedicated container throughput.
         :rtype: Optional[~azure.cosmos.ThroughputProperties]
@@ -1672,7 +1672,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool force_refresh: If True, read the latest ranges from the service instead of the ranges the
             client has saved. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
-            client's time limit. Must be a number of at least 1.
+            client's time limit. Must not be negative.
+            A value below one second, including zero, is raised to one second.
         :returns: An iterable of feed-range dictionaries. ``get_response_headers()`` returns the headers of the
             response the ranges came from.
         :rtype: CosmosItemPaged

@@ -241,13 +241,13 @@ async fn read_feed_ranges(
         .await
 }
 
-/// Rejects a hierarchical key with more values than the container has paths.
+/// Rejects a key with more values than the container has paths.
 fn check_component_count(
     definition: &PartitionKeyDefinition,
     pk_len: usize,
 ) -> Result<(), FeedRangeFromPartitionKeyError> {
     let path_len = definition.paths().len();
-    if definition.kind() == PartitionKeyKind::MultiHash && pk_len > path_len {
+    if pk_len > path_len {
         return Err(FeedRangeFromPartitionKeyError::Validation(format!(
             "{pk_len} partition key components provided. Expected at most {path_len} \
              components (the number of paths in the container's partition key)."
@@ -274,6 +274,8 @@ async fn compute_feed_range_for_partition_key(
         return Ok(payload);
     }
     let partition_key = partition_key_input.partition_key;
+    // TODO: Remove this check only when the driver uses the current paths, rejects
+    // overlong keys before calculating a range, and accepts valid hierarchical prefixes.
     check_component_count(definition, partition_key.len())?;
 
     let range = FeedRange::for_partition(partition_key, definition);
@@ -325,6 +327,15 @@ mod tests {
             serde_json::to_value(fallback).unwrap(),
             serde_json::to_value(cached).unwrap()
         );
+    }
+
+    #[test]
+    fn hash_key_with_more_values_than_paths_is_rejected() {
+        let definition = PartitionKeyDefinition::from("/pk");
+        assert!(matches!(
+            check_component_count(&definition, 2),
+            Err(FeedRangeFromPartitionKeyError::Validation(_))
+        ));
     }
 
     #[test]

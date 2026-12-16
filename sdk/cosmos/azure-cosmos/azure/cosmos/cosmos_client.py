@@ -567,7 +567,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :raises ~azure.cosmos.exceptions.CosmosResourceExistsError: Database with the given ID already exists.
         :raises TypeError: An extra positional argument or an unsupported option is supplied.
 
-        ``timeout`` is a finite, non-boolean number of seconds >= 1 and < 2**64.
+        ``timeout`` is a finite, non-boolean number of seconds >= 0 and < 2**64. A value below
+        one second, including zero, is raised to one second.
         One time limit covers input checks, the client's one-time preparation, and the request;
         synchronous setup cannot be forcibly interrupted.
         Request-option dictionaries are not modified. Manual throughput and
@@ -850,7 +851,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword float timeout: Time limit in seconds for each page fetch by default. With an
             operation-wide timeout, all pages share one deadline. Use a finite number of at least
-            1 that stays below ``2**64`` when converted to ``float``. ``None`` leaves the override unset.
+            0 that stays below ``2**64`` when converted to ``float``.
+            A value below one second, including zero, is raised to one second.
+            ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :returns: An Iterable of database properties (dicts).
@@ -924,8 +927,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword float timeout: Time limit in seconds for each page fetch by default, including
             setup, retries, and empty service pages. An operation-wide timeout also counts
             time spent processing results between pages.
-            Use ``None`` or a finite number of at least 1 that stays below ``2**64`` when
+            Use ``None`` or a finite number of at least 0 that stays below ``2**64`` when
             converted to ``float``. Booleans are not accepted.
+            A value below one second, including zero, is raised to one second.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :returns: An iterator of query results. ``SELECT *`` returns database-property dictionaries;

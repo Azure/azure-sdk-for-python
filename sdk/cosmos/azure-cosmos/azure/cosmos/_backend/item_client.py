@@ -33,7 +33,7 @@ from ._async_credential_bridge import AsyncTokenCredentialBridge
 from ._batch import check_batch_results, prepare_batch
 from .credentials import is_async_credential
 from ._item_request import (
-    HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, check_timeout, item_settings,
+    HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, item_settings, operation_timeout,
     normalized_key,
 )
 from ._read_many import ReadManyRequest
@@ -312,8 +312,7 @@ class ItemOperationClient:
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
-        check_timeout(options.get("timeout"))
-        self._default_timeout = options.get("timeout")
+        self._default_timeout = operation_timeout(options.get("timeout"), client_default=True)
         # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
         self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)

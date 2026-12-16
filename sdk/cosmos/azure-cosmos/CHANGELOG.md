@@ -5,8 +5,6 @@
 ### 5.0.0b1 (Unreleased)
 
 #### Features Added
-* `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
-* `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
 * Use `str(diagnostics)` to build a troubleshooting report, including for ordinary successes.
   The report includes up to 16 request attempts and 16 regions and indicates when details are missing or truncated.
   Use `CosmosDiagnostics` properties rather than parsing the report.
@@ -23,6 +21,20 @@
 * Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass
   `logger` on the client. Failures log at `WARNING`. Cancellations and successes after a retry, throttling,
   or a region switch log at `INFO`. Unlike legacy Python v4, v5 Python doesn't log each HTTP request and response at `INFO`.
+* First preview of v5 of `azure-cosmos`. Some v4 APIs and options have changed.
+* A per-call `timeout` below one second, including `0`, now gives the call one second, the same as the Go and Rust SDKs. A negative `timeout` raises `ValueError`. The client's default timeout must still be at least one second.
+* Ctrl+C now stops a sync call that is waiting for the client to finish starting up. See [PR 50380](https://github.com/Azure/azure-sdk-for-python/pull/50380).
+* Wheels are now published for Windows (x64 and ARM64), Linux (x64 and ARM64, glibc 2.28 or later) and macOS (ARM64). See [PR 50313](https://github.com/Azure/azure-sdk-for-python/pull/50313).
+* Updated the README and samples for this version. See [PR 50310](https://github.com/Azure/azure-sdk-for-python/pull/50310).
+* Removed APIs that this version doesn't support: users and permissions, scripts (stored procedures, triggers and user-defined functions), conflicts, `read_offer`, `is_system_key`, `get_database_account`, `ProxyConfiguration` and `SSLConfiguration`. Client options that no longer apply, such as `transport`, `retry_total` and `connection_verify`, are now rejected. See [PR 50288](https://github.com/Azure/azure-sdk-for-python/pull/50288).
+* Added `CosmosRuntime` and `ConnectionPoolOptions`. Create a runtime once with `CosmosRuntime.create()` and pass it to each client with `runtime=` so the clients share connection settings such as timeouts. See [PR 50281](https://github.com/Azure/azure-sdk-for-python/pull/50281).
+* `ContainerProxy.query_items_change_feed`, `read_feed_ranges` and `delete_all_items_by_partition_key` (sync and async) now also run on the native core. See [PR 50280](https://github.com/Azure/azure-sdk-for-python/pull/50280).
+* Database, container and throughput operations (sync and async) now also run on the native core: creating, reading, listing, querying and deleting databases and containers, replacing containers, and `get_throughput` and `begin_replace_throughput`. See [PR 50278](https://github.com/Azure/azure-sdk-for-python/pull/50278).
+* `ContainerProxy.query_items` (sync and async) now runs on the native core, including paging with continuation tokens. Use `query_items("SELECT * FROM c")` instead of the removed `read_all_items` method. See [PR 50275](https://github.com/Azure/azure-sdk-for-python/pull/50275) and [PR 50392](https://github.com/Azure/azure-sdk-for-python/pull/50392).
+* `ContainerProxy.read_items` and `execute_item_batch` (sync and async) now also run on the native core. See [PR 50274](https://github.com/Azure/azure-sdk-for-python/pull/50274).
+* `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core. See [PR 50270](https://github.com/Azure/azure-sdk-for-python/pull/50270).
+* `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust. See [PR 50252](https://github.com/Azure/azure-sdk-for-python/pull/50252).
+* Python 3.10 or later is now required. The package now includes a compiled native core, so it ships as a separate wheel for each platform. See [PR 50250](https://github.com/Azure/azure-sdk-for-python/pull/50250).
 * `query_items_change_feed` now returns change records in `LatestVersion` mode. Replace `item["id"]` with `change["current"]["id"]`.
 * A new change feed covers at most 100 physical partitions by default. Set `max_fan_out` to allow a wider feed. This limit does not apply when resuming from a continuation token.
 * Legacy Python v4 change-feed tokens cannot resume a v5 Python feed. Choose a new starting point when migrating. For `LatestVersion`, `"Beginning"` can replay changes, while `"Now"` can skip changes since your last poll.

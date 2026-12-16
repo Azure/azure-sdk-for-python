@@ -159,7 +159,8 @@ class DatabaseProxy(object):
             when reading a database.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds
-            from 1 up to, but not including, 2**64; booleans are not accepted. ``None`` uses
+            from 0 up to, but not including, 2**64; booleans are not accepted.
+            A value below one second, including zero, is raised to one second. ``None`` uses
             the client's default timeout, if one is set.
         :returns: A dict representing the database properties.
         :rtype: ~azure.cosmos.CosmosDict
@@ -409,8 +410,9 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds from 1 up to,
-            but not including, 2**64; booleans are not accepted. ``None`` uses the client's
+        :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds from 0 up to,
+            but not including, 2**64; booleans are not accepted.
+            A value below one second, including zero, is raised to one second. ``None`` uses the client's
             default timeout, if one is set. Creation, any read of the global secondary
             index's source container, and any required properties read share the same timeout.
         :raises TypeError: An obsolete or unsupported setting or an extra positional
@@ -606,7 +608,8 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, at least one, and less than 2**64.
+            Must be finite, non-boolean, not negative, and less than 2**64.
+            A value below one second, including zero, is raised to one second.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -712,7 +715,8 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, at least one, and less than 2**64.
+            Must be finite, non-boolean, not negative, and less than 2**64.
+            A value below one second, including zero, is raised to one second.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -820,7 +824,8 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, at least one, and less than 2**64.
+            Must be finite, non-boolean, not negative, and less than 2**64.
+            A value below one second, including zero, is raised to one second.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -927,7 +932,9 @@ class DatabaseProxy(object):
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
         :keyword float timeout: Time limit for the delete request. Accepts None or finite, non-boolean numeric
-            seconds greater than or equal to one and less than 2**64. Expiry does not undo deletion.
+            seconds from 0 up to, but not including, 2**64.
+            A value below one second, including zero, is raised to one second.
+            Expiry does not undo deletion.
         :raises TypeError: An argument is unsupported.
         :raises ValueError: The timeout or ETag condition is invalid.
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The operation's timeout expires.
@@ -1032,8 +1039,9 @@ class DatabaseProxy(object):
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
-            the whole iterator. Must be a finite number of seconds from 1 up to, but not including, 2**64;
-            booleans are not accepted. ``None`` uses the client's default timeout, if one is set.
+            the whole iterator. Must be a finite number of seconds from 0 up to, but not including, 2**64;
+            booleans are not accepted. A value below one second, including zero, is raised to one second.
+            ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :returns: An Iterable of container properties (dicts).
         :rtype: CosmosItemPaged
@@ -1113,8 +1121,9 @@ class DatabaseProxy(object):
         :paramtype parameters: list[dict[str, Any]]
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default. Must be a
-            finite number of seconds from 1 up to, but not including, 2**64; booleans are not
-            accepted. ``None`` uses the client's default timeout, if one is set.
+            finite number of seconds from 0 up to, but not including, 2**64; booleans are not
+            accepted. A value below one second, including zero, is raised to one second.
+            ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :returns: A paged iterable of values selected by the query, including dictionaries or scalars.
         :rtype: CosmosItemPaged
@@ -1362,9 +1371,10 @@ class DatabaseProxy(object):
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
             `here: https://learn.microsoft.com/azure/cosmos-db/nosql/query/computed-properties?tabs=dotnet`
         :keyword float timeout: Time limit for the replacement, including a source container lookup
-            if ``global_secondary_index`` needs one. Must be a finite number of seconds from 1 up to, but not
-            including, 2**64; booleans are not accepted. ``None`` uses the client's default
-            timeout, if one is set.
+            if ``global_secondary_index`` needs one. Must be a finite number of seconds from 0 up to, but not
+            including, 2**64; booleans are not accepted.
+            A value below one second, including zero, is raised to one second.
+            ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
             Used to denote the default language to be used for all full text indexes, or to individually
             assign a language to each full text index path.
@@ -1467,7 +1477,7 @@ class DatabaseProxy(object):
 
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             database read if needed. ``None`` uses the client default. The value must be
-            at least 1 and less than 2**64.
+            non-negative and less than 2**64. Values below one second round up to one second.
         :returns: The configured manual or autoscale throughput, or ``None`` if the
             database exists but has no shared database throughput.
         :rtype: Optional[~azure.cosmos.ThroughputProperties]
