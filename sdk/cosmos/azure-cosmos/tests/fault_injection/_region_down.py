@@ -182,16 +182,16 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
                 assert_destination([record], destination, record["status"])
 
         if case in ("read-down", "read-envoy"):
-            returned, error, _ = await measured("create_item", item)
+            returned, error, _ = await measured("create_item", item, no_response=False)
             success(returned, error, write_endpoint)
         elif case == "all-reads-down":
-            returned, error, _ = await measured("upsert_item", item)
+            returned, error, _ = await measured("upsert_item", item, no_response=False)
             success(returned, error, write_endpoint)
 
         if inject and case in ("all-down", "all-reads-down"):
             operation = "upsert_item" if multi_write else "read_item"
             args = (item,) if multi_write else (item_id,)
-            kwargs = {} if multi_write else {"partition_key": item_id}
+            kwargs = {"no_response": False} if multi_write else {"partition_key": item_id}
             returned, error, elapsed = await measured(operation, *args, **kwargs)
             assert returned is None
             assert isinstance(error, ServiceRequestError), f"Expected a failure before sending, got {error!r}"
@@ -201,7 +201,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             start, reads = time.monotonic(), 0
             while time.monotonic() - start < READ_SECONDS:
                 if multi_write:
-                    returned, error, _ = await measured("upsert_item", item)
+                    returned, error, _ = await measured("upsert_item", item, no_response=False)
                     success(returned, error, read_endpoint if inject else write_endpoint)
                 returned, error, _ = await measured("read_item", item_id, partition_key=item_id)
                 destination = (
