@@ -343,9 +343,9 @@ from the `CosmosHttpResponseError` exception.
 ### Logging
 
 Diagnostic logging is off by default. Set `enable_diagnostics_logging=True`
-on `CosmosClient` or `from_connection_string` to log failed operations and
-successful operations that take at least one second. For listings and queries,
-the same rule applies to each page.
+on `CosmosClient` or `from_connection_string` to enable it. The default logger
+is `azure.cosmos`. Passing `logger` on the client selects the destination but
+does not enable logging.
 
 On an operation, `True` enables logging and `False` disables it for that call.
 Omitting the option or passing `None` uses the client setting.
@@ -356,11 +356,17 @@ orders = client.get_database_client("sales").get_container_client("orders")
 order = orders.read_item("order-42", partition_key="customer-17", enable_diagnostics_logging=False)
 ```
 
-Summaries are written at `INFO` to `azure.cosmos` or to the `logging.Logger`
-passed as `logger` on the client. Supplying a logger selects the destination;
-it does not enable logging. A read that retries produces at most one summary,
-not one per attempt. Each client logs at most ten summaries per second.
-These limits do not affect `result.diagnostics`.
+A read that retries produces at most one summary, not one per attempt.
+Ordinary 304, 404, 409 and 412 responses with no nonzero substatus log at
+`INFO`. Other final failures log at `ERROR`. A successful operation logs at
+`WARNING` after regional failover or when it takes at least one second for
+a single item or three seconds for other operations. A fast retry after
+throttling alone does not produce a warning. For queries, listings and change
+feed, the client measures each page fetch separately.
+
+Each client reserves log capacity for errors. It reports suppressed summaries
+in the next summary it writes or, if there is no next summary, when the client
+closes. These limits do not affect `result.diagnostics`.
 
 <a id="request-attempt-spans-retain-customer-tracing-attributes"></a>
 <a id="tracing-span-names"></a>

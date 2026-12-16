@@ -23,7 +23,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict, CosmosList
-from .._diagnostic_logging import record_response, record_transport_failure
+from .._diagnostic_logging import capture_log_diagnostics, record_response, record_transport_failure
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
@@ -176,7 +176,8 @@ class _Response:
         count = diagnostics[0] if isinstance(diagnostics, tuple) else None
         # An exhausted cursor can return an empty envelope without a service request.
         if not cursor_page or self.headers or count is not None or self.status_code != 200:
-            record_response(self.status_code, self.sub_status, self.headers, count)
+            snapshot = diagnostics[2] if isinstance(diagnostics, tuple) and len(diagnostics) > 2 else None
+            record_response(self.status_code, self.sub_status, self.headers, count, snapshot)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -229,7 +230,9 @@ def _map_errors(binding, deadline, context):
     try:
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
-        record_transport_failure(getattr(exc, "_cosmos_request_count", None))
+        record_transport_failure(
+            getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None)
+        )
         if getattr(exc, "_cosmos_request_not_sent", False) is True:
             raise ServiceRequestError(message=str(exc)) from exc
         raise ServiceResponseError(message=str(exc)) from exc
@@ -245,7 +248,7 @@ def _map_errors(binding, deadline, context):
             deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
         ):
             raise
-        record_transport_failure(attributes.get("_cosmos_request_count"))
+        record_transport_failure(attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"))
         raise _timeout_error(exc, attributes) from exc
     except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
@@ -365,6 +368,10 @@ class ItemOperationClient:
                 hedging_enabled=self._hedging_enabled,
                 hedging_threshold_ms=getattr(connection.availability_strategy, "threshold_ms", None),
                 read_consistency_strategy=self._strategy,
+                # Initialization runs on a separate thread. Later calls must
+                # read their own context, not inherit the first call's choice.
+                capture_initial_diagnostics=capture_log_diagnostics(),
+                capture_log_diagnostics=capture_log_diagnostics,
             )
             bridge = None
             if credential is not None and loop is not None and is_async_credential(credential):

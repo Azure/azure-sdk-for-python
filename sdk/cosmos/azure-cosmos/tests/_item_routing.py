@@ -62,7 +62,7 @@ def expected_write_region(regions, expected):
 def contacted_regions(diagnostics):
     """Return the regions listed in a response's diagnostics summary, in order."""
     if isinstance(diagnostics, tuple):
-        _, diagnostics = diagnostics
+        diagnostics = diagnostics[1]
     match = _REGIONS.search(str(diagnostics))
     assert match and match.group(1), f"The diagnostics have no region list: {diagnostics}"
     return match.group(1).split(",")

@@ -7,6 +7,10 @@
 #### Features Added
 * `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
 * `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
+* Opt-in diagnostic logging now reports slow or region-switched successes at `WARNING`, final failures at `ERROR`,
+  and ordinary 304, 404, 409 and 412 responses at `INFO`. Summaries include request charges, regions contacted
+  and available attempt details. Each client rate-limits summaries, reserves capacity for errors and reports
+  suppressed summaries in the next log entry or when the client closes.
 
 ### 4.17.2 (Unreleased)
 

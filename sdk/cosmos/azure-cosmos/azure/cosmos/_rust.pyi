@@ -9,9 +9,10 @@ from ._backend._item_request import PreparedRead
 from ._backend._resource_request import PreparedResource
 from ._backend._read_many import PreparedReadMany
 from ._backend._write_request import PreparedWrite
+from ._diagnostic_logging import _LogDiagnostics
 from ._helpers._feed_request import PreparedFeed
 
-_Result = tuple[int, int, dict[str, str], bytes, tuple[int, str | None] | None]
+_Result = tuple[int, int, dict[str, str], bytes, tuple[int, str | None, _LogDiagnostics | None] | None]
 
 class _CosmosRuntime:
     @property
@@ -20,6 +21,7 @@ class _CosmosRuntime:
 class _DriverHandle: ...
 class _ReadItemsCursor: ...
 class _DriverTransportError(RuntimeError): ...
+class _PanicException(BaseException): ...
 class _DriverResponseError(RuntimeError): ...
 class _UnsupportedQueryFeatureError(RuntimeError): ...
 class _ItemFeedCursor:

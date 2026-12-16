@@ -199,7 +199,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
         If all preferred locations were excluded, primary/hub location will be used.
     :keyword logging.Logger logger: Destination for diagnostic summaries. Defaults to ``azure.cosmos``.
-    :keyword bool enable_diagnostics_logging: Log failed or slow operations and page fetches at INFO.
+    :keyword bool enable_diagnostics_logging: Log slow successes and successes after regional failover at
+        ``WARNING``. Log final failures at ``ERROR``, except 304, 404, 409 and 412 without a nonzero
+        substatus, which are logged at ``INFO``.
         Off by default. An operation can override this setting without changing the client.
     :keyword bool no_response_on_write: Indicates whether service should be instructed to skip sending 
         response payloads for write operations on items by default unless specified differently per operation.
@@ -316,7 +318,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return self
 
     async def __aexit__(self, *args) -> None:
-        self.client_connection.item_client.close()
+        try:
+            self.client_connection._diagnostic_logging.flush_suppressed()
+        finally:
+            self.client_connection.item_client.close()
 
     async def close(self) -> None:
         """Close this instance of CosmosClient."""

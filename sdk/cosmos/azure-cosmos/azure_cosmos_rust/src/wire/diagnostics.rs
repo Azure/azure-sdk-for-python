@@ -1,21 +1,179 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Test-only diagnostics: the summary text tests read, the fault payload, and
-//! counters. Other builds do not format diagnostics.
+//! Private operation logs and separate, test-only driver diagnostics.
 
-#[cfg(any(test, feature = "test-probes"))]
-use azure_data_cosmos_driver::diagnostics::DiagnosticsContext;
-#[cfg(any(test, feature = "test-probes"))]
-use azure_data_cosmos_driver::diagnostics::ExecutionContext;
-#[cfg(any(test, feature = "test-probes"))]
+use azure_data_cosmos_driver::diagnostics::{DiagnosticsContext, ExecutionContext};
 use pyo3::prelude::*;
 #[cfg(any(test, feature = "test-probes"))]
 use pyo3::types::{PyDict, PyList};
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::{AtomicU64, Ordering};
-#[cfg(any(test, feature = "test-probes"))]
 use std::sync::Arc;
+
+tokio::task_local! {
+    pub(crate) static CAPTURE_LOG_DIAGNOSTICS: bool;
+}
+
+pub(super) fn capture_enabled() -> bool {
+    CAPTURE_LOG_DIAGNOSTICS
+        .try_with(|enabled| *enabled)
+        .unwrap_or(false)
+}
+
+// Python selects records using the indices in the summary before requesting
+// any individual attempt. Never expose the driver's raw diagnostics or URLs.
+type LogFacts = (
+    f64,
+    Vec<String>,
+    usize,
+    bool,
+    bool,
+    Option<usize>,
+    Option<usize>,
+);
+type LogAttempt = (
+    Option<String>,
+    &'static str,
+    u16,
+    u16,
+    u64,
+    Option<u64>,
+    f64,
+    &'static str,
+    Option<String>,
+);
+
+fn safe_region(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-'))
+}
+
+#[pyclass(name = "_LogDiagnostics")]
+pub(super) struct LogDiagnostics {
+    first: Option<Arc<DiagnosticsContext>>,
+    // Only get_throughput joins multiple driver responses in the binding.
+    pages: Vec<Arc<DiagnosticsContext>>,
+}
+
+impl LogDiagnostics {
+    pub(super) fn new(first: Arc<DiagnosticsContext>) -> Self {
+        Self {
+            first: Some(first),
+            pages: Vec::new(),
+        }
+    }
+
+    pub(super) fn append(&mut self, page: Self) {
+        self.pages.extend(page.first);
+        self.pages.extend(page.pages);
+    }
+
+    fn contexts(&self) -> impl Iterator<Item = &Arc<DiagnosticsContext>> {
+        self.first.iter().chain(&self.pages)
+    }
+}
+
+#[pymethods]
+impl LogDiagnostics {
+    // The original tuple or exception may outlive the call through a traceback.
+    // Detach its driver data even when the operation did not opt into logging.
+    fn take(&mut self, enabled: bool) -> Option<Self> {
+        let first = self.first.take();
+        let pages = std::mem::take(&mut self.pages);
+        enabled.then_some(Self { first, pages })
+    }
+
+    pub(super) fn facts(&self) -> LogFacts {
+        let mut charge = 0.0;
+        let mut regions = Vec::new();
+        let mut retained = 0;
+        let (mut throttle, mut failover) = (None, None);
+        let (mut throttled, mut failed_over) = (false, false);
+        for context in self.contexts() {
+            charge += f64::from(context.total_request_charge());
+            for region in context.regions_contacted() {
+                let name = region.as_str();
+                if safe_region(name) && !regions.iter().any(|r| r == name) {
+                    regions.push(name.to_owned());
+                }
+            }
+            for attempt in context.requests().iter() {
+                if attempt.status().is_throttled() {
+                    throttle.get_or_insert(retained);
+                }
+                if attempt.execution_context() == ExecutionContext::RegionFailover {
+                    failover.get_or_insert(retained);
+                }
+                retained += 1;
+            }
+            if let Some(compaction) = context.compaction() {
+                for run in &compaction.runs {
+                    throttled |= run.status.is_throttled();
+                    failed_over |= run.execution_context == ExecutionContext::RegionFailover;
+                }
+            }
+        }
+        (
+            charge,
+            regions,
+            retained,
+            throttled || throttle.is_some(),
+            failed_over || failover.is_some(),
+            throttle,
+            failover,
+        )
+    }
+
+    pub(super) fn attempt(&self, mut index: usize, first: &Self) -> PyResult<LogAttempt> {
+        let origin = first
+            .contexts()
+            .find_map(|context| {
+                context
+                    .requests()
+                    .first()
+                    .map(|attempt| attempt.started_at())
+            })
+            .ok_or_else(|| pyo3::exceptions::PyIndexError::new_err("No first retained attempt"))?;
+        for context in self.contexts() {
+            if index >= context.retained_request_count() {
+                index -= context.retained_request_count();
+                continue;
+            }
+            let requests = context.requests();
+            let request = &requests[index];
+            let status = request.status();
+            return Ok((
+                request
+                    .region()
+                    .map(|r| r.as_str())
+                    .filter(|name| safe_region(name))
+                    .map(str::to_owned),
+                request.execution_context().as_str(),
+                u16::from(status.status_code()),
+                status.sub_status().map(|s| s.value()).unwrap_or(0),
+                request
+                    .started_at()
+                    .saturating_duration_since(origin)
+                    .as_millis() as u64,
+                request.completed_at().map(|_| request.duration_ms()),
+                f64::from(request.request_charge()),
+                request.transport_kind().as_str(),
+                request
+                    .activity_id()
+                    .map(|id| id.as_str())
+                    .filter(|id| id.len() == 36)
+                    .map(str::to_owned),
+            ));
+        }
+        Err(pyo3::exceptions::PyIndexError::new_err(
+            "No retained attempt at this index",
+        ))
+    }
+}
 
 /// Test-only. Lists each attempt for the fault-injection tests: endpoint,
 /// region, pipeline, transport, status, and which fault rules were checked and

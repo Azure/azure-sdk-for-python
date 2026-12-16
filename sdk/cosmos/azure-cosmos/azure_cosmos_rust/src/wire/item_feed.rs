@@ -2185,7 +2185,7 @@ pub(super) mod tests {
                 Python::with_gil(|py| {
                     let expected = tuple_from_item_feed_result(py, Err(service)).unwrap();
                     let actual = tuple_from_item_feed_result(py, Err(attached)).unwrap();
-                    assert!(actual.eq(expected).unwrap());
+                    super::super::response::assert_same_response(&expected, &actual);
                 });
             }
             assert_eq!(cursor.can_retry_setup(), setup_failed, "{operation}");
