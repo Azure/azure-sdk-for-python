@@ -1,16 +1,11 @@
 # Release History
 
-## 2.13.0 (Unreleased)
-
-### Bugs Fixed
-
-* Fixed async Realtime and GPT-Live event iteration to end normally when the server closes the WebSocket without sending a status code. Abnormal disconnects still raise `ConnectionResetError`.
-
 ## 2.12.1 (Unreleased)
 
 ### Bugs Fixed
 
 * Fixed a security issue in the voice agent WebSocket clients.
+* Fixed async Realtime and GPT-Live event iteration to end normally when the server closes the WebSocket without sending a status code. Abnormal disconnects still raise `ConnectionResetError`.
 
 ## 2.12.0 (2026-12-11)
 
