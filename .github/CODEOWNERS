@@ -315,7 +315,7 @@
 
 # ServiceLabel: %Maps
 # PRLabel: %Maps
-/sdk/maps/    @andykao1213 @dubiety
+/sdk/maps/    @dubiety
 
 # PRLabel: %Monitor
 /sdk/loganalytics/    @lirenhe @msyyc
