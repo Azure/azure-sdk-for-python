@@ -186,19 +186,14 @@ def get_next_parameter(header_value: str, separator: str = "=") -> Optional[Tupl
         return None
 
     param_key = header_value[:next_separator].strip()
-    header_value = header_value[next_separator + 1 :]
+    header_value = header_value[next_separator + 1 :].lstrip(" ")
 
-    quote_index = header_value.find('"')
-
-    if quote_index >= 0:
-        header_value = header_value[quote_index + 1 :]
+    if header_value.startswith('"'):
+        header_value = header_value[1:]
         param_value = header_value[: header_value.find('"')]
     else:
-        trailing_delimiter_index = header_value.find(" ")
-        if trailing_delimiter_index >= 0:
-            param_value = header_value[:trailing_delimiter_index]
-        else:
-            param_value = header_value
+        # An unquoted value ends at the next space or comma
+        param_value = header_value.split(",", 1)[0].split(" ", 1)[0]
 
     if header_value != param_value:
         header_value = header_value[len(param_value) + 1 :]
