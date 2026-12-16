@@ -140,7 +140,7 @@ def test_function_deployment_outputs_become_live_sample_options():
         assert f"--{name.lower().replace('_', '-')}={value}" in command
 
 
-@pytest.mark.parametrize("status", ["Provisioning", "CleanedUp", "Failed", None])
+@pytest.mark.parametrize("status", ["Provisioning", "CleanupRequested", "CleanedUp", "Failed", None])
 def test_incomplete_provisioning_is_rejected(status):
     state = ready_state()
     state["status"] = status

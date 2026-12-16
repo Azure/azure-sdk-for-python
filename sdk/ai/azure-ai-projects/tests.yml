@@ -182,8 +182,6 @@ extends:
               MaxParallel: 4
               DependsOn: AdmitTestQueues
               TestTimeoutInMinutes: 180
-              # Cleanup in PostSteps waits for resource-group deletion after cancellation or timeout.
-              CancelTimeoutInMinutes: 30
               # whl runs pytest from the package root, so tests/conftest.py limits each queue to its planned nodes.
               CheckEnv: whl
               OSName: linux

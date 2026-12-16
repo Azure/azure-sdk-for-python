@@ -41,10 +41,6 @@ parameters:
   - name: TestTimeoutInMinutes
     type: number
     default: 120
-  # 0 keeps the Azure DevOps default cancel timeout.
-  - name: CancelTimeoutInMinutes
-    type: number
-    default: 0
   - name: Location
     type: string
     default: ''
@@ -106,8 +102,6 @@ jobs:
         value: true
 
     timeoutInMinutes: ${{ parameters.TestTimeoutInMinutes }}
-    ${{ if gt(parameters.CancelTimeoutInMinutes, 0) }}:
-      cancelTimeoutInMinutes: ${{ parameters.CancelTimeoutInMinutes }}
     continueOnError: false
 
     pool:
