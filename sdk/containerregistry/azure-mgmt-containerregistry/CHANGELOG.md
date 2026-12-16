@@ -1,5 +1,18 @@
 # Release History
 
+## 16.1.0b1 (Unreleased)
+
+### Features Added
+
+- Generate the preview client using provisional API version `2027-02-01-preview`.
+- Add optional `single_region_write` to `RegistryProperties` and `RegistryPropertiesUpdateParameters`,
+  with extensible string enum `RegistrySingleRegionWrite` (`Enabled` and `Disabled`).
+  Omitted values remain absent from requests; no client default is injected.
+- Carry forward preview archive, pipeline, cache authentication, connected registry managed identity,
+  metadata search, soft delete, domain-name-label scope, and writable cache repository features.
+
+This is an unpublished draft candidate pending API-owner, SDK-version, and release approval.
+
 ## 16.0.0 (2026-11-20)
 
 ### Features Added

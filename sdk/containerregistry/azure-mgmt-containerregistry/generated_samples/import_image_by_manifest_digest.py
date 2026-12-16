@@ -46,6 +46,6 @@ def main():
     ).result()
 
 
-# x-ms-original-file: 2026-11-01/ImportImageByManifestDigest.json
+# x-ms-original-file: 2027-02-01-preview/ImportImageByManifestDigest.json
 if __name__ == "__main__":
     main()

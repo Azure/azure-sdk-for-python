@@ -35,19 +35,14 @@ def main():
         registry_name="myRegistry",
         registry={
             "location": "westus",
-            "properties": {
-                "adminUserEnabled": True,
-                "dataEndpointEnabled": True,
-                "endpointProtocol": "IPv4AndIPv6",
-                "regionalEndpoints": "Enabled",
-            },
-            "sku": {"name": "Premium"},
+            "properties": {"adminUserEnabled": True},
+            "sku": {"name": "Standard"},
             "tags": {"key": "value"},
         },
     ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-11-01/RegistryCreate.json
+# x-ms-original-file: 2027-02-01-preview/RegistryCreate.json
 if __name__ == "__main__":
     main()
