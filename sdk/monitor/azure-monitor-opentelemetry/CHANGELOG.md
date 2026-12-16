@@ -10,6 +10,8 @@
 
 ### Other Changes
 
+- Lazily load `configure_azure_monitor` from `azure.monitor.opentelemetry` on first access so importing internal submodules avoids eagerly loading configuration and exporter implementations during startup.
+
 ## 1.8.13 (2026-12-14)
 
 ### Bugs Fixed

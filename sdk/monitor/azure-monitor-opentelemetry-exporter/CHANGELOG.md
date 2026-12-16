@@ -10,6 +10,8 @@
 
 ### Other Changes
 
+- Lazily load public exporter and sampler classes from `azure.monitor.opentelemetry.exporter` on first access so importing internal submodules avoids eagerly loading exporter implementations during startup.
+
 ## 1.0.0b61 (2026-12-10)
 
 ### Breaking Changes

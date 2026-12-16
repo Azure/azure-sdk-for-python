@@ -1267,7 +1267,7 @@ class TestConfigure(unittest.TestCase):
         mock_diagnostics.warning.assert_not_called()
 
     def test_distro_version_env_var_set_at_import(self):
-        """Verify AZURE_MONITOR_DISTRO_VERSION env var is set when _configure module loads."""
+        """Verify AZURE_MONITOR_DISTRO_VERSION env var is set when azure.monitor.opentelemetry loads."""
         import os
         from azure.monitor.opentelemetry._version import VERSION
 
