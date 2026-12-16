@@ -554,6 +554,18 @@ class TestAsyncStorageQueueClient(AsyncStorageRecordedTestCase):
             assert service.primary_endpoint.startswith("https://www.mydomain.com/")
             assert service.secondary_endpoint.startswith("https://www-sec.mydomain.com/")
 
+    def test_create_service_with_cstr_secondary_endpoint_url(self):
+        conn_string = (
+            "AccountName=acct;AccountKey=a2V5;"
+            "QueueEndpoint=https://acct.queue.core.windows.net/;"
+            "QueueSecondaryEndpoint=https://acct-secondary.queue.core.windows.net/;"
+        )
+        for service_type in SERVICES.items():
+            service = service_type[0].from_connection_string(conn_string, queue_name="foo")
+            assert service.primary_hostname == "acct.queue.core.windows.net"
+            assert service.secondary_hostname == "acct-secondary.queue.core.windows.net"
+            assert service.secondary_endpoint.startswith("https://acct-secondary.queue.core.windows.net/")
+
     @QueuePreparer()
     def test_create_service_with_custom_account_endpoint_path(self, **kwargs):
         storage_account_name = kwargs.pop("storage_account_name")
