@@ -28,6 +28,7 @@ from azure.ai.ml.operations._local_job_invoker import (
     unzip_to_temporary_file,
 )
 from azure.core.pipeline.transport import HttpTransport
+from azure.core.utils import CaseInsensitiveDict
 
 
 def _local_job_definition(execution_service_url: str, body: str = '{"SnapshotId": "snapshot"}') -> MagicMock:
@@ -55,12 +56,32 @@ class TestLocalJobInvoker:
         assert "example.invalid" not in error.no_personal_data_message
         assert error.error_category == ErrorCategory.USER_ERROR
 
-    @pytest.mark.parametrize("body", ["[]", "{", '{"SnapshotId": 123}'])
-    def test_execution_service_rejects_invalid_payload(self, body):
+    def test_execution_service_propagates_cloud_lookup_error(self, monkeypatch):
+        message = "Unknown cloud environment"
+        error = MlException(message=message, no_personal_data_message=message)
+        monkeypatch.setattr(_local_job_invoker, "_is_trusted_aml_execution_service_url", MagicMock(side_effect=error))
+        pipeline = MagicMock()
+        job = _local_job_definition("https://eastus.api.azureml.ms/execution/v1.0")
+
+        with pytest.raises(MlException) as exc_info:
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        assert exc_info.value is error
+        pipeline.post.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "body, message",
+        [
+            ("[]", "payload must be a JSON object"),
+            ("{", "Expecting property name"),
+            ('{"SnapshotId": 123}', "SnapshotId must be a string"),
+        ],
+    )
+    def test_execution_service_rejects_invalid_payload(self, body, message):
         pipeline = MagicMock()
         job = _local_job_definition("https://eastus.api.azureml.ms/execution/v1.0", body)
 
-        with pytest.raises(JobException):
+        with pytest.raises(JobException, match=message):
             get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
 
         pipeline.post.assert_not_called()
@@ -68,7 +89,7 @@ class TestLocalJobInvoker:
     def test_execution_service_rejects_redirect_response(self):
         transport = MagicMock(spec=HttpTransport)
         transport.send.side_effect = [
-            MagicMock(status_code=307, headers={"Location": "https://redirect.invalid/"}),
+            MagicMock(status_code=307, headers=CaseInsensitiveDict({"Location": "https://redirect.invalid/"})),
             MagicMock(status_code=200, headers={}, content=b"bundle"),
         ]
         pipeline = HttpPipeline(transport=transport)
