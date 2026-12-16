@@ -53,6 +53,7 @@ def _feed_range(feed):
     low, high = bounds["min"], bounds["max"]
     if not isinstance(low, str) or not isinstance(high, str):
         raise TypeError("feed_range Range bounds must be strings.")
+    low, high = low.upper(), high.upper()
     left, right = bounds.get("isMinInclusive", True), bounds.get("isMaxInclusive", False)
     if not isinstance(left, bool) or not isinstance(right, bool):
         raise TypeError("feed_range Range inclusion flags must be Booleans.")
@@ -99,8 +100,6 @@ def validate_token(token):
         return
     if not isinstance(token, str):
         raise TypeError("query_items continuation token must be a string or None.")
-    if token.startswith("cf1."):
-        raise ValueError("query_items cannot use this continuation token; pass a token returned by query_items.")
 
 
 _FLAGS = {

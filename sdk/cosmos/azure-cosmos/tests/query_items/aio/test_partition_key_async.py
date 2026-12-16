@@ -74,7 +74,7 @@ async def _change_feed_and_assert(container: ContainerProxy, pk_field: Optional[
     changes_iterable = container.query_items_change_feed(is_start_from_beginning=True, partition_key=pk_value)
     counter = 0
     async for change in changes_iterable:
-        _assert_pk(change, pk_field)
+        _assert_pk(change['current'], pk_field)
         counter += 1
     assert counter > 0
 

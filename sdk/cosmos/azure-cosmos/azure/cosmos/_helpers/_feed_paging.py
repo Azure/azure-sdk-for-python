@@ -49,7 +49,8 @@ class QueryHeaders(CaseInsensitiveDict):
 
 class FeedPageState:  # pylint: disable=too-many-instance-attributes
     def __init__(self, config, headers, token):
-        validate_token(token)
+        if config.operation == "query_items":
+            validate_token(token)
         self.config = config
         self.headers = headers
         self.token = self.delivered = token

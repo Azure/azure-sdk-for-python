@@ -35,6 +35,7 @@ from azure.core.tracing.decorator_async import distributed_trace_async  # type: 
 from .._helpers._arguments import call_options, UNSET, Unset
 from .._helpers._resource_conditions import resource_arguments, reject_item_conditions, IF_NONE_MATCH
 from .._backend._resource_request import budget, locked_async, resource_options, request_async as resource_request
+from .._backend.item_client import _remaining
 from .._helpers._resource_throughput import AsyncThroughputPoller, throughput_operation_async as throughput_operation
 from ._helpers._feed_paging import feed_pager
 from ._helpers._change_feed import change_feed_pager
@@ -118,10 +119,12 @@ class ContainerProxy:
 
     async def _set_partition_key(
         self,
-        partition_key: PartitionKeyType
+        partition_key: PartitionKeyType,
+        *,
+        deadline: Optional[float] = None,
     ) -> PartitionKeyType:
         if partition_key == NonePartitionKeyValue:
-            properties = await self._get_properties()
+            properties = await self._get_properties(_resource_deadline=deadline)
             return _return_undefined_or_empty_partition_key(properties["partitionKey"].get("systemKey", False))
         if partition_key == NullPartitionKeyValue:
             return None
@@ -208,6 +211,7 @@ class ContainerProxy:
                                                                _build_properties_cache(container, self.container_link))
         await self.client_connection.item_client.refresh_recreated_container_async(
             self.container_link, container.get("_rid"), refresh_options)
+        _remaining(deadline)
         return container
 
     @validate_operation_keywords(RESULT_HEADERS)
@@ -934,6 +938,7 @@ class ContainerProxy:
             self,
             *,
             partition_key: PartitionKeyType,
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -957,6 +962,12 @@ class ContainerProxy:
         :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
             partition key is null, or NonePartitionKeyValue for items that have no partition key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -967,12 +978,13 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -982,6 +994,7 @@ class ContainerProxy:
             self,
             *,
             feed_range: dict[str, Any],
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -1004,6 +1017,12 @@ class ContainerProxy:
 
         :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
             read_feed_ranges or feed_range_from_partition_key.
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1014,12 +1033,13 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1029,6 +1049,7 @@ class ContainerProxy:
             self,
             *,
             continuation: str,
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -1046,8 +1067,12 @@ class ContainerProxy:
     ) -> CosmosAsyncItemPaged:
         """Resume reading changes from a continuation token.
 
-        :keyword str continuation: A token returned by this method for the same container. The token sets the
-            mode, start and scope, so those keywords are not needed.
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
@@ -1056,7 +1081,8 @@ class ContainerProxy:
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1065,6 +1091,7 @@ class ContainerProxy:
     def query_items_change_feed(
             self,
             *,
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -1085,6 +1112,12 @@ class ContainerProxy:
     ) -> CosmosAsyncItemPaged:
         """Read the changes for the whole container.
 
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1095,12 +1128,13 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1114,6 +1148,7 @@ class ContainerProxy:
             self,
             *,
             read_consistency_strategy: Optional[str] = None,
+            max_fan_out: Optional[int] = None,
             partition_key: Union[PartitionKeyType, Unset] = UNSET,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,
@@ -1138,23 +1173,20 @@ class ContainerProxy:
         Changes are in order within a logical partition, but not across the whole container.
         Arguments are checked when you call this method; requests are sent only when you read pages.
 
-        When the feed has caught up, ``by_page()`` returns an empty page with a new continuation token
-        and then stops. To check for new changes later, start a new pager from that token. Save a token
-        only after you finish processing its page. If reading a page fails with an error that can be
+        Save a token only after you finish processing its page. If reading a page fails with an error that can be
         retried, keep using the same iterator. Otherwise, start a new one from the last token you saved.
 
-        The scope must be inside one physical partition. For example, reading a whole container that has
-        more than one physical partition raises ValueError when pages are read. To read such a container,
-        read each range returned by read_feed_ranges. Only tokens returned by this method can be used to
-        resume; other tokens, such as those from version 4 of this SDK, raise ValueError.
-
-        :keyword str continuation: A token returned by this method for the same container. The token sets the
-            mode, start and scope, so those keywords are not needed.
         :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
             read_feed_ranges or feed_range_from_partition_key.
         :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
             partition key is null, or NonePartitionKeyValue for items that have no partition key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1165,18 +1197,19 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
         :keyword float timeout: Time limit in seconds for reading one page.
         :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         kwargs = call_options(
-            read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count,
+            read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count, max_fan_out=max_fan_out,
             start_time=start_time, priority=priority, mode=mode, feed_range=feed_range, continuation=continuation,
             partition_key_range_id=partition_key_range_id, is_start_from_beginning=is_start_from_beginning,
             session_token=session_token, utf8_decoding_mode=utf8_decoding_mode,
@@ -1873,8 +1906,9 @@ class ContainerProxy:
           are present. It therefore should only be treated as an opaque value.
 
         """
-        partition_key_value = await self._set_partition_key(partition_key)
-        return await feed_ranges.feed_range_from_partition_key(self, partition_key_value)
+        _, deadline = budget(self.client_connection, {})
+        partition_key_value = await self._set_partition_key(partition_key, deadline=deadline)
+        return await feed_ranges.feed_range_from_partition_key(self, partition_key_value, deadline)
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async

@@ -62,8 +62,8 @@ def read_change_feed(container):
     # To read only part of the container, pass partition_key or feed_range.
     create_items(container, 10, 'WA')
     response_iterator = container.query_items_change_feed(start_time="Beginning")
-    for doc in response_iterator:
-        print(doc)
+    for change in response_iterator:
+        print(change["current"]["id"])
 
 def read_change_feed_with_start_time(container):
     print('\nReading Change Feed from the start time\n')
@@ -101,17 +101,18 @@ def read_change_feed_with_partition_key(container):
     for doc in response_iterator:
         print(doc)
 
+def print_changes(feed):
+    for change in feed:
+        print(change)
+    return feed.get_response_headers()["x-ms-continuation"]
+
+
 def read_change_feed_with_continuation(container):
     print('\nReading Change Feed from the continuation\n')
     # Create items
     create_items(container, 10, 'WA')
-    pages = container.query_items_change_feed(start_time="Beginning").by_page()
-    for page in pages:
-        for doc in page:
-            print(doc)
-    # The loop ends with an empty page when there are no more changes.
-    # Read the continuation token after the loop. It marks where the next read starts.
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(start_time="Beginning")
+    continuation_token = print_changes(feed)
 
     # Create additional items
     create_items(container, 5, 'CA')
@@ -128,22 +129,16 @@ def read_change_feed_with_all_versions_and_delete_mode(container):
     print('\nReading Change Feed with AllVersionsAndDeletes mode\n')
     # Read the initial change feed with 'AllVersionsAndDeletes' mode.
     # This initial call was made to store a point in time in a 'continuation' token
-    pages = container.query_items_change_feed(mode="AllVersionsAndDeletes").by_page()
-    for page in pages:
-        for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(mode="AllVersionsAndDeletes")
+    continuation_token = print_changes(feed)
 
     # Read all change feed with 'AllVersionsAndDeletes' mode after create items from a continuation
     create_items(container, 10, 'CA')
     create_items(container, 10, 'OR')
-    pages = container.query_items_change_feed(
+    feed = container.query_items_change_feed(
         mode="AllVersionsAndDeletes", continuation=continuation_token
-    ).by_page()
-    for page in pages:
-        for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    )
+    continuation_token = print_changes(feed)
 
     # Read all change feed with 'AllVersionsAndDeletes' mode after delete items from a continuation
     clean_up(container)
@@ -156,28 +151,24 @@ def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(contai
 
     # Read the initial change feed with 'AllVersionsAndDeletes' mode with partition key('CA').
     # This initial call was made to store a point in time and 'partition_key' in a 'continuation' token
-    pages = container.query_items_change_feed(mode="AllVersionsAndDeletes", partition_key="CA").by_page()
-    for page in pages:
-        for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(mode="AllVersionsAndDeletes", partition_key="CA")
+    continuation_token = print_changes(feed)
 
     create_items(container, 10, 'CA')
     create_items(container, 10, 'OR')
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
     # Should only print the created items with 'CA' partition key value
-    pages = container.query_items_change_feed(
-        mode='AllVersionsAndDeletes', continuation=continuation_token
-    ).by_page()
-    for page in pages:
-        for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(
+        mode='AllVersionsAndDeletes', partition_key="CA", continuation=continuation_token
+    )
+    continuation_token = print_changes(feed)
 
     clean_up(container)
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
     # Should only print the deleted items with 'CA' partition key value
-    response_iterator = container.query_items_change_feed(mode='AllVersionsAndDeletes', continuation=continuation_token)
+    response_iterator = container.query_items_change_feed(
+        mode='AllVersionsAndDeletes', partition_key="CA", continuation=continuation_token
+    )
     for doc in response_iterator:
         print(doc)
 

@@ -329,6 +329,23 @@ def test_gsi_source_lookup_and_write_share_deadline(case, operation, monkeypatch
     assert "sourceCollectionRid" not in gsi
 
 
+def test_container_read_rejects_result_after_refresh_exhausts_timeout(case, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    def refresh(_link, _rid, options):
+        now[0] = options["_resource_deadline"]
+        return False
+
+    if case.asynchronous:
+        monkeypatch.setattr(case.backend, "refresh_recreated_container_async", AsyncMock(side_effect=refresh))
+    else:
+        monkeypatch.setattr(case.backend, "refresh_recreated_container", refresh)
+    case.reply(CONTAINER)
+    with pytest.raises(CosmosClientTimeoutError):
+        case.call(case.container.read(timeout=5))
+
+
 def test_not_modified_read_keeps_metadata_and_returns_empty_result(case):
     case.reply(CONTAINER)
     case.call(case.container.read())

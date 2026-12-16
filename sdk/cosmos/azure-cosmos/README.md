@@ -522,6 +522,26 @@ with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY'
             print(f"{resource.id}: {settings.offer_throughput} RU/s")
 ```
 
+### Reading changes to orders
+
+To process all available changes, iterate over the change feed directly. In the default
+`LatestVersion` mode, `change["current"]` contains the latest version of the order.
+
+```python
+orders = database.get_container_client("orders")
+feed = orders.query_items_change_feed(start_time="Beginning")
+for change in feed:
+    print(change["current"]["id"])
+```
+
+An empty page means one partition has no changes to return. Other partitions may still have changes.
+Direct iteration keeps reading until every partition in the requested range has reported no changes
+since the last item.
+
+Use `pages = feed.by_page()` if you need to save your progress after each page. Save
+`pages.continuation_token` only after processing the whole page. An empty page also has a token.
+Don't stop at the first empty page.
+
 ### Change database or container throughput
 
 `replace_throughput()` returns when the service accepts the change. If
@@ -1196,7 +1216,42 @@ The container name must be unique within the database.""")
 ```
 ### Logging Diagnostics
 
-This library uses the standard [logging](https://docs.python.org/3/library/logging.html) library. In this version of the SDK, database, container and item operations do not write a log record for each response. To see what an operation cost, or to find its activity ID, read its response headers:
+Suppose an order read takes two seconds. The read succeeds, but you want to know why it took so long.
+Enable diagnostic logging to see which regions the Rust driver contacted, whether the service throttled the read,
+and how many request units (RUs) the read consumed.
+
+```python
+import logging
+from azure.cosmos import CosmosClient
+
+logging.basicConfig(level=logging.WARNING)
+client = CosmosClient(URL, credential=KEY, enable_diagnostics_logging=True)
+```
+
+Diagnostic logging is off by default. The client uses Python's standard [logging](https://docs.python.org/3/library/logging.html)
+library and the `azure.cosmos` logger unless you pass your own `logger` to `CosmosClient`.
+Your application decides where to send the logs. Passing a logger alone does not enable diagnostic logging.
+You can override `enable_diagnostics_logging` for one operation without changing the client setting.
+
+| Level | When the client writes a summary |
+| --- | --- |
+| `WARNING` | An operation succeeds after regional failover or takes at least one second for a single item or three seconds for other operations. |
+| `ERROR` | An operation fails, for example when it runs out of retries after throttling. |
+| `INFO` | An operation ends with 304, 404, 409 or 412 and no nonzero substatus. Set the logger and handler to accept `INFO` to see these summaries. |
+
+A fast read that succeeds after a 429 in the same region does not produce a warning.
+The client writes at most one summary per operation, not one per attempt. For queries, listings and change feed,
+the client measures and logs each page fetch separately.
+
+The summary can include a sample of attempts. Start offsets are measured from the first retained attempt.
+The `attempts_omitted` field counts attempts not shown, and `detail_incomplete` indicates missing detail
+beyond normal sampling. The attempt descriptions are for people to read. Their wording can change.
+
+Each client limits log volume and reserves capacity for errors. The next summary reports how many summaries
+the client suppressed. If no further summary is logged, the count is reported only when you close the client.
+For a long-lived client, that can be much later.
+
+You can still read `result.diagnostics` and response headers without enabling logging:
 
 - A single result, such as the value returned by `read_item` or `delete_item`, has `get_response_headers()`.
 - A query or a list returns a pager. After you read a page, call `get_response_headers()` on the pager. The page's request charge is the sum of the charges reported by the service for that page.
@@ -1207,20 +1262,6 @@ headers = item.get_response_headers()
 print(headers["x-ms-request-charge"], headers["x-ms-activity-id"])
 ```
 
-The client and the operations no longer accept the `logger` and `logging_enable` keywords. Passing either one raises `TypeError`.
-
-`enable_diagnostics_logging=True` on the client still logs semantic reranking requests and responses at INFO level to the `azure.cosmos` logger. It does not log other operations, and the client writes a warning once to say so.
-
-```python
-import sys
-import logging
-from azure.cosmos import CosmosClient
-
-logger = logging.getLogger("azure.cosmos")
-logger.setLevel(logging.INFO)
-logger.addHandler(logging.StreamHandler(stream=sys.stdout))
-client = CosmosClient(URL, credential=KEY, enable_diagnostics_logging=True)
-```
 ### Telemetry
 Azure Core provides the ability for our Python SDKs to use OpenTelemetry with them. The only packages that need to be installed
 to use this functionality are the following:

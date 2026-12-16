@@ -89,7 +89,7 @@ class TestChangeFeedAsync:
             **filter_param
         )
         pages = query_iterable.by_page()
-        iter_list = [item async for page in pages async for item in page]
+        iter_list = [item async for item in await pages.__anext__()]
         assert len(iter_list) == 0
         continuation1 = pages.continuation_token
         assert continuation1
@@ -102,9 +102,9 @@ class TestChangeFeedAsync:
             **filter_param
         )
         pages = query_iterable.by_page()
-        iter_list = [item async for page in pages async for item in page]
+        iter_list = [item async for item in await pages.__anext__()]
         assert len(iter_list) == 1
-        assert iter_list[0]['id'] == 'doc1'
+        assert iter_list[0]['current']['id'] == 'doc1'
         continuation2 = pages.continuation_token
         assert continuation2
         assert continuation2 != continuation1
@@ -128,7 +128,7 @@ class TestChangeFeedAsync:
                 expected_ids = 'doc2.'
             actual_ids = ''
             async for item in it:
-                actual_ids += item['id'] + '.'
+                actual_ids += item['current']['id'] + '.'
             assert actual_ids == expected_ids
 
             # verify by_page
@@ -144,14 +144,17 @@ class TestChangeFeedAsync:
                 expected_count = 1
             all_fetched_res = []
             pages = query_iterable.by_page()
-            async for items in await pages.__anext__():
-                count += 1
-                all_fetched_res.append(items)
+            async for page in pages:
+                items = [item async for item in page]
+                if not items:
+                    break
+                count += len(items)
+                all_fetched_res.extend(items)
             assert count == expected_count
 
             actual_ids = ''
             for item in all_fetched_res:
-                actual_ids += item['id'] + '.'
+                actual_ids += item['current']['id'] + '.'
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
@@ -160,13 +163,16 @@ class TestChangeFeedAsync:
             **filter_param
         )
         pages = query_iterable.by_page()
-        it = (item async for page in pages async for item in page)
         expected_ids = 'doc1.doc2.doc3.'
         if "partition_key" in filter_param:
             expected_ids = 'doc1.doc2.'
         actual_ids = ''
-        async for item in it:
-            actual_ids += item['id'] + '.'
+        async for page in pages:
+            items = [item async for item in page]
+            if not items:
+                break
+            for item in items:
+                actual_ids += item['current']['id'] + '.'
         assert actual_ids == expected_ids
         continuation3 = pages.continuation_token
         assert continuation3

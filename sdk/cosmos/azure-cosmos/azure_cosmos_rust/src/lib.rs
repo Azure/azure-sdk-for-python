@@ -143,6 +143,10 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         "_DriverTransportError",
         m.py().get_type_bound::<wire::_DriverTransportError>(),
     )?;
+    m.add(
+        "_PanicException",
+        m.py().get_type_bound::<pyo3::panic::PanicException>(),
+    )?;
     // The source versions used for this build.
     m.add(
         "__python_commit__",

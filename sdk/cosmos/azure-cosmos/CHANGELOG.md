@@ -7,8 +7,15 @@
 #### Features Added
 * `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
 * `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
+* Opt-in diagnostic logging now reports slow or region-switched successes at `WARNING`, final failures at `ERROR`,
+  and ordinary 304, 404, 409 and 412 responses at `INFO`. Summaries include request charges, regions contacted
+  and available attempt details. Each client rate-limits summaries, reserves capacity for errors and reports
+  suppressed summaries in the next log entry or when the client closes.
 
 #### Breaking Changes
+* `query_items_change_feed` now returns change records in `LatestVersion` mode. Replace `item["id"]` with `change["current"]["id"]`.
+* A new change feed covers at most 100 physical partitions by default. Set `max_fan_out` to allow a wider feed. This limit does not apply when resuming from a continuation token.
+* Legacy Python v4 change-feed tokens cannot resume a v5 Python feed. Choose a new starting point when migrating. For `LatestVersion`, `"Beginning"` can replay changes, while `"Now"` can skip changes since your last poll.
 * `read_items` now limits a call to 100 physical partitions by default. Use `max_fan_out` to allow a wider read.
 * `execute_item_batch` no longer accepts Patch entries in this preview. Standalone `patch_item` remains supported.
 * `execute_item_batch` no longer requests write bodies by default. Per-operation statuses are still returned. Set `no_response=False` on the batch when you need item bodies, including a read body in a mixed batch.

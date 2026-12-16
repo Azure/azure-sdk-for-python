@@ -126,7 +126,6 @@ The table covers changes across APIs. For client settings, see
 | `threshold_steps_ms` in `availability_strategy` is rejected | Apps that set a different delay for each extra region | Use one `threshold_ms` delay. [Details](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
 | v5 (vNext) enables hedging by default for eligible reads when at least two regions can serve them. v4 (legacy Python) normally left it off, except on accounts with per-partition automatic failover. | Apps using more than one region. A slow read can send a second request and consume additional request units (RUs). | No change is required. To disable hedging, pass `availability_strategy=False`. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 | Response header names are lowercase, and standard HTTP headers such as `Date`, `Server` and `Content-Type` are no longer returned | Apps that loop over header names, compare them exactly, or check them against an allowlist | Look headers up by name (lookups ignore case). See [response headers](#success-responses-expose-selected-headers). |
-| `session_token` on item calls is always sent. v4 sent it only on Session-consistency reads, queries and batches, and on writes for accounts with writes in more than one region. A malformed token v4 dropped, for example on a write, now fails with 400 | Apps that pass `session_token` to writes or to non-Session reads | Pass only tokens taken from a response, and only where the app needs to read its own writes. [Details](#removed-session-and-metrics) |
 | After retries, three service errors now surface as 503 instead of v4's 404 or 403: the session is unavailable, the write is forbidden, or the service reports that the account was not found | Apps that catch `CosmosResourceNotFoundError`, check for 403, or retry on 503 | Check `sub_status` to distinguish the three cases. [Status codes](#removed-session-and-metrics) |
 | Partitionless containers (very old containers created without a partition key) are not supported | Apps using such containers | Stay on v4 for that container, or move its items to a container with a partition key. [Details](#older-containers-need-their-existing-partition-key-representation) |
 
@@ -225,15 +224,15 @@ order. On the async client, pass everything after `query` by name.
 
 #### `session_token` and `populate_query_metrics`
 
-A session token tracks writes to the items in one container. Like the Rust
-SDK, both vNext clients send an explicit `session_token` on item reads,
-queries and writes regardless of the consistency level. v4 sent it
-only when the request used Session consistency and was a read, a query or a
-batch, or a write on an account with writes in more than one region.
-Otherwise v4 dropped it without an error. A token taken from a response still
-works. A token v4 dropped now reaches the service, so a malformed one fails
-with 400 on writes and on Eventual reads. When the replica can't serve a valid
-token yet, the call raises `CosmosHttpResponseError` with status 503 and
+A session token records how far a client has seen changes in a partition.
+For a point read with `read_item` and Session consistency, v5 Python uses the
+saved session token for the partition when one is available. If you pass a
+token that applies to that partition, the read uses it instead. With
+`read_consistency_strategy="Eventual"`, the point read sends neither the
+saved token nor one you pass explicitly.
+
+When the replica can't serve a valid token yet, the call raises
+`CosmosHttpResponseError` with status 503 and
 sub-status 20310 after the SDK's retries; v4 raised
 `CosmosResourceNotFoundError` (404, sub-status 1002). Two other service errors
 also surface as 503 after retries: write forbidden (v4: 403/3; vNext: 503/20311)
@@ -353,9 +352,9 @@ from the `CosmosHttpResponseError` exception.
 ### Logging
 
 Diagnostic logging is off by default. Set `enable_diagnostics_logging=True`
-on `CosmosClient` or `from_connection_string` to log failed operations and
-successful operations that take at least one second. For listings and queries,
-the same rule applies to each page.
+on `CosmosClient` or `from_connection_string` to enable it. The default logger
+is `azure.cosmos`. Passing `logger` on the client selects the destination but
+does not enable logging.
 
 On an operation, `True` enables logging and `False` disables it for that call.
 Omitting the option or passing `None` uses the client setting.
@@ -366,11 +365,17 @@ orders = client.get_database_client("sales").get_container_client("orders")
 order = orders.read_item("order-42", partition_key="customer-17", enable_diagnostics_logging=False)
 ```
 
-Summaries are written at `INFO` to `azure.cosmos` or to the `logging.Logger`
-passed as `logger` on the client. Supplying a logger selects the destination;
-it does not enable logging. A read that retries produces at most one summary,
-not one per attempt. Each client logs at most ten summaries per second.
-These limits do not affect `result.diagnostics`.
+A read that retries produces at most one summary, not one per attempt.
+Ordinary 304, 404, 409 and 412 responses with no nonzero substatus log at
+`INFO`. Other final failures log at `ERROR`. A successful operation logs at
+`WARNING` after regional failover or when it takes at least one second for
+a single item or three seconds for other operations. A fast retry after
+throttling alone does not produce a warning. For queries, listings and change
+feed, the client measures each page fetch separately.
+
+Each client reserves log capacity for errors. It reports suppressed summaries
+in the next summary it writes or, if there is no next summary, when the client
+closes. These limits do not affect `result.diagnostics`.
 
 <a id="request-attempt-spans-retain-customer-tracing-attributes"></a>
 <a id="tracing-span-names"></a>
@@ -511,8 +516,9 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 
 | What changed | Why |
 |---|---|
-| Neither constructor contacts the account. In v4, only the sync constructor did: a wrong key raised 401 there, and a short `timeout` could expire there. To keep a sync startup check, make a request after creating the client and handle the error there | Sync and async construction now behave the same. Entering `async with` is separate: in both versions, a wrong key raises 401 on entry. Without `async with`, it raises 401 on the first async request |
-| Credential mistakes are caught before any request. A blank key raises `ValueError`; a number or a non-string `masterKey` raises `TypeError`; an async credential on the sync client raises `TypeError`. v4 got 401 from the service backend for a blank key and raised `AttributeError` for an async credential | The error names the mistake |
+| In v4, the sync client contacted Cosmos DB during construction, and the async client did so when entering `async with`. In v5, neither step contacts Cosmos DB. | If your app needs to check access at startup, read a database or container it uses before accepting traffic. |
+| Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
+| If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
 | `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Keep the same value. The new name gives the unit and says it's a [threshold, not a hard limit](#throttle-threshold) |
 | General retry settings such as `retry_total` are removed | Only throttling retries can be tuned. See [removed options and replacements](#options-removed-from-every-call) |
@@ -1674,11 +1680,30 @@ def query_items(
 
 ### `ContainerProxy.query_items_change_feed`
 
-Read changes one page at a time. After processing a whole page, save
-`pages.continuation_token`. To resume, pass it unchanged to
-`query_items_change_feed(continuation=saved_bookmark)` on the same container.
-The bookmark carries the mode, scope, and position. Use it rather than the
-response's `etag` header.
+In legacy Python v4, `LatestVersion` returned the item itself. In v5 Python,
+it returns a change record. Replace `item["id"]` with `change["current"]["id"]`.
+
+Direct iteration skips empty pages and stops once all ranges in the requested
+scope have reported no changes since the last item. `by_page()` returns empty
+pages and continues polling. When you start at a specific `datetime`, direct
+iteration checks once more if the first page is empty.
+
+After processing a whole page, save `pages.continuation_token`. To resume,
+pass the saved token unchanged to the same container:
+
+```python
+feed = orders.query_items_change_feed(continuation=saved_bookmark)
+```
+
+The token restores the original mode and partition key or feed range. For
+example, if you saved a token while reading orders for customer `"a"`, you
+don't need to pass `partition_key="a"` again. Passing `partition_key="b"`
+raises `ValueError` rather than starting partway through customer `"b"`'s changes.
+
+A new feed can cover up to 100 physical partitions by default. If your container
+has 150 physical partitions and you want to read all of them, pass `max_fan_out=150`.
+This limits how many partitions the feed covers, not how many requests run at
+once. `None` and `0` use the default. Resuming from a token skips this check.
 
 <a id="query-items-change-feed-other-changes"></a>
 
@@ -1686,7 +1711,7 @@ response's `etag` header.
 |---|---|
 | **A v4 bookmark cannot resume a vNext feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the SDK does not silently restart. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
 | **Explicit partition-key values select that key.** In v4, `partition_key=None`, `""`, `0`, and `False` each returned changes from the whole container. In vNext, each returned changes only for the specified key. | Omit `partition_key` if you mean no key filter. Passing `None` selects the JSON `null` key. |
-| **`by_page()` returns a final empty page with a bookmark.** v4 ended the poll without that page. | Save the bookmark even when the page contains no items. Apps that iterate over items rather than pages still see only changed items. |
+| **`by_page()` returns an empty page with a bookmark.** v4 ended the poll without that page. | Save the bookmark even when the page contains no items. Don't stop at the first empty page. |
 | **All arguments are keyword-only.** v4 sync accepted `partition_key_range_id`, `is_start_from_beginning`, `continuation`, and `max_item_count` by position. v4 async already required keywords. | Use named arguments on both clients. Prefer `feed_range` to the deprecated range ID. If you still pass an ID, an empty string or integer fails at the call; an unknown string ID raises `ValueError` when the first page is read. |
 | **Invalid bookmarks, start times, and page sizes fail at the call.** `continuation=""` now raises `ValueError`; v4 returned no pages. A numeric bookmark raises `TypeError`; v4 raised `AttributeError` during iteration. A `start_time` that isn't a `datetime` or a string, such as `1.2`, raises `TypeError` at the call; v4 raised `AttributeError`. For `max_item_count`, v4 accepted `0` and `"2"`; vNext raises `ValueError` and `TypeError`, respectively. | To start fresh, omit `continuation` and choose a `start_time`. To resume, pass the saved string. Pass `start_time` as a `datetime`, `"Now"`, or `"Beginning"`. Pass a valid integer for page size. |
 | **Omit `availability_strategy` and `content_type`.** v4 accepted these options; both vNext clients reject them with `TypeError`. | Change-feed reads do not support starting an alternate-region read when a poll is slow, and the SDK sets the content type. |
@@ -1698,6 +1723,7 @@ def query_items_change_feed(
     self,
     *,
     read_consistency_strategy: Optional[str] = None,
+    max_fan_out: Optional[int] = None,
     partition_key: Union[PartitionKeyType, Unset] = UNSET,
     max_item_count: Optional[int] = None,
     start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,

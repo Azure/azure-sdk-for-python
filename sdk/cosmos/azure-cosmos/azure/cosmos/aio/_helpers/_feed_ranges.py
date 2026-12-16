@@ -12,7 +12,6 @@ from ..._cosmos_responses import CosmosAsyncItemPaged, CosmosDict
 from ..._helpers._feed_ranges import (
     FeedRangesResult, read_request, finish, prepare_from_partition_key, prepare_read,
 )
-from ..._backend.item_client import OperationContext
 
 
 def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> CosmosAsyncItemPaged:
@@ -37,11 +36,10 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
     return CosmosAsyncItemPaged(get_next, extract_data, response_headers=result.headers)
 
 
-async def feed_range_from_partition_key(container, partition_key: Any) -> CosmosDict:
+async def feed_range_from_partition_key(container, partition_key: Any, deadline: float | None) -> CosmosDict:
     connection = container.client_connection
-    prepared = prepare_from_partition_key(container.container_link, partition_key)
-    context = OperationContext(prepared.op)
+    prepared, context = prepare_from_partition_key(container.container_link, partition_key)
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-        connection, prepared, None, context)
-    response, result = finish(raw, prepared, None, context, connection)
+        connection, prepared, deadline, context, enforce_timeout=True)
+    response, result = finish(raw, prepared, deadline, context, connection)
     return CosmosDict(result, response_headers=response.headers)

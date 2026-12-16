@@ -5,10 +5,8 @@
 //!
 //! A result becomes either a response tuple or a Python exception. The
 //! response tuple has five items: status code, sub-status code, headers,
-//! body bytes, and optional diagnostics (request count and test-only text).
-//! Customer builds never format driver diagnostics. Errors that come with a
-//! service response use the same tuple, so Python handles them like any other
-//! response.
+//! body bytes, and optional diagnostics (count, test-only text and log data).
+//! Errors with a service response use the same tuple.
 
 use super::_UnsupportedQueryFeatureError;
 use pyo3::exceptions::{
@@ -28,6 +26,7 @@ use azure_data_cosmos_driver::{
 
 #[cfg(any(test, feature = "test-probes"))]
 use super::diagnostics::record_diagnostics;
+use super::diagnostics::{capture_enabled, LogDiagnostics};
 use super::errors::_DriverTransportError;
 use super::feed_range::{FeedRangeFromPartitionKeyError, FeedRangeFromPartitionKeyPayload};
 
@@ -138,6 +137,12 @@ fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyRe
         exception
             .value_bound(py)
             .setattr("_cosmos_request_count", diagnostics.request_count())?;
+        if capture_enabled() {
+            exception.value_bound(py).setattr(
+                "_cosmos_log_diagnostics",
+                Py::new(py, LogDiagnostics::new(diagnostics))?,
+            )?;
+        }
     }
     if error.diagnostics().is_some_and(|d| {
         let attempts = d.requests();
@@ -368,6 +373,12 @@ fn client_operation_timeout_error(py: Python<'_>, error: &CosmosError) -> PyResu
             timeout
                 .value_bound(py)
                 .setattr("_cosmos_request_count", diagnostics.request_count())?;
+            if capture_enabled() {
+                timeout.value_bound(py).setattr(
+                    "_cosmos_log_diagnostics",
+                    Py::new(py, LogDiagnostics::new(diagnostics.clone()))?,
+                )?;
+            }
             // When some request records were dropped, the last finished
             // request is not known.
             if diagnostics.request_count() == diagnostics.retained_request_count() {
@@ -404,7 +415,7 @@ fn count_responseless_attempts(_error: &CosmosError) {
     }
 }
 
-type ResponseDiagnostics = (usize, Option<String>);
+type ResponseDiagnostics = (usize, Option<String>, Option<LogDiagnostics>);
 
 fn record_response_diagnostics(
     _py: Python<'_>,
@@ -412,10 +423,14 @@ fn record_response_diagnostics(
 ) -> ResponseDiagnostics {
     let count = diagnostics.request_count();
     #[cfg(any(test, feature = "test-probes"))]
-    let summary = Some(_py.allow_threads(move || record_diagnostics(diagnostics)));
+    let summary = Some(_py.allow_threads(|| record_diagnostics(diagnostics.clone())));
     #[cfg(not(any(test, feature = "test-probes")))]
     let summary = None;
-    (count, summary)
+    (
+        count,
+        summary,
+        capture_enabled().then(|| LogDiagnostics::new(diagnostics)),
+    )
 }
 
 /// Read the exception's own attribute dictionary directly, so a subclass that
@@ -459,6 +474,14 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
 
             count_responseless_attempts(error);
             return Err(original.clone_ref(py));
+        }
+        // Account-key signing and Entra token acquisition share status 401/20402.
+        if source.is::<base64::DecodeError>() {
+            count_responseless_attempts(error);
+            return Err(PyValueError::new_err(
+                "The account key is not valid Base64. Use the key itself, not the whole connection string, \
+                 and check for extra spaces or line breaks.",
+            ));
         }
         let Some(next) = source.source() else {
             break;
@@ -1047,8 +1070,31 @@ fn backend_response_tuple_from_feed_error_parts<'py>(
 }
 
 #[cfg(test)]
+pub(super) fn assert_same_response(expected: &Bound<'_, PyTuple>, actual: &Bound<'_, PyTuple>) {
+    assert!(expected.get_slice(0, 4).eq(actual.get_slice(0, 4)).unwrap());
+    let fields = |response: &Bound<'_, PyTuple>| {
+        let diagnostics = response.get_item(4).unwrap();
+        let (count, text, log) = diagnostics
+            .extract::<(usize, String, Option<PyRef<LogDiagnostics>>)>()
+            .unwrap();
+        (
+            count,
+            text,
+            log.map(|log| {
+                let facts = log.facts();
+                let attempts = (0..facts.2)
+                    .map(|index| log.attempt(index, &log).unwrap())
+                    .collect::<Vec<_>>();
+                (facts, attempts)
+            }),
+        )
+    };
+    assert_eq!(fields(expected), fields(actual));
+}
+
+#[cfg(test)]
 mod tests {
-    use super::super::diagnostics::{ATTEMPT_COUNT, RETRY_COUNT};
+    use super::super::diagnostics::{ATTEMPT_COUNT, CAPTURE_LOG_DIAGNOSTICS, RETRY_COUNT};
     use super::*;
     use azure_core::Bytes;
     use azure_data_cosmos_driver::models::CosmosResponseHeaders;
@@ -1253,6 +1299,7 @@ mod tests {
         let diagnostics = (
             response.diagnostics_ref().request_count(),
             Some(super::record_diagnostics(response.diagnostics())),
+            capture_enabled().then(|| LogDiagnostics::new(response.diagnostics())),
         );
         let headers = response.headers().to_raw_headers();
         let body = response.into_body();
@@ -1300,7 +1347,7 @@ mod tests {
                         tuple_from_result(py, Ok(response.clone()))
                     }
                     .unwrap();
-                    assert!(expected.eq(&actual).unwrap());
+                    assert_same_response(&expected, &actual);
                     // Other tests running at the same time can also add to this counter.
                     assert!(
                         ATTEMPT_COUNT.load(Ordering::Relaxed)
@@ -1310,12 +1357,14 @@ mod tests {
             }
             let expected =
                 reference_tuple_holding_gil(py, conflict.response().unwrap().clone()).unwrap();
-            assert!(expected
-                .eq(tuple_from_result(py, Err(conflict.clone())).unwrap())
-                .unwrap());
-            assert!(expected
-                .eq(tuple_from_item_feed_result(py, Err(conflict)).unwrap())
-                .unwrap());
+            assert_same_response(
+                &expected,
+                &tuple_from_result(py, Err(conflict.clone())).unwrap(),
+            );
+            assert_same_response(
+                &expected,
+                &tuple_from_item_feed_result(py, Err(conflict)).unwrap(),
+            );
         });
     }
 
@@ -1366,15 +1415,15 @@ mod tests {
                 .with_response(conflict.response().unwrap().clone())
                 .build();
             let expected = tuple_from_result(py, Err(conflict.clone())).unwrap();
-            assert!(tuple_from_result(py, Err(attached.clone()))
-                .unwrap()
-                .eq(expected)
-                .unwrap());
+            assert_same_response(
+                &expected,
+                &tuple_from_result(py, Err(attached.clone())).unwrap(),
+            );
             let expected_feed = tuple_from_item_feed_result(py, Err(conflict.clone())).unwrap();
-            assert!(tuple_from_item_feed_result(py, Err(attached.clone()))
-                .unwrap()
-                .eq(expected_feed)
-                .unwrap());
+            assert_same_response(
+                &expected_feed,
+                &tuple_from_item_feed_result(py, Err(attached.clone())).unwrap(),
+            );
             for convert in [
                 tuple_from_database_feed_result,
                 tuple_from_query_databases_result,
@@ -1382,10 +1431,7 @@ mod tests {
                 tuple_from_query_containers_result,
             ] {
                 let expected = convert(py, Err(conflict.clone())).unwrap();
-                assert!(convert(py, Err(attached.clone()))
-                    .unwrap()
-                    .eq(expected)
-                    .unwrap());
+                assert_same_response(&expected, &convert(py, Err(attached.clone())).unwrap());
             }
 
             let error = CosmosError::builder()
@@ -1394,6 +1440,36 @@ mod tests {
                 .build();
             let before = ATTEMPT_COUNT.load(Ordering::Relaxed);
             let ordinary = tuple_from_result(py, Err(error.clone())).unwrap_err();
+            for exception in [&ordinary, &transport_error(py, "Read", &error).unwrap()] {
+                assert!(!exception
+                    .value_bound(py)
+                    .hasattr("_cosmos_log_diagnostics")
+                    .unwrap());
+                assert_eq!(
+                    exception
+                        .value_bound(py)
+                        .getattr("_cosmos_request_count")
+                        .unwrap()
+                        .extract::<usize>()
+                        .unwrap(),
+                    diagnostics.request_count()
+                );
+            }
+            let logged = CAPTURE_LOG_DIAGNOSTICS.sync_scope(true, || {
+                [
+                    tuple_from_result(py, Err(error.clone())).unwrap_err(),
+                    transport_error(py, "Read", &error).unwrap(),
+                ]
+            });
+            for exception in logged {
+                let snapshot = exception
+                    .value_bound(py)
+                    .getattr("_cosmos_log_diagnostics")
+                    .unwrap();
+                let log = snapshot.extract::<PyRef<LogDiagnostics>>().unwrap();
+                assert_eq!(log.attempt(0, &log).unwrap().2, 409);
+                assert_eq!(log.facts().0, f64::from(diagnostics.total_request_charge()));
+            }
             assert!(!ordinary
                 .value_bound(py)
                 .hasattr("_cosmos_timeout_throttle_status")
@@ -1438,9 +1514,10 @@ mod tests {
         assert_eq!(body, br#"{"Databases":[{"id":"db-1"},{"id":"db-2"}]}"#);
     }
 
-    #[test]
-    fn database_feed_service_errors_preserve_wire_tuple_fields() {
+    #[tokio::test]
+    async fn database_feed_service_errors_preserve_wire_tuple_fields() {
         pyo3::prepare_freethreaded_python();
+        let (_, read, _) = create_read_and_conflict().await;
         Python::with_gil(|py| {
             for status_code in [
                 azure_core::http::StatusCode::Forbidden,
@@ -1458,7 +1535,11 @@ mod tests {
                     ResponseBody::Bytes(Bytes::from_static(
                         br#"{"code":"SyntheticError","message":"database feed failed"}"#,
                     )),
-                    Some((2, Some("synthetic diagnostics".to_owned()))),
+                    Some((
+                        2,
+                        Some("synthetic diagnostics".to_owned()),
+                        Some(LogDiagnostics::new(read.diagnostics())),
+                    )),
                 )
                 .expect("service error should map to a Python backend tuple");
 
@@ -1491,14 +1572,23 @@ mod tests {
                     tuple.get_item(3).unwrap().extract::<Vec<u8>>().unwrap(),
                     br#"{"code":"SyntheticError","message":"database feed failed"}"#
                 );
+                let diagnostics = tuple.get_item(4).unwrap();
                 assert_eq!(
-                    tuple
-                        .get_item(4)
-                        .unwrap()
-                        .extract::<(usize, String)>()
-                        .unwrap(),
-                    (2, "synthetic diagnostics".to_owned())
+                    diagnostics.get_item(0).unwrap().extract::<usize>().unwrap(),
+                    2
                 );
+                assert_eq!(
+                    diagnostics
+                        .get_item(1)
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "synthetic diagnostics"
+                );
+                assert!(diagnostics
+                    .get_item(2)
+                    .unwrap()
+                    .is_instance_of::<LogDiagnostics>());
             }
         });
     }

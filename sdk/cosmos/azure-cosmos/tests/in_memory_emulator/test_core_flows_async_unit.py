@@ -6,6 +6,8 @@ The real async ``CosmosClient`` runs end to end;
 only the network is replaced by an in-process fake account.
 """
 
+import asyncio
+import logging
 from uuid import uuid4
 
 import pytest
@@ -48,6 +50,27 @@ async def _ids(pager):
 async def _seed(container):
     for item_id, pk, total in (("1", "a", 10), ("2", "a", 20), ("3", "b", 30)):
         await container.create_item({"id": item_id, "pk": pk, "total": total})
+
+
+async def test_concurrent_reads_capture_native_attempts_only_for_opted_in_call(client, container, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="azure.cosmos")
+    await _seed(container)
+    backend = client.client_connection.item_client
+    send = backend._send_raw_async
+    captured = {}
+
+    async def observe(connection, prepared, *args, **kwargs):
+        response = await send(connection, prepared, *args, **kwargs)
+        captured[prepared.item_id] = response[4][2] is not None
+        return response
+
+    monkeypatch.setattr(backend, "_send_raw_async", observe)
+    results = await asyncio.gather(
+        container.read_item("1", "a", enable_diagnostics_logging=True),
+        container.read_item("2", "a", enable_diagnostics_logging=False),
+    )
+    assert captured == {"1": True, "2": False}
+    assert [result.diagnostics.request_count for result in results] == [1, 1]
 
 
 async def test_database_lifecycle(client):
@@ -285,16 +308,26 @@ async def test_delete_all_items_by_partition_key(container):
     assert await _ids(container.query_items("SELECT * FROM c")) == ["3"]
 
 
+async def test_change_feed_reads_past_empty_ranges(container):
+    await container.create_item({"id": "42", "pk": "a"})
+    feed = container.query_items_change_feed(start_time="Beginning")
+    assert [row["current"]["id"] async for row in feed] == ["42"]
+
+
 async def test_change_feed_for_partition_key(container):
     await _seed(container)
     pages = container.query_items_change_feed(partition_key="a", start_time="Beginning").by_page()
-    assert sorted([d["id"] async for page in pages async for d in page]) == ["1", "2"]
+    changes = [change async for change in await pages.__anext__()]
+    assert sorted(change["current"]["id"] for change in changes) == ["1", "2"]
+    assert all("crts" in change["metadata"] for change in changes)
+    assert [d async for d in await pages.__anext__()] == []
     token = pages.continuation_token
 
     await container.create_item({"id": "4", "pk": "a"})
     await container.create_item({"id": "5", "pk": "b"})
+    assert [d["current"]["id"] async for d in await pages.__anext__()] == ["4"]
     newer = container.query_items_change_feed(partition_key="a", continuation=token)
-    assert await _ids(newer) == ["4"]
+    assert [change["current"]["id"] async for change in newer] == ["4"]
 
 
 async def test_feed_ranges(container):
@@ -314,3 +347,6 @@ async def test_hierarchical_partition_key(client):
     assert (await container.read_item("1", partition_key=["t1", "u1"]))["user"] == "u1"
     # A prefix of the key selects every item under that tenant.
     assert await _ids(container.query_items("SELECT * FROM c", partition_key=["t1"])) == ["1", "2"]
+    for key, expected in [(["t1"], ["1", "2"]), (["t1", "u1"], ["1"])]:
+        feed_range = await container.feed_range_from_partition_key(key)
+        assert await _ids(container.query_items("SELECT * FROM c", feed_range=feed_range)) == expected

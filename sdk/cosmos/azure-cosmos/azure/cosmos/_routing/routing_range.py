@@ -70,12 +70,14 @@ class Range(object):
     def to_normalized_range(self):
         if self.isMinInclusive and not self.isMaxInclusive:
             return self
+        if self.isEmpty():
+            return Range(self.min, self.max, True, False)
 
         normalized_min = self.min
         normalized_max = self.max
 
         if not self.isMinInclusive:
-            normalized_min = self.add_to_effective_partition_key(self.min, -1)
+            normalized_min = self.add_to_effective_partition_key(self.min, 1) if self.min else "00"
 
         if self.isMaxInclusive:
             normalized_max = self.add_to_effective_partition_key(self.max, 1)

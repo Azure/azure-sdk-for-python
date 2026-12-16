@@ -33,6 +33,33 @@ _ENDPOINTS = [
 ]
 
 
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("credential", [
+    "AccountEndpoint=https://example.invalid;AccountKey=dGVzdA==;",
+    {"masterKey": "dGVzdA==\n"},
+], ids=["whole-connection-string", "trailing-newline"])
+def test_malformed_key_fails_on_first_read_without_exposing_key(asynchronous, credential):
+    endpoint = "https://authentication-error.invalid"
+
+    async def read_async():
+        async with AsyncCosmosClient(endpoint, credential) as client:
+            with pytest.raises(ValueError) as raised:
+                await client.get_database_client("db").read(timeout=2)
+            return raised.value
+
+    if asynchronous:
+        error = asyncio.run(read_async())
+    else:
+        with CosmosClient(endpoint, credential) as client:
+            with pytest.raises(ValueError) as raised:
+                client.get_database_client("db").read(timeout=2)
+            error = raised.value
+    assert "account key is not valid Base64" in str(error)
+    assert "connection string" in str(error)
+    assert "dGVzdA" not in str(error)
+    assert "401" not in str(error)
+
+
 class CustomAuthenticationError(ClientAuthenticationError):
     """A subclass, to check that the client keeps the exact error type."""
 

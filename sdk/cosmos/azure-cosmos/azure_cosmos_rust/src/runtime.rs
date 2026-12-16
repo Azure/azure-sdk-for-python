@@ -49,11 +49,28 @@ pub(crate) struct RuntimeContext {
 #[pyclass(frozen, module = "azure.cosmos._rust", name = "_DriverHandle")]
 pub(crate) struct DriverHandle {
     driver: Arc<CosmosDriver>,
+    capture_log_diagnostics: Option<PyObject>,
     #[cfg(feature = "test-probes")]
     fault_rules: std::collections::HashMap<String, Arc<FaultInjectionRule>>,
 }
 
 impl DriverHandle {
+    pub(crate) fn capture_log_diagnostics(&self, py: Python<'_>) -> PyResult<bool> {
+        let Some(capture) = &self.capture_log_diagnostics else {
+            return Ok(false);
+        };
+        match capture.bind(py).call0().and_then(|value| value.extract()) {
+            Err(error)
+                if error.is_instance_of::<pyo3::exceptions::PyException>(py)
+                    || error.is_instance_of::<pyo3::panic::PanicException>(py) =>
+            {
+                error.write_unraisable_bound(py, Some(capture.bind(py)));
+                Ok(false)
+            }
+            result => result,
+        }
+    }
+
     pub(crate) fn driver(&self) -> Arc<CosmosDriver> {
         Arc::clone(&self.driver)
     }
@@ -62,6 +79,7 @@ impl DriverHandle {
     pub(crate) fn for_tests(driver: Arc<CosmosDriver>) -> Self {
         Self {
             driver,
+            capture_log_diagnostics: None,
             #[cfg(feature = "test-probes")]
             fault_rules: Default::default(),
         }
@@ -327,6 +345,15 @@ pub(crate) fn acquire_driver_handle(
         .map_err(|e| PyValueError::new_err(format!("invalid endpoint URL: {e}")))?;
 
     let settings = ClientSettings::from_python(config)?;
+    let capture_log_diagnostics = config
+        .map(|c| get_config_opt::<PyObject>(c, "capture_log_diagnostics"))
+        .transpose()?
+        .flatten();
+    let capture_initial = config
+        .map(|c| get_config_opt::<bool>(c, "capture_initial_diagnostics"))
+        .transpose()?
+        .flatten()
+        .unwrap_or(false);
     let runtime_ctx = runtime_context();
     let selected_runtime = match runtime {
         Some(runtime) => runtime.clone(),
@@ -387,10 +414,14 @@ pub(crate) fn acquire_driver_handle(
         .map_err(|join_error| {
             PyRuntimeError::new_err(format!("driver init task failed: {join_error}"))
         })?
-        .map_err(|error| crate::wire::metadata_error(py, error))?;
+        .map_err(|error| {
+            crate::wire::CAPTURE_LOG_DIAGNOSTICS
+                .sync_scope(capture_initial, || crate::wire::metadata_error(py, error))
+        })?;
 
     Ok(DriverHandle {
         driver,
+        capture_log_diagnostics,
         #[cfg(feature = "test-probes")]
         fault_rules: fault_rules
             .into_iter()

@@ -11,6 +11,7 @@
 //! customer app can save it and later start a new cursor from that point.
 
 use std::{
+    collections::HashMap,
     future::Future,
     num::NonZeroU32,
     sync::{
@@ -66,6 +67,58 @@ struct FeedProgress {
     /// continuation token comes from the service backend's response header,
     /// not from the plan.
     service_continuation: bool,
+    change_ranges: Option<ChangeRanges>,
+}
+
+type Bounds = (String, String);
+
+struct ChangeRanges {
+    scope: Bounds,
+    physical: HashMap<String, Bounds>,
+    page: Option<Bounds>,
+}
+
+impl ChangeRanges {
+    async fn record(
+        &mut self,
+        driver: &CosmosDriver,
+        container: &ContainerReference,
+        response: &CosmosResponse,
+    ) -> Result<(), CosmosError> {
+        self.page = None;
+        if self.scope.0 == self.scope.1 {
+            self.page = Some(self.scope.clone());
+            return Ok(());
+        }
+        let id = response.headers().partition_key_range_id.as_ref();
+        // A split introduces new IDs. Resolve their bounds from the driver's
+        // routing map rather than assuming the number of ranges stayed fixed.
+        if self.physical.is_empty() || id.is_some_and(|id| !self.physical.contains_key(id)) {
+            if let Some(ranges) = driver
+                .resolve_all_partition_key_ranges(container, false)
+                .await?
+            {
+                self.physical = ranges
+                    .into_iter()
+                    .map(|range| {
+                        (
+                            range.id,
+                            (range.min_inclusive.to_hex(), range.max_exclusive.to_hex()),
+                        )
+                    })
+                    .collect();
+            }
+        }
+        self.page = match id {
+            Some(id) => self.physical.get(id).cloned(),
+            None => self
+                .physical
+                .values()
+                .find(|(low, high)| low <= &self.scope.0 && high >= &self.scope.1)
+                .cloned(),
+        };
+        Ok(())
+    }
 }
 
 /// The kind of paged read, with the inputs that define it.
@@ -137,29 +190,6 @@ fn scope_feed_range(
     }
 }
 
-/// Finds how many of the container's current partitions overlap `scope`.
-/// `Ok(None)` means the partition list was not available.
-async fn count_overlapping_ranges(
-    driver: &CosmosDriver,
-    container: &ContainerReference,
-    scope: &FeedRange,
-) -> Result<Option<usize>, CosmosError> {
-    driver
-        .resolve_all_partition_key_ranges(container, false)
-        .await
-        .map(|ranges| {
-            ranges.map(|ranges| {
-                ranges
-                    .iter()
-                    .filter(|range| {
-                        range.max_exclusive > *scope.min_inclusive()
-                            && range.min_inclusive < *scope.max_exclusive()
-                    })
-                    .count()
-            })
-        })
-}
-
 /// True for a continuation token made by this SDK's plans.
 fn is_sdk_continuation_token(token: &str) -> bool {
     token.starts_with("c1.") || token.starts_with("c2.")
@@ -213,6 +243,8 @@ struct ChangeFeedRequest {
     partition_key: Option<PartitionKey>,
     feed_range: Option<(String, String)>,
     range_id: Option<String>,
+    #[serde(skip)]
+    max_fan_out: Option<u32>,
 }
 
 impl ChangeFeedRequest {
@@ -259,40 +291,6 @@ impl ChangeFeedRequest {
         Err(PyValueError::new_err(
             "partition_key_range_id does not match any current partition range.",
         ))
-    }
-
-    /// Finds how many partitions this change feed covers. The outer `Err` is a
-    /// Python error; the inner `Err` is an error from the service.
-    async fn scope_width(
-        &self,
-        driver: &CosmosDriver,
-        container: &ContainerReference,
-    ) -> PyResult<Result<Option<usize>, CosmosError>> {
-        if let Some(key) = &self.partition_key {
-            return Ok(driver
-                .resolve_partition_key_ranges_for_key(container, key, false)
-                .await
-                .map(|ranges| ranges.map(|ranges| ranges.len())));
-        }
-        let scope = match &self.feed_range {
-            Some((min, max)) => feed_range_from_bounds(min, max)?,
-            None => FeedRange::full(),
-        };
-        Ok(count_overlapping_ranges(driver, container, &scope).await)
-    }
-
-    /// Accepts a change feed that covers exactly one partition.
-    fn validate_width(width: Option<usize>) -> PyResult<()> {
-        match width {
-            Some(1) => Ok(()),
-            None | Some(0) => Err(PyRuntimeError::new_err(
-                "Could not work out which partitions the change feed covers",
-            )),
-            Some(_) => Err(PyValueError::new_err(
-                "The change feed can't yet read more than one partition at a time. \
-                 Use a partition key, or a feed range from read_feed_ranges.",
-            )),
-        }
     }
 
     /// Builds the change-feed operation for `container`.
@@ -389,6 +387,18 @@ impl ItemFeedCursor {
     #[new]
     fn new() -> Self {
         Self::default()
+    }
+
+    fn change_feed_ranges(&self) -> PyResult<(Bounds, Option<Bounds>)> {
+        let state = self.state.try_lock().map_err(|_| {
+            PyRuntimeError::new_err("Cannot read change-feed ranges during a page fetch")
+        })?;
+        let ranges = state
+            .progress
+            .as_ref()
+            .and_then(|p| p.change_ranges.as_ref())
+            .ok_or_else(|| PyRuntimeError::new_err("No completed change-feed page"))?;
+        Ok((ranges.scope.clone(), ranges.page.clone()))
     }
 
     fn query_continuation(&self) -> PyResult<Option<String>> {
@@ -509,7 +519,14 @@ async fn fetch_next_page(
         }
     };
     if let FeedRequest::ChangeFeed(request) = &mut request {
-        if let Err(error) = request.resolve_range_id(&driver, &container).await? {
+        if let Some(FeedRequest::ChangeFeed(previous)) = progress.as_ref().map(|p| &p.request) {
+            if request.range_id.is_some()
+                && request.range_id == previous.range_id
+                && request.feed_range.is_none()
+            {
+                request.feed_range.clone_from(&previous.feed_range);
+            }
+        } else if let Err(error) = request.resolve_range_id(&driver, &container).await? {
             return Ok((Err(error), None));
         }
     }
@@ -521,13 +538,6 @@ async fn fetch_next_page(
         }
         progress
     } else {
-        if let FeedRequest::ChangeFeed(request) = &request {
-            let width = match request.scope_width(&driver, &container).await? {
-                Ok(width) => width,
-                Err(error) => return Ok((Err(error), None)),
-            };
-            ChangeFeedRequest::validate_width(width)?;
-        }
         let mut operation = match &request {
             FeedRequest::ChangeFeed(request) => request.operation(container.clone())?,
             FeedRequest::Query(request) => {
@@ -559,7 +569,22 @@ async fn fetch_next_page(
                 }
                 options
             }
-            _ => plan_options,
+            FeedRequest::ChangeFeed(feed) => match feed.max_fan_out {
+                Some(limit) => plan_options.with_max_fan_out(limit),
+                None => plan_options,
+            },
+        };
+        let change_ranges = if matches!(request, FeedRequest::ChangeFeed(_)) {
+            operation.target().map(|scope| ChangeRanges {
+                scope: (
+                    scope.min_inclusive().to_hex(),
+                    scope.max_exclusive().to_hex(),
+                ),
+                physical: HashMap::new(),
+                page: None,
+            })
+        } else {
+            None
         };
         let token = continuation.map(ContinuationToken::from_string);
         let plan = match driver
@@ -567,6 +592,20 @@ async fn fetch_next_page(
             .await
         {
             Ok(plan) => plan,
+            Err(error)
+                if change_ranges.is_some()
+                    && token.is_some()
+                    && [
+                        status_codes::CLIENT_CONTINUATION_TOKEN_SHAPE_MISMATCH,
+                        status_codes::CLIENT_CONTINUATION_TOKEN_UNEXPECTED_NESTED_SHAPE,
+                        status_codes::CLIENT_CONTINUATION_TOKEN_INVALID_EPK_RANGE,
+                    ]
+                    .contains(&error.status()) =>
+            {
+                return Err(PyValueError::new_err(
+                    "Invalid change-feed continuation for this scope.",
+                ));
+            }
             Err(error) => return Ok((Err(error), None)),
         };
         FeedProgress {
@@ -577,6 +616,7 @@ async fn fetch_next_page(
             continuation: None,
             request,
             service_continuation,
+            change_ranges,
         }
     };
     // Until a page starts running, a later fetch can repeat setup. Running a
@@ -594,15 +634,10 @@ async fn fetch_next_page(
         Ok(response) => response,
         Err(error) => return Ok((Err(error), None)),
     };
-    // After a partition split the same scope may now cover more than one
-    // partition. Don't return a continuation token or an empty page for only
-    // part of it.
-    if let FeedRequest::ChangeFeed(request) = &progress.request {
-        let width = match request.scope_width(&driver, &progress.container).await? {
-            Ok(width) => width,
-            Err(error) => return Ok((Err(error), None)),
-        };
-        ChangeFeedRequest::validate_width(width)?;
+    if let (Some(ranges), Some(page)) = (&mut progress.change_ranges, &response) {
+        if let Err(error) = ranges.record(&driver, &progress.container, page).await {
+            return Ok((Err(error), None));
+        }
     }
     let token = match (&progress.request, &response) {
         (FeedRequest::ChangeFeed(_), Some(_)) => match progress.plan.to_continuation_token() {
@@ -705,6 +740,7 @@ fn extract_feed_request(
             PyValueError::new_err(format!("Invalid change-feed request: {error}"))
         })?;
         request.partition_key = key;
+        request.max_fan_out = prepared.getattr("max_fan_out")?.extract()?;
         return Ok(FeedRequest::ChangeFeed(request));
     }
     Err(PyValueError::new_err("Unsupported item feed operation"))
@@ -1682,7 +1718,7 @@ pub(super) mod tests {
                 Python::with_gil(|py| {
                     let expected = tuple_from_item_feed_result(py, Err(service)).unwrap();
                     let actual = tuple_from_item_feed_result(py, Err(attached)).unwrap();
-                    assert!(actual.eq(expected).unwrap());
+                    super::super::response::assert_same_response(&expected, &actual);
                 });
             }
             assert_eq!(cursor.can_retry_setup(), setup_failed, "{operation}");
@@ -2468,6 +2504,7 @@ pub(super) mod tests {
             partition_key: None,
             feed_range: None,
             range_id: None,
+            max_fan_out: None,
         }
     }
 
@@ -2955,11 +2992,11 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn change_feed_over_more_than_one_partition_is_rejected_in_both_modes() {
+    async fn change_feed_over_more_than_one_partition_keeps_the_plan_in_both_modes() {
         let (_emulator, driver) = setup(0).await;
         for mode in ["LatestVersion", "AllVersionsAndDeletes"] {
             let state = Arc::new(Mutex::new(CursorState::default()));
-            let error = fetch_next_page(
+            let result = fetch_next_page(
                 driver.clone(),
                 state.clone(),
                 "dbs/db/colls/c".into(),
@@ -2969,12 +3006,19 @@ pub(super) mod tests {
                 PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
             )
             .await
-            .unwrap_err();
-            Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py)));
-            assert!(error
-                .to_string()
-                .contains("can't yet read more than one partition"));
-            assert!(state.lock().await.progress.is_none());
+            .unwrap();
+            assert!(result.0.unwrap().is_some());
+            assert!(result.1.is_some());
+            let state = state.lock().await;
+            assert!(state.progress.is_some());
+            drop(state);
+            let mut limited = change_request(mode, "Now");
+            limited.max_fan_out = Some(1);
+            let (page, _) = fetch_change_page(&driver, &limited, None).await.unwrap();
+            assert_eq!(
+                page.err().unwrap().status(),
+                status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED
+            );
         }
     }
 
@@ -2989,14 +3033,6 @@ pub(super) mod tests {
             for start in ["Now", "Beginning", "2020-01-01T00:00:00+00:00"] {
                 let mut request = change_request(mode, start);
                 request.partition_key = Some(partition_key_from_json(r#"["key-5"]"#).unwrap());
-                assert_eq!(
-                    request
-                        .scope_width(&driver, &container)
-                        .await
-                        .unwrap()
-                        .unwrap(),
-                    Some(1)
-                );
                 let operation = request.operation(container.clone()).unwrap();
                 assert!(operation.is_change_feed());
                 assert_eq!(
@@ -3027,7 +3063,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn change_feed_scope_check_sees_a_split_and_a_full_key_stays_in_one_partition() {
+    async fn change_feed_survives_split_on_live_cursor_and_resume() {
         let (emulator, driver) = setup(0).await;
         let container = driver
             .resolve_container("db", "c", Default::default())
@@ -3042,6 +3078,11 @@ pub(super) mod tests {
         let mut request = change_request("LatestVersion", "Beginning");
         request.range_id = Some(parent.id.clone());
         let mut unresolved = request.clone();
+        let original = FeedRequest::ChangeFeed(request.clone());
+        let cursor = Arc::new(Mutex::new(CursorState::default()));
+        let (page, checkpoint) = fetch_feed_rows(&driver, &cursor, &original, None).await;
+        assert!(page.unwrap().is_empty());
+        assert!(checkpoint.is_some());
         request
             .resolve_range_id(&driver, &container)
             .await
@@ -3050,14 +3091,6 @@ pub(super) mod tests {
         assert_eq!(
             request.feed_range,
             Some((parent.min_inclusive.to_hex(), parent.max_exclusive.to_hex()))
-        );
-        assert_eq!(
-            request
-                .scope_width(&driver, &container)
-                .await
-                .unwrap()
-                .unwrap(),
-            Some(1)
         );
         emulator
             .store()
@@ -3074,23 +3107,19 @@ pub(super) mod tests {
         assert!(error
             .to_string()
             .contains("does not match any current partition range"));
-        let width = request
-            .scope_width(&driver, &container)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(width, Some(2));
-        assert!(ChangeFeedRequest::validate_width(width).is_err());
-        request.feed_range = None;
+        let (page, next) = fetch_feed_rows(&driver, &cursor, &original, checkpoint.clone()).await;
+        assert!(page.unwrap().is_empty());
+        assert!(next.is_some());
         request.range_id = None;
+        let resumed = fetch_change_page(&driver, &request, checkpoint)
+            .await
+            .unwrap();
+        assert!(resumed.0.unwrap().is_some());
+        assert!(resumed.1.is_some());
+        request.feed_range = None;
         request.partition_key = Some(partition_key_from_json(r#"["key-5"]"#).unwrap());
-        assert_eq!(
-            request
-                .scope_width(&driver, &container)
-                .await
-                .unwrap()
-                .unwrap(),
-            Some(1)
-        );
+        request.max_fan_out = Some(1);
+        let (page, _) = fetch_change_page(&driver, &request, None).await.unwrap();
+        assert!(page.unwrap().is_some());
     }
 }

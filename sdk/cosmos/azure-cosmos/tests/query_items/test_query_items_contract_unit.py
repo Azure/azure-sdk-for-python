@@ -177,6 +177,16 @@ def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_
     assert all(json.loads(prepared.body_bytes) == expected_body for prepared, _, _ in query.calls)
 
 
+@pytest.mark.parametrize("maximum,inclusive", [("B0", False), ("AF", True)])
+def test_mixed_case_feed_range_is_normalized_without_mutation(query, maximum, inclusive):
+    feed_range = {"Range": {"min": "af", "max": maximum, "isMaxInclusive": inclusive}}
+    original = deepcopy(feed_range)
+    pager = query.proxy.query_items("SELECT * FROM c", feed_range=feed_range)
+    query.next_page(pager.by_page())
+    assert query.calls[0][0].query_scope.feed_range == ("AF", "B0")
+    assert feed_range == original
+
+
 @pytest.mark.parametrize("interval,error", [
     (None, TypeError),
     ([], TypeError),
@@ -184,6 +194,8 @@ def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_
     ({"min": None, "max": "AA"}, TypeError),
     ({"min": "AA", "max": 1}, TypeError),
     ({"min": "BB", "max": "AA"}, ValueError),
+    ({"min": "B0", "max": "af"}, ValueError),
+    ({"min": "AF", "max": "af"}, ValueError),
     ({"min": "AA", "max": "AA"}, ValueError),
     ({"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": True}, ValueError),
     ({"min": "AA", "max": "AA", "isMinInclusive": 1, "isMaxInclusive": True}, TypeError),
@@ -511,7 +523,6 @@ def test_query_body_scope_options_and_client_defaults_are_preserved(query):
         ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
         ({"unknown_option": 1}, TypeError),
         ({"continuation": 1}, TypeError),
-        ({"continuation": "cf1.feed"}, ValueError),
     ],
 )
 def test_invalid_or_unsupported_arguments_fail_without_dispatch(

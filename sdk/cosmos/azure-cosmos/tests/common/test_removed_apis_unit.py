@@ -167,9 +167,9 @@ def test_missing_partition_key_value_reads_container_properties(api, monkeypatch
     monkeypatch.setattr(api.container, "_get_properties", properties)
     assert isinstance(finish(api.container._set_partition_key(NonePartitionKeyValue)), expected)
     if api.asynchronous:
-        properties.assert_awaited_once_with()
+        properties.assert_awaited_once_with(_resource_deadline=None)
     else:
-        properties.assert_called_once_with()
+        properties.assert_called_once_with(_resource_deadline=None)
 
 
 def test_missing_partition_key_value_passes_on_a_failed_read(api, monkeypatch):

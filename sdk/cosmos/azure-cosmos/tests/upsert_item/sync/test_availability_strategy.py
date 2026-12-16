@@ -142,7 +142,7 @@ def _perform_read_operation(
                 partition_key=created_doc['pk'],
                 excluded_locations=excluded_locations,
                 **kwargs))
-        any(item['id'] == created_doc['id'] for item in response)
+        any(item['current']['id'] == created_doc['id'] for item in response)
 
     _validate_response_uris(
         expected_uris,

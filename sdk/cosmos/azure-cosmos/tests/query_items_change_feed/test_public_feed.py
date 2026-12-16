@@ -69,13 +69,11 @@ async def containers(asynchronous):
 
 
 async def poll(container, **kwargs):
-    pages = container.query_items_change_feed(**kwargs).by_page()
-    if hasattr(pages, "__aiter__"):
-        rows = [row async for page in pages async for row in page]
-    else:
-        rows = [row for page in pages for row in page]
-    assert pages.continuation_token
-    return rows, pages.continuation_token
+    feed = container.query_items_change_feed(**kwargs)
+    rows = [row async for row in feed] if hasattr(feed, "__aiter__") else list(feed)
+    token = feed.get_response_headers()["x-ms-continuation"]
+    assert token
+    return rows, token
 
 
 @pytest.mark.cosmosEmulator
@@ -105,7 +103,7 @@ async def test_query_items_change_feed_none_options(containers, asynchronous):
         await result(container.create_item({"id": str(key), "pk": key}))
     rows, _ = await poll(container, max_item_count=None, start_time="Beginning", partition_key=None,
                          priority=None, mode=None)
-    assert [row["pk"] for row in rows] == [None]
+    assert [row["current"]["pk"] for row in rows] == [None]
 
 
 @pytest.mark.cosmosAADLong
@@ -124,7 +122,7 @@ async def test_partition_key_version_1_properties(containers, asynchronous):
         await result(container.create_item({"id": value, "pk": value}))
         assert await result(container.feed_range_from_partition_key(value))
     rows, _ = await poll(container, start_time="Beginning")
-    assert [r["id"] for r in rows] == ["one", "two", "three"]
+    assert [r["current"]["id"] for r in rows] == ["one", "two", "three"]
 
 
 @pytest.mark.cosmosAADLong
@@ -136,13 +134,13 @@ async def test_container_recreate_change_feed(containers, asynchronous):
     reader = create()
     await result(reader.create_item({"id": "old", "pk": "a"}))
     rows, _ = await poll(reader, start_time="Beginning")
-    assert [r["id"] for r in rows] == ["old"]
+    assert [r["current"]["id"] for r in rows] == ["old"]
     db.delete_container("orders")
     writer = db.create_container("orders", PartitionKey(path="/pk"))
     for key in ("a", "b"):
         writer.create_item({"id": key, "pk": key})
     rows, _ = await poll(reader, start_time="Beginning")
-    assert sorted((r["id"], r["pk"]) for r in rows) == [("a", "a"), ("b", "b")]
+    assert sorted((r["current"]["id"], r["current"]["pk"]) for r in rows) == [("a", "a"), ("b", "b")]
 
 
 @pytest.mark.cosmosEmulator
@@ -164,19 +162,19 @@ async def test_query_change_feed_all_versions_and_deletes(containers, asynchrono
     items = [{"id": f"doc{i}", "pk": f"pk{i}"} for i in range(4)]
     for item in items:
         await result(container.create_item(item))
-    creates, after_create = await poll(container, continuation=start)
+    creates, after_create = await poll(container, mode=mode, continuation=start)
     expected = sorted(i["id"] for i in items)
     assert sorted((r["metadata"]["operationType"], r["current"]["id"]) for r in creates) == [
         ("create", item_id) for item_id in expected
     ]
-    scoped_rows, _ = await poll(container, continuation=scoped)
+    scoped_rows, _ = await poll(container, mode=mode, partition_key="pk1", continuation=scoped)
     assert [r["current"]["id"] for r in scoped_rows] == ["doc1"]
     for item in items:
         await result(container.delete_item(item["id"], partition_key=item["pk"]))
-    deletes, _ = await poll(container, continuation=after_create)
+    deletes, _ = await poll(container, mode=mode, continuation=after_create)
     assert sorted((r["metadata"]["operationType"], r["metadata"].get("id") or r["previous"]["id"])
                   for r in deletes) == [("delete", item_id) for item_id in expected]
-    replay, _ = await poll(container, continuation=start)
+    replay, _ = await poll(container, mode=mode, continuation=start)
     assert Counter((r["metadata"]["operationType"], r["current"].get("id") or r["metadata"].get("id")
                     or r["previous"]["id"]) for r in replay) == Counter(
         (op, item_id) for op in ("create", "delete") for item_id in expected
@@ -222,23 +220,25 @@ async def test_query_change_feed_all_versions_and_deletes_errors(containers, asy
         },
     }
     token = base64.b64encode(json.dumps(saved).encode()).decode()
-    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
-        container.query_items_change_feed(continuation=token)
+    with pytest.raises(ValueError, match="Use a token returned by the change feed"):
+        await poll(container, continuation=token)
 
 
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.asyncio
-@pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
-@pytest.mark.skip(reason="driver-gap: a whole-container poll cannot cover multiple physical partitions.")
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_query_change_feed_with_multi_partition(containers, asynchronous):
     _, create = containers
     container = create(offer_throughput=11000)
-    for i in range(4):
-        await result(container.create_item({"id": str(i), "pk": f"pk{i}"}))
-    rows, _ = await poll(container, start_time="Beginning")
-    assert sorted(row["id"] for row in rows) == ["0", "1", "2", "3"]
+    for i, key in enumerate(("pk", "pk2", "pk3", "pk4"), 1):
+        await result(container.create_item({"id": f"doc{i}", "pk": key}))
+    rows, token = await poll(container, start_time="Beginning")
+    assert sorted(row["current"]["id"] for row in rows) == ["doc1", "doc2", "doc3", "doc4"]
+    await result(container.create_item({"id": "doc5", "pk": "pk2"}))
+    rows, _ = await poll(container, continuation=token)
+    assert [row["current"]["id"] for row in rows] == ["doc5"]
 
 
 @pytest.mark.cosmosQuery
@@ -252,18 +252,18 @@ async def test_query_change_feed_with_pk(containers, asynchronous):
     rows, start = await poll(container, partition_key="pk", start_time="Beginning")
     assert rows == []
     await result(container.create_item({"id": "doc1", "pk": "pk"}))
-    rows, saved = await poll(container, continuation=start)
-    assert [r["id"] for r in rows] == ["doc1"]
+    rows, saved = await poll(container, partition_key="pk", continuation=start)
+    assert [r["current"]["id"] for r in rows] == ["doc1"]
     assert saved != start
     for doc, key in (("doc2", "pk"), ("doc3", "pk"), ("outside", "other")):
         await result(container.create_item({"id": doc, "pk": key}))
     for size in (1, 100):
-        rows, end = await poll(container, continuation=saved, max_item_count=size)
-        assert [r["id"] for r in rows] == ["doc2", "doc3"]
-        rows, _ = await poll(container, continuation=end)
+        rows, end = await poll(container, partition_key="pk", continuation=saved, max_item_count=size)
+        assert [r["current"]["id"] for r in rows] == ["doc2", "doc3"]
+        rows, _ = await poll(container, partition_key="pk", continuation=end)
         assert rows == []
     rows, _ = await poll(container, partition_key="pk", start_time="Beginning")
-    assert [r["id"] for r in rows] == ["doc1", "doc2", "doc3"]
+    assert [r["current"]["id"] for r in rows] == ["doc1", "doc2", "doc3"]
 
 
 @pytest.mark.cosmosEmulator
@@ -276,8 +276,8 @@ async def test_pkrange_in_change_feed(containers, asynchronous):
         await result(container.create_item({"id": key, "pk": key}))
     scoped, _ = await poll(container, start_time="Beginning", partition_key="first")
     whole, _ = await poll(container, start_time="Beginning")
-    assert [r["id"] for r in scoped] == ["first"]
-    assert sorted(r["id"] for r in whole) == ["first", "other"]
+    assert [r["current"]["id"] for r in scoped] == ["first"]
+    assert sorted(r["current"]["id"] for r in whole) == ["first", "other"]
 
 
 @pytest.mark.cosmosEmulator
@@ -291,7 +291,7 @@ async def test_change_feed_read_timeout_replacement(containers, asynchronous):
         container.query_items_change_feed(read_timeout=19)
     await result(container.create_item({"id": "one", "pk": "first"}))
     rows, _ = await poll(container, start_time="Beginning", timeout=19)
-    assert [r["id"] for r in rows] == ["one"]
+    assert [r["current"]["id"] for r in rows] == ["one"]
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -315,7 +315,7 @@ async def test_query_items_change_feed_excluded_locations(regional_container, te
         method = "fetch_page_with_cursor_async" if asynchronous else "fetch_page_with_cursor"
         with record_item_regions(method) as regions:
             rows, _ = await poll(container, partition_key=["value1", "value2"], start_time="Beginning", **options)
-        assert [r["id"] for r in rows] == ["doc1"]
+        assert [r["current"]["id"] for r in rows] == ["doc1"]
         assert_regions(regions, expected)
     finally:
         await result(client.close())

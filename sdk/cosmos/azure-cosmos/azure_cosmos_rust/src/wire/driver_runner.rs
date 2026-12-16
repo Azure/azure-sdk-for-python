@@ -21,6 +21,7 @@ use pyo3::types::PyTuple;
 
 use azure_data_cosmos_driver::driver::CosmosDriver;
 
+use super::diagnostics::CAPTURE_LOG_DIAGNOSTICS;
 #[cfg(any(test, feature = "test-probes"))]
 use super::diagnostics::OPERATION_COUNT;
 use super::errors::{catch_operation_panic, operation_join_error};
@@ -82,8 +83,13 @@ where
         let driver = driver_handle.driver();
         let future = prepare(driver)?;
         let runtime_ctx = require_runtime_context(operation_name)?;
-        let response_result = block_on_with_signals(py, runtime_ctx.tokio_rt, future)?;
-        convert_response(py, response_result)
+        let capture = driver_handle.capture_log_diagnostics(py)?;
+        let response_result = block_on_with_signals(
+            py,
+            runtime_ctx.tokio_rt,
+            CAPTURE_LOG_DIAGNOSTICS.scope(capture, future),
+        )?;
+        CAPTURE_LOG_DIAGNOSTICS.sync_scope(capture, || convert_response(py, response_result))
     })
 }
 
@@ -105,14 +111,22 @@ where
     let driver = driver_handle.driver();
     let future = catch_operation_panic(|| prepare(driver))?;
     let runtime_ctx = require_runtime_context(operation_name)?;
-    let join = runtime_ctx.tokio_rt.spawn(future);
+    // A metadata error may be converted inside the driver task. The final
+    // response is converted on a different task, possibly on another thread.
+    let capture = driver_handle.capture_log_diagnostics(py)?;
+    let join = runtime_ctx
+        .tokio_rt
+        .spawn(CAPTURE_LOG_DIAGNOSTICS.scope(capture, future));
     let abort_guard = AbortOnDrop(join.abort_handle());
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
         let response_result = join.await.map_err(async_task_error)?;
         Python::with_gil(|py| {
-            catch_operation_panic(|| convert_response(py, response_result))
-                .map(|tuple| tuple.into_any().unbind())
+            catch_operation_panic(|| {
+                CAPTURE_LOG_DIAGNOSTICS
+                    .sync_scope(capture, || convert_response(py, response_result))
+            })
+            .map(|tuple| tuple.into_any().unbind())
         })
     })
 }

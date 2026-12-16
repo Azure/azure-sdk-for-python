@@ -72,7 +72,7 @@ def _change_feed_and_assert(container: ContainerProxy, pk_field: PkField = 'pk',
     changes = list(changes_iterable)
     assert len(changes) > 0
     for change in changes:
-        _assert_pk(change, pk_field)
+        _assert_pk(change['current'], pk_field)
 
 
 def _replace_update_cycle(container: ContainerProxy, doc: ItemDict, pk_field: PkField = 'pk') -> None:
