@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
 
 
-class ServiceFabricManagementClientConfiguration:  # pylint: disable=too-many-instance-attributes,name-too-long
+class ServiceFabricManagementClientConfiguration:  # pylint: disable=too-many-instance-attributes,name-too-long,docstring-keyword-should-match-keyword-only
     """Configuration for ServiceFabricManagementClient.
 
     Note that all parameters used to create this instance are saved as instance
@@ -34,8 +35,9 @@ class ServiceFabricManagementClientConfiguration:  # pylint: disable=too-many-in
      None.
     :type cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-03-01-preview". Default value is "2026-03-01-preview". Note that overriding this default
-     value may result in unsupported behavior.
+     "2026-03-01-preview" and None. Default value is None. If not set, the operation's default API
+     version will be used. Note that overriding this default value may result in unsupported
+     behavior.
     :paramtype api_version: str
     """
 

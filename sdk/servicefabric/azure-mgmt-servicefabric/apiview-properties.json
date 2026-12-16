@@ -28,7 +28,7 @@
         "azure.mgmt.servicefabric.models.ClientCertificateThumbprint": "Microsoft.ServiceFabric.ClientCertificateThumbprint",
         "azure.mgmt.servicefabric.models.TrackedResource": "Azure.ResourceManager.CommonTypes.TrackedResource",
         "azure.mgmt.servicefabric.models.Cluster": "Microsoft.ServiceFabric.Cluster",
-        "azure.mgmt.servicefabric.models.ClusterCodeVersionsListResult": "Azure.ResourceManager.ResourceListResult",
+        "azure.mgmt.servicefabric.models.ClusterCodeVersionsListResult": "Microsoft.ServiceFabric.ClusterCodeVersionsListResult",
         "azure.mgmt.servicefabric.models.ClusterCodeVersionsResult": "Microsoft.ServiceFabric.ClusterCodeVersions",
         "azure.mgmt.servicefabric.models.ClusterHealthPolicy": "Microsoft.ServiceFabric.ClusterHealthPolicy",
         "azure.mgmt.servicefabric.models.ClusterProperties": "Microsoft.ServiceFabric.ClusterProperties",
@@ -164,5 +164,6 @@
         "azure.mgmt.servicefabric.aio.operations.ClusterVersionsOperations.list": "Microsoft.ServiceFabric.ClusterVersionsOperationGroup.list",
         "azure.mgmt.servicefabric.operations.ClusterVersionsOperations.list_by_environment": "Microsoft.ServiceFabric.ClusterVersionsOperationGroup.listByEnvironment",
         "azure.mgmt.servicefabric.aio.operations.ClusterVersionsOperations.list_by_environment": "Microsoft.ServiceFabric.ClusterVersionsOperationGroup.listByEnvironment"
-    }
+    },
+    "CrossLanguageVersion": "a2499200cd1f"
 }

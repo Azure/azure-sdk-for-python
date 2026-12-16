@@ -3,8 +3,24 @@
   "apiVersions": {
     "Microsoft.ServiceFabric": "2026-03-01-preview"
   },
-  "commit": "5b3939e81c209ef58e240f8bcb07f245340557a4",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-03-01-preview",
+      "providerNamespace": "Microsoft.ServiceFabric",
+      "resourceTypes": [
+        "clusters",
+        "clusters/applicationTypes",
+        "clusters/applicationTypes/versions",
+        "clusters/applications",
+        "clusters/applications/services",
+        "locations",
+        "locations/unsupportedVmSizes"
+      ]
+    }
+  ],
+  "commit": "e7818e8665b9db32246199d90c0fe98aa88484d3",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/servicefabric/resource-manager/Microsoft.ServiceFabric/ServiceFabric",
-  "emitterVersion": "0.61.2"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

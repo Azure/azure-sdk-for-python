@@ -32,14 +32,13 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.arm_polling import ARMPolling
 
-from .. import models as _models
+from .. import models as _models, types as _types
 from .._configuration import ServiceFabricManagementClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Deserializer, Serializer
 
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dict[str, Any]], Any]]
-JSON = MutableMapping[str, Any]
 List = list
 
 _SERIALIZER = Serializer()
@@ -984,7 +983,7 @@ def build_cluster_versions_list_by_environment_request(  # pylint: disable=name-
     return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
 
 
-class Operations:
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1052,7 +1051,10 @@ class Operations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1095,7 +1097,7 @@ class Operations:
         return ItemPaged(get_next, extract_data)
 
 
-class ClustersOperations:
+class ClustersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1191,7 +1193,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        parameters: Union[_models.Cluster, JSON, IO[bytes]],
+        parameters: Union[_models.Cluster, _types.Cluster, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -1299,7 +1301,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        parameters: JSON,
+        parameters: _types.Cluster,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1314,7 +1316,7 @@ class ClustersOperations:
         :param cluster_name: The name of the cluster resource. Required.
         :type cluster_name: str
         :param parameters: The cluster resource. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.Cluster
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1359,7 +1361,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        parameters: Union[_models.Cluster, JSON, IO[bytes]],
+        parameters: Union[_models.Cluster, _types.Cluster, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.Cluster]:
         """Creates or updates a Service Fabric cluster resource.
@@ -1371,9 +1373,10 @@ class ClustersOperations:
         :type resource_group_name: str
         :param cluster_name: The name of the cluster resource. Required.
         :type cluster_name: str
-        :param parameters: The cluster resource. Is one of the following types: Cluster, JSON,
-         IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.Cluster or JSON or IO[bytes]
+        :param parameters: The cluster resource. Is either a Cluster type or a IO[bytes] type.
+         Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.Cluster or
+         ~azure.mgmt.servicefabric.types.Cluster or IO[bytes]
         :return: An instance of LROPoller that returns Cluster. The Cluster is compatible with
          MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.servicefabric.models.Cluster]
@@ -1435,7 +1438,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        parameters: Union[_models.ClusterUpdateParameters, JSON, IO[bytes]],
+        parameters: Union[_models.ClusterUpdateParameters, _types.ClusterUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -1541,7 +1544,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        parameters: JSON,
+        parameters: _types.ClusterUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1557,7 +1560,7 @@ class ClustersOperations:
         :type cluster_name: str
         :param parameters: The parameters which contains the property value and property name which
          used to update the cluster configuration. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ClusterUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1603,7 +1606,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        parameters: Union[_models.ClusterUpdateParameters, JSON, IO[bytes]],
+        parameters: Union[_models.ClusterUpdateParameters, _types.ClusterUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.Cluster]:
         """Updates the configuration of a Service Fabric cluster resource.
@@ -1616,9 +1619,10 @@ class ClustersOperations:
         :param cluster_name: The name of the cluster resource. Required.
         :type cluster_name: str
         :param parameters: The parameters which contains the property value and property name which
-         used to update the cluster configuration. Is one of the following types:
-         ClusterUpdateParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ClusterUpdateParameters or JSON or IO[bytes]
+         used to update the cluster configuration. Is either a ClusterUpdateParameters type or a
+         IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ClusterUpdateParameters or
+         ~azure.mgmt.servicefabric.types.ClusterUpdateParameters or IO[bytes]
         :return: An instance of LROPoller that returns Cluster. The Cluster is compatible with
          MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.servicefabric.models.Cluster]
@@ -1792,7 +1796,10 @@ class ClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1885,7 +1892,10 @@ class ClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1966,7 +1976,7 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        versions_description: Optional[JSON] = None,
+        versions_description: Optional[_types.UpgradableVersionsDescription] = None,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1985,7 +1995,7 @@ class ClustersOperations:
         :type cluster_name: str
         :param versions_description: The upgrade path description with target version. Default value is
          None.
-        :type versions_description: JSON
+        :type versions_description: ~azure.mgmt.servicefabric.types.UpgradableVersionsDescription
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2034,7 +2044,9 @@ class ClustersOperations:
         self,
         resource_group_name: str,
         cluster_name: str,
-        versions_description: Optional[Union[_models.UpgradableVersionsDescription, JSON, IO[bytes]]] = None,
+        versions_description: Optional[
+            Union[_models.UpgradableVersionsDescription, _types.UpgradableVersionsDescription, IO[bytes]]
+        ] = None,
         **kwargs: Any
     ) -> _models.UpgradableVersionPathResult:
         """Operation to get the minimum and maximum upgradable version from the current cluster version,
@@ -2049,10 +2061,10 @@ class ClustersOperations:
         :type resource_group_name: str
         :param cluster_name: The name of the cluster resource. Required.
         :type cluster_name: str
-        :param versions_description: The upgrade path description with target version. Is one of the
-         following types: UpgradableVersionsDescription, JSON, IO[bytes] Default value is None.
+        :param versions_description: The upgrade path description with target version. Is either a
+         UpgradableVersionsDescription type or a IO[bytes] type. Default value is None.
         :type versions_description: ~azure.mgmt.servicefabric.models.UpgradableVersionsDescription or
-         JSON or IO[bytes]
+         ~azure.mgmt.servicefabric.types.UpgradableVersionsDescription or IO[bytes]
         :return: UpgradableVersionPathResult. The UpgradableVersionPathResult is compatible with
          MutableMapping
         :rtype: ~azure.mgmt.servicefabric.models.UpgradableVersionPathResult
@@ -2130,7 +2142,7 @@ class ClustersOperations:
         return deserialized  # type: ignore
 
 
-class UnsupportedVmSizesOperations:
+class UnsupportedVmSizesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2273,7 +2285,10 @@ class UnsupportedVmSizesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2316,7 +2331,7 @@ class UnsupportedVmSizesOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class ApplicationTypesOperations:
+class ApplicationTypesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2451,7 +2466,7 @@ class ApplicationTypesOperations:
         resource_group_name: str,
         cluster_name: str,
         application_type_name: str,
-        parameters: JSON,
+        parameters: _types.ApplicationTypeResource,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2468,7 +2483,7 @@ class ApplicationTypesOperations:
         :param application_type_name: The name of the application type name resource. Required.
         :type application_type_name: str
         :param parameters: The application type name resource. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ApplicationTypeResource
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2515,7 +2530,7 @@ class ApplicationTypesOperations:
         resource_group_name: str,
         cluster_name: str,
         application_type_name: str,
-        parameters: Union[_models.ApplicationTypeResource, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationTypeResource, _types.ApplicationTypeResource, IO[bytes]],
         **kwargs: Any
     ) -> _models.ApplicationTypeResource:
         """Creates or updates a Service Fabric application type name resource.
@@ -2529,9 +2544,10 @@ class ApplicationTypesOperations:
         :type cluster_name: str
         :param application_type_name: The name of the application type name resource. Required.
         :type application_type_name: str
-        :param parameters: The application type name resource. Is one of the following types:
-         ApplicationTypeResource, JSON, IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationTypeResource or JSON or IO[bytes]
+        :param parameters: The application type name resource. Is either a ApplicationTypeResource type
+         or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationTypeResource or
+         ~azure.mgmt.servicefabric.types.ApplicationTypeResource or IO[bytes]
         :return: ApplicationTypeResource. The ApplicationTypeResource is compatible with MutableMapping
         :rtype: ~azure.mgmt.servicefabric.models.ApplicationTypeResource
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2791,7 +2807,10 @@ class ApplicationTypesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2834,7 +2853,7 @@ class ApplicationTypesOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class ApplicationTypeVersionsOperations:
+class ApplicationTypeVersionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2941,7 +2960,7 @@ class ApplicationTypeVersionsOperations:
         cluster_name: str,
         application_type_name: str,
         version: str,
-        parameters: Union[_models.ApplicationTypeVersionResource, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationTypeVersionResource, _types.ApplicationTypeVersionResource, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -3059,7 +3078,7 @@ class ApplicationTypeVersionsOperations:
         cluster_name: str,
         application_type_name: str,
         version: str,
-        parameters: JSON,
+        parameters: _types.ApplicationTypeVersionResource,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3078,7 +3097,7 @@ class ApplicationTypeVersionsOperations:
         :param version: The application type version. Required.
         :type version: str
         :param parameters: The application type version resource. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ApplicationTypeVersionResource
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3133,7 +3152,7 @@ class ApplicationTypeVersionsOperations:
         cluster_name: str,
         application_type_name: str,
         version: str,
-        parameters: Union[_models.ApplicationTypeVersionResource, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationTypeVersionResource, _types.ApplicationTypeVersionResource, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ApplicationTypeVersionResource]:
         """Creates or updates a Service Fabric application type version resource.
@@ -3149,10 +3168,10 @@ class ApplicationTypeVersionsOperations:
         :type application_type_name: str
         :param version: The application type version. Required.
         :type version: str
-        :param parameters: The application type version resource. Is one of the following types:
-         ApplicationTypeVersionResource, JSON, IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationTypeVersionResource or JSON or
-         IO[bytes]
+        :param parameters: The application type version resource. Is either a
+         ApplicationTypeVersionResource type or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationTypeVersionResource or
+         ~azure.mgmt.servicefabric.types.ApplicationTypeVersionResource or IO[bytes]
         :return: An instance of LROPoller that returns ApplicationTypeVersionResource. The
          ApplicationTypeVersionResource is compatible with MutableMapping
         :rtype:
@@ -3414,7 +3433,10 @@ class ApplicationTypeVersionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3457,7 +3479,7 @@ class ApplicationTypeVersionsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class ApplicationsOperations:
+class ApplicationsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -3559,7 +3581,7 @@ class ApplicationsOperations:
         resource_group_name: str,
         cluster_name: str,
         application_name: str,
-        parameters: Union[_models.ApplicationResource, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationResource, _types.ApplicationResource, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -3671,7 +3693,7 @@ class ApplicationsOperations:
         resource_group_name: str,
         cluster_name: str,
         application_name: str,
-        parameters: JSON,
+        parameters: _types.ApplicationResource,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3688,7 +3710,7 @@ class ApplicationsOperations:
         :param application_name: The name of the application resource. Required.
         :type application_name: str
         :param parameters: The application resource. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ApplicationResource
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3737,7 +3759,7 @@ class ApplicationsOperations:
         resource_group_name: str,
         cluster_name: str,
         application_name: str,
-        parameters: Union[_models.ApplicationResource, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationResource, _types.ApplicationResource, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ApplicationResource]:
         """Creates or updates a Service Fabric application resource.
@@ -3751,9 +3773,10 @@ class ApplicationsOperations:
         :type cluster_name: str
         :param application_name: The name of the application resource. Required.
         :type application_name: str
-        :param parameters: The application resource. Is one of the following types:
-         ApplicationResource, JSON, IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationResource or JSON or IO[bytes]
+        :param parameters: The application resource. Is either a ApplicationResource type or a
+         IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationResource or
+         ~azure.mgmt.servicefabric.types.ApplicationResource or IO[bytes]
         :return: An instance of LROPoller that returns ApplicationResource. The ApplicationResource is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.servicefabric.models.ApplicationResource]
@@ -3823,7 +3846,7 @@ class ApplicationsOperations:
         resource_group_name: str,
         cluster_name: str,
         application_name: str,
-        parameters: Union[_models.ApplicationResourceUpdate, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationResourceUpdate, _types.ApplicationResourceUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -3933,7 +3956,7 @@ class ApplicationsOperations:
         resource_group_name: str,
         cluster_name: str,
         application_name: str,
-        parameters: JSON,
+        parameters: _types.ApplicationResourceUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3950,7 +3973,7 @@ class ApplicationsOperations:
         :param application_name: The name of the application resource. Required.
         :type application_name: str
         :param parameters: The application resource for patch operations. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ApplicationResourceUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3999,7 +4022,7 @@ class ApplicationsOperations:
         resource_group_name: str,
         cluster_name: str,
         application_name: str,
-        parameters: Union[_models.ApplicationResourceUpdate, JSON, IO[bytes]],
+        parameters: Union[_models.ApplicationResourceUpdate, _types.ApplicationResourceUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ApplicationResource]:
         """Updates a Service Fabric application resource.
@@ -4013,10 +4036,10 @@ class ApplicationsOperations:
         :type cluster_name: str
         :param application_name: The name of the application resource. Required.
         :type application_name: str
-        :param parameters: The application resource for patch operations. Is one of the following
-         types: ApplicationResourceUpdate, JSON, IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationResourceUpdate or JSON or
-         IO[bytes]
+        :param parameters: The application resource for patch operations. Is either a
+         ApplicationResourceUpdate type or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ApplicationResourceUpdate or
+         ~azure.mgmt.servicefabric.types.ApplicationResourceUpdate or IO[bytes]
         :return: An instance of LROPoller that returns ApplicationResource. The ApplicationResource is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.servicefabric.models.ApplicationResource]
@@ -4266,7 +4289,10 @@ class ApplicationsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -4309,7 +4335,7 @@ class ApplicationsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class ServicesOperations:
+class ServicesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -4416,7 +4442,7 @@ class ServicesOperations:
         cluster_name: str,
         application_name: str,
         service_name: str,
-        parameters: Union[_models.ServiceResource, JSON, IO[bytes]],
+        parameters: Union[_models.ServiceResource, _types.ServiceResource, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -4534,7 +4560,7 @@ class ServicesOperations:
         cluster_name: str,
         application_name: str,
         service_name: str,
-        parameters: JSON,
+        parameters: _types.ServiceResource,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4554,7 +4580,7 @@ class ServicesOperations:
          {applicationName}~{serviceName}. Required.
         :type service_name: str
         :param parameters: The service resource. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ServiceResource
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4608,7 +4634,7 @@ class ServicesOperations:
         cluster_name: str,
         application_name: str,
         service_name: str,
-        parameters: Union[_models.ServiceResource, JSON, IO[bytes]],
+        parameters: Union[_models.ServiceResource, _types.ServiceResource, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ServiceResource]:
         """Creates or updates a Service Fabric service resource.
@@ -4625,9 +4651,10 @@ class ServicesOperations:
         :param service_name: The name of the service resource in the format of
          {applicationName}~{serviceName}. Required.
         :type service_name: str
-        :param parameters: The service resource. Is one of the following types: ServiceResource, JSON,
-         IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ServiceResource or JSON or IO[bytes]
+        :param parameters: The service resource. Is either a ServiceResource type or a IO[bytes] type.
+         Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ServiceResource or
+         ~azure.mgmt.servicefabric.types.ServiceResource or IO[bytes]
         :return: An instance of LROPoller that returns ServiceResource. The ServiceResource is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.servicefabric.models.ServiceResource]
@@ -4699,7 +4726,7 @@ class ServicesOperations:
         cluster_name: str,
         application_name: str,
         service_name: str,
-        parameters: Union[_models.ServiceResourceUpdate, JSON, IO[bytes]],
+        parameters: Union[_models.ServiceResourceUpdate, _types.ServiceResourceUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -4815,7 +4842,7 @@ class ServicesOperations:
         cluster_name: str,
         application_name: str,
         service_name: str,
-        parameters: JSON,
+        parameters: _types.ServiceResourceUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4835,7 +4862,7 @@ class ServicesOperations:
          {applicationName}~{serviceName}. Required.
         :type service_name: str
         :param parameters: The service resource for patch operations. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.mgmt.servicefabric.types.ServiceResourceUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4889,7 +4916,7 @@ class ServicesOperations:
         cluster_name: str,
         application_name: str,
         service_name: str,
-        parameters: Union[_models.ServiceResourceUpdate, JSON, IO[bytes]],
+        parameters: Union[_models.ServiceResourceUpdate, _types.ServiceResourceUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ServiceResource]:
         """Updates a Service Fabric service resource.
@@ -4906,9 +4933,10 @@ class ServicesOperations:
         :param service_name: The name of the service resource in the format of
          {applicationName}~{serviceName}. Required.
         :type service_name: str
-        :param parameters: The service resource for patch operations. Is one of the following types:
-         ServiceResourceUpdate, JSON, IO[bytes] Required.
-        :type parameters: ~azure.mgmt.servicefabric.models.ServiceResourceUpdate or JSON or IO[bytes]
+        :param parameters: The service resource for patch operations. Is either a ServiceResourceUpdate
+         type or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.servicefabric.models.ServiceResourceUpdate or
+         ~azure.mgmt.servicefabric.types.ServiceResourceUpdate or IO[bytes]
         :return: An instance of LROPoller that returns ServiceResource. The ServiceResource is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.servicefabric.models.ServiceResource]
@@ -5167,7 +5195,10 @@ class ServicesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -5210,7 +5241,7 @@ class ServicesOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class ClusterVersionsOperations:
+class ClusterVersionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class ApplicationDeltaHealthPolicy(_Model):
+class ApplicationDeltaHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines a delta health policy used to evaluate the health of an application or one of its child
     entities when upgrading the cluster.
 
@@ -62,7 +62,7 @@ class ApplicationDeltaHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationHealthPolicy(_Model):
+class ApplicationHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines a health policy used to evaluate the health of an application or one of its children
     entities.
 
@@ -104,7 +104,7 @@ class ApplicationHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationMetricDescription(_Model):
+class ApplicationMetricDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes capacity information for a custom resource balancing metric. This can be used to
     limit the total consumption of this metric by the services of this application.
 
@@ -231,7 +231,7 @@ class ArmProxyResource(Resource):
     """
 
 
-class ApplicationResource(ArmProxyResource):
+class ApplicationResource(ArmProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The application resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -325,7 +325,7 @@ class ApplicationResource(ArmProxyResource):
             super().__setattr__(key, value)
 
 
-class ApplicationResourceUpdateProperties(_Model):
+class ApplicationResourceUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The application resource properties for patch operations.
 
     :ivar type_version: The version of the application type as defined in the application manifest.
@@ -418,7 +418,9 @@ class ApplicationResourceUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationResourceProperties(ApplicationResourceUpdateProperties):
+class ApplicationResourceProperties(
+    ApplicationResourceUpdateProperties
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The application resource properties.
 
     :ivar type_version: The version of the application type as defined in the application manifest.
@@ -484,7 +486,7 @@ class ApplicationResourceProperties(ApplicationResourceUpdateProperties):
         super().__init__(*args, **kwargs)
 
 
-class PatchProxyResource(_Model):
+class PatchProxyResource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource model definition for proxy-only resource.
 
     :ivar id: Azure resource identifier.
@@ -541,7 +543,7 @@ class PatchProxyResource(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationResourceUpdate(PatchProxyResource):
+class ApplicationResourceUpdate(PatchProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The application resource for patch operations.
 
     :ivar id: Azure resource identifier.
@@ -618,7 +620,7 @@ class ApplicationResourceUpdate(PatchProxyResource):
             super().__setattr__(key, value)
 
 
-class ApplicationTypeResource(ArmProxyResource):
+class ApplicationTypeResource(ArmProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The application type name resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -706,7 +708,7 @@ class ApplicationTypeResourceProperties(_Model):
     """The current deployment or provisioning state, which only appears in the response."""
 
 
-class ApplicationTypeVersionResource(ArmProxyResource):
+class ApplicationTypeVersionResource(ArmProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An application type version resource for the specified application type name resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -782,7 +784,7 @@ class ApplicationTypeVersionResource(ArmProxyResource):
             super().__setattr__(key, value)
 
 
-class ApplicationTypeVersionResourceProperties(_Model):
+class ApplicationTypeVersionResourceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the application type version resource.
 
     :ivar provisioning_state: The current deployment or provisioning state, which only appears in
@@ -821,7 +823,7 @@ class ApplicationTypeVersionResourceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationTypeVersionsCleanupPolicy(_Model):
+class ApplicationTypeVersionsCleanupPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The policy used to clean up unused versions.
 
     :ivar max_unused_versions_to_keep: Number of unused versions per application type to keep.
@@ -852,7 +854,7 @@ class ApplicationTypeVersionsCleanupPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationUpgradePolicy(_Model):
+class ApplicationUpgradePolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the policy for a monitored application upgrade.
 
     :ivar upgrade_replica_set_check_timeout: The maximum amount of time to block processing of an
@@ -938,7 +940,7 @@ class ApplicationUpgradePolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationUserAssignedIdentity(_Model):
+class ApplicationUserAssignedIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a user assigned identity for the application.
 
     :ivar name: The friendly name of user assigned identity. Required.
@@ -971,7 +973,7 @@ class ApplicationUserAssignedIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ArmApplicationHealthPolicy(_Model):
+class ArmApplicationHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines a health policy used to evaluate the health of an application or one of its children
     entities.
 
@@ -1039,7 +1041,7 @@ class ArmApplicationHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ArmRollingUpgradeMonitoringPolicy(_Model):
+class ArmRollingUpgradeMonitoringPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The policy used for monitoring the application upgrade.
 
     :ivar failure_action: The activation Mode of the service package. Known values are: "Rollback"
@@ -1125,7 +1127,7 @@ class ArmRollingUpgradeMonitoringPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ArmServiceTypeHealthPolicy(_Model):
+class ArmServiceTypeHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Represents the health policy used to evaluate the health of services belonging to a service
     type.
 
@@ -1176,7 +1178,7 @@ class ArmServiceTypeHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AvailableOperationDisplay(_Model):
+class AvailableOperationDisplay(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Operation supported by the Service Fabric resource provider.
 
     :ivar provider: The name of the provider.
@@ -1219,7 +1221,7 @@ class AvailableOperationDisplay(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AzureActiveDirectory(_Model):
+class AzureActiveDirectory(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The settings to enable AAD authentication on the cluster.
 
     :ivar tenant_id: Azure active directory tenant id.
@@ -1261,7 +1263,7 @@ class AzureActiveDirectory(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateDescription(_Model):
+class CertificateDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the certificate details.
 
     :ivar thumbprint: Thumbprint of the primary certificate. Required.
@@ -1307,7 +1309,7 @@ class CertificateDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClientCertificateCommonName(_Model):
+class ClientCertificateCommonName(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the client certificate details using common name.
 
     :ivar is_admin: Indicates if the client certificate has admin access to the cluster. Non admin
@@ -1351,7 +1353,7 @@ class ClientCertificateCommonName(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClientCertificateThumbprint(_Model):
+class ClientCertificateThumbprint(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the client certificate details using thumbprint.
 
     :ivar is_admin: Indicates if the client certificate has admin access to the cluster. Non admin
@@ -1388,7 +1390,7 @@ class ClientCertificateThumbprint(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1432,7 +1434,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class Cluster(TrackedResource):
+class Cluster(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The cluster resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1537,7 +1539,7 @@ class Cluster(TrackedResource):
             super().__setattr__(key, value)
 
 
-class ClusterCodeVersionsListResult(_Model):
+class ClusterCodeVersionsListResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response of a ClusterCodeVersions list operation.
 
     :ivar value: The ClusterCodeVersions items on this page. Required.
@@ -1572,7 +1574,7 @@ class ClusterCodeVersionsListResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClusterCodeVersionsResult(_Model):
+class ClusterCodeVersionsResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of the Service Fabric runtime versions.
 
     :ivar id: The identification of the result.
@@ -1637,7 +1639,7 @@ class ClusterCodeVersionsResult(_Model):
             super().__setattr__(key, value)
 
 
-class ClusterHealthPolicy(_Model):
+class ClusterHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines a health policy used to evaluate the health of the cluster or of a cluster node.
 
     :ivar max_percent_unhealthy_nodes: The maximum allowed percentage of unhealthy nodes before
@@ -1733,7 +1735,7 @@ class ClusterHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClusterProperties(_Model):
+class ClusterProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the cluster resource properties.
 
     :ivar add_on_features: The list of add-on features to enable in the cluster.
@@ -2102,7 +2104,7 @@ class ClusterProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClusterPropertiesUpdateParameters(_Model):
+class ClusterPropertiesUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the cluster resource properties that can be updated during PATCH operation.
 
     :ivar add_on_features: The list of add-on features to enable in the cluster.
@@ -2354,7 +2356,7 @@ class ClusterPropertiesUpdateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClusterUpdateParameters(_Model):
+class ClusterUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Cluster update request.
 
     :ivar properties: Describes the cluster resource properties that can be updated during PATCH
@@ -2434,7 +2436,7 @@ class ClusterUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class ClusterUpgradeDeltaHealthPolicy(_Model):
+class ClusterUpgradeDeltaHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the delta health policies for the cluster upgrade.
 
     :ivar max_percent_delta_unhealthy_nodes: The maximum allowed percentage of nodes health
@@ -2516,7 +2518,7 @@ class ClusterUpgradeDeltaHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClusterUpgradePolicy(_Model):
+class ClusterUpgradePolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the policy used when upgrading the cluster.
 
     :ivar force_restart: If true, then processes are forcefully restarted during upgrade even when
@@ -2625,7 +2627,7 @@ class ClusterUpgradePolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ClusterVersionDetails(_Model):
+class ClusterVersionDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The detail of the Service Fabric runtime version result.
 
     :ivar code_version: The Service Fabric runtime version of the cluster.
@@ -2671,7 +2673,7 @@ class ClusterVersionDetails(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DiagnosticsStorageAccountConfig(_Model):
+class DiagnosticsStorageAccountConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The storage account information for storing Service Fabric diagnostic logs.
 
     :ivar storage_account_name: The Azure storage account name. Required.
@@ -2732,7 +2734,7 @@ class DiagnosticsStorageAccountConfig(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EndpointRangeDescription(_Model):
+class EndpointRangeDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Port range details.
 
     :ivar start_port: Starting port of a range of ports. Required.
@@ -2765,7 +2767,7 @@ class EndpointRangeDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ErrorModel(_Model):
+class ErrorModel(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The structure of the error.
 
     :ivar error: The error details.
@@ -2793,7 +2795,7 @@ class ErrorModel(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ErrorModelError(_Model):
+class ErrorModelError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The error details.
 
     :ivar code: The error code.
@@ -2826,7 +2828,7 @@ class ErrorModelError(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedIdentity(_Model):
+class ManagedIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the managed identities for an Azure resource.
 
     :ivar principal_id: The principal id of the managed identity. This property will only be
@@ -2882,7 +2884,7 @@ class ManagedIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PartitionSchemeDescription(_Model):
+class PartitionSchemeDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes how the service is partitioned.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
@@ -2919,7 +2921,9 @@ class PartitionSchemeDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NamedPartitionSchemeDescription(PartitionSchemeDescription, discriminator="Named"):
+class NamedPartitionSchemeDescription(
+    PartitionSchemeDescription, discriminator="Named"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the named partition scheme of the service.
 
     :ivar count: The number of partitions. Required.
@@ -2930,7 +2934,7 @@ class NamedPartitionSchemeDescription(PartitionSchemeDescription, discriminator=
     :ivar partition_scheme: Specifies how the service is partitioned. Required. Indicates that the
      partition is based on string names, and is a NamedPartitionSchemeDescription object. The value
      is 3.
-    :vartype partition_scheme: str or ~azure.mgmt.servicefabric.models.NAMED
+    :vartype partition_scheme: str or ~azure.mgmt.servicefabric.models.PartitionScheme
     """
 
     count: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -2961,7 +2965,7 @@ class NamedPartitionSchemeDescription(PartitionSchemeDescription, discriminator=
         self.partition_scheme = PartitionScheme.NAMED  # type: ignore
 
 
-class NodeTypeDescription(_Model):
+class NodeTypeDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a node type in the cluster, each node type represents sub set of nodes in the
     cluster.
 
@@ -3111,7 +3115,7 @@ class NodeTypeDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Notification(_Model):
+class Notification(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the notification channel for cluster events.
 
     :ivar is_enabled: Indicates if the notification is enabled. Required.
@@ -3161,7 +3165,7 @@ class Notification(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NotificationTarget(_Model):
+class NotificationTarget(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the notification target properties.
 
     :ivar notification_channel: The notification channel indicates the type of receivers subscribed
@@ -3199,7 +3203,7 @@ class NotificationTarget(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationResult(_Model):
+class OperationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Available operation list result.
 
     :ivar name: The name of the operation.
@@ -3251,7 +3255,7 @@ class OperationResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServerCertificateCommonName(_Model):
+class ServerCertificateCommonName(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the server certificate details using common name.
 
     :ivar certificate_common_name: The common name of the server certificate. Required.
@@ -3288,7 +3292,7 @@ class ServerCertificateCommonName(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServerCertificateCommonNames(_Model):
+class ServerCertificateCommonNames(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a list of server certificates referenced by common name that are used to secure the
     cluster.
 
@@ -3331,7 +3335,7 @@ class ServerCertificateCommonNames(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServiceCorrelationDescription(_Model):
+class ServiceCorrelationDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Creates a particular correlation between services.
 
     :ivar scheme: The ServiceCorrelationScheme which describes the relationship between this
@@ -3370,7 +3374,7 @@ class ServiceCorrelationDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServiceLoadMetricDescription(_Model):
+class ServiceLoadMetricDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Specifies a metric to load balance a service during runtime.
 
     :ivar name: The name of the metric. If the service chooses to report load during runtime, the
@@ -3470,7 +3474,7 @@ class ServicePlacementPolicyDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServiceResource(ArmProxyResource):
+class ServiceResource(ArmProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The service resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3526,7 +3530,7 @@ class ServiceResource(ArmProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class ServiceResourcePropertiesBase(_Model):
+class ServiceResourcePropertiesBase(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The common service resource properties.
 
     :ivar placement_constraints: The placement constraints as a string. Placement constraints are
@@ -3598,7 +3602,9 @@ class ServiceResourcePropertiesBase(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServiceResourceProperties(ServiceResourcePropertiesBase):
+class ServiceResourceProperties(
+    ServiceResourcePropertiesBase
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The service resource properties.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
@@ -3703,7 +3709,7 @@ class ServiceResourceProperties(ServiceResourcePropertiesBase):
         super().__init__(*args, **kwargs)
 
 
-class ServiceResourceUpdate(PatchProxyResource):
+class ServiceResourceUpdate(PatchProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The service resource for patch operations.
 
     :ivar id: Azure resource identifier.
@@ -3751,7 +3757,9 @@ class ServiceResourceUpdate(PatchProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class ServiceResourceUpdateProperties(ServiceResourcePropertiesBase):
+class ServiceResourceUpdateProperties(
+    ServiceResourcePropertiesBase
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The service resource properties for patch operations.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
@@ -3812,7 +3820,7 @@ class ServiceResourceUpdateProperties(ServiceResourcePropertiesBase):
         super().__init__(*args, **kwargs)
 
 
-class ServiceTypeDeltaHealthPolicy(_Model):
+class ServiceTypeDeltaHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Represents the delta health policy used to evaluate the health of services belonging to a
     service type when upgrading the cluster.
 
@@ -3851,7 +3859,7 @@ class ServiceTypeDeltaHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ServiceTypeHealthPolicy(_Model):
+class ServiceTypeHealthPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Represents the health policy used to evaluate the health of services belonging to a service
     type.
 
@@ -3884,7 +3892,7 @@ class ServiceTypeHealthPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SettingsParameterDescription(_Model):
+class SettingsParameterDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a parameter in fabric settings of the cluster.
 
     :ivar name: The parameter name of fabric setting. Required.
@@ -3917,7 +3925,7 @@ class SettingsParameterDescription(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SettingsSectionDescription(_Model):
+class SettingsSectionDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a section in the fabric settings of the cluster.
 
     :ivar name: The section name of the fabric settings. Required.
@@ -3958,7 +3966,7 @@ class SingletonPartitionSchemeDescription(PartitionSchemeDescription, discrimina
     :ivar partition_scheme: Specifies how the service is partitioned. Required. Indicates that the
      partition is based on string names, and is a SingletonPartitionSchemeDescription object, The
      value is 1.
-    :vartype partition_scheme: str or ~azure.mgmt.servicefabric.models.SINGLETON
+    :vartype partition_scheme: str or ~azure.mgmt.servicefabric.models.PartitionScheme
     """
 
     partition_scheme: Literal[PartitionScheme.SINGLETON] = rest_discriminator(name="partitionScheme", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -3982,7 +3990,9 @@ class SingletonPartitionSchemeDescription(PartitionSchemeDescription, discrimina
         self.partition_scheme = PartitionScheme.SINGLETON  # type: ignore
 
 
-class StatefulServiceProperties(ServiceResourceProperties, discriminator="Stateful"):
+class StatefulServiceProperties(
+    ServiceResourceProperties, discriminator="Stateful"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a stateful service resource.
 
     :ivar placement_constraints: The placement constraints as a string. Placement constraints are
@@ -4040,7 +4050,7 @@ class StatefulServiceProperties(ServiceResourceProperties, discriminator="Statef
     :vartype stand_by_replica_keep_duration: ~datetime.datetime
     :ivar service_kind: The kind of service (Stateless or Stateful). Required. Uses Service Fabric
      to make its state or part of its state highly available and reliable. The value is 2.
-    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.STATEFUL
+    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.ServiceKind
     """
 
     has_persisted_state: Optional[bool] = rest_field(
@@ -4108,7 +4118,9 @@ class StatefulServiceProperties(ServiceResourceProperties, discriminator="Statef
         self.service_kind = ServiceKind.STATEFUL  # type: ignore
 
 
-class StatefulServiceUpdateProperties(ServiceResourceUpdateProperties, discriminator="Stateful"):
+class StatefulServiceUpdateProperties(
+    ServiceResourceUpdateProperties, discriminator="Stateful"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a stateful service resource for patch operations.
 
     :ivar placement_constraints: The placement constraints as a string. Placement constraints are
@@ -4146,7 +4158,7 @@ class StatefulServiceUpdateProperties(ServiceResourceUpdateProperties, discrimin
     :vartype stand_by_replica_keep_duration: ~datetime.datetime
     :ivar service_kind: The kind of service (Stateless or Stateful). Required. Uses Service Fabric
      to make its state or part of its state highly available and reliable. The value is 2.
-    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.STATEFUL
+    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.ServiceKind
     """
 
     target_replica_set_size: Optional[int] = rest_field(
@@ -4204,7 +4216,9 @@ class StatefulServiceUpdateProperties(ServiceResourceUpdateProperties, discrimin
         self.service_kind = ServiceKind.STATEFUL  # type: ignore
 
 
-class StatelessServiceProperties(ServiceResourceProperties, discriminator="Stateless"):
+class StatelessServiceProperties(
+    ServiceResourceProperties, discriminator="Stateless"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a stateless service resource.
 
     :ivar placement_constraints: The placement constraints as a string. Placement constraints are
@@ -4270,7 +4284,7 @@ class StatelessServiceProperties(ServiceResourceProperties, discriminator="State
     :vartype min_instance_percentage: bytes
     :ivar service_kind: The kind of service (Stateless or Stateful). Required. Does not use Service
      Fabric to make its state highly available or reliable. The value is 1.
-    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.STATELESS
+    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.ServiceKind
     """
 
     instance_count: Optional[int] = rest_field(
@@ -4339,7 +4353,9 @@ class StatelessServiceProperties(ServiceResourceProperties, discriminator="State
         self.service_kind = ServiceKind.STATELESS  # type: ignore
 
 
-class StatelessServiceUpdateProperties(ServiceResourceUpdateProperties, discriminator="Stateless"):
+class StatelessServiceUpdateProperties(
+    ServiceResourceUpdateProperties, discriminator="Stateless"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a stateless service resource for patch operations.
 
     :ivar placement_constraints: The placement constraints as a string. Placement constraints are
@@ -4374,7 +4390,7 @@ class StatelessServiceUpdateProperties(ServiceResourceUpdateProperties, discrimi
     :vartype instance_close_delay_duration: str
     :ivar service_kind: The kind of service (Stateless or Stateful). Required. Does not use Service
      Fabric to make its state highly available or reliable. The value is 1.
-    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.STATELESS
+    :vartype service_kind: str or ~azure.mgmt.servicefabric.models.ServiceKind
     """
 
     instance_count: Optional[int] = rest_field(
@@ -4419,7 +4435,7 @@ class StatelessServiceUpdateProperties(ServiceResourceUpdateProperties, discrimi
         self.service_kind = ServiceKind.STATELESS  # type: ignore
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -4488,7 +4504,7 @@ class SystemData(_Model):
 
 class UniformInt64RangePartitionSchemeDescription(
     PartitionSchemeDescription, discriminator="UniformInt64Range"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """Describes a partitioning scheme where an integer range is allocated evenly across a number of
     partitions.
 
@@ -4503,7 +4519,7 @@ class UniformInt64RangePartitionSchemeDescription(
     :ivar partition_scheme: Specifies how the service is partitioned. Required. Indicates that the
      partition is based on Int64 key ranges, and is a UniformInt64RangePartitionSchemeDescription
      object. The value is 2.
-    :vartype partition_scheme: str or ~azure.mgmt.servicefabric.models.UNIFORM_INT64_RANGE
+    :vartype partition_scheme: str or ~azure.mgmt.servicefabric.models.PartitionScheme
     """
 
     count: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -4539,7 +4555,7 @@ class UniformInt64RangePartitionSchemeDescription(
         self.partition_scheme = PartitionScheme.UNIFORM_INT64_RANGE  # type: ignore
 
 
-class UpgradableVersionPathResult(_Model):
+class UpgradableVersionPathResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The list of intermediate cluster code versions for an upgrade or downgrade, or minimum and
     maximum upgradable version if no target was given.
 
@@ -4571,7 +4587,7 @@ class UpgradableVersionPathResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UpgradableVersionsDescription(_Model):
+class UpgradableVersionsDescription(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The upgrade path description with target version.
 
     :ivar target_version: The target code version. Required.

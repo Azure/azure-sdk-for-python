@@ -1,5 +1,13 @@
 # Release History
 
+## 2.2.0b3 (2026-12-16)
+
+tool can't generate changelog for this release, please update manually.
+
+### Features Added
+
+  - Package API versions: Microsoft.ServiceFabric: `2026-03-01-preview`.
+
 ## 2.2.0b2 (2026-05-06)
 
 ### Features Added
