@@ -143,7 +143,7 @@ class AzureMonitorLogExporter(BaseExporter, LogRecordExporter):
 
         return True
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
         """Shuts down the exporter.
 
         Called when the SDK is shut down.

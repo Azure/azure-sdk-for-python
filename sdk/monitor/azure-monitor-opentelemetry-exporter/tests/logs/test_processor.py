@@ -5,7 +5,7 @@ from unittest import mock
 from opentelemetry.sdk import logs
 from opentelemetry.logs import LogRecord
 from opentelemetry.context import Context
-from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, InMemoryLogRecordExporter
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.logs import SeverityNumber
@@ -13,12 +13,45 @@ from opentelemetry.trace import TraceFlags, set_span_in_context, SpanContext, No
 
 from azure.monitor.opentelemetry.exporter import ApplicationInsightsSampler
 from azure.monitor.opentelemetry.exporter._constants import _LOG_SAMPLE_RATE_ATTR, _SAMPLE_RATE_KEY
+from azure.monitor.opentelemetry.exporter._gen_ai._processor import _GenAIMainAgentLogRecordProcessor
+from azure.monitor.opentelemetry.exporter._performance_counters._processor import _PerformanceCountersLogRecordProcessor
+from azure.monitor.opentelemetry.exporter._quickpulse._processor import _QuickpulseLogRecordProcessor
 from azure.monitor.opentelemetry.exporter.export.logs._exporter import (
     AzureMonitorLogExporter,
 )
 from azure.monitor.opentelemetry.exporter.export.logs._processor import (
     _AzureBatchLogRecordProcessor,
 )
+
+
+class TestLogRecordProcessorShutdown(unittest.TestCase):
+    def test_provider_shutdown_drains_pending_logs(self):
+        exporter = InMemoryLogRecordExporter()
+        with mock.patch.dict(os.environ, {"OTEL_BLRP_SCHEDULE_DELAY": "60000"}):
+            batch_processor = _AzureBatchLogRecordProcessor(exporter)
+        provider = logs.LoggerProvider(shutdown_on_exit=False)
+        provider.add_log_record_processor(_GenAIMainAgentLogRecordProcessor())
+        provider.add_log_record_processor(_QuickpulseLogRecordProcessor())
+        provider.add_log_record_processor(_PerformanceCountersLogRecordProcessor())
+        provider.add_log_record_processor(batch_processor)
+        self.addCleanup(batch_processor.shutdown)
+
+        provider.get_logger(__name__).emit(body="pending log")
+        self.assertFalse(exporter.get_finished_logs())
+
+        provider.shutdown()
+
+        self.assertEqual([record.log_record.body for record in exporter.get_finished_logs()], ["pending log"])
+
+    def test_simple_processor_shutdown_closes_exporter_storage(self):
+        with mock.patch.dict(os.environ, {"APPLICATIONINSIGHTS_STATSBEAT_DISABLED_ALL": "true"}):
+            exporter = AzureMonitorLogExporter(
+                connection_string="InstrumentationKey=1234abcd-5678-4efa-8abc-1234567890ab",
+                disable_offline_storage=True,
+            )
+        with mock.patch.object(exporter, "storage") as storage:
+            SimpleLogRecordProcessor(exporter).shutdown(timeout_millis=1000)
+            storage.close.assert_called_once_with()
 
 
 # pylint: disable=protected-access, line-too-long

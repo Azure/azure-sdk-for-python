@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
+from typing import Any
+
 from opentelemetry.sdk._logs import LogRecordProcessor, ReadWriteLogRecord
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
 
@@ -26,7 +28,7 @@ class _QuickpulseLogRecordProcessor(LogRecordProcessor):
     def emit(self, log_record: ReadWriteLogRecord) -> None:  # pylint: disable=arguments-renamed
         self.on_emit(log_record)
 
-    def shutdown(self):
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
         pass
 
     def force_flush(self, timeout_millis: int = 30000):
