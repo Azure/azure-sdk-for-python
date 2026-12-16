@@ -11,6 +11,7 @@ import mimetypes
 mimetypes.add_type("text/csv", ".csv")
 mimetypes.add_type("text/markdown", ".md")
 
+import importlib
 import json
 import os
 import re
@@ -70,7 +71,7 @@ elif not load_dotenv(find_dotenv(), override=True):
     print("Did not find a .env file. Using default environment variable values for tests.")
 
 
-def pytest_addoption(parser):
+def pytest_addoption(parser, pluginmanager):
     group = parser.getgroup("azure-ai-projects environment")
     for option_name in _CLI_ENV_OPTIONS:
         group.addoption(
@@ -79,16 +80,21 @@ def pytest_addoption(parser):
             dest=option_name,
             help=f"Set the {option_name.upper()} environment variable.",
         )
+    # azpysdk drops PYTHONPATH before starting pytest, so `-p sample_ci_attachments` cannot import the plugin there.
+    if _LIVE_TEST_STATE_PATH is not None and not pluginmanager.has_plugin("sample_ci_attachments"):
+        pluginmanager.register(_import_sample_ci_module("sample_ci_attachments"), "sample_ci_attachments")
 
 
-def _import_live_test_job():
-    # live_test_job.py lives beside the sample CI scripts, which are not on sys.path when pytest runs from the package root.
+def _import_sample_ci_module(name):
+    # The sample CI modules are not on sys.path when pytest runs from the package root.
     ci_dir = str(Path(__file__).resolve().parent / "samples" / "ci")
     if ci_dir not in sys.path:
         sys.path.insert(0, ci_dir)
-    import live_test_job  # pylint: disable=import-outside-toplevel
+    return importlib.import_module(name)
 
-    return live_test_job
+
+def _import_live_test_job():
+    return _import_sample_ci_module("live_test_job")
 
 
 def pytest_configure(config):
@@ -103,6 +109,12 @@ def pytest_configure(config):
             _LIVE_TEST_NODES = {test["node_id"] for test in state["plan"]["selectedTests"]}
         except (KeyError, OSError, TypeError, ValueError) as error:
             raise pytest.UsageError(f"Invalid Foundry live-test deployment state: {error}") from None
+        # Without these options the run passes but silently publishes no API/print log attachments.
+        if not config.getoption("sample_attachments_dir") or config.getini("junit_logging") != "system-out":
+            raise pytest.UsageError(
+                "Foundry live tests require PYTEST_ADDOPTS with --sample-attachments-dir and "
+                "-o junit_logging=system-out to publish sample log attachments."
+            )
         # Live EnvironmentVariableLoader requires every servicePreparer key, including ones the selected sample never uses.
         for option_name, default in _SERVICE_PREPARER_DEFAULTS.items():
             os.environ.setdefault(option_name.upper(), default)

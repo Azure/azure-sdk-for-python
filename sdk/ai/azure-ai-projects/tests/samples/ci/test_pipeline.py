@@ -134,12 +134,14 @@ def test_failed_runner_still_fails_before_always_run_cleanup(pipeline):
 
 def test_shared_live_job_publishes_sample_log_attachments(pipeline):
     options = worker(pipeline)["EnvVars"]["PYTEST_ADDOPTS"].split()
-    assert options[options.index("-p") + 1] == "sample_ci_attachments"
+    # azpysdk drops PYTHONPATH, so tests/conftest.py registers the plugin instead of `-p`.
+    assert "-p" not in options
     assert "--sample-attachments-dir=$(Pipeline.Workspace)/sample-results/$(QueueName)/attachments" in options
     assert "junit_logging=system-out" in options
     assert "junit_log_passing_tests=true" in options
     assert "--capture=fd" in options
     assert "-s" not in options
+    assert "PYTEST_ADDOPTS" not in {entry.get("name") for entry in pipeline["variables"]}
 
 
 def test_external_validator_is_env_only_and_checked_before_provisioning(pipeline):
