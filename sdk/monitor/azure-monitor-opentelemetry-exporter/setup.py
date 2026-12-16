@@ -89,6 +89,7 @@ setup(
         "opentelemetry-api~=1.45.2",
         "opentelemetry-sdk~=1.45.2",
         "psutil>=5.9,<8",
+        "pywin32>=306; sys_platform == 'win32'",
     ],
     entry_points={
         "opentelemetry_traces_exporter": [

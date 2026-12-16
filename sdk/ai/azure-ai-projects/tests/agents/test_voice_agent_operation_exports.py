@@ -93,15 +93,15 @@ def test_beta_campaigns_operation_export(namespace):
 
 @pytest.mark.parametrize("namespace", ["azure.ai.projects", "azure.ai.projects.aio"])
 @pytest.mark.parametrize("allow_preview", [False, True])
-def test_beta_skills_operation_export(namespace, allow_preview):
+def test_skills_operation_export(namespace, allow_preview):
     operations = import_module(f"{namespace}.operations")
     generated = import_module(f"{namespace}.operations._operations")
-    operation_type = operations.BetaSkillsOperations
-    assert "BetaSkillsOperations" in operations.__all__
-    assert "SkillsOperations" not in operations.__all__
-    assert operation_type is generated.BetaSkillsOperations
-    assert get_type_hints(operations.BetaOperations)["skills"] is operation_type
+    operation_type = operations.SkillsOperations
+    assert "SkillsOperations" in operations.__all__
+    assert "BetaSkillsOperations" not in operations.__all__
+    assert operation_type is generated.SkillsOperations
+    assert "skills" not in get_type_hints(operations.BetaOperations)
 
     client = import_module(namespace).AIProjectClient("https://example.test", MagicMock(), allow_preview=allow_preview)
-    assert not hasattr(client, "skills")
-    assert isinstance(client.beta.skills._operation, operation_type)
+    assert isinstance(client.skills, operation_type)
+    assert not hasattr(client.beta, "skills")

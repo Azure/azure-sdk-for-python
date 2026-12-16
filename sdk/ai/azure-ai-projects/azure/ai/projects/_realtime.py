@@ -14,6 +14,7 @@ Install ``azure-ai-projects[voice]`` for the optional WebSocket dependencies.
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import logging
 from urllib.parse import quote, urlencode, urlparse
@@ -138,6 +139,8 @@ _SERVER_EVENT_TYPES: Dict[str, Type[_Model]] = {
     "mcp_list_tools.failed": _models.RealtimeServerEventMCPListToolsFailed,
     "mcp_list_tools.in_progress": _models.RealtimeServerEventMCPListToolsInProgress,
     "output_audio_buffer.cleared": _models.RealtimeServerEventOutputAudioBufferCleared,
+    "output_audio_buffer.started": _models.RealtimeServerEventOutputAudioBufferStarted,
+    "output_audio_buffer.stopped": _models.RealtimeServerEventOutputAudioBufferStopped,
     "rate_limits.updated": _models.RealtimeServerEventRateLimitsUpdated,
     "response.animation_blendshapes.delta": (_models.VoiceAgentServerEventResponseAnimationBlendshapesDelta),
     "response.animation_blendshapes.done": (_models.VoiceAgentServerEventResponseAnimationBlendshapesDone),
@@ -207,6 +210,8 @@ ServerEvent = Union[
     _models.RealtimeServerEventMCPListToolsFailed,
     _models.RealtimeServerEventMCPListToolsInProgress,
     _models.RealtimeServerEventOutputAudioBufferCleared,
+    _models.RealtimeServerEventOutputAudioBufferStarted,
+    _models.RealtimeServerEventOutputAudioBufferStopped,
     _models.RealtimeServerEventRateLimitsUpdated,
     _models.VoiceAgentServerEventResponseAnimationBlendshapesDelta,
     _models.VoiceAgentServerEventResponseAnimationBlendshapesDone,
@@ -319,6 +324,35 @@ def _assert_trusted_connection_url(connection_url: str, endpoint: str) -> None:
             f"Foundry project endpoint ('{trusted_host}:{trusted_port}') to avoid sending the "
             f"Authorization token to an untrusted host; got '{got}'."
         )
+
+
+@functools.lru_cache(maxsize=None)
+def _redirect_rejecting_connection_class() -> Type["ClientConnection"]:
+    """Return a WebSocket connection class that fails the handshake on an HTTP redirect.
+
+    Starting with ``websockets`` 17.1, ``connect`` follows redirects, and a redirect could move the
+    handshake and its headers off the validated ``wss://`` URL.
+
+    :return: The connection class to pass to ``connect`` as ``create_connection``.
+    :rtype: type[~websockets.sync.client.ClientConnection]
+    """
+    from websockets.exceptions import InvalidStatus, SecurityError  # pylint: disable=import-outside-toplevel
+    from websockets.sync.client import (  # pylint: disable=import-outside-toplevel
+        ClientConnection as _ClientConnection,
+    )
+
+    class _RedirectRejectingClientConnection(_ClientConnection):
+        def handshake(self, *args: Any, **kwargs: Any) -> None:
+            try:
+                super().handshake(*args, **kwargs)
+            except InvalidStatus as exc:
+                status = exc.response.status_code
+                if 300 <= status < 400:
+                    # websockets follows only InvalidStatus redirects, so raise a different error.
+                    raise SecurityError(f"WebSocket redirects are not supported (HTTP {status}).") from exc
+                raise
+
+    return _RedirectRejectingClientConnection
 
 
 class _BaseResource:  # pylint: disable=too-few-public-methods
@@ -878,11 +912,14 @@ class _BaseWebSocketConnectionManager(Generic[_ConnectionT]):  # pylint: disable
         try:
             ws_connect_kwargs = dict(self._kwargs)
             ws_connect_kwargs.pop("subprotocols", None)
+            # The transport owns the connection class, which rejects handshake redirects.
+            ws_connect_kwargs.pop("create_connection", None)
             connection = _ws_connect(
                 full_url,
                 additional_headers=headers,
                 subprotocols=[Subprotocol(self._subprotocol)] if self._subprotocol else None,
                 user_agent_header=None,
+                create_connection=_redirect_rejecting_connection_class(),
                 **ws_connect_kwargs,
             )
         except BaseException as exc:

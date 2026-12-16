@@ -1022,6 +1022,7 @@ The framework reserves the following top-level keys:
 | `retry_attempt` | integer | Incremented on handler raise; reset to 0 on steering drain. (Not also reset on success in the canonical Python implementation.) | Resilient retry counter (§15). |
 | `steering` | object (see below) | Only present on steerable tasks. | Steering mechanism state (§12). |
 | `schema_version` | string | Stamped at `create` (currently `"1"`); a future migrator may bump it via a payload PATCH. | Task-document schema version (§38). Its **presence** is required — a stale in-progress task lacking it is treated as pre-schema legacy and **deleted** (not recovered) by the recovery scan. |
+| `telemetry_session_id` | string | Stamped at `create` when valid session baggage is present; refreshed on live request-driven `fresh`/`resumed` turns; NEVER overwritten on `recovered` entries. | Preserves the platform public session name in `azure.ai.agentserver.session_id` baggage across resumed and recovered task executions (telemetry-only; durable keys are unchanged). |
 
 The framework does NOT persist the handler's return value in the
 task record. There is no `payload["output"]` key and no `output`

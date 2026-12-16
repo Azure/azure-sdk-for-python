@@ -142,7 +142,7 @@ class _QueryExecutionContextBase(object):
                 break
         return fetched_items
 
-    def _fetch_items_helper_with_retries(self, fetch_function):
+    def _fetch_items_helper_with_retries(self, fetch_function, retry_on_partition_split=True):
         # TODO: Properly propagate kwargs from retry utility to fetch function
         # the callback keep the **kwargs parameter to maintain compatibility with the retry utility's execution pattern.
         # Execute passes retry context parameters (timeout, operation start time, logger, etc.)
@@ -185,7 +185,7 @@ class _QueryExecutionContextBase(object):
 
                     _LOGGER.warning(
                         "Partition split retry: 410 error (sub_status=%s). Attempt %d of %d. "
-                        "Refreshing routing map and resetting state.",
+                        "Refreshing routing map.",
                         getattr(e, 'sub_status', 'N/A'),
                         attempt,
                         max_retries
@@ -223,6 +223,10 @@ class _QueryExecutionContextBase(object):
                         )
                     else:
                         self._client.refresh_routing_map_provider()
+                    if not retry_on_partition_split:
+                        # A fixed-range producer cannot retarget its fetch callback. Its aggregator
+                        # must replace it with child producers using the refreshed routing map.
+                        raise
                     # Reset execution context state for retry. If __QueryFeed already
                     # stamped a checkpoint continuation on failure, resume from it.
                     continuation_key = http_constants.HttpHeaders.Continuation
@@ -243,7 +247,7 @@ class _DefaultQueryExecutionContext(_QueryExecutionContextBase):
     This is the default execution context.
     """
 
-    def __init__(self, client, options, fetch_function, resource_link=None):
+    def __init__(self, client, options, fetch_function, resource_link=None, *, retry_on_partition_split=True):
         """
         :param CosmosClient client:
         :param dict options: The request options for the request.
@@ -257,11 +261,17 @@ class _DefaultQueryExecutionContext(_QueryExecutionContextBase):
             >>> def result_fn(result):
             >>>     return result['Databases']
 
+        :keyword bool retry_on_partition_split:
+            Whether the fetch function can resolve new ranges after a partition split.
+
         """
         super(_DefaultQueryExecutionContext, self).__init__(client, options)
         self._fetch_function = fetch_function
         self._resource_link = resource_link
+        self._retry_on_partition_split = retry_on_partition_split
 
     def _fetch_next_block(self):  # pylint: disable=inconsistent-return-statements
         while super(_DefaultQueryExecutionContext, self)._has_more_pages() and not self._buffer:
-            return self._fetch_items_helper_with_retries(self._fetch_function)
+            return self._fetch_items_helper_with_retries(
+                self._fetch_function, retry_on_partition_split=self._retry_on_partition_split
+            )

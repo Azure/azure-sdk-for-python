@@ -58,6 +58,8 @@ class TestAzureStackHCIDeploymentSettingsOperations(AzureMgmtRecordedTestCase):
                                         "clusterPattern": "str",
                                         "hardwareClass": "str",
                                         "name": "str",
+                                        "useManagedIdentityForWitness": bool,
+                                        "witnessLunId": "str",
                                         "witnessPath": "str",
                                         "witnessType": "str",
                                     },
@@ -138,7 +140,16 @@ class TestAzureStackHCIDeploymentSettingsOperations(AzureMgmtRecordedTestCase):
                                         "euLocation": bool,
                                         "streamingDataClient": bool,
                                     },
-                                    "optionalServices": {"customLocation": "str"},
+                                    "optionalServices": {
+                                        "capacityPolicy": {
+                                            "cpuOvercommitRatio": 0.0,
+                                            "failureDomainReservationCount": 0,
+                                            "reservedNodes": ["str"],
+                                            "systemReservationRatio": 0.0,
+                                        },
+                                        "confidentialVmIntent": "str",
+                                        "customLocation": "str",
+                                    },
                                     "physicalNodes": [{"ipv4Address": "str", "name": "str"}],
                                     "sdnIntegration": {
                                         "networkController": {

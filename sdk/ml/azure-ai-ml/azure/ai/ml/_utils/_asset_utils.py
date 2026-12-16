@@ -12,7 +12,7 @@ import uuid
 import warnings
 from collections.abc import MutableMapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from multiprocessing import cpu_count
 from os import PathLike
 from pathlib import Path
@@ -53,6 +53,11 @@ from azure.ai.ml._restclient.arm_ml_service.operations import (
     ModelContainersOperations,
     ModelVersionsOperations,
 )
+from azure.ai.ml._utils._path_containment import (
+    is_external_path_allowed,
+    upload_spec_root,
+    validate_symlink_in_upload_root,
+)
 from azure.ai.ml._utils._pathspec import GitWildMatchPattern, normalize_file
 from azure.ai.ml._utils.utils import convert_windows_path_to_unix, retry, snake_to_camel
 from azure.ai.ml.constants._common import MAX_AUTOINCREMENT_ATTEMPTS, DefaultOpenEncoding, OrderString
@@ -83,6 +88,31 @@ module_logger = logging.getLogger(__name__)
 
 class AssetNotChangedError(Exception):
     pass
+
+
+class _IgnorePattern(GitWildMatchPattern):
+    """Keep the literal root prefix used to rule out disjoint negations."""
+
+    __slots__ = ("_root_prefix",)
+
+    def __init__(self, rule: str) -> None:
+        super().__init__(rule)
+        prefix = []
+        if self.include is False:
+            glob = rule.strip()[1:]
+            segments = glob.removeprefix("/").removesuffix("/").split("/")
+            # Basename patterns can match anywhere. For anchored rules, only
+            # complete literal segments prove that two subtrees are disjoint.
+            if glob.startswith("/") or len(segments) > 1:
+                for segment in segments:
+                    if not segment or any(char in segment for char in ("*", "?", "[", "\\")):
+                        break
+                    prefix.append(segment)
+        self._root_prefix = tuple(prefix)
+
+    def may_match_below(self, directory: Tuple[str, ...]) -> bool:
+        common_length = min(len(self._root_prefix), len(directory))
+        return self._root_prefix[:common_length] == directory[:common_length]
 
 
 class IgnoreFile(object):
@@ -122,13 +152,13 @@ class IgnoreFile(object):
                 return [line.rstrip() for line in fh if line]
         return []
 
-    def _create_pathspec(self) -> List[GitWildMatchPattern]:
+    def _create_pathspec(self) -> List[_IgnorePattern]:
         """Creates path specification based on ignore list.
 
         :return: Path specification
-        :rtype: List[GitWildMatchPattern]
+        :rtype: List[_IgnorePattern]
         """
-        return [GitWildMatchPattern(ignore) for ignore in self._get_ignore_list()]
+        return [_IgnorePattern(rule) for rule in self._get_ignore_list()]
 
     def _get_rel_path(self, file_path: Union[str, os.PathLike]) -> Optional[str]:
         """Get relative path of given file_path.
@@ -182,6 +212,30 @@ class IgnoreFile(object):
             if matched:
                 return True
 
+        return False
+
+    def _is_dir_wholly_excluded(self, dir_path: Union[str, os.PathLike]) -> bool:
+        """Checks if everything below the given directory is excluded, so the directory doesn't need to be walked.
+
+        :param dir_path: Directory path to be checked against ignore file specifications
+        :type dir_path: Union[str, os.PathLike]
+        :return: True if the directory is excluded and no negation pattern can re-include files below it
+        :rtype: bool
+        """
+        if self._path_spec is None:
+            self._path_spec = self._create_pathspec()
+        if not self._path_spec:
+            return False
+        for rel_path in self._get_rel_paths(dir_path):
+            if rel_path is None or rel_path == "." or Path(rel_path).parts[:1] == (os.pardir,):
+                continue
+            norm_dir = normalize_file(rel_path).rstrip("/")
+            directory = tuple(norm_dir.split("/"))
+            for pattern in reversed(self._path_spec):
+                if pattern.include is False and pattern.may_match_below(directory):
+                    break
+                if pattern.include and pattern.match_file(norm_dir + "/") is not None:
+                    return True
         return False
 
     @property
@@ -290,6 +344,8 @@ def _get_dir_hash(
     _hash: hash_type,
     ignore_file: IgnoreFile,
     in_tree_directory: Optional[Union[str, os.PathLike]] = None,
+    *,
+    upload_root: Optional[Path] = None,
 ) -> hash_type:
     # directory is the resolved target of a symlinked folder, while in_tree_directory keeps the path inside the hashed
     # folder. Like get_upload_files_from_folder, ignore rules are checked against both, so files in symlinked folders
@@ -302,12 +358,16 @@ def _get_dir_hash(
         if ignore_file.is_file_excluded(path) or ignore_file.is_file_excluded(in_tree_path):
             continue
         _hash.update(path.name.encode())
+        if upload_root is not None:
+            if _is_dir_wholly_excluded(ignore_file, in_tree_path) and path.is_dir():
+                continue
+            validate_symlink_in_upload_root(in_tree_path, upload_root)
         if os.path.islink(path):  # ensure we're hashing the contents of the linked file
             path = _resolve_path(path)
         if path.is_file():
             _hash = _get_file_hash(path, _hash)
         elif path.is_dir():
-            _hash = _get_dir_hash(path, _hash, ignore_file, in_tree_path)
+            _hash = _get_dir_hash(path, _hash, ignore_file, in_tree_path, upload_root=upload_root)
     return _hash
 
 
@@ -340,11 +400,16 @@ def _build_metadata_dict(name: str, version: str) -> Dict[str, str]:
     return metadata_dict
 
 
-def get_object_hash(path: Union[str, os.PathLike], ignore_file: IgnoreFile = IgnoreFile()) -> str:
+def get_object_hash(
+    path: Union[str, os.PathLike], ignore_file: IgnoreFile = IgnoreFile(), *, spec_root: Optional[Path] = None
+) -> str:
     _hash = hashlib.sha256(b"Initialize for october 2021 AML CLI version")  # nosec
     if Path(path).is_dir():
         # Resolve only the top folder, like get_upload_files_from_folder, so ignore rules match the uploaded files.
-        object_hash = _get_dir_hash(directory=Path(path).resolve(), _hash=_hash, ignore_file=ignore_file)
+        root = Path(path).resolve()
+        with upload_spec_root(spec_root) if spec_root is not None else nullcontext():
+            boundary = None if is_external_path_allowed() else root
+            object_hash = _get_dir_hash(root, _hash, ignore_file, upload_root=boundary)
     else:
         if os.path.islink(path):  # ensure we're hashing the contents of the linked file
             path = _resolve_path(Path(path))
@@ -397,6 +462,11 @@ def get_content_hash(path: Union[str, os.PathLike], ignore_file: IgnoreFile = Ig
     return None
 
 
+def _is_dir_wholly_excluded(ignore_file: IgnoreFile, dir_path: Union[str, os.PathLike]) -> bool:
+    check = getattr(ignore_file, "_is_dir_wholly_excluded", None)
+    return bool(check(dir_path)) if callable(check) else False
+
+
 def get_upload_files_from_folder(
     path: Union[str, os.PathLike],
     *,
@@ -407,8 +477,16 @@ def get_upload_files_from_folder(
     # reached through symlinked folders.
     path = Path(path).resolve()
     upload_paths = []
-    for root, _, files in os.walk(path, followlinks=True):
-        upload_paths += list(
+    check_links = not is_external_path_allowed()
+    resolved_root = path.resolve()
+    for root, dirs, files in os.walk(path, followlinks=True):
+        if check_links:
+            # apply the ignore file to the lexical paths (i.e. before following symbolic links) first, so an ignored
+            # link is neither walked nor rejected for pointing outside of the upload root
+            lexical_root = resolved_root / Path(root).relative_to(path)
+            dirs[:] = [d for d in dirs if not _is_dir_wholly_excluded(ignore_file, lexical_root / d)]
+            files = [f for f in files if not ignore_file.is_file_excluded((lexical_root / f).as_posix())]
+        files_to_upload = list(
             traverse_directory(
                 root,
                 files,
@@ -416,6 +494,12 @@ def get_upload_files_from_folder(
                 ignore_file=ignore_file,
             )
         )
+        if check_links:
+            # check the unresolved walk path (so the error names the path inside the upload root), which rejects
+            # (non-ignored) links that point outside the upload root
+            for _, remote_path in files_to_upload:
+                validate_symlink_in_upload_root(Path(root, Path(remote_path).name), resolved_root)
+        upload_paths += files_to_upload
     return upload_paths
 
 
