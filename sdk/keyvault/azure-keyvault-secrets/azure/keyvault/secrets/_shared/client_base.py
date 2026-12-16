@@ -4,16 +4,18 @@
 # ------------------------------------
 from copy import deepcopy
 from enum import Enum
-from typing import Any
+from typing import Any, Callable, Iterator, List, Optional, Tuple, TypeVar, cast
 from urllib.parse import urlparse
 
 from azure.core import CaseInsensitiveEnumMeta
 from azure.core.credentials import TokenCredential
+from azure.core.paging import ItemPaged, PageIterator
 from azure.core.pipeline.policies import HttpLoggingPolicy
 from azure.core.rest import HttpRequest, HttpResponse
 from azure.core.tracing.decorator import distributed_trace
 
 from . import ChallengeAuthPolicy
+from .challenge_auth_policy import _validate_continuation
 from .._generated import KeyVaultClient as _KeyVaultClient
 from .._generated import models as _models
 from .._generated._utils.serialization import Serializer
@@ -37,6 +39,8 @@ class ApiVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 DEFAULT_VERSION = ApiVersion.V2026_04_01
+_Model = TypeVar("_Model")
+_T = TypeVar("_T")
 
 _SERIALIZER = Serializer()
 _SERIALIZER.client_side_validation = False
@@ -89,6 +93,7 @@ class KeyVaultClientBase(object):
             self._vault_url = vault_url.strip(" /")
 
             client = kwargs.get("generated_client")
+            self._custom_pipeline = any(kwargs.get(k) is not None for k in ("generated_client", "pipeline", "policies"))
             if client:
                 # caller provided a configured client -> only models left to initialize
                 self._client = client
@@ -123,6 +128,30 @@ class KeyVaultClientBase(object):
     @property
     def vault_url(self) -> str:
         return self._vault_url
+
+    def _get_pages(
+        self,
+        operation: Callable[..., ItemPaged[_Model]],
+        *args: Any,
+        cls: Callable[[List[_Model]], List[_T]],
+        **kwargs: Any,
+    ) -> ItemPaged[_T]:
+        if not self._custom_pipeline:
+            kwargs["_paging_vault_url"] = self.vault_url
+        # Generated return annotations describe the models before the cls conversion.
+        pager = cast(ItemPaged[_T], operation(*args, cls=cls, **kwargs))
+        if not self._custom_pipeline:
+            return pager
+
+        # A caller-supplied pipeline need not include ChallengeAuthPolicy. Guard the
+        # public paging boundary instead, without passing private options to the transport.
+        def get_next(token: Optional[str]) -> Tuple[Optional[str], Iterator[_T]]:
+            _validate_continuation(self.vault_url, token)
+            pages = cast(PageIterator[_T], pager.by_page(continuation_token=token))
+            page = next(pages)
+            return pages.continuation_token, page
+
+        return ItemPaged(get_next, lambda result: result)
 
     def __enter__(self) -> "KeyVaultClientBase":
         self._client.__enter__()

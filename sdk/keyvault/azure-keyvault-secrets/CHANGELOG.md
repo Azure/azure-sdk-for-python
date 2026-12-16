@@ -8,6 +8,9 @@
 
 ### Bugs Fixed
 
+- Secret listing operations now follow continuation links only within the configured HTTPS vault origin, including when resuming a saved page.
+- Cached authentication is reused only for the same vault origin, scope, tenant, and claims.
+
 ### Other Changes
 
 ## 4.12.0 (2026-10-27)
