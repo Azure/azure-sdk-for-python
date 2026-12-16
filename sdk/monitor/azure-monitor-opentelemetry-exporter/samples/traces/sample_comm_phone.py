@@ -43,5 +43,5 @@ phone_numbers_client = PhoneNumbersClient.from_connection_string(connection_str)
 
 with tracer.start_as_current_span(name="PurchasedPhoneNumbers"):
     purchased_phone_numbers = phone_numbers_client.list_purchased_phone_numbers()
-    for acquired_phone_number in purchased_phone_numbers:
-        print(acquired_phone_number.phone_number)
+    phone_number_count = sum(1 for _ in purchased_phone_numbers)
+    print(f"Purchased phone numbers: {phone_number_count}")
