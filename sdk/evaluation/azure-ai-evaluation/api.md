@@ -939,6 +939,7 @@ namespace azure.ai.evaluation.red_team
                 *, 
                 application_scenario: Optional[str] = ..., 
                 attack_strategies: List[Union[AttackStrategy, List[AttackStrategy]]] = [], 
+                evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]] = ..., 
                 max_parallel_tasks: int = 5, 
                 output_path: Optional[Union[str, PathLike]] = ..., 
                 parallel_execution: bool = True, 

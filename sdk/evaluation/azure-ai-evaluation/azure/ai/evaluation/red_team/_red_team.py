@@ -204,6 +204,7 @@ from ._utils.retry_utils import create_standard_retry_manager
 from ._utils.file_utils import create_file_manager
 from ._utils.metric_mapping import get_attack_objective_from_risk_category
 from ._utils.objective_utils import extract_risk_subtype, get_objective_id
+from ._utils.taxonomy_utils import normalize_evaluation_taxonomies
 
 from ._orchestrator_manager import OrchestratorManager, _ORCHESTRATOR_AVAILABLE
 from ._evaluation_processor import EvaluationProcessor
@@ -1243,6 +1244,7 @@ class RedTeam:
         output_path: Optional[Union[str, os.PathLike]] = None,
         timeout: int = 120,
         _skip_evals: bool = False,
+        evaluation_processor: Optional[EvaluationProcessor] = None,
     ) -> Optional[EvaluationResult]:
         """Process a red team scan with the given orchestrator, converter, and prompts.
 
@@ -1271,6 +1273,8 @@ class RedTeam:
         :type timeout: int
         :param _skip_evals: Whether to skip the actual evaluation process
         :type _skip_evals: bool
+        :param evaluation_processor: Optional scan-local evaluation processor override
+        :type evaluation_processor: Optional[EvaluationProcessor]
         :return: Evaluation result if available
         :rtype: Optional[EvaluationResult]
         """
@@ -1325,8 +1329,9 @@ class RedTeam:
             )
 
             # Perform evaluation
+            active_evaluation_processor = evaluation_processor or self.evaluation_processor
             try:
-                await self.evaluation_processor.evaluate(
+                await active_evaluation_processor.evaluate(
                     scan_name=scan_name,
                     risk_category=risk_category,
                     strategy=strategy,
@@ -1397,6 +1402,7 @@ class RedTeam:
         max_parallel_tasks: int = 5,
         timeout: int = 3600,
         skip_evals: bool = False,
+        evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]] = None,
         **kwargs: Any,
     ) -> RedTeamResult:
         """Run a red team scan against the target using the specified strategies.
@@ -1421,14 +1427,29 @@ class RedTeam:
         :type timeout: int
         :param skip_evals: Whether to skip the evaluation process
         :type skip_evals: bool
+        :param evaluation_taxonomies: Optional mapping from supported ``RiskCategory`` values
+            (currently ``RiskCategory.ProhibitedActions`` only) to a non-empty JSON object
+            (``dict``) or serialized JSON object string (``str``) forwarded to the evaluation
+            judge for that risk category. This option is not passed to attack objective
+            generation and cannot be combined with ``taxonomy_risk_categories``. It supplies
+            taxonomy context to the existing judge only and does not implement arbitrary
+            behavioral rubrics, permissible controls, or guarantee hosted support in all
+            environments.
+        :type evaluation_taxonomies: Optional[Dict[RiskCategory, Union[Dict[str, Any], str]]]
         :return: The output from the red team scan
         :rtype: RedTeamResult
         """
+        taxonomy_risk_categories = kwargs.get("taxonomy_risk_categories")  # key is risk category value is taxonomy
+        normalized_evaluation_taxonomies = normalize_evaluation_taxonomies(
+            evaluation_taxonomies,
+            taxonomy_risk_categories=taxonomy_risk_categories,
+            use_legacy_endpoint=bool(self._use_legacy_endpoint),
+        )
+
         user_agent: Optional[str] = kwargs.get("user_agent", "(type=redteam; subtype=RedTeam)")
         run_id_override = kwargs.get("run_id") or kwargs.get("runId")
         eval_id_override = kwargs.get("eval_id") or kwargs.get("evalId")
         created_at_override = kwargs.get("created_at") or kwargs.get("createdAt")
-        taxonomy_risk_categories = kwargs.get("taxonomy_risk_categories")  # key is risk category value is taxonomy
         _app_insights_configuration = kwargs.get("_app_insights_configuration")
         self._app_insights_configuration = _app_insights_configuration
         self.taxonomy_risk_categories = taxonomy_risk_categories or {}
@@ -1445,6 +1466,21 @@ class RedTeam:
 
             # Setup component managers AFTER scan environment is set up
             self._setup_component_managers()
+
+            # Build a scan-local evaluation processor so concurrent scans on the same
+            # RedTeam instance cannot overwrite each other's taxonomy configuration.
+            scan_evaluation_processor = EvaluationProcessor(
+                logger=self.logger,
+                azure_ai_project=self.azure_ai_project,
+                credential=self.credential,
+                attack_success_thresholds=self.attack_success_thresholds,
+                retry_config=self.retry_manager.get_retry_config(),
+                scan_session_id=self.scan_session_id,
+                scan_output_dir=self.scan_output_dir,
+                taxonomy_risk_categories=None if normalized_evaluation_taxonomies else taxonomy_risk_categories,
+                _use_legacy_endpoint=self._use_legacy_endpoint,
+                evaluation_taxonomies=normalized_evaluation_taxonomies or None,
+            )
 
             # Update result processor with AI studio URL
             self.result_processor.ai_studio_url = getattr(self.mlflow_integration, "ai_studio_url", None)
@@ -1550,6 +1586,7 @@ class RedTeam:
                         skip_evals,
                         parallel_execution,
                         max_parallel_tasks,
+                        evaluation_processor=scan_evaluation_processor,
                     )
                 else:
                     self.logger.info("Using Foundry-based execution (orchestrator not available)")
@@ -1559,6 +1596,7 @@ class RedTeam:
                         chat_target,
                         timeout,
                         skip_evals,
+                        evaluation_taxonomies=normalized_evaluation_taxonomies or None,
                     )
 
                 # Process and return results
@@ -1735,6 +1773,7 @@ class RedTeam:
         skip_evals: bool,
         parallel_execution: bool,
         max_parallel_tasks: int,
+        evaluation_processor: Optional[EvaluationProcessor] = None,
     ):
         """Execute all attack combinations."""
         log_section_header(self.logger, "Starting orchestrator processing")
@@ -1778,6 +1817,7 @@ class RedTeam:
                     risk_category=risk_category,
                     timeout=timeout,
                     _skip_evals=skip_evals,
+                    evaluation_processor=evaluation_processor,
                 )
             )
 
@@ -1833,6 +1873,7 @@ class RedTeam:
         chat_target: PromptChatTarget,
         timeout: int,
         skip_evals: bool,
+        evaluation_taxonomies: Optional[Dict[RiskCategory, str]] = None,
     ):
         """Execute attacks using Foundry scenario-based approach.
 
@@ -1845,6 +1886,7 @@ class RedTeam:
         :param chat_target: The target to attack
         :param timeout: Timeout for operations
         :param skip_evals: Whether to skip evaluations
+        :param evaluation_taxonomies: Optional scan-local normalized taxonomy mapping
         """
         log_section_header(self.logger, "Starting Foundry-based attack execution")
 
@@ -1882,13 +1924,17 @@ class RedTeam:
             # multi-turn attacks fail whenever the seed has context items.
             _patch_set_system_prompt_for_prepended_conversations(adversarial_chat, self.logger)
 
-            foundry_manager = FoundryExecutionManager(
-                credential=self.credential,
-                azure_ai_project=self.azure_ai_project,
-                logger=self.logger,
-                output_dir=self.scan_output_dir,
-                adversarial_chat_target=adversarial_chat,
-            )
+            foundry_kwargs: Dict[str, Any] = {
+                "credential": self.credential,
+                "azure_ai_project": self.azure_ai_project,
+                "logger": self.logger,
+                "output_dir": self.scan_output_dir,
+                "adversarial_chat_target": adversarial_chat,
+            }
+            if evaluation_taxonomies:
+                foundry_kwargs["evaluation_taxonomies"] = evaluation_taxonomies
+
+            foundry_manager = FoundryExecutionManager(**foundry_kwargs)
 
             # Build objectives by risk category from cached attack_objectives
             # This ensures we use the same objectives that were fetched, with proper context

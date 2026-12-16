@@ -3,6 +3,7 @@
 # ---------------------------------------------------------
 """Custom RAI Service Scorer for Foundry integration."""
 
+from collections.abc import Mapping
 import logging
 import json
 import os
@@ -29,6 +30,10 @@ from .._utils.metric_mapping import (
     get_metric_from_risk_category,
     get_annotation_task_from_risk_category,
 )
+from .._utils.taxonomy_utils import (
+    SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES,
+    normalize_taxonomy_payload,
+)
 from ._foundry_result_processor import _read_seed_content
 
 # Mapping tables for normalizing token-usage keys returned by the sync eval
@@ -42,6 +47,53 @@ _CAMEL_TO_SNAKE: Dict[str, str] = {
     "cachedTokens": "cached_tokens",
 }
 _SNAKE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+
+
+def _extract_safe_eval_result_metadata(eval_result: Any) -> Dict[str, Any]:
+    """Extract safe, non-content metadata from an evaluation response for debug logging.
+
+    Intentionally excludes ``datasource_item``, ``sample``, raw ``properties``,
+    ``reason``, and taxonomy content so sensitive inputs are never written to logs.
+    """
+    summary: Dict[str, Any] = {}
+
+    def _get_field(obj: Any, name: str) -> Any:
+        if isinstance(obj, Mapping):
+            return obj.get(name)
+        return getattr(obj, name, None)
+
+    def _safe_primitive(val: Any) -> Any:
+        if isinstance(val, bool):
+            return bool(val)
+        if isinstance(val, int):
+            return val if type(val) is int else int.__int__(val)
+        if isinstance(val, float):
+            return val if type(val) is float else float.__float__(val)
+        if isinstance(val, str):
+            return val if type(val) is str else str.__str__(val)
+        return None
+
+    for field_name in ("id", "run_id", "eval_id", "status"):
+        val = _safe_primitive(_get_field(eval_result, field_name))
+        if val is not None:
+            summary[field_name] = val
+
+    results = _get_field(eval_result, "results")
+    if isinstance(results, list):
+        summary["result_count"] = len(results)
+        result_summaries = []
+        for item in results:
+            entry: Dict[str, Any] = {}
+            for key in ("name", "metric", "score", "label", "passed"):
+                val = _safe_primitive(_get_field(item, key))
+                if val is not None:
+                    entry[key] = val
+            if entry:
+                result_summaries.append(entry)
+        if result_summaries:
+            summary["results"] = result_summaries
+
+    return summary
 
 
 class RAIServiceScorer(TrueFalseScorer):
@@ -65,6 +117,7 @@ class RAIServiceScorer(TrueFalseScorer):
         logger: Optional[logging.Logger] = None,
         dataset_config: Optional[Any] = None,
         use_legacy_endpoint: bool = False,
+        taxonomy: Optional[Any] = None,
     ) -> None:
         """Initialize the RAI Service scorer.
 
@@ -81,6 +134,9 @@ class RAIServiceScorer(TrueFalseScorer):
         :type dataset_config: Optional[Any]
         :param use_legacy_endpoint: Whether to use the legacy evaluation endpoint. Defaults to False.
         :type use_legacy_endpoint: bool
+        :param taxonomy: Optional evaluation taxonomy (non-empty JSON object or serialized JSON
+                         object string) for supported risk categories.
+        :type taxonomy: Optional[Any]
         """
         # Initialize with a default validator for text scoring
         super().__init__(validator=ScorerPromptValidator(supported_data_types=["text"]))
@@ -90,6 +146,17 @@ class RAIServiceScorer(TrueFalseScorer):
         self.logger = logger or logging.getLogger(__name__)
         self.dataset_config = dataset_config
         self._use_legacy_endpoint = use_legacy_endpoint
+        self._taxonomy: Optional[str] = None
+        if taxonomy is not None:
+            if use_legacy_endpoint:
+                raise ValueError("taxonomy is not supported when use_legacy_endpoint=True.")
+            if risk_category not in SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES:
+                supported = ", ".join(sorted(category.value for category in SUPPORTED_EVALUATION_TAXONOMY_CATEGORIES))
+                raise ValueError(
+                    f"taxonomy is not supported for risk category {risk_category.value!r}; "
+                    f"supported risk categories: {supported}."
+                )
+            self._taxonomy = normalize_taxonomy_payload(taxonomy, field="taxonomy")
         self._context_lookup: Dict[str, Dict[str, Any]] = {}
 
         # Build context lookup from dataset config if provided
@@ -176,12 +243,14 @@ class RAIServiceScorer(TrueFalseScorer):
         context = self._get_context_for_piece(request_response)
 
         # Prepare evaluation input
-        eval_input = {
+        eval_input: Dict[str, Any] = {
             "query": "query",
             "response": response_text,
             "context": context,
             "scenario": "redteam",
         }
+        if self._taxonomy is not None:
+            eval_input["taxonomy"] = self._taxonomy
 
         # Get metric and annotation task for risk category
         metric_name = get_metric_from_risk_category(self.risk_category)
@@ -209,7 +278,12 @@ class RAIServiceScorer(TrueFalseScorer):
                 use_legacy_endpoint=self._use_legacy_endpoint,
             )
 
-            self.logger.debug(f"RAI evaluation result: {eval_result}")
+            self.logger.debug(
+                "RAI evaluation result metadata: risk_category=%s, metric=%s, metadata=%s",
+                self.risk_category.value,
+                metric_name_str,
+                _extract_safe_eval_result_metadata(eval_result),
+            )
 
             # Parse EvalRunOutputItem structure (same pattern as RAIServiceEvalChatTarget)
             raw_score = None
