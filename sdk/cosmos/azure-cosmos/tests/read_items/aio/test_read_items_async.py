@@ -108,27 +108,21 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database.delete_container(container_id)
 
-    async def test_read_items_fails_with_incomplete_hierarchical_pk_async(self):
-        """A hierarchical partition key with too few components makes read_items raise ValueError."""
-        container_id = 'read_items_hpk_incomplete_container_' + str(uuid.uuid4())
+    async def test_read_items_hierarchical_key_prefix_async(self):
+        container_id = 'read_items_hpk_prefix_' + str(uuid.uuid4())
         await self.key_database.create_container(
             id=container_id,
             partition_key=PartitionKey(path=["/tenantId", "/userId"], kind="MultiHash"),
         )
         container_hpk = self.database.get_container_client(container_id)
         try:
-            items_to_read = []
-            doc_id = f"item_valid_{uuid.uuid4()}"
-            tenant_id = "tenant1"
-            user_id = "user1"
-            await container_hpk.create_item({'id': doc_id, 'tenantId': tenant_id, 'userId': user_id})
-            items_to_read.append((doc_id, [tenant_id, user_id]))
-            incomplete_pk_item_id = f"item_incomplete_{uuid.uuid4()}"
-            items_to_read.append((incomplete_pk_item_id, ["tenant_only"]))
-            with self.assertRaises(ValueError) as context:
-                await container_hpk.read_items(items=items_to_read)
-            self.assertIn("read_items requires every component of the container's partition key",
-                          str(context.exception))
+            for item_id, tenant, user in [("42", "A", "1"), ("42", "A", "2"), ("42", "B", "1"), ("17", "A", "1")]:
+                await container_hpk.create_item({"id": item_id, "tenantId": tenant, "userId": user})
+            rows = await container_hpk.read_items([("42", ["A", "1"]), ("42", ["A"]), ("42", ["A"])])
+            self.assertCountEqual(
+                [(row["id"], row["tenantId"], row["userId"]) for row in rows],
+                [("42", "A", "1"), ("42", "A", "2")],
+            )
         finally:
             await self.key_database.delete_container(container_id)
 

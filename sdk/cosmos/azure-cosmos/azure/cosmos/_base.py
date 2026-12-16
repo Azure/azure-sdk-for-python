@@ -249,8 +249,8 @@ def _format_batch_operations(
     Each entry contains an operation name, its arguments and optional settings. Create,
     upsert, read and delete take one argument; replace takes two.
     Each entry reads its own copy of the options, so entries can share a dictionary.
-    Only upsert, replace and delete entries accept ``if_match_etag``; the
-    service backend ignores other conditions inside a batch, so they are rejected.
+    Only upsert, replace and delete entries accept ``if_match_etag``.
+    No entry accepts ``if_none_match_etag``.
 
     :param operations: The batch operations.
     :type operations: Sequence[tuple]
@@ -289,7 +289,7 @@ def _format_batch_operations(
         elif name == "replace" and len(args) == 2:
             operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
         elif name == "patch":
-            raise ValueError(f"Patch at batch index {index} is not supported in the v5 preview.")
+            raise ValueError(f"Patch at batch index {index} is not supported in the vNext preview.")
         else:
             raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
@@ -298,17 +298,19 @@ def _format_batch_operations(
                 raise TypeError(f"{name} body at batch index {index} must be a mapping.")
             operation["resourceBody"] = dict(operation["resourceBody"])
 
-        # The service backend ignores these conditions inside a batch, so an entry
-        # the app meant to protect would run unchecked.
         if "if_none_match_etag" in kwargs:
-            raise TypeError(
-                f"if_none_match_etag is not supported at batch index {index}: the service does not check it "
-                "inside a batch. Remove it."
-            )
+            if_none_match_etag = kwargs["if_none_match_etag"]
+            if name == "upsert" and isinstance(if_none_match_etag, str) and if_none_match_etag == "*":
+                raise TypeError(
+                    f'if_none_match_etag="*" is not supported on upsert at batch index {index}. '
+                    "To write only if the item doesn't exist, use create. "
+                    "If it already exists, the batch fails with a conflict (409)."
+                )
+            raise TypeError(f"if_none_match_etag is not supported on {name} at batch index {index}.")
         if name in ("create", "read") and "if_match_etag" in kwargs:
             raise TypeError(
-                f"if_match_etag is not supported on {name} at batch index {index}: the service does not check it "
-                "there. Use it only on upsert, replace or delete entries."
+                f"if_match_etag is not supported on {name} at batch index {index}. "
+                "Use it only on upsert, replace or delete entries."
             )
         has_if_match_etag = "if_match_etag" in kwargs
         if_match_etag = kwargs.pop("if_match_etag", None)

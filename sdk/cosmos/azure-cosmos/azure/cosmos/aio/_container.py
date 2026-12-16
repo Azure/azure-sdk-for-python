@@ -396,9 +396,15 @@ class ContainerProxy:
         """Reads multiple items from the container.
 
         Reads the items with the given ID and partition key pairs.
+        For a hierarchical partition key, supply the complete key or a nonempty prefix.
+        A prefix contains the first one or more values in the order defined by the container.
+        For example, if the key is ``/customerId`` followed by ``/region``, ``("42", ["A"])``
+        returns every order with ID ``42`` for customer A across regions. ``("42", ["A", "East"])``
+        selects only the East order. If several selections match the same item, it appears only once.
+
         Request count and RU cost depend on partition placement and grouping.
 
-        :param items: A list of tuples, where each tuple contains an item's ID and partition key.
+        :param items: A sequence of pairs, each containing an item ID and a partition key or prefix.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
         :keyword int max_fan_out: The largest number of physical partitions this read may touch. It does not
             control how many requests run at once. None or 0 uses the default limit of 100. A read that
@@ -427,7 +433,7 @@ class ContainerProxy:
             Outstanding async work is cancelled and drained on failure or cancellation.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
         :returns: A CosmosList containing the retrieved items. Items that were not found are omitted from the list.
-            Result order is not guaranteed. A repeated (ID, partition key) pair returns the item only once.
+            Result order is not guaranteed.
             Match results by ID and partition key, not by position. Empty input performs no network calls.
         :rtype: ~azure.cosmos.CosmosList
         """
@@ -1779,6 +1785,8 @@ class ContainerProxy:
         """ Executes the transactional batch for the specified partition key.
 
         :param batch_operations: The batch of operations to be executed.
+            Only ``upsert``, ``replace`` and ``delete`` accept ``if_match_etag``. No entry accepts
+            ``if_none_match_etag``. Use ``create`` to write an item only if it doesn't already exist.
         :type batch_operations: list[Tuple[Any]]
         :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType

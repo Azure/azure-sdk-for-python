@@ -130,7 +130,7 @@ def _selection(items):
         _validate_resource({"id": name})
         parts = tuple(_component(part) for part in key) if _sequence(key) else (_component(key),)
         if not parts:
-            raise ValueError("read_items requires a full partition key, not an empty component list.")
+            raise ValueError("read_items requires a nonempty partition key or hierarchical partition key prefix.")
         selection.append(ReadManyItem(name, BindingPartitionKey("components", parts)))
     return tuple(selection)
 

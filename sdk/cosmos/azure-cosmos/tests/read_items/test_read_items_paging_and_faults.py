@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Live read_items tests: paging, typed and hierarchical keys, injected faults and full-key validation."""
+"""Live read_items tests: paging, typed and hierarchical keys, injected faults and key validation."""
 
 import asyncio
 import inspect
@@ -82,11 +82,11 @@ async def test_read_items_paging_and_keys(read_database, asynchronous, monkeypat
         monkeypatch.undo()
 
         hpk = client.get_database_client(read_database.id).get_container_client("hpk")
-        selected = hpk.read_items([("a", ["t", "u"]), ("missing", ["t", "u"])])
+        selected = hpk.read_items([("a", ["t"]), ("missing", ["t", "u"])])
         selected = await selected if asynchronous else selected
         assert [row["id"] for row in selected] == ["a"]
         with pytest.raises(ValueError):
-            invalid = hpk.read_items([("a", ["t"])])
+            invalid = hpk.read_items([("a", ["t", "u", "extra"])])
             if asynchronous:
                 await invalid
     finally:
@@ -211,13 +211,13 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["read_items", "read_items_async"])
 @pytest.mark.parametrize("invalid,error,message", [
-    pytest.param("prefix", ValueError, "read_items requires every component of the container's partition key", id="prefix"),
+    pytest.param("too_long", ValueError, "more components than the container defines", id="too-long"),
     pytest.param("untyped", TypeError, r"azure\.cosmos\._rust does not match this version of the SDK", id="untyped"),
 ])
 async def test_driver_read_many_rejects_invalid_selection(read_database, method, invalid, error, message):
     container = read_database.get_container_client("hpk")
     handle = _client_handle(read_database)
-    key = RequestPartitionKey("components", ("t",) if invalid == "prefix" else ("t", "u"))
+    key = RequestPartitionKey("components", ("t", "u", "extra") if invalid == "too_long" else ("t", "u"))
     request = PreparedReadMany(container.container_link, (ReadManyItem("a", key),), {}, RequestSettings())
     if invalid == "untyped":
         object.__setattr__(request, "read_many_items", ({"item_id": "a", "partition_key": key},))

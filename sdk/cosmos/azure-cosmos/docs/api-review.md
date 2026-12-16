@@ -1534,11 +1534,17 @@ async def read_item(
 ### `ContainerProxy.read_items`
 
 `read_items` reads a sequence of `(id, partition_key)` pairs. Both versions omit
-missing items. Result order is not guaranteed, and repeating a pair does not repeat the result.
+missing items. Result order is not guaranteed.
 Match results to requests by ID and partition key, not by list position.
 
-Python accepts item IDs with complete partition keys, not partition selections,
-hierarchical key prefixes, feed ranges, or filters. Python returns all results in one list.
+For a hierarchical partition key, supply the complete key or a nonempty prefix.
+A prefix contains the first one or more values in the order defined by the container.
+For example, if the key is `/customerId` followed by `/region`, `("42", ["A"])`
+returns every order with ID `42` for customer A across regions. `("42", ["A", "East"])`
+selects only the East order. If several selections match the same item, it appears only once.
+
+Python requires an item ID for each selection. It doesn't accept whole partitions,
+feed ranges, or filters. Python returns all results in one list.
 Its `timeout` covers the whole call, not each page separately.
 
 By default, one call can read from up to 100 physical partitions. This is a limit on the number
@@ -1553,7 +1559,7 @@ driver default.
 |---|---|
 | **Concurrency controls are removed.** v4 accepted `max_concurrency` on both clients and `executor` on sync. vNext rejects these options with `TypeError`, even as `None`. | The SDK manages parallel reads. Omit these options rather than passing the old defaults. |
 | **Invalid input is rejected before the read.** v4 accepted a generator, returned no match for a numeric ID, and returned HTTP 401 for an empty ID. vNext requires a sequence of pairs: a generator, malformed pair, or non-string ID raises `TypeError`; an empty ID raises `ValueError`. | Pass a list or tuple of pairs with non-empty string IDs. An invalid ID is no longer mistaken for a missing item or an authorization failure. |
-| **Incomplete hierarchical keys raise `ValueError`.** In v4, a single-item request with a missing key component failed at the service with HTTP 400. | Supply every component of the partition key. If the app handles this input error, catch `ValueError` rather than a service exception. |
+| **Hierarchical partition key prefixes are now supported.** In v4, a single-item request with a missing key component failed at the service with HTTP 400. | A prefix can now match multiple items with the same ID. Supply the complete key to select just one. |
 | **Cache staleness can be set per call.** v4 rejected `max_integrated_cache_staleness_in_ms`, even as `None`. | When using the integrated cache, set the maximum age of a cached result in milliseconds. `0` or `None` sends no limit. |
 | **The reported request charge includes every page.** On a multi-page read, v4 could omit earlier pages from `x-ms-request-charge`. vNext reports the total for the call. | A higher reported charge does not by itself show that the read became more expensive. Compare complete reads of the same items. |
 
@@ -2020,6 +2026,9 @@ to create a receipt that already exists, `error_index` is `1`,
 created. A request rejected as a whole, such as an empty batch, raises
 `CosmosHttpResponseError` instead.
 
+Once the service confirms the batch outcome, vNext returns the results or reports
+the batch failure even if the timeout expires while Python processes the response.
+
 <a id="execute-item-batch-other-changes"></a>
 
 Unlike v4, this preview rejects a `patch` entry with `ValueError` before sending any part of
@@ -2035,7 +2044,7 @@ service returns. Pass `no_response=False` if the application needs that body.
 | What changed from v4 | What callers should do |
 |---|---|
 | **Reusing an options dictionary no longer drops the condition from later entries.** In v4, if two entries shared `{"if_match_etag": etag}`, the first could remove the ETag from the dictionary and the second could run unconditionally. vNext leaves the dictionary unchanged and checks the ETag on both entries. | Supply the ETag of the item each entry is meant to protect. If a later entry uses a stale ETag, expect 412 and rollback of the **whole batch**. |
-| **Conditions the service does not check are now rejected.** vNext raises `TypeError` for `if_none_match_etag` on any entry and for `if_match_etag` on `create` or `read`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To protect an existing version, put `if_match_etag` on the individual `upsert`, `replace`, or `delete` entry, not on the batch. |
+| **Unsupported conditions now raise `TypeError` before the batch is sent.** Only `upsert`, `replace` and `delete` accept `if_match_etag`. No entry accepts `if_none_match_etag`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To update an existing version, put `if_match_etag` on the individual `replace` entry. An `upsert` can create a missing item even with `if_match_etag`. |
 | **An `if_match_etag` value must be a nonblank string.** `None` or a number now raises `TypeError`; an empty or whitespace-only string raises `ValueError`. In v4, `None` and `""` allowed the write without a check. | Pass the item's ETag. Omit the option only if the write is intentionally unconditional. |
 | **Malformed entries now fail before any write.** An unknown operation, a missing or extra field, or the wrong argument count raises `ValueError` with the entry index. A non-string operation name raises `TypeError`. In v4, a typo such as `"updsert"` after a valid `"upsert"` could repeat the first operation instead. | Use `(name, args)` or `(name, args, options)` and correct the entry at the reported index. |
 | **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |

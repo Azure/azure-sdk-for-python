@@ -110,16 +110,48 @@ impl Request {
         let mut progress = match self {
             Self::Next(progress) => progress,
             Self::First(database, container_name, items, max_fan_out, settings) => {
-                let resolution = build_operation_options(
-                    None,
-                    settings.excluded_regions_value.clone(),
-                    driver_time_limit(deadline, settings.configured_driver_timeout_policy.clone()),
-                    None,
-                    None,
-                    settings.utf8_decoding_mode,
-                    None,
-                    Default::default(),
-                );
+                let resolution = || {
+                    build_operation_options(
+                        None,
+                        settings.excluded_regions_value.clone(),
+                        driver_time_limit(
+                            deadline,
+                            settings.configured_driver_timeout_policy.clone(),
+                        ),
+                        None,
+                        None,
+                        settings.utf8_decoding_mode,
+                        None,
+                        Default::default(),
+                    )
+                };
+                let mut container = match driver
+                    .resolve_container(&database, &container_name, resolution())
+                    .await
+                {
+                    Ok(container) => container,
+                    Err(error) => return Ok(Page::LookupFailed(error)),
+                };
+                // Shorter keys can be hierarchical prefixes. Let the driver plan them.
+                let longest_key = items.iter().map(|(key, _)| key.len()).max().unwrap_or(0);
+                if longest_key > container.partition_key_definition().paths().len() {
+                    // A recreated container can have a different number of key paths.
+                    check_before_send(deadline)?;
+                    match driver
+                        .refresh_container_if_recreated(&container, resolution())
+                        .await
+                    {
+                        Ok(Some(replacement)) => container = replacement,
+                        Ok(None) => {}
+                        Err(error) => return Ok(Page::LookupFailed(error)),
+                    }
+                    if longest_key > container.partition_key_definition().paths().len() {
+                        return Err(PyValueError::new_err(
+                            "read_items partition key has more components than the container defines",
+                        ));
+                    }
+                }
+                remember_used_container(driver, &database, &container_name, &container);
                 let options = build_operation_options(
                     None,
                     settings.excluded_regions_value,
@@ -130,20 +162,6 @@ impl Request {
                     settings.read_consistency_strategy,
                     settings.custom_headers,
                 );
-                let container = match driver
-                    .resolve_container(&database, &container_name, resolution)
-                    .await
-                {
-                    Ok(container) => container,
-                    Err(error) => return Ok(Page::LookupFailed(error)),
-                };
-                remember_used_container(driver, &database, &container_name, &container);
-                let width = container.partition_key_definition().paths().len();
-                if width == 0 || items.iter().any(|(key, _)| key.len() != width) {
-                    return Err(PyValueError::new_err(
-                        "read_items requires every component of the container's partition key",
-                    ));
-                }
                 let operation = with_request_ids(
                     CosmosOperation::read_many(container.clone(), ItemScope::Items(items)),
                     settings.activity_header,
@@ -505,10 +523,27 @@ mod tests {
 
     #[tokio::test]
     async fn recovered_page_returns_items_from_the_recreated_container() {
+        assert_recreated_read(
+            PartitionKeyDefinition::from("/new_key"),
+            PartitionKey::from("P"),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn read_many_refreshes_a_recreated_container_before_rejecting_a_longer_key() {
+        use azure_data_cosmos_driver::models::{PartitionKeyKind, PartitionKeyVersion};
+
+        let definition = PartitionKeyDefinition::new(vec!["/new_key".into(), "/region".into()])
+            .with_kind(PartitionKeyKind::MultiHash)
+            .with_version(PartitionKeyVersion::V2);
+        let key = PartitionKey::try_from(vec!["P".into(), "West".into()]).unwrap();
+        assert_recreated_read(definition, key).await;
+    }
+
+    async fn assert_recreated_read(definition: PartitionKeyDefinition, key: PartitionKey) {
         let (reader, _, emulator) = seeded_driver(Vec::new()).await;
-        emulator
-            .store()
-            .create_container("db", "c", PartitionKeyDefinition::from("/new_key"));
+        emulator.store().create_container("db", "c", definition);
         let writer = emulator
             .runtime_builder()
             .build()
@@ -521,11 +556,11 @@ mod tests {
             .resolve_container("db", "c", Default::default())
             .await
             .unwrap();
-        let item = ItemReference::from_name(&current, PartitionKey::from("P"), "new");
+        let item = ItemReference::from_name(&current, key.clone(), "new");
         writer
             .execute_singleton_operation(
                 CosmosOperation::create_item(item)
-                    .with_body(br#"{"id":"new","new_key":"P"}"#.to_vec()),
+                    .with_body(br#"{"id":"new","new_key":"P","region":"West"}"#.to_vec()),
                 Default::default(),
             )
             .await
@@ -534,10 +569,7 @@ mod tests {
         let request = Request::First(
             "db".into(),
             "c".into(),
-            vec![
-                (PartitionKey::from("P"), "new".into()),
-                (PartitionKey::from("P"), "absent".into()),
-            ],
+            vec![(key.clone(), "new".into()), (key, "absent".into())],
             None,
             RequestHeadersAndOptions::for_tests(),
         );
@@ -638,7 +670,7 @@ mod tests {
             .err()
             .unwrap()
             .to_string()
-            .contains("every component"));
+            .contains("more components"));
     }
 
     #[tokio::test]

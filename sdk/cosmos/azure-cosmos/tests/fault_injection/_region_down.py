@@ -182,10 +182,10 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
                 assert_destination([record], destination, record["status"])
 
         if case in ("read-down", "read-envoy"):
-            returned, error, _ = await measured("create_item", item)
+            returned, error, _ = await measured("create_item", item, no_response=False)
             success(returned, error, write_endpoint)
         elif case == "all-reads-down":
-            returned, error, _ = await measured("upsert_item", item)
+            returned, error, _ = await measured("upsert_item", item, no_response=False)
             success(returned, error, write_endpoint)
 
         if inject and case in ("all-down", "all-reads-down"):
@@ -201,7 +201,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             start, reads = time.monotonic(), 0
             while time.monotonic() - start < READ_SECONDS:
                 if multi_write:
-                    returned, error, _ = await measured("upsert_item", item)
+                    returned, error, _ = await measured("upsert_item", item, no_response=False)
                     success(returned, error, read_endpoint if inject else write_endpoint)
                 returned, error, _ = await measured("read_item", item_id, partition_key=item_id)
                 destination = (

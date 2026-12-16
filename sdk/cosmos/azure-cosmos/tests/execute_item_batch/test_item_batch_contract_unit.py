@@ -204,18 +204,28 @@ def test_bad_entry_prevents_entire_batch(batch, entry, error, match):
 
 
 def test_batch_patch_rejected_before_any_write(batch):
-    with pytest.raises(ValueError, match="Patch at batch index 1 is not supported"):
-        batch.call([("create", (ITEM,)), ("Patch", (ITEM["id"], [{"op": "incr", "path": "/count", "value": 1}]))])
+    patch = ("Patch", (ITEM["id"], [{"op": "incr", "path": "/count", "value": 1}]))
+    for operations, index in [([("create", (ITEM,)), patch], 1), ([patch] * 4, 0)]:
+        with pytest.raises(ValueError) as caught:
+            batch.call(operations)
+        assert str(caught.value) == f"Patch at batch index {index} is not supported in the vNext preview."
     batch.acquire.assert_not_called()
     batch.send.assert_not_called()
 
 
 @pytest.mark.parametrize("name", ARGS)
-@pytest.mark.parametrize("value", ["*", None])
+@pytest.mark.parametrize("value", ["*", "etag", None])
 def test_batch_never_ignores_if_none_match(batch, name, value):
     """if_none_match_etag is rejected rather than silently dropped."""
-    with pytest.raises(TypeError, match="if_none_match_etag"):
-        batch.call([(name, ARGS[name], {"if_none_match_etag": value})])
+    with pytest.raises(TypeError) as caught:
+        batch.call([("read", ("first",)), (name, ARGS[name], {"if_none_match_etag": value})])
+    message = str(caught.value)
+    assert f"not supported on {name} at batch index 1" in message
+    if name == "upsert" and value == "*":
+        assert 'if_none_match_etag="*"' in message
+        assert "use create" in message and "conflict (409)" in message
+    else:
+        assert message == f"if_none_match_etag is not supported on {name} at batch index 1."
     batch.acquire.assert_not_called()
 
 
@@ -226,8 +236,10 @@ def test_batch_never_ignores_if_none_match(batch, name, value):
 ])
 def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     """An if_match_etag that cannot be used stops the whole batch."""
-    with pytest.raises(error, match="if_match_etag"):
+    with pytest.raises(error, match="if_match_etag") as caught:
         batch.call([(name, ARGS[name], {"if_match_etag": value})])
+    if name in ("create", "read"):
+        assert f"not supported on {name} at batch index 0." in str(caught.value)
     batch.acquire.assert_not_called()
 
 
