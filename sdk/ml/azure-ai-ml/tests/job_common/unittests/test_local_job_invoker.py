@@ -146,7 +146,6 @@ class TestLocalJobInvoker:
 
         assert flags == {"stderr": -2, "stdin": -3, "stdout": -3}
 
-
     @pytest.mark.parametrize(
         "cloud_name, host",
         [
@@ -249,7 +248,6 @@ def _make_job_definition(name="test-run"):
     job_def = MagicMock()
     job_def.name = name
     return job_def
-
 
 
 @pytest.mark.unittest
