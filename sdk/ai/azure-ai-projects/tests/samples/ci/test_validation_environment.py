@@ -21,7 +21,7 @@ def isolated_configuration_environment(monkeypatch):
     monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", "fixture-endpoint")
 
 
-def load_cli_environment_hooks():
+def load_cli_environment_hooks(live_test_state=None):
     """Load the real option registry and hooks without importing proxy fixtures or dotenv."""
     path = Path(__file__).resolve().parents[2] / "conftest.py"
     module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -43,7 +43,13 @@ def load_cli_environment_hooks():
         "sys": sys,
         "json": json,
         "re": re,
-        "_CLI_ENV_MODE": True,
+        "Path": Path,
+        "pytest": pytest,
+        "_CLI_ENV_MODE": live_test_state is None,
+        "_LIVE_TEST_STATE_PATH": None if live_test_state is None else "state.json",
+        "_LIVE_TEST_NODES": set(),
+        "_LIVE_TEST_PASSED": set(),
+        "_import_live_test_job": lambda: SimpleNamespace(load_live_test_state=lambda _path: live_test_state),
         "_SERVICE_PREPARER_DEFAULTS": {
             "llm_validation_project_endpoint": "https://sanitized.services.ai.azure.com/api/projects/sanitized",
             "foundry_model_name": "sanitized-model",
@@ -149,3 +155,19 @@ def test_playback_default_remains_available_without_secret(monkeypatch):
 def test_other_unspecified_options_still_use_preparer_defaults():
     configure_cli_environment({})
     assert os.environ["FOUNDRY_MODEL_NAME"] == "sanitized-model"
+
+
+def test_live_test_state_fills_only_missing_preparer_keys(monkeypatch):
+    monkeypatch.delenv("LLM_VALIDATION_PROJECT_ENDPOINT", raising=False)
+    state = {
+        "environment": {"FOUNDRY_MODEL_NAME": "gpt-5.2"},
+        "plan": {"selectedTests": [{"node_id": "tests/samples/test_samples.py::TestSamples::test_a"}]},
+    }
+    hooks = load_cli_environment_hooks(live_test_state=state)
+    hooks["pytest_configure"](SimpleNamespace(getoption=lambda _name: None))
+    assert os.environ["FOUNDRY_MODEL_NAME"] == "gpt-5.2"
+    assert (
+        os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"]
+        == "https://sanitized.services.ai.azure.com/api/projects/sanitized"
+    )
+    assert hooks["_LIVE_TEST_NODES"] == {"tests/samples/test_samples.py::TestSamples::test_a"}

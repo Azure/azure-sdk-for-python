@@ -103,6 +103,9 @@ def pytest_configure(config):
             _LIVE_TEST_NODES = {test["node_id"] for test in state["plan"]["selectedTests"]}
         except (KeyError, OSError, TypeError, ValueError) as error:
             raise pytest.UsageError(f"Invalid Foundry live-test deployment state: {error}") from None
+        # Live EnvironmentVariableLoader requires every servicePreparer key, including ones the selected sample never uses.
+        for option_name, default in _SERVICE_PREPARER_DEFAULTS.items():
+            os.environ.setdefault(option_name.upper(), default)
 
     if not _CLI_ENV_MODE:
         return
