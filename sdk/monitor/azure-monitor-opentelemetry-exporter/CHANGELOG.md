@@ -14,6 +14,7 @@
 ### Other Changes
 
 - Update the required OpenTelemetry API and SDK versions to `~=1.46.1` and adopt the stable OpenTelemetry logging APIs.
+- Replace deprecated OpenTelemetry semantic convention APIs and prefer current messaging, RPC, GenAI, and user attributes while retaining support for legacy telemetry.
 
 ## 1.0.0b61 (2026-12-10)
 

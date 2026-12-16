@@ -22,7 +22,6 @@ from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.semconv.attributes.exception_attributes import (
-    EXCEPTION_ESCAPED,
     EXCEPTION_MESSAGE,
     EXCEPTION_STACKTRACE,
     EXCEPTION_TYPE,
@@ -862,6 +861,98 @@ class TestAzureTraceExporter(unittest.TestCase):
         }
         envelope = exporter._span_to_envelope(span)
         self.assertEqual(envelope.data.base_data.type, "redis")
+
+    def test_span_to_envelope_current_semantic_conventions(self):
+        messaging = {"messaging.system.name": "kafka", "messaging.destination.name": "orders"}
+        legacy_messaging = {"messaging.system": "legacy", "messaging.destination": "legacy-orders"}
+        cases = (
+            (SpanKind.CLIENT, messaging, legacy_messaging, {"type": "kafka", "target": "orders"}),
+            (
+                SpanKind.PRODUCER,
+                messaging,
+                legacy_messaging,
+                {"type": "Queue Message | kafka", "target": "orders"},
+            ),
+            (
+                SpanKind.CONSUMER,
+                {**messaging, "client.address": "broker"},
+                {**legacy_messaging, "net.peer.name": "legacy-broker"},
+                {"source": "broker/orders"},
+            ),
+            (
+                SpanKind.CLIENT,
+                {"rpc.system.name": "grpc", "server.service.name": "rpc-service"},
+                {"rpc.system": "legacy", "peer.service": "legacy-service"},
+                {"type": "rpc.system", "target": "rpc-service"},
+            ),
+            (
+                SpanKind.CLIENT,
+                {
+                    "db.system.name": "postgresql",
+                    "db.namespace": "orders",
+                    "db.query.text": "SELECT current",
+                    "server.address": "database",
+                    "server.port": 5432,
+                },
+                {"db.system": "mysql", "db.name": "legacy", "net.peer.name": "legacy-database"},
+                {"type": "postgresql", "target": "database|orders", "data": "SELECT current"},
+            ),
+            (
+                SpanKind.CLIENT,
+                {"gen_ai.provider.name": "openai"},
+                {"gen_ai.system": "legacy"},
+                {"type": "GenAI | openai", "target": "openai"},
+            ),
+            (
+                SpanKind.CLIENT,
+                {
+                    "gen_ai.provider.name": "openai",
+                    "http.request.method": "POST",
+                    "url.full": "https://example.com/chat",
+                },
+                {"gen_ai.system": "legacy"},
+                {"type": "GenAI | openai", "target": "example.com"},
+            ),
+            (
+                SpanKind.INTERNAL,
+                {"gen_ai.provider.name": "openai"},
+                {"gen_ai.system": "legacy"},
+                {"type": "GenAI | openai"},
+            ),
+        )
+        for kind, current, legacy, expected in cases:
+            for include_legacy in (False, True):
+                with self.subTest(kind=kind, current=current, include_legacy=include_legacy):
+                    span = trace._Span(
+                        name="test",
+                        context=SpanContext(trace_id=1, span_id=2, is_remote=False),
+                        kind=kind,
+                        attributes={**(legacy if include_legacy else {}), **current},
+                    )
+                    span.start()
+                    span.end()
+                    envelope = self._exporter._span_to_envelope(span)
+                    for field, value in expected.items():
+                        self.assertEqual(getattr(envelope.data.base_data, field), value)
+
+    def test_span_to_envelope_current_user_attributes(self):
+        for include_legacy in (False, True):
+            with self.subTest(include_legacy=include_legacy):
+                attributes = {"user.id": "current-user", "user.hash": "current-hash"}
+                if include_legacy:
+                    attributes.update({"enduser.id": "legacy-user", "enduser.pseudo.id": "legacy-hash"})
+                span = trace._Span(
+                    name="test",
+                    context=SpanContext(trace_id=1, span_id=2, is_remote=False),
+                    attributes=attributes,
+                )
+                span.start()
+                span.end()
+                envelope = self._exporter._span_to_envelope(span)
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_AUTH_USER_ID], "current-user")
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_ID], "current-hash")
+                self.assertNotIn("user.id", envelope.data.base_data.properties)
+                self.assertNotIn("user.hash", envelope.data.base_data.properties)
 
     def test_span_to_envelope_client_rpc(self):
         exporter = self._exporter
@@ -1885,7 +1976,7 @@ class TestAzureTraceExporter(unittest.TestCase):
             EXCEPTION_TYPE: "ZeroDivisionError",
             EXCEPTION_MESSAGE: "zero division error",
             EXCEPTION_STACKTRACE: "Traceback: ZeroDivisionError, division by zero",
-            EXCEPTION_ESCAPED: "True",
+            "exception.escaped": "True",
         }
         span.add_event("exception", attributes, time)
         span.start()

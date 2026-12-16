@@ -627,6 +627,19 @@ class TestAzureLogExporter(unittest.TestCase):
         self.assertNotIn(session_attributes.SESSION_ID, envelope.data.base_data.properties)
         self.assertEqual(envelope.data.base_data.properties.get("logger_name"), "test_name")
 
+    def test_log_to_envelope_current_user_attributes(self):
+        for include_legacy in (False, True):
+            with self.subTest(include_legacy=include_legacy):
+                attributes = {"user.id": "current-user", "user.hash": "current-hash"}
+                if include_legacy:
+                    attributes.update({"enduser.id": "legacy-user", "enduser.pseudo.id": "legacy-hash"})
+                record = logs.ReadWriteLogRecord(LogRecord(body="test", attributes=attributes))
+                envelope = self._exporter._log_to_envelope(record)
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_AUTH_USER_ID], "current-user")
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_ID], "current-hash")
+                self.assertNotIn("user.id", envelope.data.base_data.properties)
+                self.assertNotIn("user.hash", envelope.data.base_data.properties)
+
     def test_log_to_envelope_log_none(self):
         exporter = self._exporter
         envelope = exporter._log_to_envelope(self._log_data_none)

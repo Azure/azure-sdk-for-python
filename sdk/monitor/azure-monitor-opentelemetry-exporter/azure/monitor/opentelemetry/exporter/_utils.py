@@ -16,7 +16,12 @@ import warnings
 import hashlib
 from typing import Callable, Dict, Any, Optional
 
-from opentelemetry.semconv.resource import ResourceAttributes
+from opentelemetry.semconv.attributes import k8s_attributes, service_attributes, user_agent_attributes
+from opentelemetry.semconv._incubating.attributes import (
+    device_attributes,
+    user_agent_attributes as user_agent_attributes_incubating,
+    user_attributes,
+)
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.util.types import Attributes
 
@@ -308,13 +313,27 @@ def _create_telemetry_item(timestamp: int) -> TelemetryItem:
     )
 
 
+def _get_user_tags(attributes: Attributes) -> Dict[str, Any]:
+    tags: Dict[str, Any] = {}
+    if attributes:
+        for key, legacy_key, tag in (
+            (user_attributes.USER_ID, "enduser.id", ContextTagKeys.AI_USER_AUTH_USER_ID),
+            (user_attributes.USER_HASH, "enduser.pseudo.id", ContextTagKeys.AI_USER_ID),
+        ):
+            if key in attributes:
+                tags[tag] = attributes[key]
+            elif legacy_key in attributes:
+                tags[tag] = attributes[legacy_key]
+    return tags
+
+
 def _populate_part_a_fields(resource: Resource):
     tags = {}
     if resource and resource.attributes:
-        device_id = resource.attributes.get(ResourceAttributes.DEVICE_ID)
-        device_model = resource.attributes.get(ResourceAttributes.DEVICE_MODEL_NAME)
-        device_make = resource.attributes.get(ResourceAttributes.DEVICE_MANUFACTURER)
-        app_version = resource.attributes.get(ResourceAttributes.SERVICE_VERSION)
+        device_id = resource.attributes.get(device_attributes.DEVICE_ID)
+        device_model = resource.attributes.get(device_attributes.DEVICE_MODEL_NAME)
+        device_make = resource.attributes.get(device_attributes.DEVICE_MANUFACTURER)
+        app_version = resource.attributes.get(service_attributes.SERVICE_VERSION)
         tags[ContextTagKeys.AI_CLOUD_ROLE] = _get_cloud_role(resource)
         tags[ContextTagKeys.AI_CLOUD_ROLE_INSTANCE] = _get_cloud_role_instance(resource)
         tags[ContextTagKeys.AI_INTERNAL_NODE_NAME] = tags[ContextTagKeys.AI_CLOUD_ROLE_INSTANCE]
@@ -333,9 +352,9 @@ def _populate_part_a_fields(resource: Resource):
 # pylint:disable=too-many-return-statements
 def _get_cloud_role(resource: Resource) -> str:
     cloud_role = ""
-    service_name = resource.attributes.get(ResourceAttributes.SERVICE_NAME)
+    service_name = resource.attributes.get(service_attributes.SERVICE_NAME)
     if service_name:
-        service_namespace = resource.attributes.get(ResourceAttributes.SERVICE_NAMESPACE)
+        service_namespace = resource.attributes.get(service_attributes.SERVICE_NAMESPACE)
         if service_namespace:
             cloud_role = str(service_namespace) + "." + str(service_name)
         else:
@@ -343,22 +362,22 @@ def _get_cloud_role(resource: Resource) -> str:
         # If service_name starts with "unknown_service", only use it if kubernetes attributes are not present.
         if not str(service_name).startswith("unknown_service"):
             return cloud_role
-    k8s_dep_name = resource.attributes.get(ResourceAttributes.K8S_DEPLOYMENT_NAME)
+    k8s_dep_name = resource.attributes.get(k8s_attributes.K8S_DEPLOYMENT_NAME)
     if k8s_dep_name:
         return k8s_dep_name  # type: ignore
-    k8s_rep_set_name = resource.attributes.get(ResourceAttributes.K8S_REPLICASET_NAME)
+    k8s_rep_set_name = resource.attributes.get(k8s_attributes.K8S_REPLICASET_NAME)
     if k8s_rep_set_name:
         return k8s_rep_set_name  # type: ignore
-    k8s_stateful_set_name = resource.attributes.get(ResourceAttributes.K8S_STATEFULSET_NAME)
+    k8s_stateful_set_name = resource.attributes.get(k8s_attributes.K8S_STATEFULSET_NAME)
     if k8s_stateful_set_name:
         return k8s_stateful_set_name  # type: ignore
-    k8s_job_name = resource.attributes.get(ResourceAttributes.K8S_JOB_NAME)
+    k8s_job_name = resource.attributes.get(k8s_attributes.K8S_JOB_NAME)
     if k8s_job_name:
         return k8s_job_name  # type: ignore
-    k8s_cronjob_name = resource.attributes.get(ResourceAttributes.K8S_CRONJOB_NAME)
+    k8s_cronjob_name = resource.attributes.get(k8s_attributes.K8S_CRONJOB_NAME)
     if k8s_cronjob_name:
         return k8s_cronjob_name  # type: ignore
-    k8s_daemonset_name = resource.attributes.get(ResourceAttributes.K8S_DAEMONSET_NAME)
+    k8s_daemonset_name = resource.attributes.get(k8s_attributes.K8S_DAEMONSET_NAME)
     if k8s_daemonset_name:
         return k8s_daemonset_name  # type: ignore
     # If service_name starts with "unknown_service", only use it if kubernetes attributes are not present.
@@ -366,20 +385,19 @@ def _get_cloud_role(resource: Resource) -> str:
 
 
 def _get_cloud_role_instance(resource: Resource) -> str:
-    k8s_pod_name = resource.attributes.get(ResourceAttributes.K8S_POD_NAME)
+    k8s_pod_name = resource.attributes.get(k8s_attributes.K8S_POD_NAME)
     if k8s_pod_name:
         return k8s_pod_name  # type: ignore
-    service_instance_id = resource.attributes.get(ResourceAttributes.SERVICE_INSTANCE_ID)
+    service_instance_id = resource.attributes.get(service_attributes.SERVICE_INSTANCE_ID)
     if service_instance_id:
         return service_instance_id  # type: ignore
     return platform.node()  # hostname default
 
 
 def _is_synthetic_source(properties: Optional[Any]) -> bool:
-    # TODO: Use semconv symbol when released in upstream
     if not properties:
         return False
-    synthetic_type = properties.get("user_agent.synthetic.type")  # type: ignore
+    synthetic_type = properties.get(user_agent_attributes_incubating.USER_AGENT_SYNTHETIC_TYPE)  # type: ignore
     return synthetic_type in ("bot", "test")
 
 
@@ -396,7 +414,7 @@ def _is_synthetic_load(properties: Optional[Any]) -> bool:
         return False
 
     # Check both old and new semantic convention attributes for HTTP user agent
-    user_agent = properties.get("user_agent.original") or properties.get(  # type: ignore  # New semantic convention
+    user_agent = properties.get(user_agent_attributes.USER_AGENT_ORIGINAL) or properties.get(  # type: ignore
         "http.user_agent"
     )  # type: ignore  # Legacy semantic convention
 

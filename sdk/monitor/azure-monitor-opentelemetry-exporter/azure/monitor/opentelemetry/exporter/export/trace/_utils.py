@@ -8,12 +8,17 @@ import math
 from opentelemetry.semconv.attributes import (
     client_attributes,
     db_attributes,
+    network_attributes,
+    rpc_attributes,
     server_attributes,
     url_attributes,
     user_agent_attributes,
 )
 
-from opentelemetry.semconv._incubating.attributes import db_attributes as db_attributes_incubating
+from opentelemetry.semconv._incubating.attributes import (
+    messaging_attributes,
+    server_attributes as server_attributes_incubating,
+)
 from opentelemetry.context import Context
 from opentelemetry.trace import get_current_span
 from opentelemetry.sdk.trace.sampling import (
@@ -21,7 +26,7 @@ from opentelemetry.sdk.trace.sampling import (
     SamplingResult,
     _get_parent_trace_state,
 )
-from opentelemetry.semconv.trace import DbSystemValues, SpanAttributes
+from opentelemetry.semconv.trace import DbSystemValues
 from opentelemetry.util.types import Attributes
 
 from azure.monitor.opentelemetry.exporter._constants import _SAMPLE_RATE_KEY
@@ -35,22 +40,22 @@ from azure.monitor.opentelemetry.exporter._constants import (
 
 # pylint:disable=too-many-return-statements
 def _get_default_port_db(db_system: str) -> int:
-    if db_system == DbSystemValues.POSTGRESQL.value:
+    if db_system == db_attributes.DbSystemNameValues.POSTGRESQL.value:
         return 5432
     if db_system == DbSystemValues.CASSANDRA.value:
         return 9042
-    if db_system in (DbSystemValues.MARIADB.value, DbSystemValues.MYSQL.value):
+    if db_system in (db_attributes.DbSystemNameValues.MARIADB.value, db_attributes.DbSystemNameValues.MYSQL.value):
         return 3306
     if db_system in (DbSystemValues.MSSQL.value, db_attributes.DbSystemNameValues.MICROSOFT_SQL_SERVER.value):
         return 1433
     # TODO: Add in memcached
     if db_system == "memcached":
         return 11211
-    if db_system in (DbSystemValues.DB2.value, db_attributes_incubating.DbSystemNameValues.IBM_DB2.value):
+    if db_system in (DbSystemValues.DB2.value, "ibm.db2"):
         return 50000
-    if db_system in (DbSystemValues.ORACLE.value, db_attributes_incubating.DbSystemNameValues.ORACLE_DB.value):
+    if db_system in (DbSystemValues.ORACLE.value, "oracle.db"):
         return 1521
-    if db_system in (DbSystemValues.H2.value, db_attributes_incubating.DbSystemNameValues.H2DATABASE.value):
+    if db_system in (DbSystemValues.H2.value, "h2database"):
         return 8082
     if db_system == DbSystemValues.DERBY.value:
         return 1527
@@ -71,19 +76,19 @@ def _get_default_port_http(attributes: Attributes) -> int:
 def _is_sql_db(db_system: str) -> bool:
     return db_system in (
         DbSystemValues.DB2.value,
-        db_attributes_incubating.DbSystemNameValues.IBM_DB2.value,
+        "ibm.db2",
         DbSystemValues.DERBY.value,
-        DbSystemValues.MARIADB.value,
+        db_attributes.DbSystemNameValues.MARIADB.value,
         DbSystemValues.MSSQL.value,
         db_attributes.DbSystemNameValues.MICROSOFT_SQL_SERVER.value,
         DbSystemValues.ORACLE.value,
-        db_attributes_incubating.DbSystemNameValues.ORACLE_DB.value,
+        "oracle.db",
         DbSystemValues.SQLITE.value,
         DbSystemValues.OTHER_SQL.value,
         # spell-checker:ignore HSQLDB
         DbSystemValues.HSQLDB.value,
         DbSystemValues.H2.value,
-        db_attributes_incubating.DbSystemNameValues.H2DATABASE.value,
+        "h2database",
     )
 
 
@@ -92,9 +97,13 @@ def _get_azure_sdk_target_source(attributes: Attributes) -> Optional[str]:
     if attributes:
         # New semconv attributes: https://github.com/Azure/azure-sdk-for-python/pull/29203
         peer_address = (
-            attributes.get("server.address") or attributes.get("net.peer.name") or attributes.get("peer.address")
+            attributes.get(server_attributes.SERVER_ADDRESS)
+            or attributes.get("net.peer.name")
+            or attributes.get("peer.address")
         )
-        destination = attributes.get("messaging.destination.name") or attributes.get("message_bus.destination")
+        destination = attributes.get(messaging_attributes.MESSAGING_DESTINATION_NAME) or attributes.get(
+            "message_bus.destination"
+        )
         if peer_address and destination:
             return str(peer_address) + "/" + str(destination)
     return None
@@ -102,7 +111,7 @@ def _get_azure_sdk_target_source(attributes: Attributes) -> Optional[str]:
 
 def _get_http_scheme(attributes: Attributes) -> Optional[str]:
     if attributes:
-        scheme = attributes.get(url_attributes.URL_SCHEME) or attributes.get(SpanAttributes.HTTP_SCHEME)
+        scheme = attributes.get(url_attributes.URL_SCHEME) or attributes.get("http.scheme")
         if scheme:
             return str(scheme)
     return None
@@ -118,30 +127,30 @@ def _get_url_for_http_dependency(attributes: Attributes) -> Optional[str]:
         # Stable sem conv only supports populating url from `url.full`
         if url_attributes.URL_FULL in attributes:
             return attributes[url_attributes.URL_FULL]
-        if SpanAttributes.HTTP_URL in attributes:
-            return attributes[SpanAttributes.HTTP_URL]
+        if "http.url" in attributes:
+            return attributes["http.url"]
         # Scheme
         scheme = _get_http_scheme(attributes)
-        if scheme and SpanAttributes.HTTP_TARGET in attributes:
-            http_target = attributes[SpanAttributes.HTTP_TARGET]
-            if SpanAttributes.HTTP_HOST in attributes:
+        if scheme and "http.target" in attributes:
+            http_target = attributes["http.target"]
+            if "http.host" in attributes:
                 url = "{}://{}{}".format(
                     str(scheme),
-                    attributes[SpanAttributes.HTTP_HOST],
+                    attributes["http.host"],
                     http_target,
                 )
-            elif SpanAttributes.NET_PEER_PORT in attributes:
-                peer_port = attributes[SpanAttributes.NET_PEER_PORT]
-                if SpanAttributes.NET_PEER_NAME in attributes:
-                    peer_name = attributes[SpanAttributes.NET_PEER_NAME]
+            elif "net.peer.port" in attributes:
+                peer_port = attributes["net.peer.port"]
+                if "net.peer.name" in attributes:
+                    peer_name = attributes["net.peer.name"]
                     url = "{}://{}:{}{}".format(
                         scheme,
                         peer_name,
                         peer_port,
                         http_target,
                     )
-                elif SpanAttributes.NET_PEER_IP in attributes:
-                    peer_ip = attributes[SpanAttributes.NET_PEER_IP]
+                elif "net.peer.ip" in attributes:
+                    peer_ip = attributes["net.peer.ip"]
                     url = "{}://{}:{}{}".format(
                         scheme,
                         peer_ip,
@@ -155,21 +164,27 @@ def _get_url_for_http_dependency(attributes: Attributes) -> Optional[str]:
 def _get_target_for_dependency_from_peer(attributes: Attributes) -> Optional[str]:
     target = ""
     if attributes:
-        if SpanAttributes.PEER_SERVICE in attributes:
-            target = attributes[SpanAttributes.PEER_SERVICE]
+        service = attributes.get(server_attributes_incubating.SERVER_SERVICE_NAME) or attributes.get("peer.service")
+        if service:
+            target = service
         else:
-            if SpanAttributes.NET_PEER_NAME in attributes:
-                target = attributes[SpanAttributes.NET_PEER_NAME]
-            elif SpanAttributes.NET_PEER_IP in attributes:
-                target = attributes[SpanAttributes.NET_PEER_IP]
-            if SpanAttributes.NET_PEER_PORT in attributes:
-                port = attributes[SpanAttributes.NET_PEER_PORT]
+            target = (
+                attributes.get(server_attributes.SERVER_ADDRESS)
+                or attributes.get(network_attributes.NETWORK_PEER_ADDRESS)
+                or attributes.get("net.peer.name")
+                or attributes.get("net.peer.ip")
+                or ""
+            )
+            port = (
+                attributes.get(server_attributes.SERVER_PORT)
+                or attributes.get(network_attributes.NETWORK_PEER_PORT)
+                or attributes.get("net.peer.port")
+            )
+            if port:
                 # TODO: check default port for rpc
                 # This logic assumes default ports never conflict across dependency types
                 # Honor both the new stable `db.system.name` and the deprecated `db.system`.
-                db_system_for_port = attributes.get(db_attributes.DB_SYSTEM_NAME) or attributes.get(
-                    SpanAttributes.DB_SYSTEM
-                )
+                db_system_for_port = attributes.get(db_attributes.DB_SYSTEM_NAME) or attributes.get("db.system")
                 if port != _get_default_port_http(attributes) and port != _get_default_port_db(str(db_system_for_port)):
                     target = "{}:{}".format(target, port)
     return target
@@ -203,11 +218,11 @@ def _get_target_and_path_for_http_dependency(
             if server_port and server_port != default_port:
                 target = "{}:{}".format(target, server_port)
         # Target from peer.service
-        elif SpanAttributes.PEER_SERVICE in attributes:
-            target = attributes[SpanAttributes.PEER_SERVICE]
+        elif server_attributes_incubating.SERVER_SERVICE_NAME in attributes or "peer.service" in attributes:
+            target = attributes.get(server_attributes_incubating.SERVER_SERVICE_NAME) or attributes.get("peer.service")
         # Target from http.host
-        elif SpanAttributes.HTTP_HOST in attributes:
-            host = attributes[SpanAttributes.HTTP_HOST]
+        elif "http.host" in attributes:
+            host = attributes["http.host"]
             try:
                 # urlparse insists on absolute URLs starting with "//"
                 # This logic assumes host does not include a "//"
@@ -248,7 +263,7 @@ def _get_target_for_db_dependency(
                 if server_port and server_port != _get_default_port_db(str(db_system)):
                     target = "{}:{}".format(target, server_port)
         # Prefer new stable `db.namespace`, fall back to deprecated `db.name`.
-        db_name = attributes.get(db_attributes.DB_NAMESPACE) or attributes.get(SpanAttributes.DB_NAME)
+        db_name = attributes.get(db_attributes.DB_NAMESPACE) or attributes.get("db.name")
         if db_name:
             if not target:
                 target = str(db_name)
@@ -263,10 +278,14 @@ def _get_target_for_db_dependency(
 def _get_target_for_messaging_dependency(target: Optional[str], attributes: Attributes) -> Optional[str]:
     if attributes:
         if not target:
-            if SpanAttributes.MESSAGING_DESTINATION in attributes:
-                target = str(attributes[SpanAttributes.MESSAGING_DESTINATION])
-            elif SpanAttributes.MESSAGING_SYSTEM in attributes:
-                target = str(attributes[SpanAttributes.MESSAGING_SYSTEM])
+            destination = attributes.get(messaging_attributes.MESSAGING_DESTINATION_NAME) or attributes.get(
+                "messaging.destination"
+            )
+            system = attributes.get(messaging_attributes.MESSAGING_SYSTEM_NAME) or attributes.get("messaging.system")
+            if destination:
+                target = str(destination)
+            elif system:
+                target = str(system)
     return target
 
 
@@ -274,9 +293,18 @@ def _get_target_for_messaging_dependency(target: Optional[str], attributes: Attr
 def _get_target_for_rpc_dependency(target: Optional[str], attributes: Attributes) -> Optional[str]:
     if attributes:
         if not target:
-            if SpanAttributes.RPC_SYSTEM in attributes:
-                target = str(attributes[SpanAttributes.RPC_SYSTEM])
+            system = attributes.get(rpc_attributes.RPC_SYSTEM_NAME) or attributes.get("rpc.system")
+            if system:
+                target = str(system)
     return target
+
+
+def _get_gen_ai_provider(attributes: Attributes) -> Optional[str]:
+    if not attributes:
+        return None
+    # GenAI conventions moved out of the Python semconv package; keep the legacy key as a fallback.
+    provider = attributes.get("gen_ai.provider.name") or attributes.get("gen_ai.system")
+    return str(provider) if provider is not None else None
 
 
 # Request
@@ -286,14 +314,15 @@ def _get_target_for_rpc_dependency(target: Optional[str], attributes: Attributes
 def _get_location_ip(attributes: Attributes) -> Optional[str]:
     return (
         attributes.get(client_attributes.CLIENT_ADDRESS)
-        or attributes.get(SpanAttributes.HTTP_CLIENT_IP)
-        or attributes.get(SpanAttributes.NET_PEER_IP)
+        or attributes.get(network_attributes.NETWORK_PEER_ADDRESS)
+        or attributes.get("http.client_ip")
+        or attributes.get("net.peer.ip")
     )  # We assume non-http spans don't have http related attributes
 
 
 @no_type_check
 def _get_user_agent(attributes: Attributes) -> Optional[str]:
-    return attributes.get(user_agent_attributes.USER_AGENT_ORIGINAL) or attributes.get(SpanAttributes.HTTP_USER_AGENT)
+    return attributes.get(user_agent_attributes.USER_AGENT_ORIGINAL) or attributes.get("http.user_agent")
 
 
 @no_type_check
@@ -303,8 +332,8 @@ def _get_url_for_http_request(attributes: Attributes) -> Optional[str]:
         # Url
         if url_attributes.URL_FULL in attributes:
             return attributes[url_attributes.URL_FULL]
-        if SpanAttributes.HTTP_URL in attributes:
-            return attributes[SpanAttributes.HTTP_URL]
+        if "http.url" in attributes:
+            return attributes["http.url"]
         # Scheme
         scheme = _get_http_scheme(attributes)
         # Target
@@ -313,8 +342,8 @@ def _get_url_for_http_request(attributes: Attributes) -> Optional[str]:
             http_target = attributes.get(url_attributes.URL_PATH, "")
             if http_target and url_attributes.URL_QUERY in attributes:
                 http_target = "{}?{}".format(http_target, attributes.get(url_attributes.URL_QUERY, ""))
-        elif SpanAttributes.HTTP_TARGET in attributes:
-            http_target = attributes.get(SpanAttributes.HTTP_TARGET)
+        elif "http.target" in attributes:
+            http_target = attributes.get("http.target")
         if scheme and http_target:
             # Host
             http_host = ""
@@ -322,26 +351,26 @@ def _get_url_for_http_request(attributes: Attributes) -> Optional[str]:
                 http_host = attributes.get(server_attributes.SERVER_ADDRESS, "")
                 if http_host and server_attributes.SERVER_PORT in attributes:
                     http_host = "{}:{}".format(http_host, attributes.get(server_attributes.SERVER_PORT, ""))
-            elif SpanAttributes.HTTP_HOST in attributes:
-                http_host = attributes.get(SpanAttributes.HTTP_HOST, "")
+            elif "http.host" in attributes:
+                http_host = attributes.get("http.host", "")
             if http_host:
                 url = "{}://{}{}".format(
                     scheme,
                     http_host,
                     http_target,
                 )
-            elif SpanAttributes.HTTP_SERVER_NAME in attributes:
-                server_name = attributes[SpanAttributes.HTTP_SERVER_NAME]
-                host_port = attributes.get(SpanAttributes.NET_HOST_PORT, "")
+            elif "http.server_name" in attributes:
+                server_name = attributes["http.server_name"]
+                host_port = attributes.get("net.host.port", "")
                 url = "{}://{}:{}{}".format(
                     scheme,
                     server_name,
                     host_port,
                     http_target,
                 )
-            elif SpanAttributes.NET_HOST_NAME in attributes:
-                host_name = attributes[SpanAttributes.NET_HOST_NAME]
-                host_port = attributes.get(SpanAttributes.NET_HOST_PORT, "")
+            elif "net.host.name" in attributes:
+                host_name = attributes["net.host.name"]
+                host_port = attributes.get("net.host.port", "")
                 url = "{}://{}:{}{}".format(
                     scheme,
                     host_name,
