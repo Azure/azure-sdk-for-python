@@ -169,7 +169,7 @@ def _validate_execution_service_url(url: str, cloud_name: Optional[str]) -> None
 
 def get_execution_service_response(
     job_definition: JobBaseData, token: str, requests_pipeline: HttpPipeline, cloud_name: Optional[str] = None
-) -> Tuple[Dict[str, str], str]:
+) -> Tuple[bytes, Optional[str]]:
     """Get zip file containing local run information from Execution Service.
 
     MFE will send down a mock job contract, with service 'local'.
@@ -186,27 +186,36 @@ def get_execution_service_response(
     :param cloud_name: The cloud of the client. Defaults to the current cloud.
     :type cloud_name: Optional[str]
     :return: Execution service response and snapshot ID
-    :rtype: Tuple[Dict[str, str], str]
+    :rtype: Tuple[bytes, Optional[str]]
     :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
     try:
         local = job_definition.properties.services.get("Local", None)
 
-        url, encodedBody = local.endpoint.split(EXECUTION_SERVICE_URL_KEY)
+        url, encoded_body = local.endpoint.split(EXECUTION_SERVICE_URL_KEY)
         _validate_execution_service_url(url, cloud_name)
-        body = urllib.parse.unquote_plus(encodedBody)
-        body_dict: Dict = json.loads(body)
-        response = requests_pipeline.post(url, json=body_dict, headers={"Authorization": "Bearer " + token})
+        body_dict = json.loads(urllib.parse.unquote_plus(encoded_body))
+        if not isinstance(body_dict, dict):
+            raise ValueError("The local job Execution Service payload must be a JSON object.")
+        snapshot_id = body_dict.get("SnapshotId")
+        if snapshot_id is not None and not isinstance(snapshot_id, str):
+            raise ValueError("The local job Execution Service SnapshotId must be a string.")
+
+        response = requests_pipeline.post(
+            url, json=body_dict, headers={"Authorization": "Bearer " + token}, permit_redirects=False
+        )
         response.raise_for_status()
-        return (response.content, body_dict.get("SnapshotId", None))  # type: ignore[return-value]
-    except ValidationException:
+        if not 200 <= response.status_code < 300:
+            raise ValueError("The local job Execution Service did not return a successful response.")
+        return response.content, snapshot_id
+    except MlException:
         raise
     except AzureError as err:
         raise SystemExit(err) from err
     except Exception as e:
         msg = "Failed to read in local executable job"
         raise JobException(
-            message=msg,
+            message=f"{msg}: {e}" if isinstance(e, ValueError) else msg,
             target=ErrorTarget.LOCAL_JOB,
             no_personal_data_message=msg,
             error_category=ErrorCategory.SYSTEM_ERROR,
@@ -494,7 +503,7 @@ def start_run_if_local(
     ws_base_url: str,
     requests_pipeline: HttpPipeline,
     cloud_name: Optional[str] = None,
-) -> str:
+) -> Optional[str]:
     """Request execution bundle from ES and run job. If Linux or WSL environment, unzip and invoke job using job spec
     and bootstrapper. Otherwise, invoke command locally.
 
@@ -509,7 +518,7 @@ def start_run_if_local(
     :param cloud_name: The cloud of the client. Defaults to the current cloud.
     :type cloud_name: Optional[str]
     :return: snapshot ID
-    :rtype: str
+    :rtype: Optional[str]
     :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the Execution Service URL is not trusted.
     """
     services = job_definition.properties.services or {}
@@ -527,7 +536,7 @@ def start_run_if_local(
         msg = LOCAL_JOB_FAILURE_MSG.format(e)
         raise MlException(message=msg, no_personal_data_message=msg) from e
 
-    return snapshot_id  # type: ignore[return-value]
+    return snapshot_id
 
 
 def _log_subprocess(output_io: Any, file: Any, show_in_console: bool = False) -> None:

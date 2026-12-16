@@ -1,19 +1,19 @@
 import io
-import json
 import os
 import shutil
 import tarfile
 import tempfile
-import urllib.parse
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
+from urllib.parse import quote_plus
 
 import pytest
 
 from azure.ai.ml._azure_environments import ALLOW_TEST_ENVIRONMENT_URLS_ENV_VAR, AzureEnvironments
+from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml.constants._common import AZUREML_RUNS_DIR
-from azure.ai.ml.exceptions import MlException, ValidationException
+from azure.ai.ml.exceptions import ErrorCategory, JobException, MlException, ValidationException
 from azure.ai.ml.operations import _local_job_invoker
 from azure.ai.ml.operations._local_job_invoker import (
     _get_creationflags_and_startupinfo_for_background_process,
@@ -21,20 +21,82 @@ from azure.ai.ml.operations._local_job_invoker import (
     get_execution_service_response,
     invoke_command,
     patch_invocation_script_serialization,
+    start_run_if_local,
     unzip_to_temporary_file,
 )
+from azure.core.pipeline.transport import HttpTransport
+from azure.core.utils import CaseInsensitiveDict
 
 
-def _local_job_definition(execution_service_url: str) -> MagicMock:
-    body = urllib.parse.quote_plus(json.dumps({"SnapshotId": "snapshot"}))
+def _local_job_definition(execution_service_url: str, body: str = '{"SnapshotId": "snapshot"}') -> MagicMock:
     job_definition = MagicMock()
-    job_definition.properties.services = {"Local": MagicMock(endpoint=f"{execution_service_url}&fake={body}")}
+    job_definition.properties.services = {
+        "Local": MagicMock(endpoint=f"{execution_service_url}&fake={quote_plus(body)}")
+    }
     return job_definition
 
 
 @pytest.mark.unittest
 @pytest.mark.training_experiences_test
 class TestLocalJobInvoker:
+    def test_execution_service_rejection_describes_the_expected_domain(self):
+        pipeline = MagicMock()
+        job = _local_job_definition("https://example.invalid/path?query=not-for-logs")
+
+        with pytest.raises(ValidationException) as exc_info:
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        error = exc_info.value
+        assert "example.invalid" in str(error)
+        assert "api.azureml.ms" in str(error)
+        assert "not-for-logs" not in str(error)
+        assert "example.invalid" not in error.no_personal_data_message
+        assert error.error_category == ErrorCategory.USER_ERROR
+
+    def test_execution_service_propagates_cloud_lookup_error(self, monkeypatch):
+        message = "Unknown cloud environment"
+        error = MlException(message=message, no_personal_data_message=message)
+        monkeypatch.setattr(_local_job_invoker, "_is_trusted_aml_execution_service_url", MagicMock(side_effect=error))
+        pipeline = MagicMock()
+        job = _local_job_definition("https://eastus.api.azureml.ms/execution/v1.0")
+
+        with pytest.raises(MlException) as exc_info:
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        assert exc_info.value is error
+        pipeline.post.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "body, message",
+        [
+            ("[]", "payload must be a JSON object"),
+            ("{", "Expecting property name"),
+            ('{"SnapshotId": 123}', "SnapshotId must be a string"),
+        ],
+    )
+    def test_execution_service_rejects_invalid_payload(self, body, message):
+        pipeline = MagicMock()
+        job = _local_job_definition("https://eastus.api.azureml.ms/execution/v1.0", body)
+
+        with pytest.raises(JobException, match=message):
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        pipeline.post.assert_not_called()
+
+    def test_execution_service_rejects_redirect_response(self):
+        transport = MagicMock(spec=HttpTransport)
+        transport.send.side_effect = [
+            MagicMock(status_code=307, headers=CaseInsensitiveDict({"Location": "https://redirect.invalid/"})),
+            MagicMock(status_code=200, headers={}, content=b"bundle"),
+        ]
+        pipeline = HttpPipeline(transport=transport)
+        job = _local_job_definition("https://eastus.api.azureml.ms/execution/v1.0")
+
+        with pytest.raises(JobException, match="did not return a successful response"):
+            get_execution_service_response(job, "test-token", pipeline, AzureEnvironments.ENV_DEFAULT)
+
+        transport.send.assert_called_once()
+
     def test_serialize_patch(self):
         in_text = """unread strings
         everythng before are ignored
@@ -85,29 +147,31 @@ class TestLocalJobInvoker:
         assert flags == {"stderr": -2, "stdin": -3, "stdout": -3}
 
 
-def _make_job_definition(name="test-run"):
-    job_def = MagicMock()
-    job_def.name = name
-    return job_def
-
     @pytest.mark.parametrize(
-        "execution_service_url",
+        "cloud_name, host",
         [
-            "https://eastus.api.azureml.ms/execution/v1.0/startrun?run=1",
-            "https://eastus.experiments.azureml.net/execution/v1.0/startrun?run=1",
+            (AzureEnvironments.ENV_DEFAULT, "eastus.api.azureml.ms"),
+            (AzureEnvironments.ENV_DEFAULT, "eastus.experiments.azureml.net"),
+            (AzureEnvironments.ENV_CHINA, "chinaeast2.api.ml.azure.cn"),
+            (AzureEnvironments.ENV_US_GOVERNMENT, "usgovarizona.api.ml.azure.us:443"),
         ],
     )
-    def test_execution_service_response_sends_token_to_trusted_url(self, execution_service_url):
+    def test_execution_service_response_sends_token_to_trusted_url(self, cloud_name, host):
+        execution_service_url = f"https://{host}/execution/v1.0/startrun?run=1"
         requests_pipeline = MagicMock()
+        requests_pipeline.post.return_value.status_code = 200
         requests_pipeline.post.return_value.content = b"bundle"
 
         response = get_execution_service_response(
-            _local_job_definition(execution_service_url), "token", requests_pipeline, AzureEnvironments.ENV_DEFAULT
+            _local_job_definition(execution_service_url), "token", requests_pipeline, cloud_name
         )
 
         assert response == (b"bundle", "snapshot")
         requests_pipeline.post.assert_called_once_with(
-            execution_service_url, json={"SnapshotId": "snapshot"}, headers={"Authorization": "Bearer token"}
+            execution_service_url,
+            json={"SnapshotId": "snapshot"},
+            headers={"Authorization": "Bearer token"},
+            permit_redirects=False,
         )
 
     @pytest.mark.parametrize(
@@ -117,6 +181,7 @@ def _make_job_definition(name="test-run"):
             "http://eastus.api.azureml.ms/execution/v1.0/startrun?run=1",
             "https://eastus.api.azureml.ms.untrusted.invalid/execution/v1.0/startrun?run=1",
             "https://chinaeast2.api.ml.azure.cn/execution/v1.0/startrun?run=1",
+            "https://eastus.api.azureml.ms:8443/execution/v1.0/startrun?run=1",
         ],
     )
     def test_execution_service_response_rejects_untrusted_url(self, execution_service_url):
@@ -140,6 +205,7 @@ def _make_job_definition(name="test-run"):
         self, monkeypatch, execution_service_url
     ):
         requests_pipeline = MagicMock()
+        requests_pipeline.post.return_value.status_code = 200
         requests_pipeline.post.return_value.content = b"bundle"
         job_definition = _local_job_definition(execution_service_url)
 
@@ -177,6 +243,13 @@ def _make_job_definition(name="test-run"):
 
         credential.get_token.assert_not_called()
         requests_pipeline.post.assert_not_called()
+
+
+def _make_job_definition(name="test-run"):
+    job_def = MagicMock()
+    job_def.name = name
+    return job_def
+
 
 
 @pytest.mark.unittest
