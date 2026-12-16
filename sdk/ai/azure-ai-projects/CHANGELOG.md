@@ -1,6 +1,6 @@
 # Release History
 
-## 2.12.1 (Unreleased)
+## 2.12.1 (2026-12-16)
 
 ### Bugs Fixed
 

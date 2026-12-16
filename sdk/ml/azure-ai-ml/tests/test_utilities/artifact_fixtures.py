@@ -40,7 +40,7 @@ def artifact_cache(tmp_path, monkeypatch, mocker):
     mocker.patch.object(ArtifactCache, "check_artifact_extension")
     # Identity's import-time platform detection can run uname on Linux.
     mocker.patch("azure.identity.DefaultAzureCredential", side_effect=AssertionError("Unexpected credential access"))
-    mocker.patch(f"{_MODULE}.shutil.which", return_value="az")
+    mocker.patch(f"{_MODULE}.shutil.which", return_value="az.exe" if os.name == "nt" else "az")
     mocker.patch(f"{_MODULE}.subprocess.run", side_effect=AssertionError("Unexpected process"))
     mocker.patch.object(
         ArtifactCache, "get_organization_project_by_git", return_value=(_PARAMETERS["organization"], "test project")

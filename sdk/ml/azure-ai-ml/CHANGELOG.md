@@ -9,8 +9,10 @@
 - Fixed `MLClient.models.get()` for registry models returning `system_metadata` as `None` even when the model has system metadata.
 - Validated datastore storage account names before creating storage clients.
 - Fixed artifact cache path validation for component `additional_includes` on Python 3.15.
+- Validated Azure DevOps artifact organization URLs and feed scopes before downloading component `additional_includes`. On Windows, downloads support Azure CLI executables, MSI and ZIP installs (including Scoop), and `az.bat` in pip or conda environments with their own Python. If an unsupported wrapper is found first, put the supported Azure CLI launcher's directory ahead of it on `PATH`. Cached artifacts do not require Azure CLI.
 - Fixed online and batch endpoint `invoke()` to build request headers for each call.
 - Fixed `MLClient.jobs.download()` to keep each named output inside the `named-outputs` folder of the download path. Outputs whose names would place them elsewhere are skipped with a warning.
+- Local jobs now validate Execution Service payloads and reject redirects when requesting the run bundle.
 - Changed component and artifact on-disk caches to use a directory that only the current user can access. On Windows, the caches are now in the local application data folder.
 - Validated that workspace discovery and API URLs are HTTPS Azure Machine Learning endpoints for the current cloud before sending authenticated requests. Workspaces whose URLs are on another domain now raise `ValidationException`; to use such endpoints, create `MLClient` with `cloud` and `cloud_metadata` for a custom cloud.
 - Fixed `.amlignore` and `.gitignore` rules not applying to files in symlinked folders when uploading local folders.
