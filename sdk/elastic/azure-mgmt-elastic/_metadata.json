@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.Elastic": "2026-03-15-preview"
   },
-  "commit": "6f1450e65a18557be029ab4377fe9f82badc75cc",
+  "commit": "ad093577ccc9eb26ea648396db63d19436b8508f",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/elastic/resource-manager/Microsoft.Elastic/Elastic",
   "emitterVersion": "0.63.6",
