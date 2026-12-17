@@ -566,9 +566,14 @@ class ItemOperationClient:
             else:
                 send = getattr(binding, prepared.op + "_async")
                 operation = send(handle, prepared, **options, timeout_seconds=remaining)
-            if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
-                return await asyncio.wait_for(operation, remaining)
-            return await operation
+            try:
+                if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
+                    return await asyncio.wait_for(operation, remaining)
+                return await operation
+            except asyncio.CancelledError:
+                # An interrupted binding call supplies neither a response nor an attempt count.
+                record_response(None, None, {}, None)
+                raise
 
     def _prepare_feed_page(self, state, deadline):
         prepared, token = state.page_request()

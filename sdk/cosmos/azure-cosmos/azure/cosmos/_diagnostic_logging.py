@@ -359,7 +359,7 @@ class _Report:
         routing = None
         rows: list[_Attempt] = []
         truncated = False
-        incomplete = summary.missing or snapshot is None
+        incomplete = summary.missing or (snapshot is None and details.request_count != 0)
         if snapshot is not None:
             try:
                 facts = _Facts(*snapshot.facts())
@@ -451,7 +451,7 @@ _EMPTY_HOST = _HostMetrics()
 class _Summary:  # pylint: disable=too-many-instance-attributes
     __slots__ = (
         "settings", "operation", "start", "start_utc", "timeout", "received", "last_response_status",
-        "last_response_activity", "charge", "server_duration_ms", "pager", "status", "sub_status",
+        "last_response_activity", "last_failure", "charge", "server_duration_ms", "pager", "status", "sub_status",
         "activity_id", "requests", "responses", "snapshot", "_latest", "missing", "throttled", "failed_over",
         "retried", "reason", "error_type", "configuration", "overrides", "host", "host_read_at", "_operation_id",
     )
@@ -465,6 +465,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         self.received: Optional[bool] = False
         self.last_response_status: Optional[int] = None
         self.last_response_activity: Optional[str] = None
+        self.last_failure: Optional[tuple[int, Optional[str], Optional[bool], Optional[str | float]]] = None
         self.charge: Optional[str | float] = None
         self.server_duration_ms: Optional[str | float] = None
         self.pager: Optional[ref[_DiagnosticsMixin]] = None
@@ -573,9 +574,17 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             return
 
     def finish(self, result: Any, error: Optional[BaseException] = None) -> None:
-        if self.status is None and error is None:
+        if self.status is None and error is None and self.requests != 0:
             return
         cosmos_error = error if isinstance(error, _DiagnosticsMixin) else None
+        if isinstance(error, CosmosHttpResponseError) and error.status_code != self.status:
+            # A metadata refresh can succeed before the original offer error is re-raised.
+            if self.last_failure is not None and self.last_failure[0] == error.status_code:
+                _, self.activity_id, self.received, self.server_duration_ms = self.last_failure
+            else:
+                self.activity_id = self.server_duration_ms = None
+                self.received = False
+        self.last_failure = None
         finished = monotonic()
         details = CosmosDiagnostics(
             self.operation, round((finished - self.start) * 1000, 2),
@@ -642,6 +651,12 @@ def record_excluded_locations(regions: tuple[str, ...]) -> None:
         summary.overrides = {**(summary.overrides or {}), **_region_setting("excluded_locations", regions)}
 
 
+def record_no_requests() -> None:
+    summary = _CURRENT.get()
+    if summary is not None and not summary.responses:
+        summary.requests = 0
+
+
 def record_transport_failure(count: Optional[int], snapshot: Optional[_LogDiagnostics] = None) -> None:
     # A previous successful metadata read does not describe the failed request.
     record_response(None, None, {}, count, snapshot, False)
@@ -682,6 +697,8 @@ def record_response(
     if summary.received:
         summary.last_response_status = status
         summary.last_response_activity = summary.activity_id
+    if status is not None and status >= 400:
+        summary.last_failure = (status, summary.activity_id, summary.received, summary.server_duration_ms)
 
 
 @contextmanager

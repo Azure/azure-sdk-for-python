@@ -15,6 +15,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._base import ParsePaths, _validate_resource
 from .._cosmos_responses import CosmosList
+from .._diagnostic_logging import record_no_requests
 from ..exceptions import CosmosHttpResponseError
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._item_request import item_settings, normalize_key_component
@@ -215,4 +216,6 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         )
         self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)
+        if not self.prepared.read_many_items:
+            record_no_requests()
         return result
