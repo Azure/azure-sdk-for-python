@@ -8,7 +8,6 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import call, patch
 
-
 MODULE = "packaging_tools.sdk_generator"
 
 
