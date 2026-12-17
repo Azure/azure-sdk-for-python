@@ -5,7 +5,7 @@
 # --------------------------------------------------------------------------
 from enum import Enum
 import json
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 from .config import PROXY_URL
 from .helpers import get_http_client, get_recording_id, is_live, is_live_and_not_recording
@@ -433,7 +433,7 @@ def add_uri_subscription_id_sanitizer(**kwargs) -> None:
 
 
 def add_batch_sanitizers(
-    sanitizers: Dict[str, List[Optional[Dict[str, Any]]]],
+    sanitizers: Dict[str, List[Optional[Dict[str, Union[str, Dict[str, str]]]]]],
     headers: Optional[Dict] = None,
     *,
     check_status: bool = False,
