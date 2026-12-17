@@ -34,7 +34,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from . import exceptions
 from ._constants import _Constants as Constants
-from ._diagnostic_logging import record_response
+from ._diagnostic_logging import record_response, record_timeout
 from ._cosmos_responses import CosmosDict
 from ._inference_auth_policy import InferenceServiceBearerTokenPolicy
 from ._response_decoding import decode_response_body_for_status
@@ -181,6 +181,7 @@ class _InferenceService:
                 data=json.dumps(body, separators=(",", ":"))
             )
 
+            record_timeout(self._inference_request_timeout)
             pipeline_response = self._inference_pipeline_client._pipeline.run(
                 request,
                 connection_timeout=self._inference_request_timeout,

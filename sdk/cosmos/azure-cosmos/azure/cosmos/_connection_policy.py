@@ -13,6 +13,7 @@ from inspect import signature
 from typing import Any, Callable, Mapping, Optional, TypeVar
 
 from .documents import ConnectionMode, ConnectionPolicy
+from ._diagnostic_settings import _client_configuration
 
 
 _Func = TypeVar("_Func", bound=Callable[..., Any])
@@ -61,6 +62,11 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
     :raises TypeError: A removed option was supplied.
     """
     for options in _option_mappings(kwargs):
+        if "enable_diagnostics_logging" in options:
+            raise TypeError(
+                "enable_diagnostics_logging was removed. Set the log level on azure.cosmos.diagnostics "
+                "or your custom logger. Use diagnostics_handler on CosmosClient for every operation or page."
+            )
         if "retry_write" in options:
             raise TypeError(
                 "retry_write is not supported by this SDK; omit this keyword. "
@@ -205,7 +211,13 @@ def validate_client_keywords(*, is_async: bool, credential_error: str) -> Callab
                 validate_client_runtime_settings(unexpected)
                 reject_unsupported_client_arguments(unexpected)
                 raise TypeError(f"CosmosClient() got an unexpected keyword argument {sorted(unknown)[0]!r}")
-            return method(*args, **kwargs)
+            result = method(*args, **kwargs)
+            # The factory passes defaults to __init__; only its outer arguments were supplied by the app.
+            client = args[0] if method.__name__ == "__init__" else result
+            connection = getattr(client, "client_connection", None)
+            if connection is not None:
+                connection.diagnostic_settings = _client_configuration(kwargs)
+            return result
 
         return validate  # type: ignore[return-value]
     return decorate
@@ -264,8 +276,8 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
         )
     if "logging_enable" in kwargs:
         raise TypeError(
-            "logging_enable is not supported on CosmosClient. Use enable_diagnostics_logging for failed "
-            "or slow operations, not individual HTTP requests. For response headers, call get_response_headers()."
+            "logging_enable is not supported on CosmosClient. Set the log level on azure.cosmos.diagnostics "
+            "or your custom logger. For response headers, call get_response_headers()."
         )
     for keyword in ("retry_status", "retry_on_status_codes"):
         if keyword in kwargs:

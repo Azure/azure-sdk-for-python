@@ -24,6 +24,11 @@ Resource tokens, and Cosmos DB users and permissions, are not supported by
 either client. Entra ID identities and role assignments are separate from
 Cosmos DB users and permissions, so the AAD samples remain.
 
+* [cosmos_responses_management.py](cosmos_responses_management.py) and
+  [cosmos_responses_management_async.py](cosmos_responses_management_async.py) -
+  Read response headers and diagnostics after a database read, inspect a failed read,
+  and use a synchronous callback to observe both outcomes.
+
 * [client_from_connection_string.py](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/client_from_connection_string.py) and
   [client_from_connection_string_async.py](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/client_from_connection_string_async.py) -
   Create a client from a connection string, read an existing order, and close

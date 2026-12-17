@@ -11,6 +11,7 @@ from typing import Any, ClassVar, Optional
 from azure.core import MatchConditions
 
 from .._base import _get_match_headers, validate_cache_staleness_value
+from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
@@ -317,7 +318,10 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         condition = conditions[0][1] if conditions else None
 
     settings = _build_item_settings(options, headers, default_headers, operation, is_read, condition)
+    if settings.excluded_locations is not None:
+        record_excluded_locations(settings.excluded_locations)
     timeout = settings.timeout_seconds
+    record_timeout(timeout)
     return headers, settings, started + timeout if timeout is not None else None
 
 

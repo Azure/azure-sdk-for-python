@@ -25,19 +25,62 @@
 independently of logging. Service headers remain available through ``get_response_headers()``.
 """
 from dataclasses import dataclass
-from typing import Optional
+import json
+from math import isfinite
+from typing import Any, ClassVar, Optional, Protocol
+from uuid import UUID
+
+
+def _activity_id(value: Optional[str]) -> Optional[str]:
+    try:
+        return str(UUID(value)) if value else None
+    except ValueError:
+        return None
+
+
+def _ms(value: Optional[float]) -> Optional[float]:
+    return round(value, 2) if value is not None and isfinite(value) else None
+
+
+def _compact_json(report: dict[str, Any]) -> str:
+    return json.dumps(report, separators=(",", ":"), allow_nan=False)
+
+
+class _Evidence(Protocol):
+    def describe(self, details: "CosmosDiagnostics") -> str: ...
 
 
 @dataclass(frozen=True)
 class CosmosDiagnostics:
-    """A snapshot of one operation or page fetch, excluding customer data and driver log text."""
+    """A snapshot of one operation or page fetch.
 
-    operation: str
+    Use the properties for application logic. Call ``str()`` on the snapshot to build
+    a troubleshooting report. The report format can change.
+    """
+
+    operation_name: str
     duration_ms: float
     status_code: Optional[int]
     sub_status_code: Optional[int]
     activity_id: Optional[str]
     request_count: Optional[int]
+    _report: ClassVar[Optional[_Evidence]] = None
+
+    def __str__(self) -> str:
+        if self._report is not None:
+            return self._report.describe(self)
+        return _compact_json({
+            "summary": {
+                "operation_name": self.operation_name, "duration_ms": _ms(self.duration_ms),
+                "status": self.status_code, "sub_status": self.sub_status_code,
+                "activity_id": _activity_id(self.activity_id),
+                "evidence_incomplete": True,
+            },
+            "routing": {"requests": self.request_count, **(
+                {"attempts_omitted": self.request_count} if self.request_count else {}
+            )},
+            "attempts": [],
+        })
 
 
 class _DiagnosticsMixin:

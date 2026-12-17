@@ -248,7 +248,6 @@ Streamable queries like `SELECT * FROM WHERE` *do* support continuation tokens.
 * Change Feed: Processor
 * Change Feed: Read multiple partitions key values
 * Cross-partition ORDER BY for mixed types
-* Enabling diagnostics for async query-type methods
 
 ### Control Plane Limitations:
 
@@ -1216,51 +1215,73 @@ The container name must be unique within the database.""")
 ```
 ### Logging Diagnostics
 
-Suppose an order read takes two seconds. The read succeeds, but you want to know why it took so long.
-Enable diagnostic logging to see which regions the Rust driver contacted, whether the service throttled the read,
-and how many request units (RUs) the read consumed.
+Suppose an order read takes two seconds. The read succeeds, but you want to know whether the Rust driver
+retried it or contacted another region. You don't need to turn on logging before the read. Inspect the result:
+
+```python
+order = orders.read_item("order-42", partition_key="customer-17")
+print(order.get_response_headers().get("x-ms-request-charge"))
+if order.diagnostics is not None:
+    print(order.diagnostics)
+```
+
+Printing `order.diagnostics` builds a troubleshooting report. When available, it includes the regions
+contacted, request attempts, and request charge. The report format can change. Use properties such as
+`order.diagnostics.duration_ms` in application code instead of parsing the report.
+
+If the service rejects the read, inspect `diagnostics` on the `CosmosHttpResponseError` exception.
+For queries, inspect `pager.diagnostics` and `pager.get_response_headers()` after each fetch.
+They describe the latest fetch, even if it returned no items, not the whole query.
+
+**Log failures and retries**
+
+The client uses Python's [logging](https://docs.python.org/3/library/logging.html) library.
+In an application that hasn't configured logging, add a handler and set the level for Cosmos DB summaries:
 
 ```python
 import logging
-from azure.cosmos import CosmosClient
 
-logging.basicConfig(level=logging.WARNING)
-client = CosmosClient(URL, credential=KEY, enable_diagnostics_logging=True)
+logging.basicConfig()
+logging.getLogger("azure.cosmos.diagnostics").setLevel(logging.INFO)
 ```
-
-Diagnostic logging is off by default. The client uses Python's standard [logging](https://docs.python.org/3/library/logging.html)
-library and the `azure.cosmos` logger unless you pass your own `logger` to `CosmosClient`.
-Your application decides where to send the logs. Passing a logger alone does not enable diagnostic logging.
-You can override `enable_diagnostics_logging` for one operation without changing the client setting.
 
 | Level | When the client writes a summary |
 | --- | --- |
-| `WARNING` | An operation succeeds after regional failover or takes at least one second for a single item or three seconds for other operations. |
-| `ERROR` | An operation fails, for example when it runs out of retries after throttling. |
-| `INFO` | An operation ends with 304, 404, 409 or 412 and no nonzero substatus. Set the logger and handler to accept `INFO` to see these summaries. |
+| `WARNING` | An operation fails, including a read that raises a 404 error. |
+| `INFO` | An operation is cancelled or succeeds after a retry, throttling, or a region switch. |
+| No summary | An operation succeeds without any of these events, even if it takes two seconds. |
 
-A fast read that succeeds after a 429 in the same region does not produce a warning.
-The client writes at most one summary per operation, not one per attempt. For queries, listings and change feed,
-the client measures and logs each page fetch separately.
+The client writes at most one summary per operation or page fetch, not one per request attempt.
+It doesn't log the full report. Without a logging handler on the logger or an ancestor that receives
+its records, the client prints nothing.
 
-The summary can include a sample of attempts. Start offsets are measured from the first retained attempt.
-The `attempts_omitted` field counts attempts not shown, and `detail_incomplete` indicates missing detail
-beyond normal sampling. The attempt descriptions are for people to read. Their wording can change.
+Each client logs up to 100 summaries per 60-second window and reserves up to 10 additional summaries
+for different failures. The next summary reports how many records were suppressed. These limits don't
+affect `diagnostics_handler`.
 
-Each client limits log volume and reserves capacity for errors. The next summary reports how many summaries
-the client suppressed. If no further summary is logged, the count is reported only when you close the client.
-For a long-lived client, that can be much later.
+To silence these summaries without changing other Cosmos DB logs, set `azure.cosmos.diagnostics` to `ERROR`.
+If you pass `logger=` to `CosmosClient`, set the level on that logger instead.
 
-You can still read `result.diagnostics` and response headers without enabling logging:
+**Inspect every operation**
 
-- A single result, such as the value returned by `read_item` or `delete_item`, has `get_response_headers()`.
-- A query or a list returns a pager. After you read a page, call `get_response_headers()` on the pager. The page's request charge is the sum of the charges reported by the service for that page.
+To find successful reads that took at least two seconds, pass a synchronous function to `CosmosClient`:
 
 ```python
-item = container.read_item(item="item1", partition_key="pk1")
-headers = item.get_response_headers()
-print(headers["x-ms-request-charge"], headers["x-ms-activity-id"])
+from azure.cosmos import CosmosClient
+
+def inspect_read(details):
+    if details.operation_name == "read_item" and details.status_code == 200 and details.duration_ms >= 2000:
+        print(details)
+
+client = CosmosClient(URL, credential=KEY, diagnostics_handler=inspect_read)
 ```
+
+The client calls the function for each completed operation or page fetch, even when logging is off.
+The function runs before your application receives the result or exception. Keep it short.
+On a shared sync client, several threads can call it at once. On an async client, it blocks the event loop.
+
+If your handler saves a diagnostics object, it also keeps a snapshot of up to 16 request attempts.
+To limit memory use, save only the properties you need.
 
 ### Telemetry
 Azure Core provides the ability for our Python SDKs to use OpenTelemetry with them. The only packages that need to be installed

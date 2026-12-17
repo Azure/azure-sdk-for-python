@@ -633,10 +633,15 @@ def test_time_left_after_setup_is_passed_on_exactly(point_read):
 
 def test_setup_that_uses_up_timeout_never_sends_read(point_read):
     """If client setup uses up the whole timeout, the read is never sent."""
+    from azure.cosmos._diagnostic_logging import DiagnosticLogging
+
+    seen = []
+    point_read.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
     point_read.setup_delay = 2
-    with pytest.raises(CosmosClientTimeoutError):
+    with pytest.raises(CosmosClientTimeoutError) as caught:
         point_read.call("item", "pk", timeout=1)
     point_read.service_call.assert_not_called()
+    assert seen == [caught.value.diagnostics]
 
 
 def test_setup_that_uses_exact_timeout_never_sends_read(point_read):

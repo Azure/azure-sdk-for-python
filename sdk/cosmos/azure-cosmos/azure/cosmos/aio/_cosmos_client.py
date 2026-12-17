@@ -24,7 +24,7 @@
 
 from copy import copy
 import logging
-from typing import Any, Sequence, Optional, Union, Mapping, overload, Literal, TYPE_CHECKING, cast
+from typing import Any, Callable, Sequence, Optional, Union, Mapping, overload, Literal, TYPE_CHECKING, cast
 
 from azure.core import MatchConditions
 from azure.core.credentials_async import AsyncTokenCredential
@@ -60,6 +60,7 @@ from .._connection_string import parse_connection_string
 from ..cosmos_client import (
     _CONNECTION_STRING_CREDENTIAL_ERROR, _default_connection_retry_policy,
 )
+from ..diagnostics import CosmosDiagnostics
 from ..documents import ConnectionPolicy
 from ..runtime import CosmosRuntime
 from .._helpers._removed_attributes import (
@@ -198,11 +199,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
         If all preferred locations were excluded, primary/hub location will be used.
-    :keyword logging.Logger logger: Destination for diagnostic summaries. Defaults to ``azure.cosmos``.
-    :keyword bool enable_diagnostics_logging: Log slow successes and successes after regional failover at
-        ``WARNING``. Log final failures at ``ERROR``, except 304, 404, 409 and 412 without a nonzero
-        substatus, which are logged at ``INFO``.
-        Off by default. An operation can override this setting without changing the client.
+    :keyword logging.Logger logger: Logger for operation and page summaries. Defaults to
+        ``azure.cosmos.diagnostics``. Failures log at ``WARNING``. Cancellations and successes
+        after a retry, throttling, or a region switch log at ``INFO``. Ordinary successes
+        produce no summary.
+    :keyword diagnostics_handler: Synchronous function that receives diagnostics for each
+        completed operation or page fetch, independently of logging. It runs before the
+        operation returns or raises. Its execution time is excluded from ``duration_ms``.
+        The function runs on the event loop. Slow work blocks other tasks. Don't pass an async function.
+    :kwtype diagnostics_handler: Callable[[~azure.cosmos.diagnostics.CosmosDiagnostics], None]
     :keyword bool no_response_on_write: Set to ``True`` to skip item bodies on writes or ``False`` to return them.
         By default, create, upsert, and replace omit the body; patch returns the updated item.
         This also controls transactional batch write bodies. A per-call ``no_response`` overrides this option.
@@ -269,7 +274,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
-        enable_diagnostics_logging: bool = False,
+        diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
         user_agent_suffix: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -280,7 +285,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             priority=priority, throughput_bucket=throughput_bucket, timeout=timeout,
             retry_throttle_total=retry_throttle_total,
             throttle_retry_wait_threshold_seconds=throttle_retry_wait_threshold_seconds,
-            no_response_on_write=no_response_on_write, enable_diagnostics_logging=enable_diagnostics_logging,
+            no_response_on_write=no_response_on_write,
             user_agent_suffix=user_agent_suffix, utf8_decoding_mode=utf8_decoding_mode,
             _fault_injection_rules=_fault_injection_rules,
         )
@@ -301,6 +306,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             auth=auth,
             item_client=item_client,
             logger=logger,
+            diagnostics_handler=diagnostics_handler,
             connection_policy=connection_policy,
             availability_strategy=False if availability_strategy is None else availability_strategy,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
@@ -319,10 +325,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return self
 
     async def __aexit__(self, *args) -> None:
-        try:
-            self.client_connection._diagnostic_logging.flush_suppressed()
-        finally:
-            self.client_connection.item_client.close()
+        self.client_connection.item_client.close()
 
     async def close(self) -> None:
         """Close this instance of CosmosClient."""
@@ -350,7 +353,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
-        enable_diagnostics_logging: bool = False,
+        diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
         user_agent_suffix: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -364,6 +367,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
         :param str conn_str: The connection string containing the account endpoint and key.
         :keyword str read_consistency_strategy: Default strategy for point reads.
+        :keyword logging.Logger logger: Logger for operation and page summaries. Defaults to
+            ``azure.cosmos.diagnostics``.
+        :keyword diagnostics_handler: Synchronous function that receives diagnostics for each
+            completed operation or page fetch, independently of logging.
+        :kwtype diagnostics_handler: Callable[[~azure.cosmos.diagnostics.CosmosDiagnostics], None]
         :returns: a CosmosClient instance
         :rtype: ~azure.cosmos.aio.CosmosClient
         :raises ValueError: The connection string is malformed, or a required setting is missing or blank.
@@ -388,7 +396,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             throttle_retry_wait_threshold_seconds=throttle_retry_wait_threshold_seconds,
             no_response_on_write=no_response_on_write,
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
-            logger=logger, enable_diagnostics_logging=enable_diagnostics_logging,
+            logger=logger, diagnostics_handler=diagnostics_handler,
             user_agent_suffix=user_agent_suffix,
             utf8_decoding_mode=utf8_decoding_mode,
             _fault_injection_rules=_fault_injection_rules,
@@ -410,7 +418,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> DatabaseProxy:
         """
@@ -455,7 +462,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[DatabaseProxy, CosmosDict]:
         """
@@ -500,7 +506,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
@@ -521,7 +526,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
         """
@@ -600,7 +604,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> DatabaseProxy:
         """
@@ -641,7 +644,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[DatabaseProxy, CosmosDict]:
         """
@@ -682,7 +684,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
@@ -703,7 +704,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
         """
@@ -821,7 +821,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """List the databases in a Cosmos DB SQL database account.
@@ -884,7 +883,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Query the databases in a Cosmos DB SQL database account.
@@ -971,7 +969,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Delete the database with the given ID (name).

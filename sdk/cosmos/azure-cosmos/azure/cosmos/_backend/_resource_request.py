@@ -16,6 +16,7 @@ from typing import ClassVar, Optional
 from .._base import build_options, _validate_resource
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
+from .._diagnostic_logging import record_excluded_locations, record_timeout
 from ..exceptions import CosmosClientTimeoutError
 from ._item_request import _hedging, check_timeout
 from .item_client import OperationContext, _remaining, _Response
@@ -45,6 +46,7 @@ def budget(connection, kwargs, options=None):
     if timeout is None:
         timeout = connection.item_client._default_timeout  # pylint: disable=protected-access
     check_timeout(timeout)
+    record_timeout(timeout)
     deadline = kwargs.get("_resource_deadline")
     if deadline is None and timeout is not None:
         started_at = kwargs.get("_resource_started_at")
@@ -243,6 +245,8 @@ def prepare(connection, op, link, body, options, kwargs):
     hedging = _hedging(options.pop("availabilityStrategy", None))
     headers = _request_headers(options)
     settings = _settings(op, options, headers, connection.default_headers, timeout, hedging)
+    if settings.excluded_locations is not None:
+        record_excluded_locations(settings.excluded_locations)
     if body is not None and op in ("create_database", "create_container", "replace_container"):
         _validate_resource(body)
     if op in ("read_database", "delete_database", "create_container", "list_containers", "query_containers"):

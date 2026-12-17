@@ -62,6 +62,11 @@ async def create_db_if_not_exists(client, id):
         raise
 
 
+def observe_read(details):
+    if details.operation_name == "read_database":
+        print(f"Database read: status={details.status_code}, duration={details.duration_ms} ms")
+
+
 async def read_db(client, id):
     print("\n1.3 Read Database")
 
@@ -70,8 +75,12 @@ async def read_db(client, id):
         properties = await database.read()
         print('Database with id \'{0}\' was found'.format(id))
         print(properties.get_response_headers())
-    except exceptions.CosmosResourceNotFoundError:
+        if properties.diagnostics is not None:
+            print(properties.diagnostics)
+    except exceptions.CosmosResourceNotFoundError as error:
         print('A database with id \'{0}\' does not exist'.format(id))
+        if error.diagnostics is not None:
+            print(error.diagnostics)
 
 
 async def replace_throughput_db(client, id):
@@ -156,7 +165,7 @@ async def replace_throughput_container(db, id):
 
 
 async def run_sample():
-    async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+    async with CosmosClient(HOST, {'masterKey': MASTER_KEY}, diagnostics_handler=observe_read) as client:
         throughput_properties = ThroughputProperties(500)
         print("\n=== Database Operations ===")
         print("\n1.1 Create Database")
@@ -172,6 +181,7 @@ async def run_sample():
 
             # read from database
             await read_db(client, DATABASE_ID)
+            await read_db(client, DATABASE_ID + "_missing")
 
             # replace throughput for database
             await replace_throughput_db(client, DATABASE_ID)

@@ -188,7 +188,19 @@ fn local_error_tuple<'py>(py: Python<'py>, error: &CosmosError) -> PyResult<Boun
         None
     };
     let body = error_message_body(error)?;
-    backend_response_tuple(py, status, sub_status, headers, &body, diagnostics)
+    // The status was generated locally. Keep that fact out of customer response headers.
+    let (count, text, snapshot) = diagnostics
+        .map(|(count, text, snapshot)| (Some(count), text, snapshot))
+        .unwrap_or_default();
+    let tuple: Py<PyTuple> = (
+        status,
+        sub_status,
+        headers,
+        PyBytes::new_bound(py, &body),
+        (count, text, snapshot, false),
+    )
+        .into_py(py);
+    Ok(tuple.into_bound(py))
 }
 
 /// The JSON body `{"message": <error text>}` used for errors created in the
@@ -1209,6 +1221,13 @@ mod tests {
                 assert!(!headers.contains("etag").unwrap());
                 assert!(!headers.contains("x-ms-request-charge").unwrap());
                 assert!(!headers.contains("x-ms-activity-id").unwrap());
+                assert!(!tuple
+                    .get_item(4)
+                    .unwrap()
+                    .get_item(3)
+                    .unwrap()
+                    .extract::<bool>()
+                    .unwrap());
             }
         });
     }
@@ -1329,6 +1348,48 @@ mod tests {
                 items.len()
             ))),
         }
+    }
+
+    #[tokio::test]
+    async fn compact_snapshot_bounds_rows_without_retaining_driver_contexts() {
+        let (_, read, _) = create_read_and_conflict().await;
+        let context = read.diagnostics();
+        let references = Arc::strong_count(&context);
+        let mut snapshot = super::super::diagnostics::DiagnosticSnapshot::default();
+        for _ in 0..40 {
+            snapshot
+                .extend(&LogDiagnostics::new(context.clone()))
+                .unwrap();
+        }
+        assert_eq!(Arc::strong_count(&context), references);
+        assert_eq!(snapshot.attempts().len(), 16);
+        let facts = snapshot.facts();
+        assert_eq!(facts.2, 40);
+        assert_eq!(facts.0, 40.0 * f64::from(context.total_request_charge()));
+    }
+
+    #[tokio::test]
+    async fn host_metrics_match_the_drivers_emulator_summary() {
+        use azure_data_cosmos_driver::options::DiagnosticsVerbosity;
+
+        let (_, read, _) = create_read_and_conflict().await;
+        let context = read.diagnostics();
+        let summary: serde_json::Value =
+            serde_json::from_str(context.to_json_string(Some(DiagnosticsVerbosity::Summary)))
+                .unwrap();
+        let usage = &summary["system_usage"];
+        // The first snapshot may precede the first background sample.
+        let samples = usage["cpu"]["samples"].as_array().unwrap();
+        let (cpu, memory, processors, overloaded) =
+            LogDiagnostics::new(context).host_metrics().unwrap();
+        assert_eq!(cpu.len(), samples.len().min(6));
+        assert_eq!(memory, usage["memory_available_mb"].as_u64());
+        assert_eq!(
+            processors.unwrap() as u64,
+            usage["processor_count"].as_u64().unwrap()
+        );
+        let busy = usage["cpu_overloaded"].as_bool().unwrap();
+        assert_eq!(overloaded, (busy || !samples.is_empty()).then_some(busy));
     }
 
     #[tokio::test]

@@ -151,7 +151,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Fetch the database properties and refresh this proxy's stored properties.
@@ -221,7 +220,6 @@ class DatabaseProxy(object):
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ContainerProxy:
         """Create a new container with the given ID (name).
@@ -315,7 +313,6 @@ class DatabaseProxy(object):
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Create a new container with the given ID (name).
@@ -410,7 +407,6 @@ class DatabaseProxy(object):
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Create a new container with the given ID (name).
@@ -586,7 +582,6 @@ class DatabaseProxy(object):
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ContainerProxy:
         """Create a container if it does not exist already.
@@ -695,7 +690,6 @@ class DatabaseProxy(object):
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Create a container if it does not exist already.
@@ -806,7 +800,6 @@ class DatabaseProxy(object):
         disable_ru_per_minute_usage: Optional[bool] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Create a container if it does not exist already.
@@ -998,7 +991,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """List the containers in the database.
@@ -1074,7 +1066,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosAsyncItemPaged:
         """Query container properties in the current database, not the items inside them.
@@ -1159,7 +1150,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ContainerProxy:
         """Reset the properties of the container.
@@ -1235,7 +1225,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Reset the properties of the container.
@@ -1313,7 +1302,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Reset the properties of the container.
@@ -1449,7 +1437,6 @@ class DatabaseProxy(object):
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Delete a container and its contents.
@@ -1502,7 +1489,6 @@ class DatabaseProxy(object):
             content_type: Optional[str] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> Optional[ThroughputProperties]:
         """Read the throughput shared by the containers in this database.
@@ -1539,7 +1525,6 @@ class DatabaseProxy(object):
         content_type: Optional[str] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> AsyncThroughputPoller:
         """Start a change to shared database throughput or resume tracking an earlier change.
@@ -1579,7 +1564,6 @@ class DatabaseProxy(object):
         content_type: Optional[str] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Change the existing shared database throughput without switching modes.
