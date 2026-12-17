@@ -137,7 +137,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -163,7 +163,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class ElasticMonitorResource(TrackedResource):
+class ElasticMonitorResource(TrackedResource, total=False):
     """Monitor resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -360,7 +360,7 @@ class MonitoredSubscription(TypedDict, total=False):
     """Definition of the properties for a TagRules resource."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -377,7 +377,7 @@ class ProxyResource(Resource):
     """
 
 
-class MonitoredSubscriptionProperties(ProxyResource):
+class MonitoredSubscriptionProperties(ProxyResource, total=False):
     """The request to update subscriptions needed to be monitored by the Elastic monitor resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -400,7 +400,7 @@ class MonitoredSubscriptionProperties(ProxyResource):
     """The request to update subscriptions needed to be monitored by the Elastic monitor resource."""
 
 
-class MonitoringTagRules(ProxyResource):
+class MonitoringTagRules(ProxyResource, total=False):
     """Capture logs and metrics of Azure resources based on ARM tags.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -545,7 +545,7 @@ class OpenAIIntegrationProperties(TypedDict, total=False):
     """Last Update Timestamp for key updation."""
 
 
-class OpenAIIntegrationRPModel(ProxyResource):
+class OpenAIIntegrationRPModel(ProxyResource, total=False):
     """Capture properties of Open AI resource Integration.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

@@ -1,10 +1,11 @@
 # Release History
 
-## 3.1.0b1 (2026-12-16)
+## 3.1.0b1 (2026-12-17)
 
 ### Features Added
 
-  - Model `MonitorsOperations` added parameter `soft_delete` in method `begin_delete`
+  - Package API versions: Microsoft.Elastic: `2026-03-15-preview`.
+  - Operation group `MonitorsOperations` added parameter `soft_delete` in method `begin_delete`
 
 ## 3.0.0 (2026-07-29)
 

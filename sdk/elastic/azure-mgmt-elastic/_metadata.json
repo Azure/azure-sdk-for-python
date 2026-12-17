@@ -3,9 +3,21 @@
   "apiVersions": {
     "Microsoft.Elastic": "2026-03-15-preview"
   },
-  "commit": "ad093577ccc9eb26ea648396db63d19436b8508f",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-03-15-preview",
+      "providerNamespace": "Microsoft.Elastic",
+      "resourceTypes": [
+        "monitors",
+        "monitors/monitoredSubscriptions",
+        "monitors/openAIIntegrations",
+        "monitors/tagRules"
+      ]
+    }
+  ],
+  "commit": "879ab9d6e734a2c72dd533360aa7c37151815ff7",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/elastic/resource-manager/Microsoft.Elastic/Elastic",
-  "emitterVersion": "0.63.6",
-  "httpClientPythonVersion": "^0.37.1"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

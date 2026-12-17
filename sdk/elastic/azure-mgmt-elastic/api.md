@@ -2958,7 +2958,7 @@ namespace azure.mgmt.elastic.types
         id: str
 
 
-    class azure.mgmt.elastic.types.ElasticMonitorResource(TrackedResource):
+    class azure.mgmt.elastic.types.ElasticMonitorResource(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('IdentityProperties', module='types')
         key "kind": str
@@ -3080,7 +3080,7 @@ namespace azure.mgmt.elastic.types
         tagRules: MonitoringTagRulesProperties
 
 
-    class azure.mgmt.elastic.types.MonitoredSubscriptionProperties(ProxyResource):
+    class azure.mgmt.elastic.types.MonitoredSubscriptionProperties(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('SubscriptionList', module='types')
@@ -3093,7 +3093,7 @@ namespace azure.mgmt.elastic.types
         type: str
 
 
-    class azure.mgmt.elastic.types.MonitoringTagRules(ProxyResource):
+    class azure.mgmt.elastic.types.MonitoringTagRules(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('MonitoringTagRulesProperties', module='types')
@@ -3126,7 +3126,7 @@ namespace azure.mgmt.elastic.types
         openAIResourceId: str
 
 
-    class azure.mgmt.elastic.types.OpenAIIntegrationRPModel(ProxyResource):
+    class azure.mgmt.elastic.types.OpenAIIntegrationRPModel(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('OpenAIIntegrationProperties', module='types')
@@ -3159,7 +3159,7 @@ namespace azure.mgmt.elastic.types
         projectType: Union[str, ProjectType]
 
 
-    class azure.mgmt.elastic.types.ProxyResource(Resource):
+    class azure.mgmt.elastic.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -3222,7 +3222,7 @@ namespace azure.mgmt.elastic.types
         lastModifiedByType: Union[str, CreatedByType]
 
 
-    class azure.mgmt.elastic.types.TrackedResource(Resource):
+    class azure.mgmt.elastic.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
