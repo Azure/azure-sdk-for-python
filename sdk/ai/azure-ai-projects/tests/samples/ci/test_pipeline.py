@@ -189,15 +189,10 @@ def test_validator_model_is_absent_from_plan_and_provisioning_sources():
     for name in (
         "New-SampleDeploymentPlan.ps1",
         "Invoke-SampleProvisioning.ps1",
-        "shared/infra/sample-resources.bicepparam",
     ):
         source = (directory / name).read_text(encoding="utf-8").lower()
         assert "validationmodel" not in source
         assert "validation_model" not in source
-    template = (directory / "shared/infra/sample-resources.bicep").read_text(encoding="utf-8")
-    assert "validationDeployment" not in template
-    assert "validationModel" not in template
-    assert "LLM_VALIDATION_PROJECT_ENDPOINT" not in template
 
 
 @pytest.mark.parametrize("variable", ["AZURE_SUBSCRIPTION_ID", "AZURE_TENANT_ID"])
@@ -233,11 +228,12 @@ def test_internal_plan_only_collects_and_plans_without_test_framework_bootstrap(
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")
     steps = planning["jobs"][0]["steps"]
     scripts = [step["pwsh"] for step in steps if "pwsh" in step]
-    assert len(scripts) == 2  # Dependency installation, then collection and plan generation.
-    assert "select_samples.py" in scripts[1]
-    assert "New-SampleDeploymentPlan.ps1" in scripts[1]
-    assert "-IdentityResourceGroup $env:SAMPLE_IDENTITY_RESOURCE_GROUP" in scripts[1]
-    assert "-Location" not in scripts[1]
+    assert len(scripts) == 3  # Dependency installation, shared-resource pull, then collection and plan generation.
+    assert "Get-SharedTestResources.ps1" in scripts[1]
+    assert "select_samples.py" in scripts[2]
+    assert "New-SampleDeploymentPlan.ps1" in scripts[2]
+    assert "-IdentityResourceGroup $env:SAMPLE_IDENTITY_RESOURCE_GROUP" in scripts[2]
+    assert "-Location" not in scripts[2]
     assert steps[-1]["env"]["SAMPLE_IDENTITY_RESOURCE_GROUP"] == "${{ parameters.identityResourceGroup }}"
     assert "SAMPLE_MI_NAME_PATTERN" not in steps[-1]["env"]
     assert "SAMPLE_PROJECT_IDENTITY_NAME" not in steps[-1]["env"]
@@ -254,53 +250,6 @@ def test_internal_plan_only_collects_and_plans_without_test_framework_bootstrap(
             )
         )
     assert not any(step.get("task") == "AzureCLI@2" for step in steps)
-
-
-def test_provisioning_uses_shared_variant_without_worker_iam_writes():
-    directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    source = (shared / "Invoke-ResourceProvisioning.ps1").read_text(encoding="utf-8")
-    assert source.index("Get-SampleSharedIdentities -Plan $plan") < source.index("$state = @{")
-    assert source.index("Set-Content -LiteralPath $StatePath") < source.index("@('deployment', 'sub', 'create')")
-    assert "[Parameter(Mandatory)] [string] $StandardTemplatePath" not in source
-    helper = (shared / "SampleCiHelpers.ps1").read_text(encoding="utf-8")
-    assert "function Get-SampleStandardTemplate" in helper
-    assert "SHA256]::HashData($bytes)" in helper
-    assert "checksum mismatch" in helper
-    assert "infra/main.bicep" in source
-    root = (directory / "shared/infra/main.bicep").read_text(encoding="utf-8")
-    assert "'./standard-shared-identities.bicep'" in root
-    for name in ("sample-resources.bicep", "standard-shared-identities.bicep"):
-        assert "'Microsoft.Authorization/roleAssignments@" not in (directory / "shared" / "infra" / name).read_text(
-            encoding="utf-8"
-        )
-
-
-def test_subscription_is_not_derived_from_the_service_connection_default():
-    directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    source = (shared / "Invoke-ResourceProvisioning.ps1").read_text(encoding="utf-8")
-    assert "$subscription = [string] $account.id" not in source
-    assert "Set-SampleSubscriptionContext -Plan $plan" in source
-    assert "$subscription = Get-SampleSubscriptionId" in source
-    plan = (shared / "New-ResourceDeploymentPlan.ps1").read_text(encoding="utf-8")
-    assert "subscriptionId = $subscription" in plan
-    cleanup = (shared / "Remove-SampleResources.ps1").read_text(encoding="utf-8")
-    assert "$state['subscriptionId'] -ine $state.plan.subscriptionId" in cleanup
-    assert "Set-SampleSubscriptionContext -Plan $state.plan" in cleanup
-
-
-def test_tenant_is_required_from_environment_and_bound_to_plan_and_cleanup():
-    directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    plan = (shared / "New-ResourceDeploymentPlan.ps1").read_text(encoding="utf-8")
-    assert "$tenant = Get-SampleTenantId" in plan
-    assert "tenantId = $tenant" in plan
-    provisioning = (shared / "Invoke-ResourceProvisioning.ps1").read_text(encoding="utf-8")
-    assert "tenantId = $runnerIdentity.tenantId" in provisioning
-    assert "$state.environment['AZURE_TENANT_ID'] = $runnerIdentity.tenantId" in provisioning
-    cleanup = (shared / "Remove-SampleResources.ps1").read_text(encoding="utf-8")
-    assert "$state['tenantId'] -ine $state.plan.tenantId" in cleanup
 
 
 def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipeline):
@@ -355,83 +304,8 @@ def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipe
             assert step["inputs"]["searchFolder"].endswith("/$(QueueName)")
 
 
-def test_batch_admission_retains_guards_without_querying_ado():
+def test_python_adapters_delegate_to_pulled_shared_scripts():
     directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    source = (shared / "Invoke-ResourceProvisioning.ps1").read_text(encoding="utf-8")
-    admission = source.split("if (-not $ConfirmProvisioning)", 1)[0]
-    for guard in (
-        "Set-SampleSubscriptionContext",
-        "Get-SampleSharedIdentities",
-        "Assert-SampleBatchCapacity",
-    ):
-        assert guard in admission
-    assert "Assert-SampleCapacityLock" not in source
-    helper = (shared / "SampleCiHelpers.ps1").read_text(encoding="utf-8")
-    assert "function Assert-SampleCapacityLock" not in helper
-    assert "pipelines/checks/configurations" not in helper
-
-
-def test_provisioning_metadata_is_passed_directly_not_through_environment_variables():
-    directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    parameters = (directory / "shared/infra/sample-resources.bicepparam").read_text(encoding="utf-8")
-    assert parameters.startswith("using none")
-    assert parameters.count("readEnvironmentVariable(") == 2
-    assert "param mcpPat = readEnvironmentVariable('MCP_GITHUB_PAT', '')" in parameters
-    assert "param openApiKey = readEnvironmentVariable('PROJ_CONN_OPEN_API_KEY', '')" in parameters
-    provisioning = (shared / "Invoke-ResourceProvisioning.ps1").read_text(encoding="utf-8")
-    assert "SAMPLE_CI_" not in provisioning + parameters
-    assert "SetEnvironmentVariable" not in provisioning
-    assert '"agentName=$($plan.agentName)"' in provisioning
-    assert "'sampleModel=' + ($modelParameters | ConvertTo-Json -Compress)" in provisioning
-    assert "Invoke-SampleAzure -Arguments $bundleArguments -Sensitive" in provisioning
-    root = (directory / "shared/infra/main.bicep").read_text(encoding="utf-8")
-    assert "accountName: standard.outputs.accountName" in root
-    assert "projectName: standard.outputs.projectName" in root
-
-
-def test_function_infrastructure_is_always_provisioned_using_resolved_inputs():
-    directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    provisioning = (shared / "Invoke-ResourceProvisioning.ps1").read_text(encoding="utf-8")
-    template = (directory / "shared/infra/sample-resources.bicep").read_text(encoding="utf-8")
-    parameters = (directory / "shared/infra/sample-resources.bicepparam").read_text(encoding="utf-8")
-    assert "enableFunctionApp" not in provisioning + template + parameters
-    root = (directory / "shared/infra/main.bicep").read_text(encoding="utf-8")
-    assert "'./function-app.bicep'" in root
-    assert "storageAccountName: standard.outputs.storageAccountName" in root
-    assert '"sharedFunctionIdentityResourceId=$($identities.function.resourceId)"' in provisioning
-    assert "Test-SampleFunctionRequired" not in provisioning
-    assert "$requiresFunction" not in provisioning
-    assert "requiredEnvironment" not in provisioning
-    helper = (shared / "SampleCiHelpers.ps1").read_text(encoding="utf-8")
-    assert "Test-SampleFunctionRequired" not in helper
-    assert "RequireFunctionAccess" not in helper
-    assert "requiredEnvironment" not in helper
-    assert provisioning.index("Publish-SampleFunctionApp -Plan $plan") < provisioning.index(
-        "$state['status'] = 'Ready'"
-    )
-
-
-def test_shared_provisioning_has_no_python_planning_dependency():
-    directory = Path(__file__).resolve().parent
-    shared = directory / "shared"
-    for name in (
-        "New-ResourceDeploymentPlan.ps1",
-        "Invoke-ResourceProvisioning.ps1",
-        "SampleCiHelpers.ps1",
-        "Remove-SampleResources.ps1",
-    ):
-        source = (shared / name).read_text(encoding="utf-8")
-        for dependency in (
-            "selectedTests",
-            "requiredEnvironment",
-            "node_id",
-            "PackageRoot",
-            "PythonSampleCiHelpers.ps1",
-        ):
-            assert dependency not in source
     adapter = (directory / "Invoke-SampleProvisioning.ps1").read_text(encoding="utf-8")
     assert "Assert-PythonSamplePartition -Plans $plans" in adapter
     assert "'shared/Invoke-ResourceProvisioning.ps1') @PSBoundParameters" in adapter
@@ -439,3 +313,26 @@ def test_shared_provisioning_has_no_python_planning_dependency():
     assert "'shared/New-ResourceDeploymentPlan.ps1')" in plan
     assert "Get-SampleEnvironmentNames" in plan
     assert "function-app.bicep" not in plan
+
+
+def test_every_job_pulls_shared_resources_from_the_selected_branch_before_use(pipeline):
+    parameters = {parameter["name"]: parameter for parameter in pipeline["parameters"]}
+    assert parameters["testResourceBranch"]["type"] == "string"
+    assert parameters["testResourceBranch"]["default"] == "main"
+    assert {"TEST_RESOURCE_REPO", "TEST_RESOURCE_REPO_FOLDER"}.isdisjoint(parameters)
+    stages = pipeline["extends"]["parameters"]["stages"]
+    planning = next(stage for stage in stages if stage.get("stage") == "Plan")["jobs"][0]["steps"]
+    admission = next(job for job in live_stages(pipeline)[0]["jobs"] if job.get("job") == "AdmitTestQueues")["steps"]
+    for steps in (planning, admission, worker(pipeline)["steps"]):
+        pulls = [index for index, step in enumerate(steps) if "Get-SharedTestResources.ps1" in str(step)]
+        assert len(pulls) == 1
+        pull = steps[pulls[0]]
+        assert pull["pwsh"] == "./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH"
+        assert pull["workingDirectory"] == "$(packageRoot)"
+        assert pull["env"] == {
+            "TEST_RESOURCE_REPO": "$(TEST_RESOURCE_REPO)",
+            "TEST_RESOURCE_REPO_FOLDER": "$(TEST_RESOURCE_REPO_FOLDER)",
+            "TEST_RESOURCE_BRANCH": "${{ parameters.testResourceBranch }}",
+        }
+        users = [index for index, step in enumerate(steps) if ".ps1" in str(step) and index != pulls[0]]
+        assert users and min(users) > pulls[0]

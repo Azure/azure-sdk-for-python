@@ -8,7 +8,7 @@ Describe 'Provisioning rejects missing secrets and ineligible regions before mut
         @{ Label = 'empty OpenAPI key'; OpenApiKey = '' },
         @{ Label = 'whitespace OpenAPI key'; OpenApiKey = '   ' },
         @{ Label = 'unexpanded OpenAPI secret'; OpenApiKey = '$(PROJ_CONN_OPEN_API_KEY)' },
-        @{ Label = 'Search S1 unavailable'; OpenApiKey = 'unit-test-openapi-key' }
+        @{ Label = 'Search Basic unavailable'; OpenApiKey = 'unit-test-openapi-key' }
     ) {
         param($Label, $OpenApiKey)
         $previousSubscription = $env:AZURE_SUBSCRIPTION_ID
@@ -36,7 +36,7 @@ Describe 'Provisioning rejects missing secrets and ineligible regions before mut
             $statePath = Join-Path $TestDrive 'state.json'
             $plan | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $planPath -Encoding utf8
             $calls = [Collections.Generic.List[string]]::new()
-            $provisioningScript = Join-Path $PSScriptRoot '../../Invoke-SampleProvisioning.ps1'
+            $provisioningScript = Join-Path $PSScriptRoot '../Invoke-SampleProvisioning.ps1'
             $failure = & {
                 function az {
                     $global:LASTEXITCODE = 0
@@ -62,8 +62,8 @@ Describe 'Provisioning rejects missing secrets and ineligible regions before mut
                     & $provisioningScript -PlanPath $planPath -StatePath $statePath -QueueName q1 -ConfirmProvisioning
                 } catch { $_.Exception.Message }
             }
-            if ($Label -eq 'Search S1 unavailable') {
-                $failure | Should Match 'AI Search S1 is not offered'
+            if ($Label -eq 'Search Basic unavailable') {
+                $failure | Should Match 'AI Search Basic is not offered'
             } else {
                 $failure | Should Match 'Set PROJ_CONN_OPEN_API_KEY as an ADO secret'
                 $calls.Count | Should Be 0

@@ -44,6 +44,10 @@ parameters:
     displayName: 'Sample model capacity units (quota checked before provisioning)'
     type: number
     default: 10
+  - name: testResourceBranch
+    displayName: 'Branch of TEST_RESOURCE_REPO that provides the shared ci/shared test resources'
+    type: string
+    default: main
 
 variables:
   - group: Foundry SDK Env Vars and Secrets
@@ -88,6 +92,13 @@ extends:
                   if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
                 workingDirectory: $(packageRoot)
                 displayName: 'Install SDK source and sample harness dependencies'
+              - pwsh: ./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH
+                workingDirectory: $(packageRoot)
+                displayName: 'Pull shared test resources (ci/shared) from the test-resource repository'
+                env:
+                  TEST_RESOURCE_REPO: $(TEST_RESOURCE_REPO)
+                  TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
+                  TEST_RESOURCE_BRANCH: ${{ parameters.testResourceBranch }}
               - pwsh: |
                   $outputDirectory = '$(Build.ArtifactStagingDirectory)/sample-plan'
                   $manifest = Join-Path $outputDirectory 'selected-tests.json'
@@ -161,6 +172,13 @@ extends:
                 inputs:
                   artifactName: sample-plan
                   targetPath: $(Pipeline.Workspace)/sample-plan
+              - pwsh: ./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH
+                workingDirectory: $(packageRoot)
+                displayName: 'Pull shared test resources (ci/shared) from the test-resource repository'
+                env:
+                  TEST_RESOURCE_REPO: $(TEST_RESOURCE_REPO)
+                  TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
+                  TEST_RESOURCE_BRANCH: ${{ parameters.testResourceBranch }}
               - task: AzureCLI@2
                 displayName: 'Verify shared MI grants, no leftover RGs and batch quota'
                 inputs:
@@ -212,6 +230,13 @@ extends:
                   inputs:
                     artifactName: resolved-sample-plan
                     targetPath: $(Pipeline.Workspace)/sample-plan
+                - pwsh: ./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH
+                  workingDirectory: $(packageRoot)
+                  displayName: 'Pull shared test resources (ci/shared) from the test-resource repository'
+                  env:
+                    TEST_RESOURCE_REPO: $(TEST_RESOURCE_REPO)
+                    TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
+                    TEST_RESOURCE_BRANCH: ${{ parameters.testResourceBranch }}
                 - template: /eng/pipelines/templates/steps/use-python-version.yml
                   parameters:
                     versionSpec: '3.12'
